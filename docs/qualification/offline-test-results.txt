@@ -180,3 +180,11 @@ enumeration/control/bulk operations, forwarding serial data only to the ESP32
 ROM emulator on loopback. Fixed 115200 baud initialization, the ROM flash probe
 and all three write/verify operations passed. The restored original application
 booted. No CH340 modem-control signals were sent in the test.
+
+OFFICIAL WIRELESS UPDATER TO ESP32 EMULATOR
+ESP TEST: Uploading stub...
+ESP TEST: Stub running...
+ESP TEST: Wrote 26096 bytes (16467 compressed) at 0x1000 in 0.754 seconds.
+ESP TEST: Wrote 3072 bytes (103 compressed) at 0x8000 in 0.027 seconds.
+ESP TEST: Wrote 457776 bytes (279964 compressed) at 0x10000 in 11.751 seconds.
+PASS official HHL wireless updater wrote all three exact bridge regions to ESP32 emulated flash
