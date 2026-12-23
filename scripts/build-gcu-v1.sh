@@ -24,8 +24,19 @@ if [ ! -L "$stage/library/HOJA-LIB-RP2040" ]; then
 fi
 
 export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$root" show -s --format=%ct HEAD)}"
+# FLOSS includes source filenames in its assertions. Keep those names the
+# same in a checkout at any path and avoid embedding local usernames.
+cat > "$work/path-map.cmake" <<'EOF'
+add_compile_options(
+    "-ffile-prefix-map=${GCU_REPO_ROOT}=hoja"
+    "-ffile-prefix-map=${PICO_SDK_PATH}=pico-sdk"
+    "-ffile-prefix-map=${GCU_BUILD_ROOT}=gcu-build"
+)
+EOF
 cmake -S "$stage/rp2040" -B "$work/ninja" -G Ninja \
     -DPICO_SDK_PATH="$sdk" -DCMAKE_BUILD_TYPE=Release \
+    -DGCU_REPO_ROOT="$root" -DGCU_BUILD_ROOT="$work" \
+    -DCMAKE_PROJECT_INCLUDE="$work/path-map.cmake" \
     -DPICOTOOL_GIT_BRANCH=a7eb3988f0645239185fadb4e25d8279478c2dbb \
     -DCMAKE_POLICY_VERSION_MINIMUM=3.5
 cmake --build "$work/ninja" --target gcu_1 --parallel "${GCU_BUILD_JOBS:-4}"
