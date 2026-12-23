@@ -41,9 +41,11 @@ class Serial(SerialBase):
             try:
                 configuration = self.device.get_active_configuration()
             except usb.core.USBError as error:
-                if str(error) != "Configuration not set":
+                if error.strerror != "Configuration not set" or self.device.bNumConfigurations != 1:
                     raise
-                self.device.set_configuration(1)
+                # PyUSB's rendered exception includes an errno prefix. Use
+                # its original message and the device's configuration ID.
+                self.device.set_configuration(self.device[0].bConfigurationValue)
                 configuration = self.device.get_active_configuration()
             interface = configuration[(0, 0)]
             bulk = [ep for ep in interface if usb.util.endpoint_type(ep.bmAttributes) == usb.util.ENDPOINT_TYPE_BULK]

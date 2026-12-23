@@ -105,6 +105,11 @@ def original_status():
         check_firmware(usb)
         print("Verified original RP2040 firmware 1752900969.")
         radio = int.from_bytes(read_block(usb, READ_STATIC, 6, 5)[:2], "little")
+        if radio in (0, 0xFFFF):
+            # The first stock query after a ROM session can find the ESP32
+            # still in its loader. The stock query holds EN low when it exits.
+            time.sleep(0.1)
+            radio = int.from_bytes(read_block(usb, READ_STATIC, 6, 5)[:2], "little")
         if radio != 0xA02C:
             raise ValueError(f"Wireless module reports 0x{radio:04X}. Expected original 0xA02C.")
         print("Verified original ESP32 baseband 0xA02C.")

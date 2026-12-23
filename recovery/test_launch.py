@@ -9,6 +9,23 @@ import launch
 
 
 class GuidedRecoveryTest(unittest.TestCase):
+    @patch.object(launch.time, "sleep")
+    @patch.object(launch, "StockUSB")
+    @patch.object(launch, "check_firmware")
+    @patch.object(launch, "read_block", side_effect=[bytes(5), b"\x2c\xa0\0\0\0"])
+    def test_original_radio_retries_after_rom(self, read, firmware, usb, sleep):
+        launch.original_status()
+        self.assertEqual(read.call_count, 2)
+        sleep.assert_called_once_with(0.1)
+
+    @patch.object(launch, "StockUSB")
+    @patch.object(launch, "check_firmware")
+    @patch.object(launch, "read_block", return_value=b"\x05\xb0\0\0\0")
+    def test_original_status_rejects_real_version_mismatch_without_retry(self, read, firmware, usb):
+        with self.assertRaisesRegex(ValueError, "0xB005"):
+            launch.original_status()
+        read.assert_called_once()
+
     @patch("builtins.input", return_value="")
     @patch.object(launch, "original_status")
     @patch.object(launch, "load_verified_backup")

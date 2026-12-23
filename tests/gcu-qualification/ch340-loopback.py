@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import esptool
 import serial
-from usb.core import USBTimeoutError
+from usb.core import USBError, USBTimeoutError
 
 tools, port, *arguments = sys.argv[1:]
 sys.path.insert(0, tools)
@@ -22,11 +22,24 @@ CONTROL = [(0xA1, 0, 0), (0x9A, 0x1312, 0xCC83),
 
 
 class Device:
+    bNumConfigurations = 1
+
     def __init__(self):
         self.link = socket.create_connection(("127.0.0.1", int(port)), 5)
         self.controls = []
+        self.configured = False
+
+    def __getitem__(self, index):
+        assert index == 0
+        return SimpleNamespace(bConfigurationValue=1)
+
+    def set_configuration(self, value):
+        assert value == 1 and not self.configured
+        self.configured = True
 
     def get_active_configuration(self):
+        if not self.configured:
+            raise USBError("Configuration not set")
         class Interface(list):
             bInterfaceNumber = 0
         return {(0, 0): Interface([
