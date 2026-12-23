@@ -4,6 +4,10 @@ This guide covers the Kickstarter GCU-R4K. The recovery images match the origina
 
 ## Start here
 
+For the standalone Apple Silicon archive, begin with the [owner guide](qualification/recovery-owner.md)
+and open **Recover.command**. The standalone archive bundles Python and its dependencies.
+The manual steps below also document the earlier wheelhouse package.
+
 1. Extract the package to a writable folder. Leave the subfolders together.
 2. On the Apple Silicon Mac with Python 3.13, open Terminal in the extracted folder. Run `sh tools/setup-tools.sh` to check the hashes and install the bundled tools into the folder's virtual environment. This installation works offline.
 3. If the controller is working and you are preparing to install the release candidate, first record firmware versions and calibration. Keep a copy of the three existing calibration files outside the package. Leave the controller disconnected between recovery steps when instructed by the guide.

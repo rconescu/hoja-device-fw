@@ -1,0 +1,25 @@
+# Emulation fidelity
+
+| Layer | Target and coverage | Boundaries |
+| --- | --- | --- |
+| RP2040 target binary, rp2040js 1.4.4 | Runs the exact SRAM helper UF2 from its entry point using the B1 ROM library. Observed GPIO26 assert reset, GPIO24 disable mux, GPIO25 select CH340, GPIO24 enable mux and GPIO26 release reset. Verified both 20 ms waits, 100 ms reset settle and unchanged simulated flash. | Loading the UF2 into SRAM stands in for the real ROM USB transfer. Board-level mux, CH340 and ESP32 reset/strap electrical behavior were modeled by GPIO states. |
+| RP2040 target binary, rp2040js 1.4.4 | Original RP2040, vendor GCU 1 and candidate UF2 attempted. Also entered the GCU 1 and candidate application vector table directly. | Bounded observations stopped before enumeration. The emulator has one core and the run emitted unsupported peripheral accesses. |
+| RP2040 target binary, rp2350js 2.0.1 | Tried the same UF2s with the emulator's RP2040 dual-core model from reset and flash stage 2, plus blank flash from reset. | No USB initialization observed within 1.5 million steps on any image. Core 1 stayed in ROM in these runs. Blank flash reached ROM code but did not enumerate. Platform diagnostics reported unsupported peripheral accesses. |
+| ESP32 target binary, Espressif esp-emu 1.6.0 | Original A02C reached application startup. Stock B005 and a locally built B005 reported protocol 1 and I²C address 0x76. ROM UART from a disposable corrupted flash image responded to esptool and accepted the complete original image set with three verified digests. | No shared RP2040/ESP32 I²C bus, actual CH340 reset, RF or peer console. The recovery test selects the ROM strap in the model. No proprietary authentication or physical 5 ms radio test. |
+| Native host code with HAL substitutes | Compiled and ran the actual WebUSB dispatcher and settings serializer under ASan and UBSan. The USB, sensor and command side effects are fixture functions. Switch and native GameCube battery reports use the actual protocol-library code in host tests. | No physical USB timings, dual-core concurrency, flash erase or motion sampling. |
+| Linked protocol or mock peers | The real HLINK framing layer runs on both simulated endpoints. FLOSS host suites exercise compatibility transport and synthetic-peer scenarios. Chrome runs the official HHL app against a scripted USB device. | Neither RF scheduling nor system integrations are measured. Config persistence on browser power cycle comes from the fixture. |
+| Owner kit software | Relocated archive launched on macOS ARM64 with minimal environment and network denied. Bundled esptool, serial, PyUSB and libusb loaded. Mock tests exercise calibration and restore guards. | Does not exercise physical USB or serial access. Archive checks verify known vendor payloads and exact tool files. |
+
+The two target emulators and the browser are used for separate components. No tested software models the R4K as one executable board with both processors, CH340 and analog peripherals. Renode RP2040 offers another dual-core model and custom board peripherals. Espressif co-simulation exposes virtual peripherals but the reviewed material did not supply a complete R4K RP2040 to ESP32 I²C slave, charger, sticks, IMUs and USB-mux board model. Full end-to-end firmware-to-console simulation needs those device models and a console reference peer. Current coverage and failures in the executable partial models are visible in the tests. [rp2040js](https://github.com/wokwi/rp2040js) · [rp2350js](https://github.com/c1570/rp2350js/tree/2e47e16c3bc39eeeab9f6ec84696b377accdd9c6) · [Renode RP2040 model](https://github.com/matgla/Renode_RP2040) · [Espressif emulator](https://github.com/espressif/esp-emulator)
+
+## Peripheral coverage
+
+| R4K subsystem | Highest evidence in this run |
+| --- | --- |
+| Flash and ROM download | ESP32 real ROM download and restored bytes. RP2040 UF2 layout verification, RAM target run and attempted blank flash ROM boot. |
+| ADC, BQ25180, battery and external power | ADC HLINK protocol and voltage/state fixtures. No measured ADC, PMIC I²C or charger physics. |
+| USB bulk, HID and enumeration | Official app bulk fixture, firmware C settings dispatch and report serializers. RP2040 emulators stopped before enumeration. |
+| HCI, Bluetooth and power cycles | ESP32 bridge init, HLINK protocol and FLOSS host peer tests. No two-chip link or RF transport. |
+| Persistent settings and calibration | Firmware block bounds, browser storage fixture and legacy mock USB save/readback. Target PIO, flash endurance and atomicity unqualified. |
+| Buttons, axes, IMUs, RGB and LRA | Source and prior upstream implementation, app field round trips and partial firmware protocol tests. Target board sensor and actuator feedback unqualified. |
+| Power management, timings and resets | SRAM helper digital timing, RP2040 boot attempts and ESP32 ROM/reset boot. Console suspend/wake, device sleep current, true hardware latency and heterogeneous timing unqualified. |

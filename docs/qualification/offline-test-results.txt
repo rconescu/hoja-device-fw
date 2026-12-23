@@ -1,0 +1,172 @@
+GCU-R4K offline qualification results
+Firmware source: cf6a7e1 (functional application pin)
+HOJA Library: 210fadab38fab30407b5a4bfda97758c3504056c
+Application version / SOURCE_DATE_EPOCH: 1798029733
+HHL Gamepad Config source: 811c6e0ecba8f1e2b78ac94bfb4a18b816c93822
+Runtime: macOS Apple Silicon, Chrome 159.0.8154.113
+No physical devices were opened or written by these tests.
+
+REPRODUCTION AND LINKER USAGE
+Clean recursive checkout and working build matched UF2, BIN and manifest byte for byte.
+RP2040 UF2: bee0cf01b5b30a200b2a06e72c716536439278ad8a9279e7d7cd0ea9172a2da9
+RP2040 BIN: 663be9a8584703fe1f90b9701ee621c28bb258588f870022e7af6ddf6e521b6c
+Application flash 428028 / 978944 bytes. RAM 130988 / 262144 bytes.
+GCU 2S and ProGCC 3+ targets built with final shared-library safety changes.
+
+MACOS STANDALONE KIT
+CPython 3.13.9 arm64, esptool 4.14.0, PyUSB 1.3.1, PySerial 3.5 and bundled libusb.
+Dependency installation into the copied runtime used the wheelhouse with --no-index.
+The pre-release archive was extracted to an independent folder whose path contains
+a space. Network denied by the macOS sandbox, PATH limited to /usr/bin:/bin.
+Recover.command --self-test verified all package files and loaded all USB/serial
+libraries without opening devices. Esptool reported 4.14.0.
+
+HHL ABI AND APP
+Generated block, command, struct, enum and define sections matched exactly after
+removing source provenance from comparison. Vendor npm test passed against the
+regenerated local layout. It skips hoja2 parsers and external changelog source
+when the optional local checkouts are absent. The browser used vendor source unchanged.
+Loaded unchanged HHL application: HHL Gamepad Config
+PASS Official USB filter recognizes a Switch-mode controller
+PASS Official WebUSB connects
+PASS All 17 config/static blocks decoded
+PASS Board and firmware version decoded
+PASS Stock HCI bridge identified
+PASS Original ESP32 release classified as legacy
+PASS Vendor updater offers a newer upstream UF2 when its manifest advances
+PASS Wireless updater recognizes current stock bridge
+PASS Wireless updater offers legacy-to-bridge migration
+PASS Wireless updater gates migration on controller support
+PASS Stick dead zone
+PASS Analog scaling
+PASS Stick center calibration bytes
+PASS Trigger calibration block
+PASS IMU settings
+PASS RGB
+PASS Haptics
+PASS Default operating mode
+PASS Button remapping
+PASS Gateplate settings
+PASS Command analog.CALIBRATE_START acknowledged
+PASS Command analog.CALIBRATE_STOP acknowledged
+PASS Command imu.CALIBRATE_START acknowledged
+PASS Command haptic.TEST_STRENGTH acknowledged
+PASS Command input.DEFAULT_ALL acknowledged
+PASS Four profile slots decoded
+PASS Profile name round trip
+PASS Profile copy and switch
+PASS Official backup restore and save
+PASS Restored bytes match the backup
+PASS Restored setting survives a simulated power cycle
+PASS Correct RP2040 boot, ROM boot and radio-update commands
+PASS RP2040 ROM update identity
+PASS CH340 update identity
+PASS Lost save acknowledgement is reported
+
+C WEBUSB WITH ASAN/UBSAN
+PASS compiled WebUSB dispatch and settings serializer, malformed and valid transfers
+
+BATTERY AND HLINK WITH ASAN/UBSAN
+    Start 1: gcu_switch_battery
+1/2 Test #1: gcu_switch_battery ...............   Passed    0.01 sec
+    Start 2: gcu_wired_battery_link
+2/2 Test #2: gcu_wired_battery_link ...........   Passed    0.01 sec
+
+100% tests passed out of 2
+
+Total Test time (real) =   0.03 sec
+
+FLOSS MOCK PEERS
+      Start  1: test_core
+ 1/12 Test  #1: test_core ........................   Passed    0.00 sec
+      Start  2: test_h4
+ 2/12 Test  #2: test_h4 ..........................   Passed    0.00 sec
+      Start  3: test_sdp
+ 3/12 Test  #3: test_sdp .........................   Passed    0.00 sec
+      Start  4: test_hid_flow
+ 4/12 Test  #4: test_hid_flow ....................   Passed    0.01 sec
+      Start  5: test_hid_boot
+ 5/12 Test  #5: test_hid_boot ....................   Passed    0.00 sec
+      Start  6: test_hid_integration
+ 6/12 Test  #6: test_hid_integration .............   Passed    0.03 sec
+      Start  7: test_l2cap
+ 7/12 Test  #7: test_l2cap .......................   Passed    0.00 sec
+      Start  8: test_perf
+ 8/12 Test  #8: test_perf ........................   Passed    0.05 sec
+      Start  9: test_le_central
+ 9/12 Test  #9: test_le_central ..................   Passed    0.01 sec
+      Start 10: test_link
+10/12 Test #10: test_link ........................   Passed    0.07 sec
+      Start 11: test_sdp_client
+11/12 Test #11: test_sdp_client ..................   Passed    0.01 sec
+      Start 12: test_rfcomm
+12/12 Test #12: test_rfcomm ......................   Passed    0.00 sec
+
+100% tests passed out of 12
+
+Label Time Summary:
+perf    =   0.05 sec*proc (1 test)
+
+Total Test time (real) =   0.20 sec
+
+RECOVERY SOFTWARE MOCKS
+test_compare_never_saves (test_recovery.CalibrationTest.test_compare_never_saves) ... ok
+test_corruption_prevents_persistent_save (test_recovery.CalibrationTest.test_corruption_prevents_persistent_save) ... ok
+test_invalid_backup_is_rejected (test_recovery.CalibrationTest.test_invalid_backup_is_rejected) ... ok
+test_restore_and_verify_after_simulated_restart (test_recovery.CalibrationTest.test_restore_and_verify_after_simulated_restart) ... ok
+test_wrong_device_version_stops_before_writes (test_recovery.CalibrationTest.test_wrong_device_version_stops_before_writes) ... ok
+test_integrity_and_ram_destination (test_recovery.PackageTest.test_integrity_and_ram_destination) ... ok
+test_radio_plan_uses_only_three_vendor_ranges (test_recovery.PackageTest.test_radio_plan_uses_only_three_vendor_ranges) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.007s
+
+OK
+
+RP2040 EXACT FIRMWARE EMULATION
+PASS compiled RAM helper GPIO24/25/26, timing and unchanged flash [
+  [ 16, '---' ],
+  [ 38152, '--0' ],
+  [ 38504, '1-0' ],
+  [ 20038608, '110' ],
+  [ 40038248, '010' ],
+  [ 140038208, '01-' ]
+]
+OBSERVED flash image gcu_r4k.uf2 vector offset=0x100 instruction budget reached PC=0x1000ffc8 USB main control=0x0
+OBSERVED flash image gcu_1.uf2 vector offset=0x100 instruction budget reached PC=0x2442 USB main control=0x0
+OBSERVED flash image gcu_1.uf2 vector offset=0x8100 instruction budget reached PC=0x10025848 USB main control=0x0
+OBSERVED flash image gcu_1.uf2 vector offset=0x100 instruction budget reached PC=0x10024178 USB main control=0x0
+OBSERVED flash image gcu_1.uf2 vector offset=0x8100 instruction budget reached PC=0x39de USB main control=0x0
+{"image":"gcu_r4k.uf2","entry":"ROM reset","status":"step budget reached","usbEnabled":false,"pcs":["0x1000d366","0x176"]}
+{"image":"gcu_r4k.uf2","entry":"flash stage 2","status":"step budget reached","usbEnabled":false,"pcs":["0x1000d366","0x176"]}
+{"image":"gcu_1.uf2","entry":"ROM reset","status":"step budget reached","usbEnabled":false,"pcs":["0x1002060c","0x176"]}
+{"image":"gcu_1.uf2","entry":"flash stage 2","status":"step budget reached","usbEnabled":false,"pcs":["0x1002060c","0x176"]}
+{"image":"gcu_1.uf2","entry":"ROM reset","status":"step budget reached","usbEnabled":false,"pcs":["0x1002d4cc","0x176"]}
+{"image":"gcu_1.uf2","entry":"flash stage 2","status":"step budget reached","usbEnabled":false,"pcs":["0x1002d4cc","0x176"]}
+{"image":"erased","entry":"ROM reset","status":"step budget reached","usbEnabled":false,"pcs":["0x25fa","0x176"]}
+
+ESP32 EXACT FIRMWARE EMULATION AND ROM RECOVERY
+original
+I (136) main_task: Calling app_main()
+I (136) app_main: Bluetooth FW starting...
+I (139) app_main: HOJA config set to default OK.
+bridge-stock
+I (75) main_task: Calling app_main()
+I (75) bridge: HOJA HCI bridge 0xB005, link protocol 1
+I (80) link_i2c: slave 0x76 on SDA 19 SCL 20
+I (81) main_task: Returned from app_main()
+bridge-built
+I (75) main_task: Calling app_main()
+I (75) bridge: HOJA HCI bridge 0xB005, link protocol 1
+I (80) link_i2c: slave 0x76 on SDA 19 SCL 20
+I (81) main_task: Returned from app_main()
+Chip is ESP32-D0WDQ6-V3 (revision v3.0)
+Detected flash size: 2MB
+Chip is ESP32-D0WDQ6-V3 (revision v3.0)
+Wrote 26624 bytes at 0x00001000 in 1.2 seconds (174.5 kbit/s)...
+Hash of data verified.
+Wrote 3072 bytes at 0x00008000 in 0.1 seconds (175.9 kbit/s)...
+Hash of data verified.
+Wrote 964608 bytes at 0x00010000 in 43.6 seconds (177.1 kbit/s)...
+Hash of data verified.
+PASS modeled partial migration to ESP ROM restore and exact original app startup

@@ -71,6 +71,7 @@ def add_macos_runtime(root, runtime):
     subprocess.run([str(target / "bin/python3.13"), "-E", "-s", "-B", "-m", "pip",
                     "--isolated", "--disable-pip-version-check", "install", "--no-index",
                     "--no-compile", "--find-links", str(root / "wheels"),
+                    "--target", str(target / "lib/python3.13/site-packages"),
                     "esptool==4.14.0", "pyusb==1.3.1"], check=True)
     shutil.rmtree(root / "wheels")
     shutil.copy2(SOURCE / "recovery/Recover.command", root)
@@ -80,12 +81,14 @@ def add_macos_runtime(root, runtime):
 
 def portable_archive(root, output):
     write_integrity_manifest(root)
-    with tarfile.open(output, "w:gz") as bundle:
-        bundle.add(root, arcname=root.name)
-    with tempfile.TemporaryDirectory(dir=root.parent) as check_dir:
-        with tarfile.open(output) as bundle:
+    with tempfile.TemporaryDirectory(dir=output.parent) as check_dir:
+        pending = Path(check_dir) / output.name
+        with tarfile.open(pending, "w:gz") as bundle:
+            bundle.add(root, arcname=root.name)
+        with tarfile.open(pending) as bundle:
             bundle.extractall(check_dir, filter="data")
         verify(Path(check_dir) / root.name)
+        pending.replace(output)
     print(hashlib.sha256(output.read_bytes()).hexdigest(), output.name)
 
 

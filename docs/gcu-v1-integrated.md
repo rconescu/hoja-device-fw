@@ -1,5 +1,10 @@
 # GC Ultimate V1 integrated release candidate
 
+**Build 1798029733 is on hold for deployment.** Review the [qualification report](qualification/README.md)
+and verify both ROM recovery paths before installing. The integrated archive contains a
+standalone macOS recovery launcher and the prior stock firmware pair. The shared
+configuration receiver rejects invalid input lengths, chunk bounds, focus indices and replies.
+
 ## Features and verification
 
 - RP2040 battery, external power and charging reports use the ESP32 ADC and the BQ25180. The battery estimate uses the existing voltage curve and the three-sample median and deadband from the first trial. Measured voltage and charger state are serialized through Switch compatibility and native Switch 2 wired GameCube report paths. The console's indicators and voltage-to-charge accuracy remain physical checks.
@@ -20,7 +25,17 @@ The audited original ESP32 can do Bluetooth Classic and Bluetooth LE 4.2. The st
 
 The physical question is whether the original ESP32 can accept and maintain the console-selected 5 ms link with a supported controller implementation. Source evidence establishes the unsupported configuration and the negotiation order. It does not prove a silicon impossibility. Native wireless enrollment, native HOME wake and wake-to-gameplay reconnection are outside this candidate. Switch compatibility remains the default wireless path. [Nintendo compatibility](https://www.nintendo.com/us/gaming-systems/switch-2/transfer-guide/) · [Public protocol observations](https://components.espressif.com/components/espp/switch2_pro)
 
-## Installation and acceptance when available
+## Installation and acceptance after the pre-deployment review
+
+The following steps describe a controlled evaluation after both recovery paths have been verified.
+To install the packaged B005 bridge offline, use the verified CH340 port with the bundled tools.
+First run with **--probe**, then use **--write** for the explicitly approved migration.
+Replace PORT with the actual macOS serial port.
+
+```sh
+runtime/bin/python3.13 -E -s -B tools/recover.py radio bridge PORT --probe
+runtime/bin/python3.13 -E -s -B tools/recover.py radio bridge PORT --write
+```
 
 1. Inspect the [recovery guide](gcu-v1-recovery.md) and verify the two ROM entry paths before changing either flash. For the radio, demonstrate RPI-RP2 can run the helper and that the ESP32 answers through CH340 in ROM mode using a non-writing ROM query. Confirm settings and the private calibration backup. Return the board to normal mode.
 2. Install `rp2040/gcu_1.uf2` through RPI-RP2, then use the vendor ZR + Start radio update mode to load the bundled stock HCI bridge `0xB005`. Re-pair once and record versions. Confirm the current app's calibration checks. Recalibrate any control that needs it after the format migration.
