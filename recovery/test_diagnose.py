@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import patch
 
-from usb.core import USBTimeoutError
+from usb.core import USBError, USBTimeoutError
 
 from calibration import read_block
 import diagnose
@@ -84,3 +84,14 @@ class DiagnosticTest(unittest.TestCase):
         self.assertEqual([edge["pressed"] for edge in result["home"]], [False, True, False])
         self.assertEqual(result["battery"], [(72, True, False)])
         self.assertEqual(result["host_interarrival_ms"]["max"], 3.0)
+        self.assertEqual(result["read_timeouts"], 1)
+
+    def test_disconnect_preserves_partial_evidence(self):
+        report = bytes((0xff, 0, 60)) + bytes(61)
+        with patch.object(diagnose.time, "monotonic_ns", side_effect=iter(range(0, 100_000_000, 1_000_000))):
+            stream = Device(1798035900)
+            with (patch.object(stream, "write"),
+                  patch.object(stream, "read", side_effect=[report, USBError("disconnect")])):
+                result = diagnose.sample(stream, 1, 20)
+        self.assertEqual(result["reports"], 1)
+        self.assertIn("disconnect", result["usb_error"])

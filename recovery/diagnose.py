@@ -47,13 +47,15 @@ def metadata(usb):
 
 
 def sample(usb, seconds, home_slot, sticks=False):
-    from usb.core import USBTimeoutError
+    from usb.core import USBError, USBTimeoutError
 
     report_id = 0xfe if sticks else 0xff
     usb.write(bytes((5, 0, report_id)))  # Volatile stream selection only.
     start = time.monotonic_ns()
     last = None
     count = 0
+    timeouts = 0
+    usb_error = None
     gaps = []
     charges = set()
     edges = []
@@ -63,7 +65,11 @@ def sample(usb, seconds, home_slot, sticks=False):
         try:
             data = usb.read(timeout=250)
         except USBTimeoutError:
+            timeouts += 1
             continue
+        except USBError as error:
+            usb_error = str(error)
+            break
         stamp = time.monotonic_ns()
         if len(data) < (31 if sticks else 53) or data[0] != report_id:
             continue
@@ -90,7 +96,7 @@ def sample(usb, seconds, home_slot, sticks=False):
 
     return dict(reports=count, rate_hz=count * 1e9 / (time.monotonic_ns() - start),
                 host_interarrival_ms=gap_summary(gaps), home=edges, battery=sorted(charges),
-                ranges=ranges)
+                ranges=ranges, read_timeouts=timeouts, usb_error=usb_error)
 
 
 def collect(seconds, sticks):
@@ -107,7 +113,7 @@ def collect(seconds, sticks):
         print("Sampling now. " + ("Move both sticks through their ranges." if sticks else
                                   "Press HOME several times and move the controller."), file=sys.stderr)
         result["stream"] = sample(usb, seconds, result["home_slot"], sticks)
-        if not result["stream"]["reports"]:
+        if not result["stream"]["reports"] and result["stream"]["usb_error"] is None:
             raise ValueError("No live input reports. Reconnect in wired Switch mode and try again.")
         result["timing_scope"] = "macOS WebUSB arrival cadence; no physical input timestamp"
         return result
@@ -164,6 +170,8 @@ def main():
         with os.fdopen(fd, "w") as output:
             output.write(blob)
     print(blob, end="")
+    if result["stream"]["usb_error"] is not None:
+        sys.exit("USB stopped during the capture. The partial snapshot records the disconnect.")
 
 
 if __name__ == "__main__":
