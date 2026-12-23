@@ -16,3 +16,9 @@ target_include_directories(gcu_switch_battery_test PRIVATE
 )
 target_link_libraries(gcu_switch_battery_test PRIVATE ns_lib_hid ns2_lib_hid)
 add_test(NAME gcu_switch_battery COMMAND gcu_switch_battery_test)
+
+add_executable(gcu_wired_battery_link_test wired_battery_link_test.c
+    "${hoja}/src/drivers/bluetooth/hlink.c")
+target_compile_features(gcu_wired_battery_link_test PRIVATE c_std_11)
+target_include_directories(gcu_wired_battery_link_test PRIVATE "${hoja}/include")
+add_test(NAME gcu_wired_battery_link COMMAND gcu_wired_battery_link_test)

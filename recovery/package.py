@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""Assemble the R4K deployment and recovery archives from already built files."""
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import zipfile
+
+from recover import verify
+
+SOURCE = Path(__file__).resolve().parent.parent
+VENDOR = {
+    "gcu-r4k-installed-release": ("manifest.json", "gcu_r4k.uf2", "gcu_r4k.bin"),
+    "gcu-1": ("manifest.json", "gcu_1.uf2", "gcu_1.bin"),
+    "esp32-installed-release": ("manifest.json", "bootloader.bin", "partition-table.bin", "ESP32.bin"),
+    "esp32-bridge": ("manifest.json", "bootloader.bin", "partition-table.bin", "hoja_hci_bridge.bin"),
+}
+
+
+def vcs(*args):
+    return subprocess.check_output(["git", "-C", str(SOURCE), *args], text=True).strip()
+
+
+def vendor_images(root, stock):
+    for folder, files in VENDOR.items():
+        dest = root / folder
+        dest.mkdir()
+        receipt = stock / folder / "provenance.json"
+        provenance = json.loads(receipt.read_text())
+        if set(provenance) != set(files):
+            raise ValueError(f"Incomplete vendor provenance for {folder}")
+        for name in files:
+            origin = stock / folder / name
+            if hashlib.sha256(origin.read_bytes()).hexdigest() != provenance[name]["sha256"]:
+                raise ValueError(f"Vendor file differs from recorded image: {folder}/{name}")
+            shutil.copy2(origin, dest / name)
+        shutil.copy2(receipt, dest / receipt.name)
+
+
+def archive(root, output):
+    files = sorted(p for p in root.rglob("*") if p.is_file() and p.name != "SHA256SUMS")
+    sums = [(hashlib.sha256(p.read_bytes()).hexdigest(), p.relative_to(root).as_posix()) for p in files]
+    manifest = root / "SHA256SUMS"
+    manifest.write_text("".join(f"{sha}  {name}\n" for sha, name in sums))
+    verify(root)
+    pending = output.with_suffix(".zip.tmp")
+    with zipfile.ZipFile(pending, "w", zipfile.ZIP_DEFLATED) as bundle:
+        for file in (*files, manifest):
+            bundle.write(file, file.relative_to(root.parent))
+    with zipfile.ZipFile(pending) as bundle:
+        if bundle.testzip() or any(hashlib.sha256(bundle.read(f"{root.name}/{name}")).hexdigest() != sha
+                                   for sha, name in sums):
+            raise ValueError("ZIP validation failed")
+    pending.replace(output)
+    print(hashlib.sha256(output.read_bytes()).hexdigest(), output)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("stock", "ram-uf2", "candidate", "wheels", "libusb", "libusb-license", "results", "output"):
+        parser.add_argument(f"--{name}", type=Path, required=True)
+    args = parser.parse_args()
+    args.output.mkdir(parents=True, exist_ok=True)
+    revision = vcs("rev-parse", "HEAD")
+    submodules = {parts[1]: parts[0].lstrip("-+U") for line in vcs("submodule", "status", "--recursive").splitlines()
+                  if (parts := line.split())}
+    pins = {
+        "device_firmware": revision,
+        "submodules": submodules,
+        "recovery_board_layout": "e276dd94d4207267c65aa9eff676fd22339c4b12",
+        "esp32_bridge": "e2e9f03fe4edaf882eceaa3e4e05a7398c9f348e",
+        "esp32_idf": "a4fee7a64c90a148faa2446fe7c4e5fa07d942b5",
+        "pico_sdk": "a1438dff1d38bd9c65dbd693f0e5db4b9ae91779",
+        "picotool": "a7eb3988f0645239185fadb4e25d8279478c2dbb",
+        "arm_gnu": "15.3.Rel2",
+        "build_epoch": json.loads((args.candidate / "manifest.json").read_text())["fw_version"],
+        "physical_status": "All package checks were offline.",
+    }
+
+    with tempfile.TemporaryDirectory(dir=args.output) as stage:
+        common = Path(stage) / "GCU-R4K-Recovery"
+        common.mkdir()
+        vendor_images(common, args.stock)
+        ram = common / "ram-recovery"
+        ram.mkdir()
+        shutil.copy2(args.ram_uf2, ram / "gcu-r4k-radio-recovery.uf2")
+        tools = common / "tools"
+        tools.mkdir()
+        for name in ("setup-tools.sh", "recover.py", "calibration.py", "test_recovery.py"):
+            shutil.copy2(SOURCE / "recovery" / name, tools / name)
+        shutil.copy2(args.libusb, tools / "libusb-1.0.0.dylib")
+        shutil.copy2(args.libusb_license, tools / "libusb-COPYING.txt")
+        wheels = common / "wheels"
+        wheels.mkdir()
+        for wheel in sorted(args.wheels.glob("*.whl")):
+            shutil.copy2(wheel, wheels / wheel.name)
+        (common / "source-revisions.json").write_text(json.dumps(pins, indent=2) + "\n")
+        shutil.copy2(args.results, common / "offline-test-results.txt")
+        shutil.copy2(SOURCE / "docs/gcu-v1-recovery.md", common / "README.md")
+        archive(common, args.output / f"GCU-R4K-Recovery-{revision[:7]}.zip")
+
+        integrated = Path(stage) / "GCU-R4K-Integrated"
+        shutil.copytree(common, integrated)
+        shutil.copy2(SOURCE / "docs/gcu-v1-integrated.md", integrated / "README.md")
+        shutil.copy2(SOURCE / "docs/gcu-v1-recovery.md", integrated / "gcu-v1-recovery.md")
+        rp2040 = integrated / "rp2040"
+        rp2040.mkdir()
+        for name in ("gcu_1.uf2", "gcu_1.bin", "manifest.json"):
+            shutil.copy2(args.candidate / name, rp2040 / name)
+        candidate_manifest = json.loads((rp2040 / "manifest.json").read_text())
+        if hashlib.sha256((rp2040 / "gcu_1.bin").read_bytes()).hexdigest() != candidate_manifest["checksum"]:
+            raise ValueError("Integrated BIN does not match its build manifest")
+        archive(integrated, args.output / f"GCU-R4K-Integrated-{revision[:7]}.zip")
+
+
+if __name__ == "__main__":
+    main()

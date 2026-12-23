@@ -1,3 +1,3 @@
 # hoja-device-fw
 
-See the [GC Ultimate V1 development and recovery notes](docs/gcu-v1-switch2.md) for the R4K battery trial.
+See the [GC Ultimate V1 release candidate](docs/gcu-v1-integrated.md) and [recovery guide](docs/gcu-v1-recovery.md). The [initial battery trial](docs/gcu-v1-switch2.md) records the baseline and recovery image provenance.
