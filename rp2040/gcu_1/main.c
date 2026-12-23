@@ -412,6 +412,19 @@ void cb_hoja_init()
 
 #define BUTTON_SLEEP_US 15
 
+static inline __attribute__((always_inline)) void
+_local_scan_row(bool *out, uint32_t row, uint8_t h, uint8_t g, uint8_t i)
+{
+    gpio_put(row, false);
+    sleep_us(BUTTON_SLEEP_US);
+    const uint32_t pressed = ~gpio_get_all();
+    gpio_put(row, true);
+
+    out[h] = (pressed & (1u << PGPIO_PUSH_H)) != 0;
+    out[g] = (pressed & (1u << PGPIO_PUSH_G)) != 0;
+    out[i] = (pressed & (1u << PGPIO_PUSH_I)) != 0;
+}
+
 void cb_hoja_read_input(mapper_input_s *input)
 {
     adc_hal_read(&trigger_driver_r);
@@ -419,47 +432,12 @@ void cb_hoja_read_input(mapper_input_s *input)
 
     bool *out = input->presses;
 
-    gpio_put(PGPIO_SCAN_A, false);
-    sleep_us(BUTTON_SLEEP_US);
-    out[INPUT_CODE_UP] = !gpio_get(PGPIO_PUSH_H);
-    out[INPUT_CODE_RS] = !gpio_get(PGPIO_PUSH_G);
-    out[INPUT_CODE_START] = !gpio_get(PGPIO_PUSH_I);
-    gpio_put(PGPIO_SCAN_A, true);
-
-    gpio_put(PGPIO_SCAN_B, false);
-    sleep_us(BUTTON_SLEEP_US);
-    out[INPUT_CODE_DOWN] = !gpio_get(PGPIO_PUSH_H);
-    out[GCU_INPUT_CODE_A] = !gpio_get(PGPIO_PUSH_G);
-    out[INPUT_CODE_SELECT] = !gpio_get(PGPIO_PUSH_I);
-    gpio_put(PGPIO_SCAN_B, true);
-
-    gpio_put(PGPIO_SCAN_C, false);
-    sleep_us(BUTTON_SLEEP_US);
-    out[INPUT_CODE_LEFT] = !gpio_get(PGPIO_PUSH_H);
-    out[GCU_INPUT_CODE_X] = !gpio_get(PGPIO_PUSH_G);
-    out[INPUT_CODE_HOME] = !gpio_get(PGPIO_PUSH_I);
-    gpio_put(PGPIO_SCAN_C, true);
-
-    gpio_put(PGPIO_SCAN_D, false);
-    sleep_us(BUTTON_SLEEP_US);
-    out[INPUT_CODE_LB] = !gpio_get(PGPIO_PUSH_H);
-    out[GCU_INPUT_CODE_Y] = !gpio_get(PGPIO_PUSH_G);
-    out[INPUT_CODE_SHARE] = !gpio_get(PGPIO_PUSH_I);
-    gpio_put(PGPIO_SCAN_D, true);
-
-    gpio_put(PGPIO_SCAN_E, false);
-    sleep_us(BUTTON_SLEEP_US);
-    out[INPUT_CODE_LS] = !gpio_get(PGPIO_PUSH_H);
-    out[INPUT_CODE_RB] = !gpio_get(PGPIO_PUSH_G);
-    out[INPUT_CODE_RIGHT] = !gpio_get(PGPIO_PUSH_I);
-    gpio_put(PGPIO_SCAN_E, true);
-
-    gpio_put(PGPIO_SCAN_F, false);
-    sleep_us(BUTTON_SLEEP_US);
-    out[INPUT_CODE_LT] = !gpio_get(PGPIO_PUSH_H);
-    out[INPUT_CODE_RT] = !gpio_get(PGPIO_PUSH_G);
-    out[GCU_INPUT_CODE_B] = !gpio_get(PGPIO_PUSH_I);
-    gpio_put(PGPIO_SCAN_F, true);
+    _local_scan_row(out, PGPIO_SCAN_A, INPUT_CODE_UP, INPUT_CODE_RS, INPUT_CODE_START);
+    _local_scan_row(out, PGPIO_SCAN_B, INPUT_CODE_DOWN, GCU_INPUT_CODE_A, INPUT_CODE_SELECT);
+    _local_scan_row(out, PGPIO_SCAN_C, INPUT_CODE_LEFT, GCU_INPUT_CODE_X, INPUT_CODE_HOME);
+    _local_scan_row(out, PGPIO_SCAN_D, INPUT_CODE_LB, GCU_INPUT_CODE_Y, INPUT_CODE_SHARE);
+    _local_scan_row(out, PGPIO_SCAN_E, INPUT_CODE_LS, INPUT_CODE_RB, INPUT_CODE_RIGHT);
+    _local_scan_row(out, PGPIO_SCAN_F, INPUT_CODE_LT, INPUT_CODE_RT, GCU_INPUT_CODE_B);
 
     out[GCU_INPUT_CODE_PWR] = !gpio_get(PGPIO_BUTTON_MODE);
 

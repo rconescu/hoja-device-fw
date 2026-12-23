@@ -1,0 +1,35 @@
+#!/bin/sh
+set -eu
+output=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
+cd "$(dirname "$0")/../.."
+build=$(mktemp -d)
+trap 'rm -rf "$build"' EXIT
+lib=library/HOJA-LIB-RP2040
+mkdir -p "$build/pico" "$build/hardware/structs"
+printf "%s\n" "typedef volatile unsigned io_rw_32; extern struct { io_rw_32 scratch[8]; } *watchdog_hw;" > "$build/hardware/structs/watchdog.h"
+cat > "$build/pico/multicore.h" <<'STUB'
+#define auto_init_mutex(name) static int name
+#define mutex_enter_blocking(mutex) ((void)(mutex))
+#define mutex_exit(mutex) ((void)(mutex))
+STUB
+cat > "$build/hardware/flash.h" <<'STUB'
+#include <stdint.h>
+#define FLASH_SECTOR_SIZE 4096u
+#define FLASH_PAGE_SIZE 256u
+#define PICO_FLASH_SIZE_BYTES 1048576u
+extern uint8_t virtual_flash[PICO_FLASH_SIZE_BYTES];
+#define XIP_BASE ((uintptr_t)virtual_flash)
+STUB
+clang -std=gnu11 -g -O1 -fsanitize=address,undefined -ffunction-sections -fdata-sections \
+  -DHOJA_BOOTLOADER=1 -DHOJA_BOOT_FLASH_SIZE_BYTES=1048576 -DHOJA_BOOT_RADIO_SIZE=0 \
+  -DHOJA_BOOT_SIZE=0x8000 -DHOJA_BOOT_TOP_SIZE=0x10000 -DHOJA_BOOT_STAGE_HEADER_SIZE=0x1000 \
+  -I "$build" -I rp2040/gcu_1 -I "$lib/include" -I "$lib/include/hal/rp2040" \
+  -I "$lib/external/NS-LIB-HID/include" -I "$lib/external/NS2-LIB-HID/include" \
+  -I "$lib/external/SINPUT-LIB-HID/include" -I "$lib/external/HHL-TINYUSB-DRIVERS/include" \
+  tests/gcu-qualification/virtual.c \
+  "$lib/src/usb/webusb.c" "$lib/src/utilities/settings.c" "$lib/src/utilities/profiles.c" \
+  "$lib/src/input/motion_gesture.c" "$lib/external/NS-LIB-HID/ns_lib_motion.c" \
+  "$lib/src/input/analog.c" "$lib/src/input/imu.c" "$lib/src/utilities/interval.c" \
+  "$lib/src/input/stick_scaling.c" "$lib/src/input/stick_deadzone.c" \
+  "$lib/src/input/idle_manager.c" "$lib/src/input/snapback.c" "$lib"/src/input/snapback/*.c \
+  "$lib/src/input/hover.c" "$lib/src/hal/rp2040/record_hal.c" -Wl,-dead_strip -o "$output"

@@ -1,0 +1,206 @@
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { createInterface } from 'node:readline';
+import { pathToFileURL } from 'node:url';
+
+const [checkout, playwright, chrome, board] = process.argv.slice(2);
+const { chromium } = await import(pathToFileURL(resolve(playwright)));
+const temporary = await mkdtemp(join(tmpdir(), 'gcu-config-'));
+const flash = join(temporary, 'flash.bin');
+const reservation = createServer().listen(0, '127.0.0.1');
+await once(reservation, 'listening');
+const { port } = reservation.address();
+await new Promise(resolve => reservation.close(resolve));
+const origin = 'http://localhost:' + port;
+const server = spawn(process.execPath, ['tools/serve.mjs', '--port', String(port)], { cwd: checkout });
+let child, closed, browser, rpc = Promise.resolve();
+
+function restart() {
+  child = spawn(resolve(board), [flash], { stdio: ['pipe', 'pipe', 'inherit'] });
+  closed = once(child, 'close');
+  const reader = createInterface({ input: child.stdout });
+  const iterator = reader[Symbol.asyncIterator]();
+  return async command => {
+    child.stdin.write(command + '\n');
+    const replies = [];
+    for (;;) {
+      const line = await iterator.next();
+      if (line.done) throw new Error('Virtual controller exited while executing ' + command.slice(0, 30));
+      if (line.value === '.') return replies;
+      if (!/^([0-9a-f]{2})+$/.test(line.value)) throw new Error('Invalid virtual USB reply: ' + line.value);
+      replies.push(Array.from(Buffer.from(line.value, 'hex')));
+    }
+  };
+}
+
+let transport = restart();
+try {
+  await Promise.race([once(server.stdout, 'data'), once(server, 'exit').then(() => {
+    throw new Error('Vendor server exited');
+  })]);
+  browser = await chromium.launch({ executablePath: chrome, headless: true });
+  const page = await browser.newPage({ serviceWorkers: 'block' });
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin
+    ? route.continue() : route.abort());
+  await page.exposeFunction('boardCommand', command => {
+    rpc = rpc.then(async () => {
+      if (command === 'reset') {
+        child.stdin.end();
+        const [code] = await closed;
+        if (code) throw new Error('Virtual controller failed before the simulated restart');
+        transport = restart();
+        return [];
+      }
+      return transport(command);
+    });
+    return rpc;
+  });
+  await page.addInitScript(() => {
+    const usb = new EventTarget();
+    usb.getDevices = async () => [];
+    Object.defineProperty(navigator, 'usb', { value: usb, configurable: true });
+  });
+  await page.goto(origin, { waitUntil: 'domcontentloaded' });
+  const results = await page.evaluate(async () => {
+    const { device } = await import('/src/device/hoja-device.js');
+    const { createBackup, parseBackup, planRestore, applyRestore } = await import('/src/sections/backup/backup.js');
+    const { LAYOUT } = await import('/src/device/struct.js');
+    const checks = [];
+    let replies = [];
+    const run = async command => replies.push(...await globalThis.boardCommand(command));
+    const check = (condition, label) => {
+      if (!condition) throw new Error(label);
+      checks.push(label);
+    };
+    const usb = {
+      vendorId: 0x2e8a, productId: 0x10dd, productName: 'GCU 1',
+      configuration: { interfaces: [{ interfaceNumber: 1, alternates: [{
+        interfaceClass: 255, interfaceSubclass: 0, endpoints: [
+          { endpointNumber: 2, direction: 'in', type: 'bulk' },
+          { endpointNumber: 2, direction: 'out', type: 'bulk' },
+        ],
+      }] }] },
+      async open() { this.opened = true; },
+      async close() { this.opened = false; },
+      async selectConfiguration() {},
+      async claimInterface() {},
+      async releaseInterface() {},
+      async transferOut(endpoint, bytes) {
+        if (endpoint !== 2) throw new Error('Wrong OUT endpoint');
+        await run('R ' + Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join(''));
+        return { status: 'ok', bytesWritten: bytes.byteLength };
+      },
+      async transferIn(endpoint) {
+        if (endpoint !== 2) throw new Error('Wrong IN endpoint');
+        while (this.opened && !replies.length) {
+          await new Promise(resolve => setTimeout(resolve, 4));
+          if (this.opened) await run('T');
+        }
+        if (!this.opened) throw new Error('Emulated disconnect');
+        return { status: 'ok', data: new DataView(Uint8Array.from(replies.shift()).buffer) };
+      },
+    };
+    async function powerCycle() {
+      await device.disconnect();
+      await run('reset');
+      replies = [];
+      await device.open(usb);
+    }
+    async function setDeadzone(value) {
+      device.config.analog.l_deadzone = value;
+      await device.sendBlock('analog', device.config.analog.buffer.slice());
+    }
+    await device.open(usb);
+    check(!device.missing.config.length && !device.missing.static.length &&
+      device.static.bluetooth.external_version_number === 0xb005, 'Actual app synchronized all 17 blocks with production handlers');
+    const legacy = device.config.gamepad.gamepad_default_mode;
+    check(legacy !== 255 && device.config.gamepad.gamepad_default_wireless === legacy &&
+      [...device.config.imu.imu_gyro_sensitivity].join() === '105,131,96',
+      'Production default-mode split and gyro version migration');
+
+    await setDeadzone(137);
+    check(await device.save(), 'Actual app received the firmware save acknowledgement');
+    await powerCycle();
+    check(device.config.analog.l_deadzone === 137, 'Saved setting survived restart in a fresh process');
+
+    check(await device.renameProfile(1, 'Arcade') === 'Arcade' &&
+      await device.copyProfile(0, 1) && await device.switchProfile(1), 'Production profile rename, copy and switch');
+    await powerCycle();
+    const profiles = await device.readProfiles();
+    check(profiles.active === 1 && profiles.names[1] === 'Arcade', 'Selected profile and name persisted');
+
+    const field = LAYOUT.enums.mapper_input_code_t;
+    const trigger = Object.entries(field ?? {}).find(([name]) => name.endsWith('LT_ANALOG'))?.[1];
+    // The app's hover command packs an operation in the high two bits, with 0x3f meaning all.
+    check((await device.sendConfigCommand('hover', 0x7f)).status, 'Production trigger calibration starts');
+    await run('H 100 200');
+    await run('H 3800 3900');
+    check((await device.sendConfigCommand('hover', 0)).status, 'Production trigger calibration stops');
+    await device.requestBlock('hover');
+    const ranges = device.config.hover.config;
+    check(ranges.some(range => range.min === 100 && range.max === 3800) &&
+      ranges.some(range => range.min === 200 && range.max === 3900) &&
+      !(await device.sendConfigCommand('hover', 0x7e)).status, 'Trigger calibration ranges and invalid channel rejection');
+    if (typeof trigger === 'number') check(ranges[trigger].min === 100, 'Left trigger calibration stored in its proper slot');
+
+    check((await device.sendConfigCommand('analog', 'CALIBRATE_START')).status, 'Production stick calibration starts');
+    await run('S 2058 2031 2070 2020');
+    check((await device.sendConfigCommand('analog', 'CALIBRATE_STOP')).status, 'Production stick calibration stops');
+    await device.requestBlock('analog');
+    check(device.config.analog.lx_center === 2058 && device.config.analog.ry_center === 2020,
+      'Stick centers from modeled samples');
+
+    const imuCalibrate = async () => {
+      const result = device.sendConfigCommand('imu', 'CALIBRATE_START');
+      await new Promise(resolve => setTimeout(resolve, 30));
+      await run('I');
+      return (await result).status;
+    };
+    check(await imuCalibrate(), 'Production dual-IMU calibration completes with modeled samples');
+    await device.requestBlock('imu');
+    check([...device.config.imu.imu_a_gyro_offsets].join() === '12,-7,4' &&
+      [...device.config.imu.imu_b_gyro_offsets].join() === '13,-7,4', 'Both IMU biases match modeled samples');
+    await run('E 1');
+    check(!(await imuCalibrate()), 'IMU read failures return a failed calibration');
+    await run('E 0');
+    await device.requestBlock('imu');
+    check([...device.config.imu.imu_a_gyro_offsets].join() === '12,-7,4', 'Failed calibration preserves previous offsets');
+
+    const session = { config: device.config, info: { name: 'GCU 1', fwVersion: 1798029733 },
+      commit: (block, options) => device.sendBlock(block, options.bytes), save: () => device.save() };
+    const backup = parseBackup(JSON.stringify(await createBackup(session)));
+    await setDeadzone(211);
+    const restore = await planRestore(backup, session, { calibration: true });
+    check(await applyRestore(restore, session), 'Official backup restore persists through production settings handlers');
+    await powerCycle();
+    check(device.config.analog.l_deadzone === 137 && device.config.analog.lx_center === 2058,
+      'Restored settings and calibration survive restart');
+
+    await setDeadzone(211);
+    await run('F 64');
+    check(!(await device.save()), 'Exhausted flash retries return failure to the official app');
+    await powerCycle();
+    check(device.config.analog.l_deadzone === 137, 'Torn records leave the prior settings readable');
+
+    for (let sample = 0; sample < 64; sample++) {
+      await setDeadzone(120 + sample);
+      if (!await device.save()) throw new Error('Sustained save failed at iteration ' + sample);
+    }
+    await powerCycle();
+    check(device.config.analog.l_deadzone === 183, '64 successful saves across record-pool wrap and restart');
+    await device.disconnect();
+    return checks;
+  });
+  for (const check of results) console.log('PASS ' + check);
+} finally {
+  if (browser) await browser.close();
+  child.stdin.end();
+  const [exitCode] = await closed;
+  server.kill();
+  await rm(temporary, { recursive: true, force: true });
+  if (exitCode) process.exitCode = 1;
+}

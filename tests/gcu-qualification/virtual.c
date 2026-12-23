@@ -1,0 +1,242 @@
+/* USB and flash boundaries for a stateful host build of the firmware settings handlers. */
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "hardware/flash.h"
+#include "hoja.h"
+#include "input/imu.h"
+#include "input/hover.h"
+#include "usb/webusb.h"
+#include "utilities/settings.h"
+#include "utilities/profiles.h"
+#include "utilities/boot.h"
+
+uint8_t virtual_flash[PICO_FLASH_SIZE_BYTES];
+static const char *flash_path;
+static int write_limit = -1;
+static unsigned writes;
+static uint8_t legacy_page[FLASH_SECTOR_SIZE];
+static core_params_s core_params = {.transport_type = GAMEPAD_TRANSPORT_USB};
+static uint16_t left_trigger, right_trigger;
+static uint16_t sticks[4] = {2048, 2048, 2048, 2048};
+static uint64_t simulated_time;
+static bool imu_read_fails;
+
+static deviceInfoStatic_s device = {
+    .name = "GCU 1", .maker = "HHL", .fw_version = 1798029733,
+    .manifest_url = "https://raw.githubusercontent.com/HandHeldLegend/hoja-device-fw/main/builds/gcu_1/manifest.json",
+    .firmware_url = "https://raw.githubusercontent.com/HandHeldLegend/hoja-device-fw/main/builds/gcu_1/gcu_1.uf2",
+};
+static bluetoothInfoStatic_s radio = {
+    .part_number = "ESP32 HCI", .external_update_supported = 1, .external_version_number = 0xb005,
+    .bluetooth_bdr_supported = 1, .bluetooth_ble_supported = 1,
+};
+inputInfoStatic_s input_static;
+analogInfoStatic_s analog_static = {.axis_lx = 1, .axis_ly = 1, .axis_rx = 1, .axis_ry = 1};
+static hapticInfoStatic_s haptic;
+static imuInfoStatic_s imu;
+static batteryInfoStatic_s battery;
+static rgbInfoStatic_s rgb;
+
+static void save_flash(uint32_t offset)
+{
+    FILE *file = fopen(flash_path, "r+b");
+    if (file)
+    {
+        assert(fseek(file, offset, SEEK_SET) == 0);
+        assert(fwrite(virtual_flash + offset, 1, FLASH_SECTOR_SIZE, file) == FLASH_SECTOR_SIZE);
+    }
+    else
+    {
+        file = fopen(flash_path, "wb");
+        assert(file);
+        assert(fwrite(virtual_flash, 1, sizeof(virtual_flash), file) == sizeof(virtual_flash));
+    }
+    assert(fclose(file) == 0);
+}
+
+bool flash_hal_write_sector(uint32_t offset, const uint8_t *data, uint32_t len, uint32_t lockout)
+{
+    assert(lockout && offset % FLASH_SECTOR_SIZE == 0 && len == FLASH_SECTOR_SIZE);
+    assert(offset <= sizeof(virtual_flash) - len);
+    memset(virtual_flash + offset, 0xff, len);
+    size_t programmed = write_limit >= 0 && (uint32_t)write_limit < len ? (uint32_t)write_limit : len;
+    memcpy(virtual_flash + offset, data, programmed);
+    ++writes;
+    save_flash(offset);
+    return programmed == len;
+}
+
+bool flash_hal_read(uint8_t *data, uint32_t size, uint32_t page)
+{
+    assert(page == 0 && size <= sizeof(legacy_page));
+    memcpy(data, legacy_page, size);
+    return true;
+}
+
+bool flash_hal_write(uint8_t *data, uint32_t size, uint32_t page)
+{
+    assert(page == 0 && size <= sizeof(legacy_page));
+    memcpy(legacy_page, data, size);
+    return true;
+}
+
+bool hhl_tusb_webusb_report_send(const uint8_t *data, uint16_t size)
+{
+    assert(size <= 64);
+    for (uint16_t i = 0; i < size; i++)
+        printf("%02x", data[i]);
+    putchar('\n');
+    return true;
+}
+
+bool static_config_block_bytes(static_block_t block, uint8_t **data, uint32_t *size)
+{
+    struct { void *data; uint32_t size; } blocks[] = {
+        {&device, sizeof(device)}, {&input_static, sizeof(input_static)},
+        {&analog_static, sizeof(analog_static)}, {&haptic, sizeof(haptic)}, {&imu, sizeof(imu)},
+        {&battery, sizeof(battery)}, {&radio, sizeof(radio)}, {&rgb, sizeof(rgb)},
+    };
+    if ((unsigned)block >= sizeof(blocks) / sizeof(blocks[0])) return false;
+    *data = blocks[block].data;
+    *size = blocks[block].size;
+    return true;
+}
+
+void static_config_read_block(static_block_t block, setting_callback_t callback)
+{
+    uint8_t *bytes;
+    uint32_t size;
+    if (!static_config_block_bytes(block, &bytes, &size)) return;
+    for (uint32_t offset = 0; offset < size; offset += 32)
+    {
+        uint8_t packet[36] = {WEBUSB_ID_READ_STATIC_BLOCK, block,
+            (uint8_t)(size - offset < 32 ? size - offset : 32), (uint8_t)(offset / 32)};
+        memcpy(packet + 4, bytes + offset, packet[2]);
+        callback(packet, packet[2] + 4);
+    }
+    uint8_t done[] = {WEBUSB_ID_READ_STATIC_BLOCK, block, 0, 255};
+    callback(done, sizeof(done));
+}
+
+void cb_hoja_read_joystick(uint16_t *out) { memcpy(out, sticks, sizeof(sticks)); }
+uint8_t imu_driver_channel_count(void) { return 2; }
+bool imu_driver_read(uint8_t channel, imu_data_s *out)
+{
+    *out = (imu_data_s){.gx = 12 + channel, .gy = -7, .gz = 4, .az = 4096};
+    return !imu_read_fails;
+}
+void rgb_clear_pulsing(void) {}
+void sys_hal_sleep_ms(uint32_t ms) { simulated_time += (uint64_t)ms * 1000; }
+void rgb_set_pulsing(rgb_s color) { (void)color; }
+
+void cb_hoja_read_input(mapper_input_s *input)
+{
+    input->inputs[INPUT_CODE_LT_ANALOG] = left_trigger;
+    input->inputs[INPUT_CODE_RT_ANALOG] = right_trigger;
+}
+
+bool hhl_tusb_webusb_report_ready_blocking(int timeout) { (void)timeout; return true; }
+void mapper_app_heard(void) {}
+void mapper_webusb_remap_preview_end(void) {}
+void mapper_hold_game_inputs(bool hold) { (void)hold; }
+bool mapper_game_inputs_held(void) { return false; }
+void mapper_init(void) {}
+bool haptics_init(void) { return true; }
+void rgb_init(int mode, int brightness) { (void)mode; (void)brightness; }
+void anm_authentic_refresh(void) {}
+uint32_t sys_hal_core_num(void) { return 1; }
+uint32_t sys_hal_irq_save(void) { return 0; }
+void sys_hal_irq_restore(uint32_t state) { (void)state; }
+uint32_t sys_hal_random(void) { return 0x42; }
+uint64_t sys_hal_now_us(void) { return simulated_time; }
+void sys_hal_reboot(void) {}
+void sys_hal_bootloader(void) {}
+void sys_hal_rom_bootloader(void) {}
+void boot_set_memory(boot_memory_s *memory) { (void)memory; }
+bool hoja_request_usb_mode(core_reportformat_t format) { (void)format; return false; }
+bool transport_dongle_forget(void) { return false; }
+bool transport_bt_forget_host(core_reportformat_t format) { (void)format; return false; }
+void battery_get_status(battery_status_s *status) { *status = (battery_status_s){.plugged = true}; }
+core_params_s *core_current_params(void) { return &core_params; }
+core_reportformat_t core_current_reportformat(void) { return CORE_REPORTFORMAT_SWPRO; }
+uint32_t tasks_sent_count(void) { return 0; }
+void macro_tourney_set(bool enabled) { (void)enabled; }
+bool macro_tourney_check(void) { return false; }
+void mapper_config_command(uint8_t cmd, webreport_cmd_confirm_t cb) { cb(CFG_BLOCK_INPUT, cmd, false, NULL, 0); }
+void haptic_config_cmd(haptic_cmd_t cmd, webreport_cmd_confirm_t cb) { cb(CFG_BLOCK_HAPTIC, cmd, false, NULL, 0); }
+
+static void packet(char *line)
+{
+    size_t length = strcspn(line, "\n");
+    assert(length <= 128 && length % 2 == 0);
+    uint8_t bytes[64];
+    for (size_t i = 0; i < length / 2; i++)
+    {
+        unsigned value;
+        assert(sscanf(line + 2 * i, "%2x", &value) == 1);
+        bytes[i] = value;
+    }
+    webusb_command_handler(bytes, length / 2);
+}
+
+int main(int argc, char **argv)
+{
+    assert(argc == 2);
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    flash_path = argv[1];
+    memset(virtual_flash, 0xff, sizeof(virtual_flash));
+    FILE *file = fopen(flash_path, "rb");
+    if (file)
+    {
+        assert(fread(virtual_flash, 1, sizeof(virtual_flash), file) == sizeof(virtual_flash));
+        fclose(file);
+    }
+
+    settings_live_s factory = {0};
+    gamepadConfig_s *old = (void *)factory.gamepad_configuration_block;
+    old->gamepad_config_version = CFG_BLOCK_GAMEPAD_VERSION;
+    old->gamepad_default_mode = CORE_REPORTFORMAT_SINPUT;
+    old->gamepad_mac_address[0] = 2;
+    imuConfig_s *legacy_imu = (void *)factory.imu_configuration_block;
+    legacy_imu->imu_config_version = 0x13;
+    legacy_imu->imu_gyro_sensitivity[0] = 120;
+    legacy_imu->imu_gyro_sensitivity[1] = 150;
+    legacy_imu->imu_gyro_sensitivity[2] = 110;
+    memcpy(legacy_page, &factory, sizeof(factory));
+    input_static.input_info[INPUT_CODE_LT_ANALOG].input_type = MAPPER_INPUT_TYPE_HOVER;
+    input_static.input_info[INPUT_CODE_RT_ANALOG].input_type = MAPPER_INPUT_TYPE_HOVER;
+    settings_init();
+    hover_init();
+    analog_init();
+    for (unsigned i = 0; i < 16; i++) profiles_task(i * PROFILES_TASK_INTERVAL_US);
+
+    char line[160];
+    uint64_t time = 0;
+    while (fgets(line, sizeof(line), stdin))
+    {
+        switch (line[0])
+        {
+            case 'R': packet(line + 2); break;
+            case 'T': profiles_task((time += PROFILES_TASK_INTERVAL_US)); break;
+            case 'H':
+                assert(sscanf(line + 2, "%hu %hu", &left_trigger, &right_trigger) == 2);
+                hover_task(++simulated_time);
+                break;
+            case 'S':
+                assert(sscanf(line + 2, "%hu %hu %hu %hu", &sticks[0], &sticks[1], &sticks[2], &sticks[3]) == 4);
+                for (unsigned i = 0; i < 32; i++) analog_task(simulated_time += 1000);
+                break;
+            case 'E': imu_read_fails = atoi(line + 2) != 0; break;
+            case 'I':
+                for (unsigned i = 0; i < 2100; i++) imu_task(simulated_time += 4000);
+                break;
+            case 'F': write_limit = atoi(line + 2); break;
+            case 'W': printf("writes %u\n", writes); break;
+            default: abort();
+        }
+        puts(".");
+    }
+}

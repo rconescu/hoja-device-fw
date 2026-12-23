@@ -14,9 +14,22 @@ The launcher bundles Apple Silicon Python, USB and serial tools. It uses the onb
 
 ## Check both recovery paths before installing experimental firmware
 
+Choose **9** for a guided preflight without flash writes. The launcher checks the original version pair
+and the private calibration archive, then guides you through both hardware ROM routes and back to
+normal mode. The steps below describe what it does.
+
 1. Plug in the R4K. Hold **SW15**, tap **SW14**, and release **SW15**. Finder should show **RPI-RP2**. Choose **1** and verify the launcher sees the ROM and drive. BOOTSEL identifies the chip family. Use your PCB button sequence to identify the board.
 2. Hold **SW16** continuously. Choose **2** and confirm the RAM-only helper. Keep holding **SW16** until RPI-RP2 disappears. You can hold SW16 through the next menu step. The helper is loaded into RAM and affects the mux and reset pins temporarily.
 3. Choose **3** to ask the ESP32 ROM for its flash ID. A successful result includes an ESP32 chip and a detected flash ID. Release SW16 after this check. Stop before deploying the candidate if either ROM check fails. Tap **SW14** or unplug and reconnect normally to return to application mode.
+
+## Install the integrated candidate
+
+From the integrated package, choose **10** when ready for controlled physical evaluation. This mode
+includes the recovery preflight. It verifies the original firmware and backup, probes the ESP32 ROM,
+then asks separately before writing the stock B005 radio and the candidate RP2040. If radio
+verification fails, the launcher stops before the candidate UF2. After the RP2040 ROM drive detaches,
+reconnect normally and confirm the candidate version printed by the launcher and radio **0xB005**
+in HHL Gamepad Config. The separate recovery-only package continues to offer the original version pair.
 
 ## Recover from a failed or interrupted update
 

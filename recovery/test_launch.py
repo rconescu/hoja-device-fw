@@ -1,0 +1,60 @@
+"""Exercise the packaged launcher's decisions without opening a physical port."""
+
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import launch
+
+
+class GuidedRecoveryTest(unittest.TestCase):
+    @patch("builtins.input", return_value="")
+    @patch.object(launch, "original_status")
+    @patch.object(launch, "load_verified_backup")
+    @patch.object(launch, "copy_uf2")
+    @patch.object(launch, "radio_port", return_value="usb")
+    @patch.object(launch, "radio")
+    @patch.object(launch, "calibration")
+    def test_preflight_never_asks_for_flash(self, calibration, radio, port, copy,
+                                             calibration_archive, status, user_input):
+        launch.preflight()
+        radio.assert_called_once_with("usb", "--probe")
+        self.assertEqual(status.call_count, 2)
+        self.assertEqual(copy.call_args.args[0].name, "gcu-r4k-radio-recovery.uf2")
+        calibration.assert_called_once_with(False)
+        calibration_archive.assert_called_once()
+
+    def test_install_cancel_stops_before_write(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "rp2040"
+            target.mkdir()
+            (target / "gcu_1.uf2").touch()
+            (target / "manifest.json").write_text('{"fw_version":1798031577}')
+            with (patch.object(launch, "ROOT", root),
+                  patch.object(launch, "check_recovery_routes", return_value="usb"),
+                  patch("builtins.input", return_value="NO"),
+                  patch.object(launch, "radio") as radio,
+                  patch.object(launch, "copy_uf2") as copy):
+                with self.assertRaisesRegex(ValueError, "Canceled"):
+                    launch.install_candidate()
+            radio.assert_not_called()
+            copy.assert_not_called()
+
+    def test_radio_failure_never_copies_candidate(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "rp2040"
+            target.mkdir()
+            (target / "gcu_1.uf2").touch()
+            (target / "manifest.json").write_text('{"fw_version":1798031577}')
+            with (patch.object(launch, "ROOT", root),
+                  patch.object(launch, "check_recovery_routes", return_value="usb"),
+                  patch("builtins.input", return_value="YES"),
+                  patch.object(launch, "radio", side_effect=OSError("simulated port loss")) as radio,
+                  patch.object(launch, "copy_uf2") as copy):
+                with self.assertRaisesRegex(OSError, "simulated port loss"):
+                    launch.install_candidate()
+            radio.assert_called_once_with("usb", "--write", "bridge")
+            copy.assert_not_called()

@@ -244,9 +244,9 @@ try {
       const { pico_update_attempt_flash, pico_wipe_user_data } = await import('/src/firmware/picoboot.js');
       const path = location.origin + '/fixture.uf2';
       const expected = new Uint8Array(await (await fetch(location.origin + '/fixture.bin')).arrayBuffer());
-      const flash = new Uint8Array(0x200000);
+      const flash = new Uint8Array(0x100000);
       const appStart = 0x8000;
-      const stageHeader = 0x1ef000;
+      const stageHeader = 0xef000;
       const erase = new Set();
       let pendingWrite = null, pendingRead = null, rebooted = false, failReadback = false;
       flash.set(expected.subarray(0, appStart));
@@ -267,7 +267,7 @@ try {
           data.setUint32(4, flash.length, true);
           data.setUint32(16, appStart, true);
           data.setUint32(20, stageHeader, true);
-          data.setUint32(24, 0x1f0000, true);
+          data.setUint32(24, 0xf0000, true);
           return { status: 'ok', data };
         },
         async transferOut(endpoint, packet) {

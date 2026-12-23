@@ -3,9 +3,9 @@
 
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import time
@@ -40,12 +40,14 @@ def confirm(prompt):
 
 
 def copy_uf2(image, description):
+    verify_kit()
     check_volume(VOLUME)
     confirm(f"Copy the verified {description} to the GCU-R4K?")
     check_volume(VOLUME)
     with image.open("rb") as source, (VOLUME / image.name).open("xb", buffering=0) as target:
-        shutil.copyfileobj(source, target)
-        target.flush()
+        while chunk := source.read(4096):
+            if target.write(chunk) != len(chunk):
+                raise OSError("The RP2040 ROM did not accept the entire UF2 transfer.")
         try:
             os.fsync(target.fileno())
         except OSError:
@@ -108,6 +110,40 @@ def original_status():
         print("Verified original ESP32 baseband 0xA02C.")
 
 
+def check_recovery_routes():
+    original_status()
+    load_verified_backup(BACKUP)
+    print("Private calibration backup verified.")
+    input("Hold SW15, tap SW14, and release SW15. Press Return when RPI-RP2 appears. ")
+    input("Hold SW16 and press Return to prepare the RAM-only helper. Keep holding SW16 through the probe. ")
+    copy_uf2(ROOT / "ram-recovery/gcu-r4k-radio-recovery.uf2", "RAM-only radio helper")
+    port = radio_port()
+    radio(port, "--probe")
+    print("Both ROM recovery paths responded. Release SW16.")
+    return port
+
+
+def preflight():
+    check_recovery_routes()
+    input("Tap SW14 or reconnect normally, then press Return. ")
+    original_status()
+    calibration(False)
+    print("Recovery preflight complete. No flash or settings writes were requested.")
+
+
+def install_candidate():
+    image = ROOT / "rp2040/gcu_1.uf2"
+    if not image.is_file():
+        raise ValueError("Open Recover.command in the integrated package to install the candidate.")
+    version = json.loads((image.parent / "manifest.json").read_text())["fw_version"]
+    port = check_recovery_routes()
+    confirm(f"Install the pinned 0xB005 bridge for controller build {version}?")
+    radio(port, "--write", "bridge")
+    input("Hold SW15, tap SW14, and release SW15. Press Return when RPI-RP2 appears again. ")
+    copy_uf2(image, f"RP2040 candidate build {version}")
+    print(f"Reconnect normally. Before gameplay, confirm RP2040 {version} and ESP32 0xB005 in HHL Gamepad Config.")
+
+
 def calibration(apply):
     values = load_verified_backup(BACKUP)
     with StockUSB() as usb:
@@ -142,14 +178,21 @@ def offline_self_test():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--verify-only", action="store_true", help="Validate the kit without USB access")
-    parser.add_argument("--self-test", action="store_true", help="Load dependencies without enumerating USB")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--verify-only", action="store_true", help="Validate the kit without USB access")
+    mode.add_argument("--self-test", action="store_true", help="Load dependencies without enumerating USB")
+    mode.add_argument("--preflight", action="store_true", help="Guide a recovery check without flash writes")
+    mode.add_argument("--install-candidate", action="store_true", help="Guide a confirmed candidate install")
     options = parser.parse_args()
     verify_kit()
     if options.self_test:
         offline_self_test()
     if options.verify_only or options.self_test:
         return
+    if options.preflight:
+        return preflight()
+    if options.install_candidate:
+        return install_candidate()
     actions = {
         "1": ("Verify RPI-RP2 ROM USB and drive", lambda: check_volume(VOLUME)),
         "2": ("Start the RAM-only radio helper (hold SW16)", lambda: copy_uf2(
@@ -161,7 +204,10 @@ def main():
         "6": ("Verify both original firmware versions", original_status),
         "7": ("Compare calibration", lambda: calibration(False)),
         "8": ("Restore calibration if different", lambda: calibration(True)),
+        "9": ("Check both recovery routes without writing flash", preflight),
     }
+    if (ROOT / "rp2040/gcu_1.uf2").is_file():
+        actions["10"] = ("Install the integrated candidate after preflight", install_candidate)
     print("Read README.md for the recovery path for your situation.")
     while True:
         print()
@@ -178,9 +224,9 @@ def main():
             print(f"Step stopped: {error}", file=sys.stderr)
 
 
-def radio(port, option):
+def radio(port, option, channel="original"):
     # Run the same package guard, exact-port validation and digest checks as the CLI.
-    subprocess.run([sys.executable, "-E", "-s", "-B", str(ROOT / "tools/recover.py"), "radio", "original",
+    subprocess.run([sys.executable, "-E", "-s", "-B", str(ROOT / "tools/recover.py"), "radio", channel,
                     port, option], check=True)
 
 
