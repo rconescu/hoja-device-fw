@@ -18,8 +18,14 @@ PASS Toolchain builds: gcu_1, gcu_2s and progcc_3p. Candidate flash 428,444 B, p
 PASS Packaged workflows: optional SRAM-only helper restricted to SRAM; installer stops on refusal and
      failed radio programming, enforces bridge first, then controller, then running version readback.
      Diagnostics verify old/new static block layouts, input timing, HOME, mismatched versions and chunks.
-PASS Reproducibility and final archives: see the owner-facing Release-SHA256SUMS and source-revisions.json.
+PASS Exact recovery archive: protected radio CLI, shipped USB entry point, CH340 driver and vendor files
+     ran against esp-emu with a partial migration. Flash-ID passed, three original ranges were written
+     and verified, bytes matched the originals, and the recovered ESP32 application booted.
+PASS Reproducibility: a fresh recursive personal fork clone built identical application UF2, BIN and
+     manifest at the fixed epoch, and an independently compiled standby UF2 matched the SRAM artifact.
+     Extracted macOS kits passed self-test in an empty home with network denied. Archive hashes and
+     full source/dependency pins accompany the downloads.
 
-Prior evidence retained: exact-binary ESP32 ROM interrupted update recovery, official HHL wireless migration,
+Prior evidence retained: official HHL wireless migration,
 durable settings and calibration handling, synthetic FLOSS compatibility peer and latency comparisons.
 Target models omit real analogue voltages, standby current, RF, console behavior and physical ROM/mux timing.

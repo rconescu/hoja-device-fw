@@ -30,7 +30,10 @@ def main():
     parser.add_argument("original", type=Path)
     parser.add_argument("bridge_image", type=Path)
     parser.add_argument("--ch340-tools", type=Path, help="Test the packaged direct USB driver with USB fixtures")
+    parser.add_argument("--exact-kit", action="store_true", help="Run the extracted kit's protected radio CLI")
     args = parser.parse_args()
+    if args.exact_kit and not args.ch340_tools:
+        parser.error("--exact-kit requires --ch340-tools from an extracted kit")
     with tempfile.TemporaryDirectory() as temporary:
         disposable = Path(temporary) / "corrupted.bin"
         image = bytearray(args.bridge_image.read_bytes())
@@ -49,16 +52,20 @@ def main():
                 link = [sys.executable, "-E", "-s", "-B", str(fixture), str(args.ch340_tools), str(port)]
             else:
                 link = [sys.executable, "-m", "esptool", "--port", f"socket://127.0.0.1:{port}"]
-            link += common
-            detected = subprocess.check_output(link + ["flash_id"], stderr=subprocess.STDOUT,
+            if args.exact_kit:
+                probe = link + ["--kit-recovery", "--probe"]
+                write = link + ["--kit-recovery", "--write"]
+            else:
+                probe = link + common + ["flash_id"]
+                write = link + common + ["write_flash", "--no-compress", "--flash_mode", "keep",
+                                         "--flash_freq", "keep", "--flash_size", "keep"]
+                for offset, name in [("0x1000", "bootloader.bin"), ("0x8000", "partition-table.bin"),
+                                     ("0x10000", "ESP32.bin")]:
+                    write.extend((offset, str(args.original / name)))
+            detected = subprocess.check_output(probe, stderr=subprocess.STDOUT,
                                                timeout=20, text=True)
             print(detected.strip())
             assert "ESP32" in detected and "Detected flash size: 2MB" in detected
-            write = link + ["write_flash", "--no-compress", "--flash_mode", "keep",
-                            "--flash_freq", "keep", "--flash_size", "keep"]
-            for offset, name in [("0x1000", "bootloader.bin"), ("0x8000", "partition-table.bin"),
-                                 ("0x10000", "ESP32.bin")]:
-                write.extend((offset, str(args.original / name)))
             result = subprocess.run(write, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                     timeout=70, text=True)
             for line in result.stdout.replace("\r", "\n").splitlines():
@@ -84,6 +91,8 @@ def main():
         text = output.decode(errors="replace")
         print("\n".join(line for line in text.splitlines() if "app_main" in line))
         assert "HOJA config set to default OK." in text
+        if args.exact_kit:
+            print("PASS exact archived recovery CLI, USB entry point and bundled tools")
         print("PASS modeled partial migration to ESP ROM restore and exact original app startup")
 
 

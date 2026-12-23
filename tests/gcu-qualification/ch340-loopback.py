@@ -2,7 +2,10 @@
 """Put the real CH340 recovery transport between esptool and emulated ESP ROM."""
 
 import socket
+import runpy
+import subprocess
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -51,8 +54,33 @@ class Device:
         return len(packet)
 
 
-with patch.object(protocol_ch340, "devices", lambda: [Device()]), \
-        patch.object(protocol_ch340.usb.util, "claim_interface"), \
-        patch.object(protocol_ch340.usb.util, "dispose_resources", lambda usb: usb.link.close()):
-    serial.protocol_handler_packages.append("ch340")
-    esptool.main(["--port", "ch340://", *arguments])
+if arguments and arguments[0] == "--kit-recovery":
+    # Run the shipped CLI and intercept its one subprocess boundary. The child
+    # also runs the shipped entry point, with only USB bulk/control simulated.
+    import recover
+
+    _, operation = arguments
+    assert operation in ("--probe", "--write")
+    real_run = subprocess.run
+    wrapper = str(Path(tools) / "esp_usb.py")
+
+    def run(command, **kwargs):
+        assert command[:5] == [sys.executable, "-E", "-s", "-B", wrapper]
+        assert command[command.index("--port") + 1] == "ch340://"
+        return real_run([sys.executable, "-E", "-s", "-B", __file__, tools, port,
+                         "--kit-entry", *command[5:]], **kwargs)
+
+    sys.argv = [str(Path(tools) / "recover.py"), "radio", "original", "usb", operation]
+    with patch.object(recover.subprocess, "run", side_effect=run):
+        recover.main()
+else:
+    with patch.object(protocol_ch340, "devices", lambda: [Device()]), \
+            patch.object(protocol_ch340.usb.util, "claim_interface"), \
+            patch.object(protocol_ch340.usb.util, "dispose_resources", lambda usb: usb.link.close()):
+        if arguments and arguments[0] == "--kit-entry":
+            wrapper = str(Path(tools) / "esp_usb.py")
+            sys.argv = [wrapper, *arguments[1:]]
+            runpy.run_path(wrapper, run_name="__main__")
+        else:
+            serial.protocol_handler_packages.append("ch340")
+            esptool.main(["--port", "ch340://", *arguments])
