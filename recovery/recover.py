@@ -74,7 +74,12 @@ def verify(root):
 def radio_command(root, port, channel):
     folder, app = CHANNELS[channel]
     bootloader, partitions = (root / folder / name for name in IMAGES)
-    return [sys.executable, "-m", "esptool", "--chip", "esp32", "--port", port,
+    if port == "usb":
+        executable = [sys.executable, "-E", "-s", "-B", str(root / "tools/esp_usb.py")]
+        port = "ch340://"
+    else:
+        executable = [sys.executable, "-m", "esptool"]
+    return executable + ["--chip", "esp32", "--port", port,
             "--baud", "115200", "--before", "no_reset", "--after", "no_reset", "--no-stub",
             "write_flash", "--no-compress", "--flash_mode", "keep", "--flash_freq", "keep",
             "--flash_size", "keep", "0x1000", str(bootloader), "0x8000", str(partitions),
@@ -87,7 +92,7 @@ def main():
     commands.add_parser("verify")
     radio = commands.add_parser("radio")
     radio.add_argument("channel", choices=CHANNELS)
-    radio.add_argument("port", help="Exact macOS /dev/cu.* port of the R4K's CH340")
+    radio.add_argument("port", help="Exact macOS /dev/cu.* port of the R4K's CH340, or usb for direct USB")
     operation = radio.add_mutually_exclusive_group()
     operation.add_argument("--probe", action="store_true", help="Read the flash ID through ROM")
     operation.add_argument("--write", action="store_true", help="Apply the verified radio images")
@@ -95,14 +100,14 @@ def main():
     print(f"Verified {verify(ROOT)} package files.", flush=True)
     if args.action != "radio":
         return
-    if not re.fullmatch(r"/dev/cu\.[A-Za-z0-9._-]+", args.port):
+    if args.port != "usb" and not re.fullmatch(r"/dev/cu\.[A-Za-z0-9._-]+", args.port):
         raise ValueError("Use the R4K's exact /dev/cu.* port")
     if not (args.write or args.probe):
         print(f"Plan: write the {args.channel} bootloader, partition table and application to {args.port}.")
         return
 
     from serial.tools import list_ports
-    if not any(port.device == args.port and port.vid == 0x1A86 and port.pid in (0x7522, 0x7523)
+    if args.port != "usb" and not any(port.device == args.port and port.vid == 0x1A86 and port.pid in (0x7522, 0x7523)
                for port in list_ports.comports()):
         raise ValueError("The selected port is not a recognized WCH USB-serial interface")
     command = radio_command(ROOT, args.port, args.channel)

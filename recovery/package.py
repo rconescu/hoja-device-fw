@@ -75,7 +75,10 @@ def add_macos_runtime(root, runtime):
                     "esptool==4.14.0", "pyusb==1.3.1"], check=True)
     shutil.rmtree(root / "wheels")
     shutil.copy2(SOURCE / "recovery/Recover.command", root)
-    shutil.copy2(SOURCE / "recovery/launch.py", root / "tools")
+    for name in ("launch.py", "esp_usb.py"):
+        shutil.copy2(SOURCE / "recovery" / name, root / "tools")
+    shutil.copytree(SOURCE / "recovery/ch340", root / "tools/ch340",
+                    ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copy2(SOURCE / "docs/qualification/recovery-owner.md", root / "README.md")
 
 

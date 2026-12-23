@@ -1,9 +1,11 @@
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { once } from 'node:events';
 import { pathToFileURL } from 'node:url';
 
-const [checkout, playwright, chrome, buildVersion = "1798029733"] = process.argv.slice(2);
+const [checkout, playwright, chrome, buildVersion = "1798029733", candidate] = process.argv.slice(2);
 const { chromium } = await import(pathToFileURL(playwright));
 const reservation = createServer().listen(0, '127.0.0.1');
 await once(reservation, 'listening');
@@ -18,9 +20,18 @@ try {
   })]);
   browser = await chromium.launch({ executablePath: chrome, headless: true });
   const page = await browser.newPage({ serviceWorkers: 'block' });
+  await page.addInitScript(() => {
+    const usb = new EventTarget();
+    usb.getDevices = async () => [];
+    Object.defineProperty(navigator, 'usb', { value: usb, configurable: true });
+  });
+  const image = candidate && JSON.parse(readFileSync(join(candidate, 'manifest.json'), 'utf8'));
   const manifest = 'https://raw.githubusercontent.com/HandHeldLegend/hoja-device-fw/main/builds/gcu_1/manifest.json';
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
+    if (image && url.origin === origin && ['/fixture.bin', '/fixture.uf2'].includes(url.pathname)) {
+      return route.fulfill({ body: readFileSync(join(candidate, 'gcu_1' + url.pathname.slice(8))) });
+    }
     if (url.href === manifest) {
       return route.fulfill({
         json: { fw_version: Number(buildVersion) + 1 },
@@ -228,6 +239,105 @@ try {
     return checks;
   }, { buildVersion: Number(buildVersion), manifest });
   console.log(results.map(check => 'PASS ' + check).join('\n'));
+  if (image) {
+    const updates = await page.evaluate(async checksum => {
+      const { pico_update_attempt_flash, pico_wipe_user_data } = await import('/src/firmware/picoboot.js');
+      const path = location.origin + '/fixture.uf2';
+      const expected = new Uint8Array(await (await fetch(location.origin + '/fixture.bin')).arrayBuffer());
+      const flash = new Uint8Array(0x200000);
+      const appStart = 0x8000;
+      const stageHeader = 0x1ef000;
+      const erase = new Set();
+      let pendingWrite = null, pendingRead = null, rebooted = false, failReadback = false;
+      flash.set(expected.subarray(0, appStart));
+      const interfaceInfo = { interfaceNumber: 1, alternate: { interfaceClass: 255,
+        endpoints: [{ direction: 'out', endpointNumber: 1 }, { direction: 'in', endpointNumber: 2 }] } };
+      const boot = {
+        vendorId: 0x2e8a, productId: 0x10c6, deviceVersionMajor: 0xb0,
+        configurations: [{ configurationValue: 1, interfaces: [interfaceInfo] }],
+        async open() { this.opened = true; },
+        async close() { this.opened = false; },
+        async selectConfiguration() {},
+        async claimInterface() {},
+        async releaseInterface() {},
+        async controlTransferIn(request, count) {
+          if (request.request !== 0x49 || count !== 28) throw new Error('Unexpected layout request');
+          const data = new DataView(new ArrayBuffer(28));
+          data.setUint8(0, 1);
+          data.setUint32(4, flash.length, true);
+          data.setUint32(16, appStart, true);
+          data.setUint32(20, stageHeader, true);
+          data.setUint32(24, 0x1f0000, true);
+          return { status: 'ok', data };
+        },
+        async transferOut(endpoint, packet) {
+          if (endpoint !== 1) throw new Error('Wrong PICOBOOT OUT endpoint');
+          if (pendingWrite !== null) {
+            if (packet.length !== 4096) throw new Error('Wrong PICOBOOT sector size');
+            flash.set(packet, pendingWrite);
+            pendingWrite = null;
+          } else if (packet.length !== 0) {
+            const command = new DataView(packet.buffer, packet.byteOffset, packet.byteLength);
+            if (packet.length !== 32 || command.getUint32(0, true) !== 0x431fd10b) {
+              throw new Error('Bad PICOBOOT command');
+            }
+            const op = command.getUint8(8);
+            const address = command.getUint32(16, true) - 0x10000000;
+            const length = command.getUint32(20, true);
+            if (op === 3 || op === 5 || op === 0x84) {
+              if (address < 0 || length <= 0 || address + length > flash.length) {
+                throw new Error('Bad PICOBOOT range');
+              }
+            }
+            if (op === 3) {
+              if (address < appStart || length !== 4096) throw new Error('Erase outside app/user flash');
+              flash.fill(255, address, address + length);
+              erase.add(address);
+            } else if (op === 5) {
+              if (!erase.has(address) || length !== 4096) throw new Error('Write without erase');
+              pendingWrite = address;
+            } else if (op === 0x84) {
+              pendingRead = flash.slice(address, address + length);
+              if (failReadback && address >= appStart) pendingRead[0] ^= 1;
+            } else if (op === 2) rebooted = true;
+            else if (op !== 1 && op !== 6) throw new Error('Unexpected PICOBOOT command ' + op);
+          }
+          return { status: 'ok', bytesWritten: packet.length };
+        },
+        async transferIn(endpoint, size) {
+          if (endpoint !== 2) throw new Error('Wrong PICOBOOT IN endpoint');
+          const reply = pendingRead ?? new Uint8Array(0);
+          if (pendingRead && reply.length !== size) throw new Error('Invalid readback size');
+          pendingRead = null;
+          return { status: 'ok', data: new DataView(reply.buffer) };
+        },
+      };
+      navigator.usb.getDevices = async () => [boot];
+      const options = { allowRequestDevice: false };
+      const good = await pico_update_attempt_flash(path, checksum, options);
+      if (!good || !rebooted || !expected.every((byte, offset) => byte === flash[offset])) {
+        throw new Error('PICOBOOT candidate update/readback/reboot');
+      }
+      failReadback = true;
+      rebooted = false;
+      if (await pico_update_attempt_flash(path, checksum, options) !== false || rebooted) {
+        throw new Error('Corrupt readback should stop the updater before reboot');
+      }
+      const application = flash.slice(0, stageHeader);
+      erase.clear();
+      if (await pico_wipe_user_data(options) !== 'wiped' || erase.size !== 17 ||
+          !application.every((byte, offset) => byte === flash[offset]) ||
+          !flash.subarray(stageHeader).every(byte => byte === 255)) {
+        throw new Error('Start fresh must erase user sectors and preserve the application');
+      }
+      return [
+        'Official updater wrote, read back and rebooted the exact candidate image in a PICOBOOT fixture',
+        'Official updater stopped before reboot on corrupted application readback',
+        'Official Start fresh erased only the modeled user and stage-header sectors',
+      ];
+    }, image.checksum);
+    console.log(updates.map(check => 'PASS ' + check).join('\n'));
+  }
 } finally {
   if (browser) await browser.close();
   server.kill();

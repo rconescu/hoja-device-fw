@@ -12,20 +12,11 @@ import time
 
 from calibration import BLOCKS, StockUSB, check_firmware, load_backup, read_block, restore, READ_STATIC
 from recover import ROOT, verify
+from ch340.protocol_ch340 import devices, usb_backend
 
 VOLUME = Path("/Volumes/RPI-RP2")
 ROM_DEVICE = 0x0003
 BACKUP = ROOT.parent / "Private Calibration"
-
-
-def usb_backend():
-    import usb.backend.libusb1
-
-    backend = usb.backend.libusb1.get_backend(
-        find_library=lambda _: str(ROOT / "tools/libusb-1.0.0.dylib"))
-    if backend is None:
-        raise ValueError("The bundled macOS USB library could not be loaded")
-    return backend
 
 
 def check_volume(volume):
@@ -75,9 +66,12 @@ def radio_port():
 
     ports = [entry.device for entry in list_ports.comports()
              if entry.vid == 0x1A86 and entry.pid in (0x7522, 0x7523)]
-    if len(ports) != 1:
-        raise ValueError("Connect the GCU-R4K ROM serial port and unplug other CH340 adapters.")
-    return ports[0]
+    if len(ports) == 1:
+        return ports[0]
+    if ports or len(devices()) != 1:
+        raise ValueError("Connect the GCU-R4K ROM interface and unplug other CH340 adapters.")
+    print("Using the onboard CH340 directly over USB.")
+    return "usb"
 
 
 def run_radio():

@@ -10,13 +10,13 @@ You need a USB data cable and access to the board buttons. **SW14** and **SW15**
 2. Double-click **Recover.command** in the extracted folder. You can also drag it into Terminal and press Return. The launcher verifies SHA-256 checksums before showing the menu. If verification fails, use an intact copy of the kit.
 3. Close HHL Gamepad Config. Disconnect unrelated Pico boards and USB serial adapters. Choose a menu operation. Firmware restores and calibration writes ask for **YES**.
 
-The launcher bundles Apple Silicon Python, USB and serial tools. It works offline without Codex, Homebrew or a development checkout.
+The launcher bundles Apple Silicon Python, USB and serial tools. It uses the onboard CH340 directly over USB if macOS does not expose a serial port. It works offline without Codex, Homebrew or a development checkout.
 
 ## Check both recovery paths before installing experimental firmware
 
 1. Plug in the R4K. Hold **SW15**, tap **SW14**, and release **SW15**. Finder should show **RPI-RP2**. Choose **1** and verify the launcher sees the ROM and drive. BOOTSEL identifies the chip family. Use your PCB button sequence to identify the board.
-2. Hold **SW16** continuously. Choose **2** and confirm the RAM-only helper. Keep holding **SW16** until RPI-RP2 disappears and the USB serial device appears, then release it. The helper is loaded into RAM and affects the mux and reset pins temporarily.
-3. Choose **3** to ask the ESP32 ROM for its flash ID. A successful result includes an ESP32 chip and a detected flash ID. Stop before deploying the candidate if either ROM check fails. Tap **SW14** or unplug and reconnect normally to return to application mode.
+2. Hold **SW16** continuously. Choose **2** and confirm the RAM-only helper. Keep holding **SW16** until RPI-RP2 disappears. You can hold SW16 through the next menu step. The helper is loaded into RAM and affects the mux and reset pins temporarily.
+3. Choose **3** to ask the ESP32 ROM for its flash ID. A successful result includes an ESP32 chip and a detected flash ID. Release SW16 after this check. Stop before deploying the candidate if either ROM check fails. Tap **SW14** or unplug and reconnect normally to return to application mode.
 
 ## Recover from a failed or interrupted update
 
@@ -34,7 +34,7 @@ The radio restore writes the original bootloader, partition table and app and ch
 
 - **No RPI-RP2 drive.** Try a direct port and a USB data cable. Confirm you are holding SW15 during SW14 reset. If Finder and option **1** still see nothing, stop for board service. SWD needs verified contact points and a 3.3 V probe.
 - **RPI-RP2 disappeared after a copy.** This is expected. After the RAM helper, choose **3**. After the stock application, reconnect normally and choose **6**.
-- **CH340 never appears or flash ID fails.** Re-enter RPI-RP2 and hold SW16 through the USB transition. Unplug other CH340 adapters. Check macOS USB accessory approval if prompted.
+- **CH340 never appears or flash ID fails.** Re-enter RPI-RP2 and hold SW16 through the USB transition. Unplug other CH340 adapters. Check macOS USB accessory approval if prompted. The direct USB route does not need a device in the list of macOS serial ports.
 - **RAM helper path fails and RPI-RP2 works.** Use **5** to restore original RP2040 first. Disconnect USB. Hold **ZR + Start** as you reconnect USB to enter HHL wireless flash mode. Use **3** and **4** if the ESP32 ROM responds. This fallback requires a functioning RP2040 application.
 - **Both radio paths fail.** A technician can verify ESP32 UART0, GPIO0, ESP_EN and ground and use a 3.3 V serial adapter if access permits. The onboard CH340 can affect line access. Direct-pad recovery remains unverified on this controller.
 - **Version check fails or calibration differs after reconnect.** Close HHL Gamepad Config, reconnect normally in Switch or Steam mode and retry **6** before **7**. Use a separate copy of your backup if the adjacent folder is missing or damaged. The launcher rejects a legacy calibration write onto newer firmware.

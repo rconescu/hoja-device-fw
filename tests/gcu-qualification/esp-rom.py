@@ -29,6 +29,7 @@ def main():
     parser.add_argument("config", type=Path)
     parser.add_argument("original", type=Path)
     parser.add_argument("bridge_image", type=Path)
+    parser.add_argument("--ch340-tools", type=Path, help="Test the packaged direct USB driver with USB fixtures")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as temporary:
         disposable = Path(temporary) / "corrupted.bin"
@@ -42,9 +43,13 @@ def main():
                                 "--uart-tcp", f"127.0.0.1:{port}", "--save-state")
         try:
             time.sleep(0.5)
-            link = [sys.executable, "-m", "esptool", "--chip", "esp32", "--no-stub",
-                    "--before", "no_reset", "--after", "no_reset",
-                    "--port", f"socket://127.0.0.1:{port}"]
+            common = ["--chip", "esp32", "--no-stub", "--before", "no_reset", "--after", "no_reset"]
+            if args.ch340_tools:
+                fixture = Path(__file__).with_name("ch340-loopback.py")
+                link = [sys.executable, "-E", "-s", "-B", str(fixture), str(args.ch340_tools), str(port)]
+            else:
+                link = [sys.executable, "-m", "esptool", "--port", f"socket://127.0.0.1:{port}"]
+            link += common
             detected = subprocess.check_output(link + ["flash_id"], stderr=subprocess.STDOUT,
                                                timeout=20, text=True)
             print(detected.strip())

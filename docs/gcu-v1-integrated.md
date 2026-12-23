@@ -30,7 +30,7 @@ The physical question is whether the original ESP32 can accept and maintain the 
 The following steps describe a controlled evaluation after both recovery paths have been verified.
 To install the packaged B005 bridge offline, use the verified CH340 port with the bundled tools.
 First run with **--probe**, then use **--write** for the explicitly approved migration.
-Replace PORT with the actual macOS serial port.
+Replace PORT with the actual macOS serial port. Use **usb** if macOS exposes the CH340 only over USB.
 
 ```sh
 runtime/bin/python3.13 -E -s -B tools/recover.py radio bridge PORT --probe
