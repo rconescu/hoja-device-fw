@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+import tarfile
 import tempfile
 import zipfile
 
@@ -41,12 +42,17 @@ def vendor_images(root, stock):
         shutil.copy2(receipt, dest / receipt.name)
 
 
-def archive(root, output):
+def write_integrity_manifest(root):
     files = sorted(p for p in root.rglob("*") if p.is_file() and p.name != "SHA256SUMS")
     sums = [(hashlib.sha256(p.read_bytes()).hexdigest(), p.relative_to(root).as_posix()) for p in files]
     manifest = root / "SHA256SUMS"
     manifest.write_text("".join(f"{sha}  {name}\n" for sha, name in sums))
     verify(root)
+    return files, manifest, sums
+
+
+def archive(root, output):
+    files, manifest, sums = write_integrity_manifest(root)
     pending = output.with_suffix(".zip.tmp")
     with zipfile.ZipFile(pending, "w", zipfile.ZIP_DEFLATED) as bundle:
         for file in (*files, manifest):
@@ -59,17 +65,45 @@ def archive(root, output):
     print(hashlib.sha256(output.read_bytes()).hexdigest(), output)
 
 
+def add_macos_runtime(root, runtime):
+    target = root / "runtime"
+    shutil.copytree(runtime, target, symlinks=True, ignore=shutil.ignore_patterns("__pycache__"))
+    subprocess.run([str(target / "bin/python3.13"), "-E", "-s", "-B", "-m", "pip",
+                    "--isolated", "--disable-pip-version-check", "install", "--no-index",
+                    "--no-compile", "--find-links", str(root / "wheels"),
+                    "esptool==4.14.0", "pyusb==1.3.1"], check=True)
+    shutil.rmtree(root / "wheels")
+    shutil.copy2(SOURCE / "recovery/Recover.command", root)
+    shutil.copy2(SOURCE / "recovery/launch.py", root / "tools")
+    shutil.copy2(SOURCE / "docs/qualification/recovery-owner.md", root / "README.md")
+
+
+def portable_archive(root, output):
+    write_integrity_manifest(root)
+    with tarfile.open(output, "w:gz") as bundle:
+        bundle.add(root, arcname=root.name)
+    with tempfile.TemporaryDirectory(dir=root.parent) as check_dir:
+        with tarfile.open(output) as bundle:
+            bundle.extractall(check_dir, filter="data")
+        verify(Path(check_dir) / root.name)
+    print(hashlib.sha256(output.read_bytes()).hexdigest(), output.name)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("stock", "ram-uf2", "candidate", "wheels", "libusb", "libusb-license", "results", "output"):
         parser.add_argument(f"--{name}", type=Path, required=True)
+    parser.add_argument("--macos-runtime", type=Path,
+                        help="Portable CPython 3.13 for Apple Silicon, enabling standalone recovery")
+    parser.add_argument("--firmware-source", help="Source commit for the existing firmware binaries")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     revision = vcs("rev-parse", "HEAD")
     submodules = {parts[1]: parts[0].lstrip("-+U") for line in vcs("submodule", "status", "--recursive").splitlines()
                   if (parts := line.split())}
     pins = {
-        "device_firmware": revision,
+        "device_firmware": args.firmware_source or revision,
+        "qualification_source": revision,
         "submodules": submodules,
         "recovery_board_layout": "e276dd94d4207267c65aa9eff676fd22339c4b12",
         "esp32_bridge": "e2e9f03fe4edaf882eceaa3e4e05a7398c9f348e",
@@ -101,12 +135,19 @@ def main():
         (common / "source-revisions.json").write_text(json.dumps(pins, indent=2) + "\n")
         shutil.copy2(args.results, common / "offline-test-results.txt")
         shutil.copy2(SOURCE / "docs/gcu-v1-recovery.md", common / "README.md")
-        archive(common, args.output / f"GCU-R4K-Recovery-{revision[:7]}.zip")
+        if args.macos_runtime:
+            add_macos_runtime(common, args.macos_runtime.resolve())
+            portable_archive(common, args.output / f"GCU-R4K-Recovery-{revision[:7]}.tar.gz")
+        else:
+            archive(common, args.output / f"GCU-R4K-Recovery-{revision[:7]}.zip")
 
         integrated = Path(stage) / "GCU-R4K-Integrated"
-        shutil.copytree(common, integrated)
+        shutil.copytree(common, integrated, symlinks=True)
         shutil.copy2(SOURCE / "docs/gcu-v1-integrated.md", integrated / "README.md")
         shutil.copy2(SOURCE / "docs/gcu-v1-recovery.md", integrated / "gcu-v1-recovery.md")
+        if args.macos_runtime:
+            shutil.copytree(SOURCE / "docs/qualification", integrated / "qualification")
+            shutil.copy2(common / "README.md", integrated / "RECOVERY-START-HERE.md")
         rp2040 = integrated / "rp2040"
         rp2040.mkdir()
         for name in ("gcu_1.uf2", "gcu_1.bin", "manifest.json"):
@@ -114,7 +155,10 @@ def main():
         candidate_manifest = json.loads((rp2040 / "manifest.json").read_text())
         if hashlib.sha256((rp2040 / "gcu_1.bin").read_bytes()).hexdigest() != candidate_manifest["checksum"]:
             raise ValueError("Integrated BIN does not match its build manifest")
-        archive(integrated, args.output / f"GCU-R4K-Integrated-{revision[:7]}.zip")
+        if args.macos_runtime:
+            portable_archive(integrated, args.output / f"GCU-R4K-Integrated-{revision[:7]}.tar.gz")
+        else:
+            archive(integrated, args.output / f"GCU-R4K-Integrated-{revision[:7]}.zip")
 
 
 if __name__ == "__main__":

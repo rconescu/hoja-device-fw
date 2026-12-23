@@ -12,3 +12,6 @@ scripts/ble_cfg_token.bin
 
 # nRF52 dependencies, cloned at configure time (nrfx, CMSIS)
 nrf52833/deps/
+
+# Owner-local copies of release archives and private hardware calibration
+/GCU-R4K-Local/

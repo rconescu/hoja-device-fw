@@ -1,0 +1,114 @@
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "hoja.h"
+#include "input/imu.h"
+#include "usb/webusb.h"
+#include "utilities/settings.h"
+
+extern uint8_t _webusb_focused_hover;
+static unsigned analog_reinits, config_commands, static_reads, sends;
+static uint8_t last_reply[64];
+static uint16_t reply_size;
+
+void imu_set_read_mode(imu_mode_t mode) { (void)mode; }
+void mapper_app_heard(void) {}
+void mapper_webusb_remap_preview_end(void) {}
+void mapper_init(void) {}
+void hover_init(void) {}
+void analog_init(void) { ++analog_reinits; }
+bool haptics_init(void) { return true; }
+void rgb_init(int mode, int brightness) { (void)mode; (void)brightness; }
+void anm_authentic_refresh(void) {}
+void profiles_webusb(const uint8_t *data, uint32_t size) { (void)data; (void)size; }
+void snapback_capture_arm(uint8_t stick) { (void)stick; }
+uint32_t sys_hal_core_num(void) { return 1; }
+uint32_t sys_hal_irq_save(void) { return 0; }
+void sys_hal_irq_restore(uint32_t state) { (void)state; }
+bool hhl_tusb_webusb_report_ready_blocking(int timeout) { (void)timeout; return true; }
+
+bool hhl_tusb_webusb_report_send(const uint8_t *data, uint16_t size)
+{
+    assert(size <= sizeof(last_reply));
+    memcpy(last_reply, data, size);
+    reply_size = size;
+    ++sends;
+    return true;
+}
+
+void fixture_config_command(cfg_block_t block, uint8_t command, uint8_t arg)
+{
+    assert(block == CFG_BLOCK_GAMEPAD && command == 255 && arg == 255);
+    ++config_commands;
+}
+
+bool static_config_block_bytes(static_block_t block, uint8_t **data, uint32_t *size)
+{
+    (void)block; (void)data; (void)size;
+    return false;
+}
+
+void static_config_read_block(static_block_t block, setting_callback_t callback)
+{
+    (void)callback;
+    assert(block == STATIC_BLOCK_DEVICE);
+    ++static_reads;
+}
+
+int main(void)
+{
+    uint8_t short_packets[] = {1, 2, 3, 4, 5};
+    webusb_command_handler(NULL, 0);
+    for (size_t i = 0; i < sizeof(short_packets); i++)
+        webusb_command_handler(short_packets + i, 1);
+    assert(!static_reads && !config_commands && !sends && !analog_reinits);
+
+    uint8_t focus[] = {5, 1, MAPPER_INPUT_COUNT - 1};
+    webusb_command_handler(focus, sizeof(focus));
+    assert(_webusb_focused_hover == MAPPER_INPUT_COUNT - 1);
+    focus[2] = 255;
+    webusb_command_handler(focus, sizeof(focus));
+    assert(_webusb_focused_hover == MAPPER_INPUT_COUNT - 1);
+
+    uint8_t command[] = {4, CFG_BLOCK_GAMEPAD, 255};
+    uint8_t info[] = {3, STATIC_BLOCK_DEVICE};
+    webusb_command_handler(command, sizeof(command));
+    webusb_command_handler(info, sizeof(info));
+    assert(config_commands == 1 && static_reads == 1);
+
+    uint8_t *bytes;
+    uint32_t length;
+    assert(settings_config_block_bytes(CFG_BLOCK_ANALOG, &bytes, &length));
+    assert(length == 1024);
+    uint8_t sample[] = {2, CFG_BLOCK_ANALOG, 2, 31, 0xa5, 0x5a};
+    webusb_command_handler(sample, sizeof(sample));
+    assert(bytes[992] == 0xa5 && bytes[993] == 0x5a);
+    settings_live_s snapshot = live_settings;
+
+    webusb_command_handler(sample, sizeof(sample) - 1);
+    sample[3] = 32;
+    webusb_command_handler(sample, sizeof(sample));
+    sample[3] = 255;
+    webusb_command_handler(sample, sizeof(sample));
+    sample[3] = 0;
+    sample[2] = 33;
+    webusb_command_handler(sample, sizeof(sample));
+    assert(!memcmp(&snapshot, &live_settings, sizeof(snapshot)) && !analog_reinits);
+
+    uint8_t finish[] = {2, CFG_BLOCK_ANALOG, 0, 255};
+    webusb_command_handler(finish, sizeof(finish));
+    assert(analog_reinits == 1);
+    uint8_t read[] = {1, CFG_BLOCK_ANALOG};
+    webusb_command_handler(read, sizeof(read));
+    assert(sends == 33 && reply_size == 4);
+    assert(!memcmp(last_reply, (uint8_t[]){1, CFG_BLOCK_ANALOG, 0, 255}, 4));
+
+    uint8_t payload[61] = {0};
+    webusb_command_confirm_cb(CFG_BLOCK_ANALOG, 0, true, payload, 61);
+    webusb_command_confirm_cb(CFG_BLOCK_ANALOG, 0, true, NULL, 1);
+    assert(sends == 33);
+    webusb_command_confirm_cb(CFG_BLOCK_ANALOG, 0, true, payload, 60);
+    assert(sends == 34 && reply_size == 64 && last_reply[3] == 1);
+    puts("PASS compiled WebUSB dispatch and settings serializer, malformed and valid transfers");
+}
