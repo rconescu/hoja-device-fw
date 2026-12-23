@@ -110,6 +110,17 @@ def original_status():
         print("Verified original ESP32 baseband 0xA02C.")
 
 
+def candidate_status(expected):
+    with StockUSB(("GCU 1",)) as usb:
+        device = read_block(usb, READ_STATIC, 0, 802)
+        if device[:16].split(b"\0", 1)[0] != b"GCU 1" or int.from_bytes(device[704:708], "little") != expected:
+            raise ValueError(f"Installed controller did not report candidate build {expected}.")
+        radio_version = int.from_bytes(read_block(usb, READ_STATIC, 6, 63)[25:27], "little")
+        if radio_version != 0xB005:
+            raise ValueError(f"Wireless module reports 0x{radio_version:04X}. Expected 0xB005.")
+        print(f"Verified installed RP2040 {expected} and ESP32 0xB005.")
+
+
 def check_recovery_routes():
     original_status()
     load_verified_backup(BACKUP)
@@ -141,7 +152,8 @@ def install_candidate():
     radio(port, "--write", "bridge")
     input("Hold SW15, tap SW14, and release SW15. Press Return when RPI-RP2 appears again. ")
     copy_uf2(image, f"RP2040 candidate build {version}")
-    print(f"Reconnect normally. Before gameplay, confirm RP2040 {version} and ESP32 0xB005 in HHL Gamepad Config.")
+    input("Reconnect with A held for wired Switch mode, close HHL Gamepad Config, then press Return. ")
+    candidate_status(version)
 
 
 def calibration(apply):

@@ -102,7 +102,10 @@ def main():
     parser.add_argument("--macos-runtime", type=Path,
                         help="Portable CPython 3.13 for Apple Silicon, enabling standalone recovery")
     parser.add_argument("--firmware-source", help="Source commit for the existing firmware binaries")
+    parser.add_argument("--standby-uf2", type=Path, help="Optional SRAM-only standby diagnostic for the macOS kit")
     args = parser.parse_args()
+    if args.standby_uf2 and not args.macos_runtime:
+        parser.error("--standby-uf2 requires --macos-runtime")
     args.output.mkdir(parents=True, exist_ok=True)
     revision = vcs("rev-parse", "HEAD")
     submodules = {parts[1]: parts[0].lstrip("-+U") for line in vcs("submodule", "status", "--recursive").splitlines()
@@ -154,6 +157,13 @@ def main():
         if args.macos_runtime:
             shutil.copytree(SOURCE / "docs/qualification", integrated / "qualification")
             shutil.copy2(common / "README.md", integrated / "RECOVERY-START-HERE.md")
+        if args.standby_uf2:
+            diagnostics = integrated / "diagnostics"
+            diagnostics.mkdir()
+            shutil.copy2(args.standby_uf2, diagnostics / "gcu-r4k-standby.uf2")
+            shutil.copy2(SOURCE / "recovery/Diagnose.command", integrated)
+            for name in ("diagnose.py", "test_diagnose.py"):
+                shutil.copy2(SOURCE / "recovery" / name, integrated / "tools")
         rp2040 = integrated / "rp2040"
         rp2040.mkdir()
         for name in ("gcu_1.uf2", "gcu_1.bin", "manifest.json"):

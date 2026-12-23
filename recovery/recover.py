@@ -58,6 +58,9 @@ def verify(root):
     for name in ("rp2040/gcu_1.uf2", "gcu-1/gcu_1.uf2"):
         if (root / name).exists():
             layouts[name] = (0x10000000, 0x100EF000)
+    standby = "diagnostics/gcu-r4k-standby.uf2"
+    if (root / standby).exists() or standby in expected:
+        layouts[standby] = (0x20000000, 0x20042000)
     for name, (start, limit) in layouts.items():
         if name not in expected:
             raise ValueError(f"Missing image {name}")

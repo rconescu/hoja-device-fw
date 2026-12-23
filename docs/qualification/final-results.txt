@@ -1,0 +1,25 @@
+GC Ultimate V1 candidate 1798035900 and stock ESP32 0xB005
+Tests described here are offline. Earlier qualification receipts remain applicable to unchanged paths.
+
+PASS ASan/UBSan production power fixtures: raw BQ charge states, latch clearing, absent VIN, failed reads,
+     write failures, rates/cap, no-cable low-battery deadline, rescuing with VIN, external unplug,
+     initially unavailable PMIC and a failed read during critical shutdown.
+PASS RP2040 application target binary: dual-core USB SET_CONFIGURATION in default SInput (2e8a:10c6),
+     Switch (057e:2009), GameCube (057e:2073) and XInput (045e:028e). Default WebUSB reported 1798035900.
+PASS Application update: official HHL app in Chrome and PICOBOOT fixture used the final exact UF2 for
+     upload/readback/reboot, rejected corrupt readback and preserved the application when clearing settings.
+PASS RAM diagnostic logic: ASan/UBSan host tests for held HOME, repeated samples, precedence and timeout.
+PASS RAM diagnostic binary: rp2350js ran clock/PLL commands, HOME (80 modeled ms, B005 response),
+     held HOME (immediate rejection), Power (70 modeled ms), VIN loss (no USB output), timeout
+     (20,001 modeled ms). All reached reboot without changing simulated flash. CDC was a fixture.
+PASS Defensive HLINK: 150,000 libFuzzer runs with AddressSanitizer and UndefinedBehaviorSanitizer.
+     Exercises parsed frames and peer/queue transitions. No RF model or throughput claim.
+PASS Toolchain builds: gcu_1, gcu_2s and progcc_3p. Candidate flash 428,444 B, primary RAM 130,980 B.
+PASS Packaged workflows: optional SRAM-only helper restricted to SRAM; installer stops on refusal and
+     failed radio programming, enforces bridge first, then controller, then running version readback.
+     Diagnostics verify old/new static block layouts, input timing, HOME, mismatched versions and chunks.
+PASS Reproducibility and final archives: see the owner-facing Release-SHA256SUMS and source-revisions.json.
+
+Prior evidence retained: exact-binary ESP32 ROM interrupted update recovery, official HHL wireless migration,
+durable settings and calibration handling, synthetic FLOSS compatibility peer and latency comparisons.
+Target models omit real analogue voltages, standby current, RF, console behavior and physical ROM/mux timing.

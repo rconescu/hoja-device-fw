@@ -34,20 +34,24 @@ def receive(usb, report, block, predicate):
     raise ValueError(f"Controller did not finish WebUSB block {block}")
 
 
-def read_block(usb, report, block, length):
+def read_block(usb, report, block, length=None):
     result = bytearray()
+    short_chunk = False
 
     def collect(packet):
+        nonlocal short_chunk
         size, index = packet[2:4]
         if index == 0xFF:
-            if size or len(result) != length:
+            if size or not result or (length is not None and len(result) != length):
                 raise ValueError(f"Unexpected length for WebUSB block {block}")
             return True
-        if index * CHUNK_SIZE != len(result) or size != min(CHUNK_SIZE, length - len(result)):
+        if (short_chunk or index * CHUNK_SIZE != len(result) or not 1 <= size <= CHUNK_SIZE
+                or (length is not None and size != min(CHUNK_SIZE, length - len(result)))):
             raise ValueError(f"Unexpected chunk for WebUSB block {block}")
-        if size == 0 or len(packet) < 4 + size:
+        if len(packet) < 4 + size:
             raise ValueError(f"Truncated WebUSB block {block}")
         result.extend(packet[4:4 + size])
+        short_chunk = size < CHUNK_SIZE
         return False
 
     usb.write(bytes((report, block)))
@@ -92,6 +96,9 @@ def restore(usb, values, apply=False):
 
 
 class StockUSB:
+    def __init__(self, names=("GCU-R4K",)):
+        self.names = names
+
     def __enter__(self):
         import usb.backend.libusb1
         import usb.core
@@ -102,10 +109,10 @@ class StockUSB:
         matches = []
         for vendor, product in ((0x057E, 0x2009), (0x2E8A, 0x10DD), (0x2E8A, 0x10C6)):
             for device in usb.core.find(find_all=True, idVendor=vendor, idProduct=product, backend=backend):
-                if device.product == "GCU-R4K" and device.manufacturer == "HHL":
+                if device.product in self.names and device.manufacturer == "HHL":
                     matches.append(device)
         if len(matches) != 1:
-            raise ValueError("Connect exactly one stock GCU-R4K by USB and close HHL Gamepad Config")
+            raise ValueError("Connect exactly one matching GCU-R4K by USB in Switch mode and close HHL Gamepad Config")
         self.device = matches[0]
         self.usb_util = usb.util
         interfaces = [entry for entry in self.device.get_active_configuration()
@@ -121,8 +128,8 @@ class StockUSB:
     def __exit__(self, *_):
         self.usb_util.dispose_resources(self.device)
 
-    def read(self):
-        return bytes(self.device.read(0x82, 64, timeout=750))
+    def read(self, timeout=750):
+        return bytes(self.device.read(0x82, 64, timeout=timeout))
 
     def write(self, data):
         if self.device.write(0x02, data, timeout=750) != len(data):

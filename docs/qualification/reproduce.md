@@ -3,7 +3,7 @@
 Build firmware with the source and dependencies in the package's **source-revisions.json**. Use Pico SDK 2.2.0 with TinyUSB and BTstack initialized, ARM GNU 15.3.Rel2 and the pinned picotool revision. From the root of a clean recursive checkout run:
 
 ```sh
-PICO_SDK_PATH=/path/to/pico-sdk-2.2.0 SOURCE_DATE_EPOCH=1798029733 sh scripts/build-gcu-v1.sh
+PICO_SDK_PATH=/path/to/pico-sdk-2.2.0 SOURCE_DATE_EPOCH=1798035900 sh scripts/build-gcu-v1.sh
 ```
 
 Compare the generated UF2, BIN and manifest with the same files under **rp2040** in the integrated archive. For this qualification the build was repeated in a second clean recursive checkout.
@@ -20,5 +20,7 @@ Run the tests separately from any attached controller:
 - **RP2040 dual-core:** pass the built module `rp2350js/dist/esm/index.js` at revision `2e47e16c3bc39eeeab9f6ec84696b377accdd9c6`, then UF2 paths or `erased` to `node tests/gcu-qualification/rp2040-dual.mjs`. This run is observational and prints the termination status for every image.
 - **ESP32 ROM:** use esptool 4.14.0 and esp-emu 1.6.0. Pass the ESP emulator binary, an emulator config containing `{"autoupdate":false}`, the original radio image folder and a merged B005 flash image to `tests/gcu-qualification/esp-rom.py`. The merged stock image uses the three verified blobs at `0x1000`, `0x8000` and `0x10000`. The test only uses a disposable image and loopback serial. Add **--ch340-tools** followed by the packaged tools directory to exercise the direct USB driver with modeled CH340 endpoints.
 - **Offline macOS kit:** extract the archive to a clean directory and run `Recover.command --self-test` with network denied. The test verifies all payloads and loads the bundled dependencies without opening a USB device. With the private calibration folder alongside the extracted kit it also verifies the backup hashes and layout.
+- **Power and standalone diagnostic:** run `sh tests/gcu-qualification/test-power.sh`. Build `recovery/ram-standby` with CMake, the pinned Pico SDK, picotool and ARM GNU. Pass the rp2350js module, its `bootroms/bootrom-rp2040-b1.js`, and the helper's UF2 and ELF to `node tests/gcu-qualification/rp2040-standby.mjs`. The check runs Thumb against modeled GPIO, timers, clocks and I²C. It stubs serial output and observes the firmware's own reboot call. Run `test_launch` and `test_diagnose` with the extracted kit's bundled Python in its `tools` directory.
+- **HLINK defensive fuzzing:** compile `tests/gcu-qualification/hlink-fuzz.c` and the firmware's `src/drivers/bluetooth/hlink.c` with LLVM `-fsanitize=fuzzer,address,undefined`, using the library include directory. Start with a corpus containing one 128-byte zero file, then run `-seed=4242 -runs=150000 -max_len=1024`. The fixture forms ordinary peer sessions and tests malformed frames with valid and invalid checksums. It has no radio or external device access.
 
 Source changes and test harnesses are under the personal forks. Every real processor operation remains outside the automated test scripts.

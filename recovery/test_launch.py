@@ -58,3 +58,21 @@ class GuidedRecoveryTest(unittest.TestCase):
                     launch.install_candidate()
             radio.assert_called_once_with("usb", "--write", "bridge")
             copy.assert_not_called()
+
+    def test_success_requires_readback_after_radio_and_controller(self):
+        order = []
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "rp2040"
+            target.mkdir()
+            (target / "gcu_1.uf2").touch()
+            (target / "manifest.json").write_text('{"fw_version":1798035900}')
+            with (patch.object(launch, "ROOT", root),
+                  patch.object(launch, "check_recovery_routes", return_value="usb"),
+                  patch("builtins.input", return_value="YES"),
+                  patch.object(launch, "radio", side_effect=lambda *args: order.append(("radio", *args))),
+                  patch.object(launch, "copy_uf2", side_effect=lambda image, _: order.append(("copy", image.name))),
+                  patch.object(launch, "candidate_status", side_effect=lambda version: order.append(("readback", version)))):
+                launch.install_candidate()
+        self.assertEqual(order, [("radio", "usb", "--write", "bridge"),
+                                 ("copy", "gcu_1.uf2"), ("readback", 1798035900)])
