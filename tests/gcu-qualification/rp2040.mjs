@@ -73,5 +73,8 @@ for (const argument of flashImages) {
   }
   console.log('OBSERVED flash image', image, 'vector offset=' + vectorAddress, status,
     'PC=0x' + target.core.PC.toString(16), 'USB main control=0x' +
-    target.readUint32(0x50110040).toString(16));
+    target.readUint32(0x50110040).toString(16),
+    'ADC control=0x' + target.readUint32(0x4004c000).toString(16),
+    'DMA0 remaining=' + target.readUint32(0x50000008),
+    'DMA0 control=0x' + target.readUint32(0x5000000c).toString(16));
 }

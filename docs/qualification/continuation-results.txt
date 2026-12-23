@@ -1,0 +1,110 @@
+GCU-R4K continuation qualification, build 1798031577
+Firmware source: 9dbd9d6
+HOJA library: e10514c778c1dd8dffd8c9009a4a366d6c042d5f
+Previous build 1798029733 and stock GCU 1 build 1794646069 used as baselines as applicable.
+B005 radio binary, legacy A02C, and stock RP2040 recovery image remain unchanged.
+No physical controller operation was attempted.
+
+BUILD AND REVIEW
+The release and a fresh recursive checkout match byte-for-byte for UF2, BIN and manifest.
+GCU 2S and ProGCC 3+ built with the updated shared settings and scheduling code.
+RP2040 application flash: 428332 / 978944 bytes. RAM: 130988 / 262144 bytes.
+RP2040 UF2: e81fb673f1b23137834288a201693c6ee8ec09fe2c1aedcaf90022fcaef22855
+RP2040 BIN: 54af7561d6ea4a5bc932b4239397cb861c40929347f7fce548396b0bd94598cf
+src/utilities/profiles.c analyzer exit 0
+src/utilities/tasks.c analyzer exit 0
+src/input/hover.c analyzer exit 0
+src/input/imu.c analyzer exit 0
+rp2040/gcu_1/main.c analyzer exit 0
+
+HHL GAMEPAD CONFIG AND PRODUCTION SETTINGS/FIRMWARE HANDLERS
+PASS Actual app synchronized all 17 blocks with production handlers
+PASS Production default-mode split and gyro version migration
+PASS Actual app received the firmware save acknowledgement
+PASS Saved setting survived restart in a fresh process
+PASS Production profile rename, copy and switch
+PASS Selected profile and name persisted
+PASS Production trigger calibration starts
+PASS Production trigger calibration stops
+PASS Trigger calibration ranges and invalid channel rejection
+PASS Production stick calibration starts
+PASS Production stick calibration stops
+PASS Stick centers from modeled samples
+PASS Production dual-IMU calibration completes with modeled samples
+PASS Both IMU biases match modeled samples
+PASS IMU read failures return a failed calibration
+PASS Failed calibration preserves previous offsets
+PASS Official backup restore persists through production settings handlers
+PASS Restored settings and calibration survive restart
+PASS Exhausted flash retries return failure to the official app
+PASS Torn records leave the prior settings readable
+PASS 64 successful saves across record-pool wrap and restart
+PASS power cut before Save All commit retained old value; after durable ACK retained new value
+
+CURRENT CANDIDATE AND CORRECTED R4K PICOBOOT LAYOUT
+PASS Official updater wrote, read back and rebooted the exact candidate image in a PICOBOOT fixture
+PASS Official updater stopped before reboot on corrupted application readback
+PASS Official Start fresh erased only the modeled user and stage-header sectors
+PASS compiled WebUSB dispatch and settings serializer, malformed and valid transfers
+
+EXACT RP2040 TARGET USB EMULATION
+PASS default 2e8a:10c6 stock/prior/final descriptors matched
+PASS real target WebUSB READ_STATIC_DEVICE versions: 1794646069, 1798029733, 1798031577
+Modeled USB enable, stock/prior/final (ms): 212.915, 212.419, 212.289
+PASS gamecube 057e:2073 stock/prior/final descriptors matched
+Modeled USB enable, stock/prior/final (ms): 363.006, 362.501, 362.372
+PASS switch 057e:2009 stock/prior/final descriptors matched
+Modeled USB enable, stock/prior/final (ms): 396.884, 397.311, 397.181
+PASS xinput 045e:028e stock/prior/final descriptors matched
+Modeled USB enable, stock/prior/final (ms): 362.981, 362.479, 362.349
+PASS sinput 2e8a:10c6 stock/prior/final descriptors matched
+Modeled USB enable, stock/prior/final (ms): 362.997, 362.493, 362.363
+
+The uncorrected dual-core model stalled on RPDMAChannel PWM DREQ 25 at one instant.
+An external emulator correction consumed one request per modeled PWM wrap.
+PASS compiled RAM helper GPIO24/25/26, timing and unchanged flash [
+
+TARGET MATRIX PROCESSING CYCLES, STOCK/PRIOR/FINAL
+stock gcu_1.uf2 scans 4096 cycles min/p50/p95/p99/max 242/242/242/242/242 same settle and ADC boundaries
+prior gcu_1.uf2 scans 4096 cycles min/p50/p95/p99/max 242/242/242/242/242 same settle and ADC boundaries
+final gcu_1.uf2 scans 4096 cycles min/p50/p95/p99/max 210/210/210/210/210 same settle and ADC boundaries
+
+SCHEDULER SIMULATION WITH DETERMINISTIC CLOCK COST AND WORK
+Baseline scheduler
+window_us=1000 reports=12000 rate_hz=999.944 reads=5413491 reads_per_loop=5.083 fixture_work_pct=55.34 late_full_period=0 skipped_slots=0 event_to_report_us=1002/1766/2722/2936/2999 spacing_jitter_us=0/5/172/173/180
+window_us=2000 reports=12000 rate_hz=500.000 reads=11895449 reads_per_loop=5.039 fixture_work_pct=50.93 late_full_period=0 skipped_slots=0 event_to_report_us=2004/3373/5426/5882/5999 spacing_jitter_us=0/5/171/174/175
+window_us=4000 reports=12000 rate_hz=249.997 reads=24613123 reads_per_loop=5.025 fixture_work_pct=49.23 late_full_period=0 skipped_slots=0 event_to_report_us=4007/6578/10866/11765/11997 spacing_jitter_us=0/5/170/172/207
+window_us=8000 reports=12000 rate_hz=124.997 reads=50778366 reads_per_loop=5.014 fixture_work_pct=47.63 late_full_period=0 skipped_slots=0 event_to_report_us=8001/14906/21621/23526/24000 spacing_jitter_us=0/7/2170/2619/2854
+window_us=10000 reports=12000 rate_hz=100.000 reads=63337800 reads_per_loop=5.135 fixture_work_pct=47.74 late_full_period=0 skipped_slots=0 event_to_report_us=10002/16693/21519/22048/22627 spacing_jitter_us=0/8/2170/2287/2714
+Candidate scheduler
+window_us=1000 reports=12000 rate_hz=999.985 reads=4884963 reads_per_loop=4.073 fixture_work_pct=59.70 late_full_period=0 skipped_slots=0 event_to_report_us=1001/1770/2748/2952/3000 spacing_jitter_us=0/6/169/172/186
+window_us=2000 reports=12000 rate_hz=500.000 reads=10721809 reads_per_loop=4.034 fixture_work_pct=55.77 late_full_period=0 skipped_slots=0 event_to_report_us=2002/3384/5442/5891/5997 spacing_jitter_us=0/6/168/173/182
+window_us=4000 reports=12000 rate_hz=250.000 reads=22170672 reads_per_loop=4.022 fixture_work_pct=54.27 late_full_period=0 skipped_slots=0 event_to_report_us=4006/6608/10938/11759/12000 spacing_jitter_us=0/6/170/172/174
+window_us=8000 reports=12000 rate_hz=124.997 reads=45684062 reads_per_loop=4.012 fixture_work_pct=52.88 late_full_period=0 skipped_slots=0 event_to_report_us=8001/14936/21924/23610/23999 spacing_jitter_us=0/5/2169/2172/2174
+window_us=10000 reports=12000 rate_hz=99.998 reads=57257872 reads_per_loop=4.130 fixture_work_pct=52.76 late_full_period=0 skipped_slots=0 event_to_report_us=10001/16649/21508/22024/22165 spacing_jitter_us=0/5/2169/2172/2174
+
+HLINK PRODUCTION CODE STRESS, WITH ASAN AND UBSAN
+clean frames=83401 rejected_enqueue=73229 crc_errors=0 retries=1 delivery_in_exchanges_min_p50_p95_p99_max=4/173/174/174/175
+PASS new peer session recognized
+faults frames=89095 rejected_enqueue=78913 crc_errors=907 retries=2205 delivery_in_exchanges_min_p50_p95_p99_max=4/182/196/205/226
+PASS new peer session recognized
+
+MACOS GUIDED RECOVERY MOCKS
+test_install_cancel_stops_before_write (test_launch.GuidedRecoveryTest.test_install_cancel_stops_before_write) ... ok
+test_preflight_never_asks_for_flash (test_launch.GuidedRecoveryTest.test_preflight_never_asks_for_flash) ... ok
+test_radio_failure_never_copies_candidate (test_launch.GuidedRecoveryTest.test_radio_failure_never_copies_candidate) ... ok
+test_compare_never_saves (test_recovery.CalibrationTest.test_compare_never_saves) ... ok
+test_corruption_prevents_persistent_save (test_recovery.CalibrationTest.test_corruption_prevents_persistent_save) ... ok
+test_invalid_backup_is_rejected (test_recovery.CalibrationTest.test_invalid_backup_is_rejected) ... ok
+test_restore_and_verify_after_simulated_restart (test_recovery.CalibrationTest.test_restore_and_verify_after_simulated_restart) ... ok
+test_wrong_device_version_stops_before_writes (test_recovery.CalibrationTest.test_wrong_device_version_stops_before_writes) ... ok
+test_integrity_and_ram_destination (test_recovery.PackageTest.test_integrity_and_ram_destination) ... ok
+test_radio_plan_uses_only_three_vendor_ranges (test_recovery.PackageTest.test_radio_plan_uses_only_three_vendor_ranges) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.008s
+
+OK
+Private calibration backup verified.
+Both ROM recovery paths responded. Release SW16.
+Recovery preflight complete. No flash or settings writes were requested.

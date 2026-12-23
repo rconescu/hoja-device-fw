@@ -25,7 +25,7 @@ static uint64_t simulated_time;
 static bool imu_read_fails;
 
 static deviceInfoStatic_s device = {
-    .name = "GCU 1", .maker = "HHL", .fw_version = 1798029733,
+    .name = "GCU 1", .maker = "HHL", .fw_version = 1798031577,
     .manifest_url = "https://raw.githubusercontent.com/HandHeldLegend/hoja-device-fw/main/builds/gcu_1/manifest.json",
     .firmware_url = "https://raw.githubusercontent.com/HandHeldLegend/hoja-device-fw/main/builds/gcu_1/gcu_1.uf2",
 };

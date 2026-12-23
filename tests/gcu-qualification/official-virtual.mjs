@@ -170,7 +170,7 @@ try {
     await device.requestBlock('imu');
     check([...device.config.imu.imu_a_gyro_offsets].join() === '12,-7,4', 'Failed calibration preserves previous offsets');
 
-    const session = { config: device.config, info: { name: 'GCU 1', fwVersion: 1798029733 },
+    const session = { config: device.config, info: { name: 'GCU 1', fwVersion: device.static.device.fw_version },
       commit: (block, options) => device.sendBlock(block, options.bytes), save: () => device.save() };
     const backup = parseBackup(JSON.stringify(await createBackup(session)));
     await setDeadzone(211);
