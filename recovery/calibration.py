@@ -24,11 +24,18 @@ def load_backup(directory):
 
 
 def receive(usb, report, block, predicate):
+    from usb.core import USBTimeoutError
+
     end = time.monotonic() + 4
     for _ in range(MAX_REPORTS):
         if time.monotonic() >= end:
             break
-        packet = usb.read()
+        try:
+            packet = usb.read()
+        except USBTimeoutError:
+            # Reading stock wireless metadata starts the baseband and can
+            # legitimately outlast one bulk transfer's timeout.
+            continue
         if len(packet) >= 4 and packet[:2] == bytes((report, block)) and predicate(packet):
             return packet
     raise ValueError(f"Controller did not finish WebUSB block {block}")

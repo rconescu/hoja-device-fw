@@ -121,7 +121,7 @@ def main():
         "picotool": "a7eb3988f0645239185fadb4e25d8279478c2dbb",
         "arm_gnu": "15.3.Rel2",
         "build_epoch": json.loads((args.candidate / "manifest.json").read_text())["fw_version"],
-        "physical_status": "All package checks were offline.",
+        "physical_status": "Candidate execution and ROM qualification were offline. See the stock USB qualification separately.",
     }
 
     with tempfile.TemporaryDirectory(dir=args.output) as stage:

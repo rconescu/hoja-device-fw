@@ -19,8 +19,9 @@ class Device:
         radio = bytearray(5 if legacy else 63)
         offset = 0 if legacy else 25
         radio[offset:offset+2] = (0xa02c if legacy else 0xb005).to_bytes(2, "little")
-        slots = bytearray(360)
-        slots[201:205] = b"Home"
+        slots = bytearray(3 if legacy else 360)
+        if not legacy:
+            slots[201:205] = b"Home"
         self.blocks = {0: info, 6: radio, 1: slots}
 
     def write(self, command):
@@ -39,6 +40,23 @@ class DiagnosticTest(unittest.TestCase):
         self.assertEqual(diagnose.metadata(Device(1798035900)),
                          dict(device="GCU 1", rp2040=1798035900, esp32="0xB005", home_slot=20))
         self.assertEqual(diagnose.metadata(Device(1752900969, True))["esp32"], "0xA02C")
+
+    def test_legacy_radio_outlasts_one_transfer_timeout(self):
+        device = Device(1752900969, True)
+        original_write = device.write
+
+        def slow_write(command):
+            original_write(command)
+            device.response.insert(0, USBTimeoutError("radio starting"))
+
+        def read():
+            result = device.response.pop(0)
+            if isinstance(result, USBTimeoutError):
+                raise result
+            return result
+
+        with patch.object(device, "write", side_effect=slow_write), patch.object(device, "read", side_effect=read):
+            self.assertEqual(read_block(device, 3, 6, 5)[:2], b"\x2c\xa0")
 
     def test_candidate_install_version_readback(self):
         with patch.object(launch, "StockUSB") as transport:
@@ -95,3 +113,28 @@ class DiagnosticTest(unittest.TestCase):
                 result = diagnose.sample(stream, 1, 20)
         self.assertEqual(result["reports"], 1)
         self.assertIn("disconnect", result["usb_error"])
+
+    def test_legacy_input_uses_system_bits_and_omits_battery(self):
+        def packet(home):
+            report = bytearray(64)
+            report[0] = 0xff
+            report[11] = 2 if home else 0
+            report[16:18] = (-1234).to_bytes(2, "little", signed=True)
+            report[1:3] = (2240).to_bytes(2, "big")
+            report[28:30] = (2030).to_bytes(2, "big")
+            return bytes(report)
+
+        stream = Device(1752900969, True)
+        with (patch.object(stream, "write") as write,
+              patch.object(stream, "read", side_effect=[packet(False), packet(True), USBError("done")]),
+              patch.object(diagnose.time, "monotonic_ns", side_effect=iter(range(0, 100_000_000, 1_000_000)))):
+            result = diagnose.sample(stream, 1, None, legacy=True)
+        write.assert_not_called()
+        self.assertEqual([edge["pressed"] for edge in result["home"]], [False, True])
+        self.assertEqual(result["ranges"][0], (-1234, -1234))
+        self.assertIsNone(result["battery"])
+        with (patch.object(stream, "read", side_effect=[packet(False), USBError("done")]),
+              patch.object(diagnose.time, "monotonic_ns", side_effect=iter(range(0, 100_000_000, 1_000_000)))):
+            result = diagnose.sample(stream, 1, None, sticks=True, legacy=True)
+        self.assertEqual(result["ranges"][6], (192, 192))
+        self.assertEqual(result["ranges"][10], (-18, -18))
