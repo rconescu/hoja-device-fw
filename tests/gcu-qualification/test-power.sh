@@ -20,3 +20,6 @@ clang -std=gnu11 -g -O1 -fsanitize=address,undefined -ffunction-sections -fdata-
 for scenario in charge unplug rescue no-cable failed-read recovered-pmic; do
   "$build/run" "$scenario"
 done
+clang -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -I "$lib/include" \
+  tests/gcu-qualification/switch-reconnect-grace.c -o "$build/reconnect-grace"
+"$build/reconnect-grace"

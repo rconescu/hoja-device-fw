@@ -1,0 +1,155 @@
+/* Run the compiled R4K disconnect and timer callbacks with modeled power and FLOSS. */
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const [modulePath, romPath, uf2, elf] = process.argv.slice(2);
+const { RP2040 } = await import(pathToFileURL(resolve(modulePath)));
+const { bootromB1 } = await import(pathToFileURL(resolve(romPath)));
+const firmware = readFileSync(uf2);
+const symbols = Object.fromEntries(execFileSync('arm-none-eabi-nm', [elf], { encoding: 'utf8' })
+  .split('\n').filter(line => /^[0-9a-f]+ /i.test(line)).map(line => {
+    const [address, , name] = line.trim().split(/\s+/);
+    return [name, parseInt(address, 16)];
+  }));
+
+const cases = [
+  { name: 'saved Switch host is paged', page: true },
+  { name: 'busy HID waits then pages', busy: true, page: true },
+  { name: 'window expires during a page', elapsed: 30_000_000, cancel: true },
+  { name: 'battery falls below reserve during a page', lowAfter: true, cancel: true },
+  { name: 'battery telemetry expires during a page', staleAfter: true, cancel: true },
+  { name: 'configuration takes over', configAfter: true },
+  { name: 'manual shutdown remains pending', manualShutdown: true, noGrace: true },
+  { name: 'other operating mode shuts down as before', mode: 1, noGrace: true },
+  { name: 'missing bond shuts down as before', missingBond: true, noGrace: true },
+  { name: 'erased host shuts down as before', erasedHost: true, noGrace: true },
+  { name: 'unavailable charger status shuts down as before', missingPmic: true, noGrace: true },
+];
+
+for (const scenario of cases) {
+  const mcu = new RP2040();
+  mcu.loadBootrom(bootromB1);
+  mcu.flash.fill(0xff);
+  for (let offset = 0; offset < firmware.length; offset += 512) {
+    const target = firmware.readUInt32LE(offset + 12) - 0x10000000;
+    const length = firmware.readUInt32LE(offset + 16);
+    assert.ok(target >= 0 && target + length <= mcu.flash.length);
+    mcu.flash.set(firmware.subarray(offset + 32, offset + 32 + length), target);
+  }
+  const core = mcu.core[0];
+  let config = false, fresh = true, mv = 4050, hidState = 0;
+  let pages = 0, cancellations = 0, haptics = 0;
+  const armed = new Map();
+  const stubs = new Map();
+
+  function address(name) {
+    assert.ok(symbols[name] !== undefined, `missing target symbol ${name}`);
+    return symbols[name];
+  }
+
+  function stub(name, action) {
+    stubs.set(address(name) & ~1, action);
+  }
+
+  function writeFlag(name, value) {
+    // Several actual BSS byte symbols have odd addresses on the target.
+    mcu.writeUint8(address(name), Number(value));
+  }
+
+  function flag(name) {
+    return Boolean(mcu.readUint8(address(name)));
+  }
+
+  stub('core_current_reportformat', () => scenario.mode ?? 0);  // Switch Pro = 0.
+  stub('ble_config_active', () => Number(config));
+  stub('autodetect_pending', () => 0);
+  stub('esp32_hci_battery_mv', () => mv);
+  stub('battery_get_status', pointer => { mcu.writeUint32(pointer, Number(!scenario.missingPmic)); });
+  stub('fuelgauge_driver_get_status', pointer => {
+    mcu.writeUint32(pointer, 0);
+    mcu.writeUint16(pointer + 4, Number(fresh));  // Display freshness followed by display SOC.
+  });
+  stub('floss_hid_state', () => hidState);
+  stub('floss_hid_disconnect', () => { ++cancellations; });
+  stub('floss_timer_stop', timer => { armed.delete(timer); });
+  stub('floss_timer_start', (timer, delay) => { armed.set(timer, delay); });
+  stub('floss_gap_set_scan', () => 0);
+  stub('transport_evt_cb', () => 0);
+  stub('pcm_direct_set', pointer => { assert.equal(mcu.readUint32(pointer), 0); ++haptics; });
+  stub('_bt_hal_reconnect_saved_host', () => { ++pages; });
+
+  function invoke(name, arg = 0) {
+    const exitPc = 0x20041f80;
+    core.PC = address(name) & ~1;
+    core.SP = 0x20041f00;
+    core.LR = exitPc | 1;
+    core.registers[0] = arg;
+    core.registers[1] = 0;
+    for (let step = 0; step < 20000; ++step) {
+      if (core.PC === exitPc) return;
+      const mock = stubs.get(core.PC);
+      if (mock) {
+        core.registers[0] = mock(core.registers[0], core.registers[1]) ?? 0;
+        core.PC = core.LR & ~1;
+      } else mcu.step();
+    }
+    assert.fail(`${name} did not return, PC ${core.PC.toString(16)}`);
+  }
+
+  // Supply synthetic in-memory settings for the production saved-host check.
+  // These offsets are the R4K's gamepadConfig_s.host_mac_switch and
+  // switchpairConfig_s.link_key from settings_shared_types.h.
+  const gamepadBlock = 0x20040000;
+  const switchPairBlock = 0x20040100;
+  mcu.writeUint32(address('gamepad_config'), gamepadBlock);
+  mcu.writeUint32(address('switchpair_config'), switchPairBlock);
+  mcu.writeUint8(gamepadBlock + 24, scenario.erasedHost ? 0xff : 0x02);
+  mcu.writeUint8(gamepadBlock + 25, scenario.erasedHost ? 0xff : 0x01);
+  if (!scenario.missingBond) mcu.writeUint8(switchPairBlock + 1, 0xa5);
+  writeFlag('_connected', true);
+  writeFlag('_shutdown_pending', Boolean(scenario.manualShutdown));
+  invoke('_bt_hal_on_disconnected', 0x08);
+  assert.equal(flag('_connected'), false, scenario.name);
+  if (scenario.noGrace) {
+    assert.equal(flag('_switch_resume_active'), false, scenario.name);
+    assert.equal(flag('_shutdown_pending'), true, scenario.name);
+    assert.equal(armed.size, 0, scenario.name);
+  } else {
+    const resume = address('_switch_resume_timer');
+    const reconnect = address('_reconnect_timer');
+    assert.equal(flag('_switch_resume_active'), true, scenario.name);
+    assert.equal(flag('_shutdown_pending'), false, scenario.name);
+    assert.equal(armed.get(resume), 250000, scenario.name);
+    assert.equal(armed.get(reconnect), 250000, scenario.name);
+    assert.equal(haptics, 1, scenario.name);
+    invoke('_bt_hal_on_disconnected', 0x08);
+    assert.equal(haptics, 1, scenario.name);
+    if (scenario.page) {
+      if (scenario.busy) {
+        hidState = 1;
+        armed.delete(reconnect);
+        invoke('_bt_hal_reconnect_handler', reconnect);
+        assert.equal(pages, 0, scenario.name);
+        assert.equal(armed.get(reconnect), 250000, scenario.name);
+        hidState = 0;
+      }
+      invoke('_bt_hal_reconnect_handler', reconnect);
+      assert.equal(pages, 1, scenario.name);
+    } else {
+      hidState = 1;
+      config = Boolean(scenario.configAfter);
+      fresh = !scenario.staleAfter;
+      mv = scenario.lowAfter ? 3450 : 4050;
+      mcu.clock.tick((scenario.elapsed ?? 250000) * 1000);
+      invoke('_bt_hal_switch_resume_tick', resume);
+      assert.equal(flag('_switch_resume_active'), false, scenario.name);
+      assert.equal(flag('_shutdown_pending'), Boolean(scenario.cancel), scenario.name);
+      assert.equal(cancellations, Number(Boolean(scenario.cancel)), scenario.name);
+      assert.equal(armed.size, 0, scenario.name);
+    }
+  }
+  console.log('PASS compiled R4K reconnect grace', scenario.name);
+}

@@ -2,7 +2,9 @@
 set -eu
 
 root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
-work=$(git -C "$root" rev-parse --absolute-git-dir)/gcu-v1-build
+work=${GCU_BUILD_DIR:-$(git -C "$root" rev-parse --absolute-git-dir)/gcu-v1-build}
+mkdir -p "$work"
+work=$(cd "$work" && pwd)
 library="$root/library/HOJA-LIB-RP2040"
 : "${PICO_SDK_PATH:?Set PICO_SDK_PATH to a Pico SDK 2.2.0 checkout with TinyUSB and BTstack initialized}"
 sdk=$(cd "$PICO_SDK_PATH" && pwd)
@@ -35,6 +37,7 @@ add_compile_options(
 EOF
 cmake -S "$stage/rp2040" -B "$work/ninja" -G Ninja \
     -DPICO_SDK_PATH="$sdk" -DCMAKE_BUILD_TYPE=Release \
+    -DHOJA_GCU_R4K_RECONNECT_GRACE="${GCU_RECONNECT_GRACE:-OFF}" \
     -DGCU_REPO_ROOT="$root" -DGCU_BUILD_ROOT="$work" \
     -DCMAKE_PROJECT_INCLUDE="$work/path-map.cmake" \
     -DPICOTOOL_GIT_BRANCH=a7eb3988f0645239185fadb4e25d8279478c2dbb \

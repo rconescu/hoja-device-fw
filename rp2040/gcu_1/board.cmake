@@ -10,6 +10,10 @@ set_property(TARGET ${PROJECT_NAME} PROPERTY HOJA_BOARD_CMAKE_SEEN ON)
 # FLOSS on the RP2040, with the ESP32 HCI bridge as its controller
 if(NOT _gcu1_seen)
 hoja_use_floss(${PROJECT_NAME})
+option(HOJA_GCU_R4K_RECONNECT_GRACE "Bench: keep Switch compatibility reconnect alive after link loss" OFF)
+if(HOJA_GCU_R4K_RECONNECT_GRACE)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE HOJA_GCU_R4K_RECONNECT_GRACE=1)
+endif()
 # The HOJA bootloader in front of the firmware (updates over the air, WinUSB update mode). No radio
 # region: the radio is the ESP32, with its own firmware.
 hoja_use_bootloader(${PROJECT_NAME} "GCU 1" 0x100000 0 RGB_PIN 27 RGB_LEDS 9)
