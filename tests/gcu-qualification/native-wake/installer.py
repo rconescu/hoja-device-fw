@@ -24,6 +24,9 @@ poweron_installer = load_installer("install_poweron", poweron_package if poweron
 fast_package = ROOT / "GCU-R4K-Local/GCU-R4K-Fast-Wake-Experiment/tools/install.py"
 fast_installer = load_installer("install_fast", fast_package if fast_package.exists()
                                 else ROOT / "scripts/install-gcu-fast-wake.py")
+overlap_package = ROOT / "GCU-R4K-Local/GCU-R4K-RGB-Overlap-Experiment/tools/install.py"
+overlap_installer = load_installer("install_overlap", overlap_package if overlap_package.exists()
+                                   else ROOT / "scripts/install-gcu-rgb-overlap.py")
 
 
 class InstallFlow(unittest.TestCase):
@@ -147,6 +150,10 @@ class FastWakeInstallFlow(PowerOnInstallFlow):
             self.install.wait_for_rom(self.topology)
         prompt.assert_called_once()
         self.assertEqual(volume.call_count, 2)
+
+
+class RgbOverlapInstallFlow(InstallFlow):
+    installer = overlap_installer
 
 
 if __name__ == "__main__":
