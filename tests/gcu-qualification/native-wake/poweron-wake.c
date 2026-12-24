@@ -10,6 +10,8 @@ static i2c_inst_t bus;
 i2c_inst_t *i2c1 = &bus;
 static boot_info_s boot;
 static battery_status_s battery;
+static gamepadConfig_s gamepad;
+gamepadConfig_s *gamepad_config = &gamepad;
 static bool classic_bond, native_bond, pmic_valid, external_power;
 static bool power_lost_after_sample, advertise_ok;
 static uint16_t mv;
@@ -65,6 +67,8 @@ static void reset_case(void)
     boot = (boot_info_s){.reportformat = CORE_REPORTFORMAT_SWPRO,
                          .transport = GAMEPAD_TRANSPORT_BLUETOOTH, .mode_chosen = true};
     battery = (battery_status_s){.connected = true};
+    memset(gamepad.host_mac_switch, 3, sizeof(gamepad.host_mac_switch));
+    gamepad_config = &gamepad;
     classic_bond = native_bond = pmic_valid = true;
     advertise_ok = true; power_lost_after_sample = false;
     external_power = false;
@@ -89,6 +93,8 @@ int main(void)
     reset_case(); battery.plugged = true; cb_hoja_poweron_wake(); assert(wake_calls == 0);
     reset_case(); classic_bond = false; cb_hoja_poweron_wake(); assert(wake_calls == 0);
     reset_case(); native_bond = false; cb_hoja_poweron_wake(); assert(wake_calls == 0);
+    reset_case(); gamepad.host_mac_switch[0] = 4; cb_hoja_poweron_wake(); assert(wake_calls == 0);
+    reset_case(); gamepad_config = NULL; cb_hoja_poweron_wake(); assert(wake_calls == 0);
     reset_case(); external_power = true; cb_hoja_poweron_wake(); assert(wake_calls == 0);
     reset_case(); pmic_valid = false; cb_hoja_poweron_wake(); assert(wake_calls == 0);
     reset_case(); mv = 3550; cb_hoja_poweron_wake(); assert(wake_calls == 0 && bus_hz == 400000);

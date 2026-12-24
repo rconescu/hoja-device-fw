@@ -24,6 +24,7 @@
 #include "transport/transport_bt.h"
 #include "utilities/boot.h"
 #include "utilities/ns2_pairing_store.h"
+#include "utilities/settings.h"
 #endif
 
 enum { PMIC_ADDR = 0x6a, RADIO_ADDR = 0x76, MIN_WAKE_SOC = 20 };
@@ -97,7 +98,12 @@ void cb_hoja_poweron_wake(void)
     transport_mode_mac(own_mac, CORE_REPORTFORMAT_SLIPPI);
     bool enrolled = ns2_pairing_store_load(own_mac, host_mac, key);
     memset(key, 0, sizeof(key));
-    if (!enrolled || !battery_only())
+    // The Classic pairing slot can be replaced by a Switch 1. The native
+    // record belongs to the Switch 2 enrolled over USB; only wake that host
+    // when both saved host addresses agree. Unknown hosts use Classic only.
+    if (!enrolled || !gamepad_config ||
+        memcmp(host_mac, gamepad_config->host_mac_switch, sizeof(host_mac)) != 0 ||
+        !battery_only())
         return;
 
 #if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB

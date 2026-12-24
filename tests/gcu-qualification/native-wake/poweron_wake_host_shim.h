@@ -21,6 +21,8 @@ typedef struct {
     unsigned flags;
 } boot_info_s;
 typedef struct { bool connected, plugged; } battery_status_s;
+typedef struct { uint8_t host_mac_switch[6]; } gamepadConfig_s;
+extern gamepadConfig_s *gamepad_config;
 typedef struct {
     bool power_interrupted, radio_identity_matches;
 } radio_wake_result_t;
