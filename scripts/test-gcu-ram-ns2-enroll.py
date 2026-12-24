@@ -28,6 +28,8 @@ def main():
     output = args.bond_output.resolve() if args.bond_output else None
     if output and (not output.is_relative_to(kit.parent) or output.is_relative_to(kit)):
         sys.exit("Keep the private bond under the ignored GCU-R4K-Local folder, outside the kit")
+    if output and output.exists():
+        sys.exit("The private bond output already exists; choose a new local filename")
     if sha256(image.read_bytes()).hexdigest() != args.sha256:
         sys.exit("SRAM image hash mismatch")
     sys.path.insert(0, str(kit / "tools"))
@@ -174,7 +176,9 @@ def main():
             except usb.core.USBError:
                 pass # A successful quit can detach before the control request returns.
 
-    deadline = time.monotonic() + 15
+    # The four-minute SRAM timeout may fire after the three-minute cable window.
+    # Keep observing long enough to verify that automatic fallback too.
+    deadline = time.monotonic() + (50 if args.pair else 15)
     while True:
         try:
             after, after_topology, _, after_calibration = stock_snapshot()
