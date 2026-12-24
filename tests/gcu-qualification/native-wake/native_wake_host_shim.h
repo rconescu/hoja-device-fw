@@ -37,6 +37,7 @@ absolute_time_t make_timeout_time_ms(unsigned);
 bool time_reached(absolute_time_t);
 void transport_mode_mac(uint8_t out[6], unsigned);
 bool ns2_pairing_store_load(const uint8_t[6], uint8_t[6], uint8_t[16]);
+bool transport_bt_take_native_wake_request(void);
 unsigned esp32_battery_percent(uint16_t);
 uint16_t radio_probe(i2c_inst_t *, uint8_t, bool (*)(void), unsigned);
 bool radio_probe_ns2_wake(i2c_inst_t *, uint8_t, bool (*)(void),

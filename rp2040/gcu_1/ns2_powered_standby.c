@@ -18,6 +18,7 @@
 #include "pico/stdlib.h"
 #include "radio_probe.h"
 #include "transport/transport.h"
+#include "transport/transport_bt.h"
 #include "utilities/boot.h"
 #include "utilities/ns2_pairing_store.h"
 #endif
@@ -140,6 +141,7 @@ bool cb_hoja_standby(void)
     uint16_t mv = standby_battery_sample();
     if (!standby_voltage_safe(mv))
         return false;
+    bool immediate_home = transport_bt_take_native_wake_request();
 
     absolute_time_t next_power = make_timeout_time_ms(POWER_CHECK_MS);
     absolute_time_t next_voltage = make_timeout_time_ms(BATTERY_REFRESH_MS);
@@ -172,11 +174,13 @@ bool cb_hoja_standby(void)
         }
 
         bool home = !gpio_get(PGPIO_PUSH_I);
-        if (home && !prior_home)
+        bool requested = immediate_home;
+        immediate_home = false;
+        if (requested || (home && !prior_home))
         {
             sleep_ms(10); // Discard contact bounce and short glitches.
             watchdog_update();
-            if (!gpio_get(PGPIO_PUSH_I) && standby_battery_power())
+            if ((requested || !gpio_get(PGPIO_PUSH_I)) && standby_battery_power())
             {
                 // A recent valid sample grants the wake attempt. If this is
                 // close to refresh, obtain another before starting the radio.

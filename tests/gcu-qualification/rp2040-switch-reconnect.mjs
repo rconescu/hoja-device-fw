@@ -17,6 +17,17 @@ const symbols = Object.fromEntries(execFileSync('arm-none-eabi-nm', [elf], { enc
 
 const cases = [
   { name: 'saved Switch host is paged', page: true },
+  ...(symbols._bt_hal_switch_acl_down !== undefined
+    ? [{ name: 'GAP-only link loss starts the saved-host path', gapOnly: true, page: true }]
+    : []),
+  ...(symbols._bt_hal_switch_hid_liveness_poll !== undefined
+    ? [{ name: 'stale HID session starts the saved-host path', hidStale: true, page: true }]
+    : []),
+  ...(symbols._bt_hal_on_control !== undefined ? [
+    { name: 'HID suspend is canceled by immediate resume', suspend: 'cancel' },
+    { name: 'HID suspend requests guarded standby', suspend: 'standby' },
+    { name: 'HID resume cancels pending suspend standby', suspend: 'late-cancel' },
+  ] : []),
   { name: 'busy HID waits then pages', busy: true, page: true },
   { name: 'window expires during a page', elapsed: 30_000_000, cancel: true },
   { name: 'battery falls below reserve during a page', lowAfter: true, cancel: true },
@@ -40,7 +51,7 @@ for (const scenario of cases) {
     mcu.flash.set(firmware.subarray(offset + 32, offset + 32 + length), target);
   }
   const core = mcu.core[0];
-  let config = false, fresh = true, mv = 4050, hidState = 0;
+  let config = false, fresh = true, mv = 4050, hidState = 0, nativeAllowed = false;
   let pages = 0, cancellations = 0, haptics = 0;
   const armed = new Map();
   const stubs = new Map();
@@ -78,6 +89,13 @@ for (const scenario of cases) {
   stub('floss_timer_start', (timer, delay) => { armed.set(timer, delay); });
   stub('floss_gap_set_scan', () => 0);
   stub('transport_evt_cb', () => 0);
+  // Native-wake builds make a second standby eligibility check at grace exit.
+  // This suite isolates the earlier grace callbacks; standby has its own tests.
+  if (symbols.transport_bt_request_native_standby !== undefined)
+    stub('transport_bt_request_native_standby', () => {
+      if (nativeAllowed) writeFlag('_native_standby_pending', true);
+      return Number(nativeAllowed);
+    });
   stub('pcm_direct_set', pointer => { assert.equal(mcu.readUint32(pointer), 0); ++haptics; });
   stub('_bt_hal_reconnect_saved_host', () => { ++pages; });
 
@@ -111,7 +129,32 @@ for (const scenario of cases) {
   if (!scenario.missingBond) mcu.writeUint8(switchPairBlock + 1, 0xa5);
   writeFlag('_connected', true);
   writeFlag('_shutdown_pending', Boolean(scenario.manualShutdown));
-  invoke('_bt_hal_on_disconnected', 0x08);
+  if (scenario.suspend) {
+    const timer = address('_switch_suspend_timer');
+    invoke('_bt_hal_on_control', 3);
+    assert.equal(flag('_switch_suspend_pending'), true, scenario.name);
+    assert.equal(armed.get(timer), 500000, scenario.name);
+    if (scenario.suspend === 'cancel') {
+      invoke('_bt_hal_on_control', 4);
+      assert.equal(flag('_switch_suspend_pending'), false, scenario.name);
+      assert.equal(flag('_native_standby_pending'), false, scenario.name);
+      assert.equal(armed.has(timer), false, scenario.name);
+    } else {
+      nativeAllowed = true;
+      invoke('_bt_hal_switch_suspend_tick', timer);
+      assert.equal(flag('_switch_suspend_pending'), false, scenario.name);
+      assert.equal(flag('_native_standby_pending'), true, scenario.name);
+      if (scenario.suspend === 'late-cancel') {
+        invoke('_bt_hal_on_control', 4);
+        assert.equal(flag('_native_standby_pending'), false, scenario.name);
+      }
+    }
+    console.log('PASS compiled R4K reconnect grace', scenario.name);
+    continue;
+  }
+  invoke(scenario.gapOnly ? '_bt_hal_switch_acl_down'
+    : scenario.hidStale ? '_bt_hal_switch_hid_liveness_poll' : '_bt_hal_on_disconnected',
+    scenario.gapOnly ? 1 : 0x08);
   assert.equal(flag('_connected'), false, scenario.name);
   if (scenario.noGrace) {
     assert.equal(flag('_switch_resume_active'), false, scenario.name);
@@ -125,7 +168,9 @@ for (const scenario of cases) {
     assert.equal(armed.get(resume), 250000, scenario.name);
     assert.equal(armed.get(reconnect), 250000, scenario.name);
     assert.equal(haptics, 1, scenario.name);
-    invoke('_bt_hal_on_disconnected', 0x08);
+    invoke(scenario.gapOnly ? '_bt_hal_switch_acl_down'
+      : scenario.hidStale ? '_bt_hal_switch_hid_liveness_poll' : '_bt_hal_on_disconnected',
+      scenario.gapOnly ? 1 : 0x08);
     assert.equal(haptics, 1, scenario.name);
     if (scenario.page) {
       if (scenario.busy) {

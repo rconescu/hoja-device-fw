@@ -9,7 +9,7 @@
 
 static jmp_buf reboot_jump;
 static uint32_t now_ms, home_at, home_until, power_at, usb_at;
-static bool has_bond, wake_ok, pmic_error;
+static bool has_bond, wake_ok, pmic_error, immediate_wake;
 static uint16_t sample_mv;
 static unsigned battery_samples, wake_attempts, boot_writes;
 static boot_memory_s next_boot;
@@ -40,6 +40,8 @@ void transport_mode_mac(uint8_t out[6], unsigned mode)
 { assert(mode == CORE_REPORTFORMAT_SLIPPI); const uint8_t mac[6] = {2, 1, 2, 3, 4, 7}; memcpy(out, mac, 6); }
 bool ns2_pairing_store_load(const uint8_t dev[6], uint8_t host[6], uint8_t key[16])
 { assert(dev[0] == 2 && dev[5] == 7); memset(host, 3, 6); memset(key, 4, 16); return has_bond; }
+bool transport_bt_take_native_wake_request(void)
+{ bool pending = immediate_wake; immediate_wake = false; return pending; }
 unsigned esp32_battery_percent(uint16_t mv) { return mv >= 3600 ? 25 : 5; }
 uint16_t radio_probe(i2c_inst_t *b, uint8_t addr, bool (*valid)(void), unsigned mode)
 { assert(b == i2c1 && addr == RADIO_ADDR && valid() && mode == RADIO_PROBE_BATTERY); battery_samples++; return sample_mv; }
@@ -53,7 +55,7 @@ void tight_loop_contents(void) { assert(false); }
 static void reset_case(void)
 {
     now_ms = 0; home_at = home_until = power_at = usb_at = UINT32_MAX;
-    has_bond = wake_ok = true; pmic_error = false; sample_mv = 4200;
+    has_bond = wake_ok = true; pmic_error = immediate_wake = false; sample_mv = 4200;
     battery_samples = wake_attempts = boot_writes = 0;
     memset(&next_boot, 0, sizeof(next_boot));
 }
@@ -78,6 +80,11 @@ int main(void)
     assert(wake_attempts == 1 && boot_writes == 1 && battery_samples == 1);
     assert(next_boot.report_format == CORE_REPORTFORMAT_SWPRO &&
            next_boot.gamepad_method == GAMEPAD_METHOD_BLUETOOTH && next_boot.mode_chosen);
+
+    reset_case();
+    immediate_wake = true; // HOME was tapped during the Classic reconnect grace.
+    assert(setjmp(reboot_jump) == 0 ? (cb_hoja_standby(), false) : true);
+    assert(wake_attempts == 1 && boot_writes == 1 && !immediate_wake);
 
     reset_case();
     usb_at = 650;
