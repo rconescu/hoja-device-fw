@@ -69,6 +69,24 @@ class InstallFlow(unittest.TestCase):
                 with redirect_stdout(io.StringIO()):
                     install.install()
 
+    def test_rom_timeout_never_copies_image(self):
+        with patch("builtins.input", return_value="INSTALL"), \
+             patch.object(install, "wait_for_rom", side_effect=TimeoutError("ROM absent")), \
+             patch.object(install, "copy_uf2") as copy:
+            with self.assertRaisesRegex(TimeoutError, "ROM absent"):
+                install.install()
+        copy.assert_not_called()
+
+    def test_failed_copy_reports_recovery(self):
+        output = io.StringIO()
+        with patch("builtins.input", return_value="INSTALL"), \
+             patch.object(install, "wait_for_rom"), patch.object(install, "verify_package"), \
+             patch.object(install, "copy_uf2", side_effect=OSError("transfer failed")):
+            with self.assertRaisesRegex(OSError, "transfer failed"):
+                with redirect_stdout(output):
+                    install.install()
+        self.assertIn("GCU-R4K-Recovery", output.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
