@@ -11,14 +11,16 @@ ROOT = Path(__file__).resolve().parents[3]
 KIT = ROOT / "GCU-R4K-Local/GCU-R4K-Recovery"
 sys.path.insert(0, str(KIT / "tools"))
 def load_installer(name, path):
-    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / path)
+    spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
-native_installer = load_installer("install_native", "install-gcu-native-wake.py")
-poweron_installer = load_installer("install_poweron", "install-gcu-poweron-wake.py")
+native_installer = load_installer("install_native", ROOT / "scripts/install-gcu-native-wake.py")
+poweron_package = ROOT / "GCU-R4K-Local/GCU-R4K-Power-On-Wake-RC/tools/install.py"
+poweron_installer = load_installer("install_poweron", poweron_package if poweron_package.exists()
+                                   else ROOT / "scripts/install-gcu-poweron-wake.py")
 
 
 class InstallFlow(unittest.TestCase):
