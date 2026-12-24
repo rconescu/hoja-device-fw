@@ -5,6 +5,7 @@
 #include "hardware/clocks.h"
 #include "hardware/i2c.h"
 #include "hardware/pll.h"
+#include "hardware/regs/i2c.h"
 #include "hardware/watchdog.h"
 #include "pico/runtime_init.h"
 #include "pico/stdio_usb.h"
@@ -12,7 +13,13 @@
 
 // GCU-R4K has the PMIC and ESP32 on I2C1. Only read STATUS0 and send the
 // ordinary volatile radio version request. No application or PMIC writes.
-enum { PMIC_ADDRESS = 0x6a, RADIO_ADDRESS = 0x76, VIN_POLL_MS = 100 };
+enum
+{
+    PMIC_ADDRESS = 0x6a,
+    RADIO_ADDRESS = 0x76,
+    VIN_POLL_MS = 100,
+    RADIO_STOP_TIMEOUT_US = 2000,
+};
 
 typedef struct
 {
@@ -43,6 +50,16 @@ static bool vin_good(void)
     vin_sample_t sample = vin_sample();
     return sample.read_count == 1 && (sample.status & 1);
 }
+
+#if GCU_STANDBY_USB_TRACE
+static void trace_power(const char *stage, vin_sample_t sample)
+{
+    printf("GCU-STANDBY %s vin_write=%d vin_read=%d status=0x%02x en=%d\n",
+           stage, sample.write_count, sample.read_count, sample.status,
+           gpio_get(BLUETOOTH_DRIVER_ENABLE_PIN));
+    stdio_flush();
+}
+#endif
 
 static void input_pullup(uint pin)
 {
@@ -94,8 +111,18 @@ static standby_result_t wait_for_home(uint32_t *elapsed)
 
 static uint16_t radio_version(void)
 {
+#if GCU_STANDBY_USB_TRACE
+    trace_power("radio-before-enable", vin_sample());
+#endif
     gpio_set_dir(BLUETOOTH_DRIVER_ENABLE_PIN, GPIO_IN);
+#if GCU_STANDBY_USB_TRACE
+    puts("GCU-STANDBY radio-enable-released");
+    stdio_flush();
+#endif
     sleep_ms(600);
+#if GCU_STANDBY_USB_TRACE
+    trace_power("radio-settled", vin_sample());
+#endif
     const uint8_t request[32] = {0xfd};
     uint8_t reply[24];
     for (int retry = 0; retry < 40; ++retry)
@@ -105,6 +132,17 @@ static uint16_t radio_version(void)
             sleep_ms(4);
             if (i2c_read_timeout_us(i2c1, RADIO_ADDRESS, reply, sizeof(reply), false, 10000) == sizeof(reply))
             {
+                // The SDK read can return as soon as RX contains the last byte.
+                // Finish the STOP before holding the target in reset or using the PMIC.
+                i2c_hw_t *hw = i2c_get_hw(i2c1);
+                absolute_time_t deadline = make_timeout_time_us(RADIO_STOP_TIMEOUT_US);
+                while (hw->status & I2C_IC_STATUS_MST_ACTIVITY_BITS)
+                {
+                    if (time_reached(deadline))
+                        return 0;
+                    tight_loop_contents();
+                }
+                (void)hw->clr_stop_det;
                 uint16_t version = (reply[1] << 8) | reply[2];
                 if (version != 0 && version != 0xffff) return version;
             }
@@ -168,6 +206,14 @@ int main(void)
     standby_result_t result = wait_for_home(&elapsed);
     gpio_set_dir(PGPIO_SCAN_C, GPIO_IN);
     watchdog_update();
+    bool start_radio = result == STANDBY_HOME;
+#if GCU_STANDBY_RADIO_TEST
+    if (result == STANDBY_TIMEOUT)
+    {
+        puts("GCU-STANDBY automatic radio test");
+        start_radio = true;
+    }
+#endif
 
 #if GCU_STANDBY_USB_TRACE
     if (result == STANDBY_HOME)
@@ -186,23 +232,47 @@ int main(void)
         runtime_init_clocks();
         init_bus();
 #endif
-        uint16_t version = result == STANDBY_HOME && vin_good() ? radio_version() : 0;
-        gpio_set_dir(BLUETOOTH_DRIVER_ENABLE_PIN, GPIO_OUT);
+        bool radio_powered = start_radio && vin_good();
+        uint16_t version = radio_powered ? radio_version() : 0;
 #if GCU_STANDBY_USB_TRACE
+        uint32_t bus_status = i2c_get_hw(i2c1)->status;
+#endif
+        gpio_set_dir(BLUETOOTH_DRIVER_ENABLE_PIN, GPIO_OUT);
+        // Recover the RP2040 master after resetting the ESP32 target. The
+        // PMIC is a separate target on this bus, and its first transaction
+        // can otherwise fail even after the radio read completed its STOP.
+        if (radio_powered)
+            init_bus();
+#if GCU_STANDBY_USB_TRACE
+        if (start_radio)
+        {
+            vin_sample_t after_disable = vin_sample();
+            printf("GCU-STANDBY radio-query-complete version=0x%04x\n", (unsigned)version);
+            printf("GCU-STANDBY radio-read-bus-active=%d\n",
+                   (bus_status & I2C_IC_STATUS_MST_ACTIVITY_BITS) != 0);
+            trace_power("radio-disabled", after_disable);
+        }
         if (stdio_usb_connected())
 #else
         if (stdio_usb_init())
 #endif
         {
             const char *const reasons[] = {"wait", "home", "power", "no-vin", "timeout", "home-held"};
-            for (int i = 0; i < 160 && vin_good(); ++i)
+            for (int i = 0; i < 160; ++i)
             {
+                bool external_power = vin_good();
                 if (stdio_usb_connected())
                 {
                     printf("GCU-STANDBY reason=%s elapsed_ms=%lu radio=0x%04x\n",
                            reasons[result], (unsigned long)elapsed, (unsigned)version);
+                    if (!external_power)
+                    {
+                        puts("GCU-STANDBY abort: could not confirm external power");
+                        stdio_flush();
+                    }
                     if (getchar_timeout_us(0) == 'q') break;
                 }
+                if (!external_power) break;
                 watchdog_update();
                 sleep_ms(250);
             }

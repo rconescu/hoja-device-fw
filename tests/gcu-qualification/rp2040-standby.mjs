@@ -15,7 +15,7 @@ const symbols = Object.fromEntries(execFileSync('arm-none-eabi-nm', [elf], { enc
     return [name, parseInt(address, 16)];
   }));
 
-for (const scenario of ['home', 'home-held', 'power', 'no-vin', 'timeout']) {
+for (const scenario of ['home', 'radio-stop-timeout', 'home-held', 'power', 'no-vin', 'timeout']) {
   const mcu = new RP2040();
   mcu.loadBootrom(bootromB1);
   mcu.flash.fill(0x5a);
@@ -31,11 +31,32 @@ for (const scenario of ['home', 'home-held', 'power', 'no-vin', 'timeout']) {
   mcu.gpio[5].setInputValue(true);
   mcu.gpio[10].setInputValue(scenario !== 'home-held');
   const bus = mcu.i2c[1];
+  const pressHome = scenario === 'home' || scenario === 'radio-stop-timeout';
+  const stopDelayNs = scenario === 'radio-stop-timeout' ? 10_000_000 : 120_000;
   let address = 0, i = 0, standbyAt, event, result, reachedReboot;
-  let radioRequests = 0, seenLowPower = false;
+  let lastRadioByteAt, radioHeldInResetAt;
+  let radioRequests = 0, seenLowPower = false, reconfiguredAfterRadio = false;
+  const readRegister = bus.readUint32.bind(bus);
+  bus.readUint32 = (offset) => {
+    const value = readRegister(offset);
+    // Hardware can deliver the final RX byte before the STOP finishes.
+    if (offset === 0x70 && lastRadioByteAt !== undefined &&
+        mcu.clock.nanos - lastRadioByteAt < stopDelayNs) {
+      return value | 0x20; // IC_STATUS.MST_ACTIVITY
+    }
+    return value;
+  };
+  const writeRegister = bus.writeUint32.bind(bus);
+  bus.writeUint32 = (offset, value) => {
+    if (offset === 0 && radioHeldInResetAt !== undefined) reconfiguredAfterRadio = true; // IC_CON
+    writeRegister(offset, value);
+  };
   bus.onStart = () => { i = 0; bus.completeStart(); };
   bus.onConnect = incoming => {
     address = incoming;
+    if (address === 0x6a && radioHeldInResetAt !== undefined) {
+      assert.ok(reconfiguredAfterRadio, 'PMIC sampling must follow I2C reinitialization after radio reset');
+    }
     bus.completeConnect(address === 0x6a || (address === 0x76 && !mcu.gpio[26].outputEnable));
   };
   bus.onWriteByte = byte => {
@@ -57,7 +78,10 @@ for (const scenario of ['home', 'home-held', 'power', 'no-vin', 'timeout']) {
       seenLowPower ||= mcu.clkSys === 12_000_000 &&
         (mcu.readUint32(0x40028004) & 0x29) === 0x29 && (mcu.readUint32(0x4002c004) & 0x29) === 0x29;
       bus.completeRead(scenario === 'no-vin' && ms - standbyAt >= 70 ? 0 : 1);
-    } else bus.completeRead([0, 0xb0, 0x05][i++] ?? 0);
+    } else {
+      bus.completeRead([0, 0xb0, 0x05][i++] ?? 0);
+      if (i === 24) lastRadioByteAt = mcu.clock.nanos;
+    }
   };
 
   function getString(pointer) {
@@ -67,10 +91,12 @@ for (const scenario of ['home', 'home-held', 'power', 'no-vin', 'timeout']) {
 
   for (let step = 0; step < 10_000_000; ++step) {
     if (!event && standbyAt !== undefined && mcu.clock.nanos / 1e6 - standbyAt >= 65) {
-      if (scenario === 'home') mcu.gpio[10].setInputValue(false);
+      if (pressHome) mcu.gpio[10].setInputValue(false);
       if (scenario === 'power') mcu.gpio[5].setInputValue(false);
       event = true;
     }
+    if (lastRadioByteAt !== undefined && radioHeldInResetAt === undefined && mcu.gpio[26].outputEnable)
+      radioHeldInResetAt = mcu.clock.nanos;
     if (core.PC === symbols.watchdog_reboot) { reachedReboot = true; break; }
     if (core.PC === symbols.stdio_usb_init || core.PC === symbols.stdio_usb_connected) {
       core.registers[0] = 1;
@@ -91,9 +117,15 @@ for (const scenario of ['home', 'home-held', 'power', 'no-vin', 'timeout']) {
   assert.ok(reachedReboot, `${scenario} did not reach reboot at PC ${core.PC.toString(16)} ` +
     `time ${mcu.clock.nanos / 1e6} ms result ${JSON.stringify(result)}`);
   if (scenario === 'no-vin') assert.equal(result, undefined);
-  else assert.equal(result?.reason, scenario);
-  assert.equal(radioRequests, scenario === 'home' ? 1 : 0);
+  else assert.equal(result?.reason, pressHome ? 'home' : scenario);
+  assert.equal(radioRequests, pressHome ? 1 : 0);
   if (scenario === 'home') assert.equal(result.radio, 0xb005);
+  if (scenario === 'radio-stop-timeout') assert.equal(result.radio, 0);
+  if (pressHome) {
+    const expectedWait = Math.min(stopDelayNs, 2_000_000);
+    assert.ok(radioHeldInResetAt - lastRadioByteAt >= expectedWait,
+      'radio reset must follow completion or timeout of the I2C STOP');
+  }
   if (scenario === 'timeout') assert.ok(result.ms >= 20_000 && result.ms < 20_020);
   assert.ok(mcu.flash.every(byte => byte === 0x5a));
   console.log('PASS compiled SRAM standby', scenario, result ?? 'return without USB', 'flash unchanged');
