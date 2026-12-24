@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleExecutable</key>
+  <string>GC Ultimate BLE Check</string>
+  <key>CFBundleIdentifier</key>
+  <string>com.rconescu.gcu-ble-check</string>
+  <key>CFBundleName</key>
+  <string>GC Ultimate BLE Check</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>1.0</string>
+  <key>CFBundleVersion</key>
+  <string>1</string>
+  <key>NSBluetoothAlwaysUsageDescription</key>
+  <string>Checks for the GC Ultimate controller's Bluetooth LE configuration beacon. The scan does not connect to the controller or change its settings.</string>
+</dict>
+</plist>
