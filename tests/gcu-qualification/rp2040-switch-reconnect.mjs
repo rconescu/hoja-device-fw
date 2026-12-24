@@ -14,6 +14,7 @@ const symbols = Object.fromEntries(execFileSync('arm-none-eabi-nm', [elf], { enc
     const [address, , name] = line.trim().split(/\s+/);
     return [name, parseInt(address, 16)];
   }));
+const nativeStandby = symbols._native_standby_pending !== undefined;
 
 const cases = [
   { name: 'saved Switch host is paged', page: true },
@@ -25,8 +26,8 @@ const cases = [
     : []),
   ...(symbols._bt_hal_on_control !== undefined ? [
     { name: 'HID suspend is canceled by immediate resume', suspend: 'cancel' },
-    { name: 'HID suspend requests guarded standby', suspend: 'standby' },
-    { name: 'HID resume cancels pending suspend standby', suspend: 'late-cancel' },
+    { name: nativeStandby ? 'HID suspend requests guarded standby' : 'HID suspend requests shutdown', suspend: 'standby' },
+    { name: nativeStandby ? 'HID resume cancels pending suspend standby' : 'HID resume after shutdown request remains pending', suspend: 'late-cancel' },
   ] : []),
   { name: 'busy HID waits then pages', busy: true, page: true },
   { name: 'window expires during a page', elapsed: 30_000_000, cancel: true },
@@ -73,6 +74,7 @@ for (const scenario of cases) {
   function flag(name) {
     return Boolean(mcu.readUint8(address(name)));
   }
+  const nativePending = () => nativeStandby && flag('_native_standby_pending');
 
   stub('core_current_reportformat', () => scenario.mode ?? 0);  // Switch Pro = 0.
   stub('ble_config_active', () => Number(config));
@@ -137,16 +139,19 @@ for (const scenario of cases) {
     if (scenario.suspend === 'cancel') {
       invoke('_bt_hal_on_control', 4);
       assert.equal(flag('_switch_suspend_pending'), false, scenario.name);
-      assert.equal(flag('_native_standby_pending'), false, scenario.name);
+      assert.equal(nativePending(), false, scenario.name);
+      assert.equal(flag('_shutdown_pending'), false, scenario.name);
       assert.equal(armed.has(timer), false, scenario.name);
     } else {
       nativeAllowed = true;
       invoke('_bt_hal_switch_suspend_tick', timer);
       assert.equal(flag('_switch_suspend_pending'), false, scenario.name);
-      assert.equal(flag('_native_standby_pending'), true, scenario.name);
+      assert.equal(nativePending(), nativeStandby, scenario.name);
+      assert.equal(flag('_shutdown_pending'), !nativeStandby, scenario.name);
       if (scenario.suspend === 'late-cancel') {
         invoke('_bt_hal_on_control', 4);
-        assert.equal(flag('_native_standby_pending'), false, scenario.name);
+        assert.equal(nativePending(), false, scenario.name);
+        assert.equal(flag('_shutdown_pending'), !nativeStandby, scenario.name);
       }
     }
     console.log('PASS compiled R4K reconnect grace', scenario.name);

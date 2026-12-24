@@ -1,8 +1,10 @@
 # Nintendo Switch 2 HOME wake on the GC Ultimate V1
 
+**Current physical checkpoint:** The installed `1798120001 / 0xB005` build has a valid persistent native bond, but failed a timed six-minute HOME wake. The owner now prefers shutdown on console sleep and native wake during the next A + Power startup. See the [power-on wake candidate](poweron-wake-rc.md) for current engineering. The older experiment descriptions below are historical and do not state the installed release status.
+
 See the [active engineering backlog](wake-backlog.md) for the subsequent physical HCI interval results and closed-shell standby tests.
 
-The installed **1798035900 / 0xB005** pair still enters ship mode on Switch sleep and has no native wake feature. A separate SRAM-only trial completed native USB enrollment under this GCU's own GameCube identity, then used HOME on battery to wake the Switch 2 display with an addressed advertisement from the original ESP32. The console stayed on during the owner's observation; the diagnostic saw no BLE connection in its nine-second window. Persistent controller-side bonding, production powered standby and automatic Classic gameplay handoff remain to be validated. [Enrollment](ns2-ram-enrollment.md) · [Wake](ns2-ram-wake.md)
+At the earlier **1798035900 / 0xB005** checkpoint, the installed pair entered ship mode on Switch sleep and had no native wake feature. A separate SRAM-only trial completed native USB enrollment under this GCU's own GameCube identity, then used HOME on battery to wake the Switch 2 display with an addressed advertisement from the original ESP32. The console stayed on during the owner's observation; the diagnostic saw no BLE connection in its nine-second window. Later installed `1798120001` saved a native bond but did not wake reliably. [Enrollment](ns2-ram-enrollment.md) · [Wake](ns2-ram-wake.md) · [Installed qualification](native-wake-rc.md)
 
 | Question | Finding | Evidence boundary |
 | --- | --- | --- |

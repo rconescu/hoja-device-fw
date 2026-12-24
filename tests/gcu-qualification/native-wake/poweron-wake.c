@@ -1,0 +1,77 @@
+// Exercise the actual board startup hook and its no-wake safety gates.
+#include <assert.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include "poweron_wake_host_shim.h"
+
+static i2c_inst_t bus;
+i2c_inst_t *i2c1 = &bus;
+static boot_info_s boot;
+static battery_status_s battery;
+static bool classic_bond, native_bond, pmic_valid, external_power;
+static bool power_lost_after_sample, advertise_ok;
+static uint16_t mv;
+static unsigned wake_calls, samples, holds, releases, bus_hz;
+
+const boot_info_s *boot_get_info(void) { return &boot; }
+void battery_get_status(battery_status_s *out) { *out = battery; }
+bool transport_bt_host_paired(int format) { assert(format == CORE_REPORTFORMAT_SWPRO); return classic_bond; }
+void transport_mode_mac(uint8_t out[6], int format)
+{ assert(format == CORE_REPORTFORMAT_SLIPPI); const uint8_t mac[6] = {2, 1, 2, 3, 4, 7}; memcpy(out, mac, 6); }
+bool ns2_pairing_store_load(const uint8_t own[6], uint8_t host[6], uint8_t key[16])
+{ assert(own[5] == 7); memset(host, 3, 6); memset(key, 4, 16); return native_bond; }
+uint32_t i2c_init(i2c_inst_t *b, uint32_t hz) { assert(b == i2c1); bus_hz = hz; return hz; }
+int i2c_write_timeout_us(i2c_inst_t *b, uint8_t addr, const uint8_t *data, unsigned len, bool no_stop, unsigned timeout)
+{ assert(b == i2c1 && addr == 0x6a && *data == 0 && len == 1 && no_stop && timeout == 2000); return pmic_valid ? 1 : -1; }
+int i2c_read_timeout_us(i2c_inst_t *b, uint8_t addr, uint8_t *data, unsigned len, bool no_stop, unsigned timeout)
+{ assert(b == i2c1 && addr == 0x6a && len == 1 && !no_stop && timeout == 2000); *data = external_power ? 1 : 0; return pmic_valid ? 1 : -1; }
+void gpio_put(unsigned pin, bool level) { assert(pin == 26 && !level); }
+void gpio_set_dir(unsigned pin, unsigned direction)
+{ assert(pin == 26); if (direction == GPIO_IN) ++releases; else { assert(direction == GPIO_OUT); ++holds; } }
+void sleep_ms(unsigned delay) { assert(delay == 100); }
+void watchdog_update(void) {}
+uint16_t radio_probe(i2c_inst_t *b, uint8_t addr, bool (*valid)(void), int mode)
+{ assert(b == i2c1 && addr == 0x76 && mode == RADIO_PROBE_BATTERY && valid()); ++samples; if (power_lost_after_sample) external_power = true; return mv; }
+bool radio_probe_ns2_wake(i2c_inst_t *b, uint8_t addr, bool (*valid)(void),
+                          const uint8_t own[6], const uint8_t host[6], radio_wake_result_t *result)
+{ assert(b == i2c1 && addr == 0x76 && valid() && own[5] == 7 && host[0] == 3); ++wake_calls; result->radio_identity_matches = advertise_ok; return advertise_ok; }
+unsigned esp32_battery_percent(uint16_t volts) { return volts >= 3600 ? 25 : 5; }
+
+#include "../../../rp2040/gcu_1/ns2_poweron_wake.c"
+
+static void reset_case(void)
+{
+    boot = (boot_info_s){.reportformat = CORE_REPORTFORMAT_SWPRO,
+                         .transport = GAMEPAD_TRANSPORT_BLUETOOTH, .mode_chosen = true};
+    battery = (battery_status_s){.connected = true};
+    classic_bond = native_bond = pmic_valid = true;
+    advertise_ok = true; power_lost_after_sample = false;
+    external_power = false;
+    mv = 4200;
+    wake_calls = samples = holds = releases = bus_hz = 0;
+}
+
+int main(void)
+{
+    reset_case(); cb_hoja_poweron_wake();
+    assert(wake_calls == 1 && samples == 1 && holds >= 2 && releases == 2 && bus_hz == 400000);
+    reset_case(); boot.mode_chosen = false; cb_hoja_poweron_wake(); assert(wake_calls == 0);
+    reset_case(); boot.reportformat = CORE_REPORTFORMAT_SLIPPI; cb_hoja_poweron_wake(); assert(wake_calls == 0);
+    reset_case(); boot.pairing = true; cb_hoja_poweron_wake(); assert(wake_calls == 0);
+    reset_case(); boot.flags = 1; cb_hoja_poweron_wake(); assert(wake_calls == 0);
+    reset_case(); battery.plugged = true; cb_hoja_poweron_wake(); assert(wake_calls == 0);
+    reset_case(); classic_bond = false; cb_hoja_poweron_wake(); assert(wake_calls == 0);
+    reset_case(); native_bond = false; cb_hoja_poweron_wake(); assert(wake_calls == 0);
+    reset_case(); external_power = true; cb_hoja_poweron_wake(); assert(wake_calls == 0);
+    reset_case(); pmic_valid = false; cb_hoja_poweron_wake(); assert(wake_calls == 0);
+    reset_case(); mv = 3550; cb_hoja_poweron_wake(); assert(wake_calls == 0 && bus_hz == 400000);
+    reset_case(); mv = 2950; cb_hoja_poweron_wake(); assert(wake_calls == 0);
+    reset_case(); power_lost_after_sample = true; cb_hoja_poweron_wake();
+    assert(wake_calls == 0 && bus_hz == 400000);
+    reset_case(); advertise_ok = false; cb_hoja_poweron_wake();
+    assert(wake_calls == 1 && bus_hz == 400000);
+    puts("PASS power-on wake startup safety gates");
+    return 0;
+}
