@@ -1,0 +1,94 @@
+/* Execute the exact packaged RP2040 power-on hook with modeled early-boot inputs. */
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const [modulePath, romPath, uf2, elf] = process.argv.slice(2);
+const { RP2040 } = await import(pathToFileURL(resolve(modulePath)));
+const { bootromB1 } = await import(pathToFileURL(resolve(romPath)));
+const firmware = readFileSync(uf2);
+const symbols = Object.fromEntries(execFileSync('arm-none-eabi-nm', [elf], { encoding: 'utf8' })
+  .split('\n').filter(line => /^[0-9a-f]+ /i.test(line)).map(line => {
+    const [address, , name] = line.trim().split(/\s+/);
+    return [name, parseInt(address, 16)];
+  }));
+
+function exercise({ mode = 0, transport = 4, bonded = true, nativeBond = true,
+                    battery = true, plugged = false, pmic = 0, millivolts = 4200 } = {}) {
+  const mcu = new RP2040();
+  mcu.loadBootrom(bootromB1);
+  mcu.flash.fill(0xff);
+  assert.equal(firmware.length % 512, 0);
+  for (let offset = 0; offset < firmware.length; offset += 512) {
+    const target = firmware.readUInt32LE(offset + 12) - 0x10000000;
+    const length = firmware.readUInt32LE(offset + 16);
+    assert.ok(target >= 0 && target + length <= mcu.flash.length);
+    mcu.flash.set(firmware.subarray(offset + 32, offset + 32 + length), target);
+  }
+  const core = mcu.core[0];
+  const address = name => {
+    assert.ok(symbols[name] !== undefined, `missing target symbol ${name}`);
+    return symbols[name] & ~1;
+  };
+  const boot = 0x20040000;
+  // boot_info_s in this target: reportformat, transport, flags[2], pairing,
+  // mode_chosen. battery_status_s: connected at 0, plugged at 3.
+  mcu.writeUint8(boot, mode);
+  mcu.writeUint8(boot + 1, transport);
+  mcu.writeUint8(boot + 5, 1);
+  let samples = 0, wakes = 0, finalBusHz = 0;
+  const stubs = new Map([
+    [address('boot_get_info'), () => boot],
+    [address('battery_get_status'), pointer => {
+      mcu.writeUint8(pointer, Number(battery));
+      mcu.writeUint8(pointer + 3, Number(plugged));
+    }],
+    [address('transport_bt_host_paired'), () => Number(bonded)],
+    [address('transport_mode_mac'), pointer => { mcu.writeUint8(pointer + 5, 7); }],
+    [address('ns2_pairing_store_load'), (own, host, key) => {
+      assert.equal(mcu.readUint8(own + 5), 7);
+      mcu.writeUint8(host, 3);
+      mcu.writeUint8(key, 4);
+      return Number(nativeBond);
+    }],
+    [address('power_source'), () => pmic],
+    [address('sleep_ms'), () => {}],
+    [address('watchdog_update'), () => {}],
+    [address('radio_probe'), () => { samples++; return millivolts; }],
+    [address('radio_probe_ns2_wake'), (bus, device, valid, own) => {
+      assert.equal(device, 0x76);
+      assert.equal(mcu.readUint8(own + 5), 7);
+      const host = mcu.readUint32(core.SP);
+      assert.equal(mcu.readUint8(host), 3);
+      wakes++;
+      return 1;
+    }],
+    [address('i2c_init'), (bus, rate) => { finalBusHz = rate; return rate; }],
+  ]);
+  const exit = 0x20041f80;
+  core.PC = address('cb_hoja_poweron_wake');
+  core.SP = 0x20041f00;
+  core.LR = exit | 1;
+  for (let step = 0; step < 100000; ++step) {
+    if (core.PC === exit) return { samples, wakes, finalBusHz };
+    const stub = stubs.get(core.PC);
+    if (stub) {
+      core.registers[0] = stub(...core.registers.slice(0, 4)) ?? 0;
+      core.PC = core.LR & ~1;
+    } else mcu.step();
+  }
+  assert.fail(`power-on hook did not return, PC ${core.PC.toString(16)}`);
+}
+
+assert.deepEqual(exercise(), { samples: 1, wakes: 1, finalBusHz: 400000 });
+assert.deepEqual(exercise({ bonded: false }), { samples: 0, wakes: 0, finalBusHz: 0 });
+assert.deepEqual(exercise({ nativeBond: false }), { samples: 0, wakes: 0, finalBusHz: 0 });
+assert.deepEqual(exercise({ mode: 2 }), { samples: 0, wakes: 0, finalBusHz: 0 });
+assert.deepEqual(exercise({ transport: 2 }), { samples: 0, wakes: 0, finalBusHz: 0 });
+assert.deepEqual(exercise({ battery: false }), { samples: 0, wakes: 0, finalBusHz: 0 });
+assert.deepEqual(exercise({ plugged: true }), { samples: 0, wakes: 0, finalBusHz: 0 });
+assert.deepEqual(exercise({ pmic: -1 }), { samples: 0, wakes: 0, finalBusHz: 0 });
+assert.deepEqual(exercise({ millivolts: 2950 }), { samples: 1, wakes: 0, finalBusHz: 400000 });
+console.log('PASS linked power-on wake startup and safety gates');
