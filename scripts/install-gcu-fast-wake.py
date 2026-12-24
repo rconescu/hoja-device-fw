@@ -93,7 +93,7 @@ def preflight(expected_version=BASE_VERSION):
     verify_package()
     candidate_status(expected_version)
     topology, calibration = snapshot()
-    print("Read-only preflight passed: baseline firmware, bridge, calibration and package hashes.")
+    print("Read-only preflight passed: baseline firmware, bridge, nine active configuration blocks and package hashes.")
     return topology, calibration
 
 
