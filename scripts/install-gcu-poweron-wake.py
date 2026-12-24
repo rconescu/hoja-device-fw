@@ -20,6 +20,7 @@ import usb.core
 BASE_VERSION = 1798120001
 NEW_VERSION = 1798120003
 IMAGE = ROOT / "rp2040/gcu_r4k.uf2"
+ROLLBACK_IMAGE = ROOT / "rp2040/previous_1798120001.uf2"
 EXPECTED = {
     "Install.command",
     "README.md",
@@ -28,6 +29,7 @@ EXPECTED = {
     "tools/install.py",
     "rp2040/gcu_r4k.uf2",
     "rp2040/gcu_r4k.bin",
+    "rp2040/previous_1798120001.uf2",
     "esp32-bridge/bootloader.bin",
     "esp32-bridge/hoja_hci_bridge.bin",
     "esp32-bridge/partition-table.bin",
@@ -46,9 +48,10 @@ def verify_package():
         found.add(relative)
     if found != EXPECTED:
         raise ValueError("Candidate checksum list is incomplete")
-    lo, hi = uf2_span(IMAGE)
-    if lo != 0x10000000 or hi > 0x100EF000:
-        raise ValueError("Candidate UF2 is outside the R4K RP2040 flash range")
+    for image in (IMAGE, ROLLBACK_IMAGE):
+        lo, hi = uf2_span(image)
+        if lo != 0x10000000 or hi > 0x100EF000:
+            raise ValueError(f"UF2 is outside the R4K RP2040 flash range: {image.name}")
     print(f"Verified {len(found)} candidate package files and R4K UF2 flash span.")
     print(f"Verified {verify(KIT)} standalone recovery kit files.")
     load_verified_backup(BACKUP)
@@ -83,17 +86,21 @@ def wait_for_rom(topology):
     raise TimeoutError("Same-port RP2040 ROM and RPI-RP2 drive did not appear; no flash was written")
 
 
-def preflight():
+def preflight(expected_version=BASE_VERSION):
     verify_package()
-    candidate_status(BASE_VERSION)
+    candidate_status(expected_version)
     topology, calibration = snapshot()
     print("Read-only preflight passed: baseline firmware, bridge, calibration and package hashes.")
     return topology, calibration
 
 
-def install():
-    topology, calibration = preflight()
-    if input("Install RP2040 power-on wake build 1798120003? Type INSTALL to enter BOOTSEL: ").strip() != "INSTALL":
+def install(rollback=False):
+    start_version = NEW_VERSION if rollback else BASE_VERSION
+    target_version = BASE_VERSION if rollback else NEW_VERSION
+    image = ROLLBACK_IMAGE if rollback else IMAGE
+    action = "ROLLBACK" if rollback else "INSTALL"
+    topology, calibration = preflight(start_version)
+    if input(f"{'Restore' if rollback else 'Install'} RP2040 build {target_version}? Type {action} to enter BOOTSEL: ").strip() != action:
         print("Canceled before any device change.")
         return
     with StockUSB(("GCU 1",)) as pad:
@@ -106,18 +113,21 @@ def install():
     wait_for_rom(topology)
     verify_package()  # Recheck the exact image immediately before the write prompt.
     try:
-        copy_uf2(IMAGE, "power-on wake RP2040 candidate build 1798120003")
+        copy_uf2(image, f"RP2040 build {target_version}")
     except Exception:
         print("If RPI-RP2 remains mounted, unplug and reconnect USB to return to the prior firmware.")
         print("If normal firmware does not return, use the separate GCU-R4K-Recovery kit.")
         raise
     input("Reconnect the GCU to this Mac with A held for wired Switch mode, then press Return. ")
-    candidate_status(NEW_VERSION)
+    candidate_status(target_version)
     _, after = snapshot()
     if after != calibration:
         raise ValueError("Calibration changed; use the standalone recovery kit to compare and restore")
-    print("Installed version, ESP32 0xB005 and all three calibration blocks verified.")
-    print("Next: verify HHL configuration and Classic gameplay, then test sleep shutdown and A + Power wake.")
+    print("RP2040 version, ESP32 0xB005 and all three calibration blocks verified.")
+    if rollback:
+        print("Previous build restored. Verify HHL configuration and Classic gameplay.")
+    else:
+        print("Next: verify HHL configuration and Classic gameplay, then test sleep shutdown and A + Power wake.")
 
 
 def main():
@@ -126,11 +136,14 @@ def main():
     mode.add_argument("--verify-only", action="store_true")
     mode.add_argument("--preflight", action="store_true")
     mode.add_argument("--install", action="store_true")
+    mode.add_argument("--rollback", action="store_true")
     options = parser.parse_args()
     if options.verify_only:
         verify_package()
     elif options.preflight:
         preflight()
+    elif options.rollback:
+        install(rollback=True)
     else:
         install()
 

@@ -102,6 +102,32 @@ class InstallFlow(unittest.TestCase):
 class PowerOnInstallFlow(InstallFlow):
     installer = poweron_installer
 
+    def test_rollback_cancellation_has_no_device_action(self):
+        with patch("builtins.input", return_value="NO"), \
+             patch.object(self.install, "wait_for_rom") as rom, \
+             patch.object(self.install, "copy_uf2") as copy:
+            with redirect_stdout(io.StringIO()):
+                self.install.install(rollback=True)
+        self.check.assert_called_once_with(self.install.NEW_VERSION)
+        self.stock.assert_not_called()
+        rom.assert_not_called()
+        copy.assert_not_called()
+
+    def test_rollback_uses_previous_image_and_checks_version(self):
+        calls = []
+        with patch("builtins.input", side_effect=["ROLLBACK", ""]), \
+             patch.object(self.install, "wait_for_rom", side_effect=lambda port: calls.append(("rom", port))), \
+             patch.object(self.install, "verify_package", side_effect=lambda: calls.append(("verify",))), \
+             patch.object(self.install, "copy_uf2", side_effect=lambda image, _: calls.append(("copy", image))), \
+             patch.object(self.install, "candidate_status", side_effect=lambda version: calls.append(("version", version))), \
+             patch.object(self.install, "snapshot", return_value=(self.topology, self.calibration)):
+            with redirect_stdout(io.StringIO()):
+                self.install.install(rollback=True)
+        self.check.assert_called_once_with(self.install.NEW_VERSION)
+        self.assertEqual([item[0] for item in calls], ["rom", "verify", "copy", "version"])
+        self.assertEqual(calls[2][1], self.install.ROLLBACK_IMAGE)
+        self.assertEqual(calls[3][1], self.install.BASE_VERSION)
+
 
 if __name__ == "__main__":
     unittest.main()
