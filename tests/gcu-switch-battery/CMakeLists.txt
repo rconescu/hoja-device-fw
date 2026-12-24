@@ -3,7 +3,9 @@ project(gcu_switch_battery_tests C)
 
 enable_testing()
 
-set(hoja "${CMAKE_CURRENT_LIST_DIR}/../../library/HOJA-LIB-RP2040")
+set(HOJA_TEST_LIBRARY "${CMAKE_CURRENT_LIST_DIR}/../../library/HOJA-LIB-RP2040"
+    CACHE PATH "HOJA library checkout to qualify")
+set(hoja "${HOJA_TEST_LIBRARY}")
 add_subdirectory("${hoja}/external/NS-LIB-HID" ns)
 add_subdirectory("${hoja}/external/NS2-LIB-HID" ns2)
 
