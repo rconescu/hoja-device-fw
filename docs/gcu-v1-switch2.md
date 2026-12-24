@@ -1,5 +1,7 @@
 # GC Ultimate V1 Switch 2 development
 
+For a BLE radio check and future USB updates using the controller's external buttons, see the [closed-shell checklist](qualification/closed-shell.md).
+
 ## Source and branch selection
 
 | Repository | Compared refs | Role |
