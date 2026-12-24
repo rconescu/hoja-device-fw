@@ -267,6 +267,7 @@ enum {
     BATTERY_TRIAL_SAMPLES = 2,
     BATTERY_TRIAL_QUIET_MS = 4000,
     BATTERY_TRIAL_FRESH_MS = 6000,
+    BATTERY_TRIAL_UNPLUG_CUE_MS = 30000,
 };
 
 static standby_source_t battery_source;
@@ -363,7 +364,7 @@ static void standby_battery_trial(void)
     {
         puts("GCU-STANDBY battery-unplug-now");
         stdio_flush();
-        deadline = make_timeout_time_ms(8000);
+        deadline = make_timeout_time_ms(BATTERY_TRIAL_UNPLUG_CUE_MS);
         while (!time_reached(deadline) && vin_good() && gpio_get(PGPIO_BUTTON_MODE))
         {
             sleep_ms(50);
