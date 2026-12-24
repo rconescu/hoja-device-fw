@@ -498,6 +498,8 @@ int main(void)
             init_bus();
 #if GCU_STANDBY_HCI_COEXISTENCE
             radio_probe(i2c1, RADIO_ADDRESS, vin_good, RADIO_PROBE_COEXISTENCE);
+#elif GCU_STANDBY_HCI_POST_BLE
+            radio_probe(i2c1, RADIO_ADDRESS, vin_good, RADIO_PROBE_POST_BLE);
 #elif GCU_STANDBY_HCI_PERIPHERAL
             radio_probe(i2c1, RADIO_ADDRESS, vin_good, RADIO_PROBE_PERIPHERAL);
 #else

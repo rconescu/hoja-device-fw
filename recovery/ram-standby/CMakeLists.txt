@@ -12,7 +12,9 @@ option(GCU_STANDBY_HCI_PROBE "Measure stock ESP32 HCI commands and bridge-only b
 option(GCU_STANDBY_BATTERY_CYCLE "Measure repeated bridge-only battery sampling across radio resets" OFF)
 option(GCU_STANDBY_BATTERY_TRIAL "Exercise bounded standby with fresh battery telemetry" OFF)
 option(GCU_STANDBY_HCI_PERIPHERAL "Run the unauthenticated BLE peripheral interval diagnostic" OFF)
-option(GCU_STANDBY_HCI_COEXISTENCE "Test Classic discovery and page scan with a live BLE link" OFF)
+option(GCU_STANDBY_HCI_COEXISTENCE "Test simultaneous Classic and BLE links" OFF)
+option(GCU_STANDBY_HCI_LONG_INQUIRY "Run long Classic discovery before the simultaneous-link test" OFF)
+option(GCU_STANDBY_HCI_POST_BLE "Test a fresh Classic connection after BLE disconnects" OFF)
 if((GCU_STANDBY_RADIO_TEST OR GCU_STANDBY_USB_LOW_CLOCK) AND NOT GCU_STANDBY_USB_TRACE)
     message(FATAL_ERROR "Radio testing and USB low-clock mode require GCU_STANDBY_USB_TRACE")
 endif()
@@ -25,8 +27,14 @@ endif()
 if(GCU_STANDBY_HCI_PERIPHERAL AND (NOT GCU_STANDBY_HCI_PROBE OR GCU_STANDBY_BATTERY_CYCLE))
     message(FATAL_ERROR "Peripheral testing requires the HCI probe without battery cycling")
 endif()
-if(GCU_STANDBY_HCI_COEXISTENCE AND NOT GCU_STANDBY_HCI_PERIPHERAL)
-    message(FATAL_ERROR "Coexistence testing requires the BLE peripheral probe")
+if((GCU_STANDBY_HCI_COEXISTENCE OR GCU_STANDBY_HCI_POST_BLE) AND NOT GCU_STANDBY_HCI_PERIPHERAL)
+    message(FATAL_ERROR "Classic handoff testing requires the BLE peripheral probe")
+endif()
+if(GCU_STANDBY_HCI_COEXISTENCE AND GCU_STANDBY_HCI_POST_BLE)
+    message(FATAL_ERROR "Select either live coexistence or a Classic connection after BLE")
+endif()
+if(GCU_STANDBY_HCI_LONG_INQUIRY AND NOT GCU_STANDBY_HCI_COEXISTENCE)
+    message(FATAL_ERROR "Long inquiry testing requires the coexistence probe")
 endif()
 if(GCU_STANDBY_BATTERY_TRIAL AND (NOT GCU_STANDBY_USB_LOW_CLOCK OR NOT GCU_STANDBY_GPIO_WAKE OR
         GCU_STANDBY_HCI_PROBE OR GCU_STANDBY_RADIO_TEST))
@@ -50,6 +58,8 @@ target_compile_definitions(gcu-r4k-standby PRIVATE
     GCU_STANDBY_BATTERY_TRIAL=$<BOOL:${GCU_STANDBY_BATTERY_TRIAL}>
     GCU_STANDBY_HCI_PERIPHERAL=$<BOOL:${GCU_STANDBY_HCI_PERIPHERAL}>
     GCU_STANDBY_HCI_COEXISTENCE=$<BOOL:${GCU_STANDBY_HCI_COEXISTENCE}>
+    GCU_STANDBY_HCI_LONG_INQUIRY=$<BOOL:${GCU_STANDBY_HCI_LONG_INQUIRY}>
+    GCU_STANDBY_HCI_POST_BLE=$<BOOL:${GCU_STANDBY_HCI_POST_BLE}>
 )
 if(GCU_STANDBY_HCI_PROBE OR GCU_STANDBY_BATTERY_TRIAL)
     target_sources(gcu-r4k-standby PRIVATE radio_probe.c

@@ -13,10 +13,13 @@
 enum {
     HCI_INQUIRY = 0x0401,
     HCI_INQUIRY_CANCEL = 0x0402,
+    HCI_CREATE_CONNECTION = 0x0405,
     HCI_DISCONNECT = 0x0406,
+    HCI_CANCEL_CONNECTION = 0x0408,
     HCI_ACCEPT_CONNECTION = 0x0409,
     HCI_SET_EVENT_MASK = 0x0c01,
     HCI_RESET = 0x0c03,
+    HCI_WRITE_PAGE_TIMEOUT = 0x0c18,
     HCI_READ_SCAN_ENABLE = 0x0c19,
     HCI_WRITE_SCAN_ENABLE = 0x0c1a,
     HCI_READ_LOCAL_VERSION = 0x1001,
@@ -79,6 +82,7 @@ typedef struct
     bool classic_peer_configured;
     bool classic_request_received;
     uint16_t classic_handle;
+    int classic_connection_status;
     uint8_t classic_echo_reply;
     bool le_mtu_reply;
     unsigned exchanges;
@@ -95,20 +99,27 @@ static uint16_t get_le16(const uint8_t *bytes)
 
 static void receive_connection_event(probe_t *probe, const uint8_t *data, uint16_t size)
 {
-    if (data[0] == HCI_EVENT_DISCONNECTION_COMPLETE && size == 6)
+    if (data[0] == HCI_EVENT_DISCONNECTION_COMPLETE && size == 6 && data[2] == HCI_STATUS_OK)
     {
         uint16_t handle = get_le16(data + 3);
         if (handle == probe->connection_handle)
+        {
             probe->connection_handle = HCI_NO_HANDLE;
+            printf("GCU-HCI le_disconnect_reason=0x%02x\n", (unsigned)data[5]);
+        }
         if (handle == probe->classic_handle)
             probe->classic_handle = HCI_NO_HANDLE;
     }
     else if (data[0] == HCI_EVENT_CONNECTION_REQUEST && size == 12 && data[11] == 1 &&
              probe->classic_peer_configured && memcmp(data + 2, probe->classic_peer, 6) == 0)
         probe->classic_request_received = true;
-    else if (data[0] == HCI_EVENT_CONNECTION_COMPLETE && size == 13 && data[2] == HCI_STATUS_OK &&
-             data[11] == 1 && probe->classic_peer_configured && memcmp(data + 5, probe->classic_peer, 6) == 0)
-        probe->classic_handle = get_le16(data + 3);
+    else if (data[0] == HCI_EVENT_CONNECTION_COMPLETE && size == 13 &&
+             probe->classic_peer_configured && memcmp(data + 5, probe->classic_peer, 6) == 0)
+    {
+        probe->classic_connection_status = data[2];
+        if (data[2] == HCI_STATUS_OK && data[11] == 1)
+            probe->classic_handle = get_le16(data + 3);
+    }
     else if (data[0] == HCI_EVENT_LE_META && size >= 6)
     {
         uint16_t handle = get_le16(data + 4);
@@ -159,6 +170,7 @@ static bool on_packet(void *host, uint8_t channel, const uint8_t *data, uint16_t
         probe->connection_handle = HCI_NO_HANDLE;
         probe->inquiry_complete_status = -1;
         probe->classic_handle = HCI_NO_HANDLE;
+        probe->classic_connection_status = -1;
         probe->classic_peer_configured = false;
         probe->classic_request_received = false;
         probe->classic_echo_reply = 0;
@@ -438,14 +450,17 @@ static void disconnect_link(probe_t *probe, uint16_t handle)
     command(probe, HCI_DISCONNECT, request, sizeof(request));
 }
 
-static void probe_classic_after_ble(probe_t *probe, uint16_t le_handle, uint16_t classic_handle)
+static bool end_ble_link(probe_t *probe, uint16_t le_handle)
 {
     disconnect_link(probe, le_handle);
     absolute_time_t deadline = make_timeout_time_ms(350);
     while (probe->connection_handle == le_handle && !time_reached(deadline))
         exchange(probe);
-    if (probe->connection_handle != HCI_NO_HANDLE || probe->classic_handle != classic_handle)
-        return;
+    return probe->connection_handle == HCI_NO_HANDLE;
+}
+
+static uint8_t classic_echo(probe_t *probe, uint16_t classic_handle)
+{
     // An L2CAP echo after the BLE link is gone exercises the remaining radio
     // path. An explicit peer command reject also proves a received response.
     const uint8_t echo[] = {
@@ -453,14 +468,13 @@ static void probe_classic_after_ble(probe_t *probe, uint16_t le_handle, uint16_t
         4, 0, L2CAP_CLASSIC_SIGNAL, 0, L2CAP_ECHO_REQUEST, L2CAP_ECHO_ID, 0, 0,
     };
     probe->classic_echo_reply = 0;
-    deadline = make_timeout_time_ms(700);
+    absolute_time_t deadline = make_timeout_time_ms(700);
     if (hlink_send(&probe->link, HLINK_CH_HCI_ACL, echo, sizeof(echo)))
     {
         while (!probe->classic_echo_reply && probe->classic_handle == classic_handle && !time_reached(deadline))
             exchange(probe);
     }
-    printf("GCU-HCI ble_disconnected_before_classic_echo=1 classic_l2cap_reply=0x%02x classic_link_retained=%d\n",
-           probe->classic_echo_reply, probe->classic_handle == classic_handle);
+    return probe->classic_echo_reply;
 }
 
 static bool probe_le_traffic(probe_t *probe, uint16_t le_handle, uint16_t classic_handle)
@@ -482,13 +496,11 @@ static bool probe_le_traffic(probe_t *probe, uint16_t le_handle, uint16_t classi
     return probe->le_mtu_reply && probe->classic_handle == classic_handle;
 }
 
-static void probe_dual_acl(probe_t *probe)
+static int await_classic_page(probe_t *probe)
 {
-    uint16_t le_handle = probe->connection_handle;
-    if (!read_classic_peer(probe) || command(probe, HCI_READ_BD_ADDR, NULL, 0) != HCI_STATUS_OK ||
-        probe->result_size != 6 || probe->connection_handle != le_handle)
-        return;
-    probe->classic_peer_configured = true;
+    uint16_t le_state = probe->connection_handle;
+    if (command(probe, HCI_READ_BD_ADDR, NULL, 0) != HCI_STATUS_OK || probe->result_size != 6)
+        return -1;
     probe->classic_request_received = false;
     const uint8_t *bd = probe->result;
     printf("GCU-HCI classic_page_target=%02x-%02x-%02x-%02x-%02x-%02x\n",
@@ -496,12 +508,12 @@ static void probe_dual_acl(probe_t *probe)
     stdio_flush();
     absolute_time_t deadline = make_timeout_time_ms(4000);
     absolute_time_t check_at = make_timeout_time_ms(100);
-    while (!probe->classic_request_received && probe->connection_handle == le_handle && !time_reached(deadline))
+    while (!probe->classic_request_received && probe->connection_handle == le_state && !time_reached(deadline))
     {
         if (time_reached(check_at))
         {
             if (!check_power(probe))
-                return;
+                return -1;
             check_at = make_timeout_time_ms(100);
         }
         exchange(probe);
@@ -509,15 +521,26 @@ static void probe_dual_acl(probe_t *probe)
     if (!probe->classic_request_received)
     {
         puts("GCU-HCI classic_page_request_not_received");
-        return;
+        return -1;
     }
 
     uint8_t response[7] = {[6] = 1};   // Remain a Classic peripheral.
     memcpy(response, probe->classic_peer, sizeof(probe->classic_peer));
+    probe->classic_connection_status = -1;
     int accepted = command(probe, HCI_ACCEPT_CONNECTION, response, sizeof(response));
     deadline = make_timeout_time_ms(1200);
-    while (accepted == HCI_STATUS_OK && probe->classic_handle == HCI_NO_HANDLE && !time_reached(deadline))
+    while (accepted == HCI_STATUS_OK && probe->classic_connection_status < 0 && !time_reached(deadline))
         exchange(probe);
+    return accepted;
+}
+
+static void probe_dual_acl(probe_t *probe)
+{
+    uint16_t le_handle = probe->connection_handle;
+    if (!read_classic_peer(probe) || probe->connection_handle != le_handle)
+        return;
+    probe->classic_peer_configured = true;
+    int accepted = await_classic_page(probe);
     uint16_t classic_handle = probe->classic_handle;
     bool two_links = classic_handle != HCI_NO_HANDLE && probe->connection_handle == le_handle;
     bool le_traffic = two_links && probe_le_traffic(probe, le_handle, classic_handle);
@@ -530,29 +553,110 @@ static void probe_dual_acl(probe_t *probe)
     }
     printf("GCU-HCI classic_accept_status=%d dual_links=%d ble_att_with_classic_link=%d ble_update_with_classic_link=%d\n",
            accepted, two_links, le_traffic, le_update);
-    if (two_links && probe->connection_handle == le_handle && probe->classic_handle == classic_handle)
-        probe_classic_after_ble(probe, le_handle, classic_handle);
+    if (two_links && probe->connection_handle == le_handle && probe->classic_handle == classic_handle &&
+        end_ble_link(probe, le_handle) && probe->classic_handle == classic_handle)
+    {
+        uint8_t echo = classic_echo(probe, classic_handle);
+        printf("GCU-HCI ble_disconnected_before_classic_echo=1 classic_l2cap_reply=0x%02x classic_link_retained=%d\n",
+               echo, probe->classic_handle == classic_handle);
+    }
     // Give the central's asynchronous callback time to observe the established
     // link before closing it, especially when the echo completed immediately.
-    deadline = make_timeout_time_ms(350);
+    absolute_time_t deadline = make_timeout_time_ms(350);
     while (probe->classic_handle != HCI_NO_HANDLE && !time_reached(deadline))
         exchange(probe);
     if (probe->classic_handle != HCI_NO_HANDLE)
         disconnect_link(probe, probe->classic_handle);
 }
 
-static void probe_coexistence(probe_t *probe)
+static int page_classic_peer(probe_t *probe)
 {
-    uint16_t handle = probe->connection_handle;
-    // Establish a link with a measured baseline before introducing Classic traffic.
-    if (!peripheral_interval_probe(probe, 12) || probe->connection_update_status != HCI_STATUS_OK)
+    // Page only the local Mac address supplied over USB. Page timeout is in
+    // 0.625 ms slots. The request has no cached clock offset.
+    const uint8_t timeout[] = {0x40, 0x1f};
+    if (command(probe, HCI_WRITE_PAGE_TIMEOUT, timeout, sizeof(timeout)) != HCI_STATUS_OK)
+        return -1;
+    uint8_t request[13] = {[6] = 0x18, [7] = 0xcc, [8] = 2, [12] = 1};
+    memcpy(request, probe->classic_peer, sizeof(probe->classic_peer));
+    probe->classic_connection_status = -1;
+    int status = command(probe, HCI_CREATE_CONNECTION, request, sizeof(request));
+    if (status != HCI_STATUS_OK)
+        return -1;
+    absolute_time_t deadline = make_timeout_time_ms(5300);
+    absolute_time_t check_at = make_timeout_time_ms(100);
+    while (probe->classic_connection_status < 0 && !time_reached(deadline))
+    {
+        if (time_reached(check_at))
+        {
+            if (!check_power(probe))
+                return -1;
+            check_at = make_timeout_time_ms(100);
+        }
+        exchange(probe);
+    }
+    if (probe->classic_connection_status < 0)
+    {
+        command(probe, HCI_CANCEL_CONNECTION, probe->classic_peer, sizeof(probe->classic_peer));
+        return -1;
+    }
+    return probe->classic_connection_status;
+}
+
+static void probe_post_ble(probe_t *probe)
+{
+    uint16_t le_handle = probe->connection_handle;
+    uint32_t restarts = probe->link.stats.peer_restarts;
+    if (!read_classic_peer(probe) || probe->connection_handle != le_handle)
         return;
+    // Confirm actual BLE traffic before taking it down. The Mac may still be
+    // bringing up its host stack just after the first link-layer event.
+    bool ble_ready = peripheral_interval_probe(probe, 12) && probe->connection_update_status == HCI_STATUS_OK &&
+                     probe->connection_interval == 12;
+    if (!ble_ready)
+        ble_ready = probe_le_traffic(probe, le_handle, HCI_NO_HANDLE);
+    if (!ble_ready || !end_ble_link(probe, le_handle) || probe->classic_handle != HCI_NO_HANDLE ||
+        probe->link.stats.peer_restarts != restarts)
+        return;
+    const uint32_t ble_end = time_us_32();
+    puts("GCU-HCI ble_ended_before_classic_page");
+    stdio_flush();
+    probe->classic_peer_configured = true;
+    int outgoing = page_classic_peer(probe);
+    printf("GCU-HCI post_ble_outgoing_status=%d\n", outgoing);
+    if (probe->classic_handle == HCI_NO_HANDLE && outgoing > HCI_STATUS_OK)
+    {
+        // A host may decline pages from a fresh lab address. Exercise the
+        // other direction separately, without reusing a prior Classic link.
+        const uint8_t page_scan = 2;
+        if (command(probe, HCI_WRITE_SCAN_ENABLE, &page_scan, 1) == HCI_STATUS_OK)
+            await_classic_page(probe);
+        const uint8_t disable_scan = 0;
+        command(probe, HCI_WRITE_SCAN_ENABLE, &disable_scan, 1);
+    }
+    uint16_t classic_handle = probe->classic_handle;
+    if (classic_handle == HCI_NO_HANDLE || probe->connection_handle != HCI_NO_HANDLE)
+        return;
+    const uint32_t classic_us = time_us_32() - ble_end;
+    uint8_t echo = classic_echo(probe, classic_handle);
+    printf("GCU-HCI post_ble_classic_direction=%s ready_us=%lu peer_reply_us=%lu echo=0x%02x radio_restarts=%lu\n",
+           outgoing == HCI_STATUS_OK ? "outgoing" : "incoming", (unsigned long)classic_us,
+           (unsigned long)(time_us_32() - ble_end),
+           echo, (unsigned long)(probe->link.stats.peer_restarts - restarts));
+    absolute_time_t deadline = make_timeout_time_ms(350);
+    while (probe->classic_handle != HCI_NO_HANDLE && !time_reached(deadline))
+        exchange(probe);
+    if (probe->classic_handle != HCI_NO_HANDLE)
+        disconnect_link(probe, probe->classic_handle);
+}
+
+static bool probe_classic_inquiry(probe_t *probe, uint16_t handle)
+{
     const uint8_t inquiry[] = {0x33, 0x8b, 0x9e, 4, 0};  // General inquiry, 5.12 s, no response limit.
     probe->inquiry_complete_status = -1;
     int inquiry_status = command(probe, HCI_INQUIRY, inquiry, sizeof(inquiry));
     printf("GCU-HCI classic_inquiry_command_status=%d\n", inquiry_status);
     if (inquiry_status != HCI_STATUS_OK)
-        return;
+        return false;
 
     // A changed interval requires a live over-the-air exchange with the Mac.
     // Only count it as coexistence if it completes before the inquiry ends.
@@ -566,7 +670,7 @@ static void probe_coexistence(probe_t *probe)
         if (time_reached(check_at))
         {
             if (!check_power(probe))
-                return;
+                return false;
             check_at = make_timeout_time_ms(100);
         }
         exchange(probe);
@@ -575,8 +679,16 @@ static void probe_coexistence(probe_t *probe)
         command(probe, HCI_INQUIRY_CANCEL, NULL, 0);
     printf("GCU-HCI classic_inquiry_completion=%d ble_update_during_inquiry=%d link_retained=%d\n",
            probe->inquiry_complete_status, ble_update, probe->connection_handle == handle);
+    return probe->connection_handle == handle;
+}
 
-    if (probe->connection_handle != handle)
+static void probe_coexistence(probe_t *probe)
+{
+    uint16_t handle = probe->connection_handle;
+    // Establish a link with a measured baseline before introducing Classic traffic.
+    if (!peripheral_interval_probe(probe, 12) || probe->connection_update_status != HCI_STATUS_OK)
+        return;
+    if (GCU_STANDBY_HCI_LONG_INQUIRY && !probe_classic_inquiry(probe, handle))
         return;
     // Enable the ability to receive a Classic page, without making the device
     // discoverable or initiating pairing. The synthetic address is bench-only.
@@ -585,9 +697,10 @@ static void probe_coexistence(probe_t *probe)
     int read_status = command(probe, HCI_READ_SCAN_ENABLE, NULL, 0);
     bool page_enabled = page_status == HCI_STATUS_OK && read_status == HCI_STATUS_OK &&
                         probe->result_size == 1 && probe->result[0] == page_scan;
-    bool ble_confirmed = peripheral_interval_probe(probe, 12) &&
+    uint8_t interval = probe->connection_interval == 12 ? 24 : 12;
+    bool ble_confirmed = peripheral_interval_probe(probe, interval) &&
                          probe->connection_update_status == HCI_STATUS_OK &&
-                         probe->connection_interval == 12;
+                         probe->connection_interval == interval;
     if (page_enabled && probe->connection_handle == handle)
         probe_dual_acl(probe);
     const uint8_t disable_scan = 0;
@@ -600,7 +713,7 @@ static void probe_peripheral(probe_t *probe, radio_probe_mode_t mode)
 {
     // An unpaired link for measuring standard BLE timing. Only this diagnostic
     // service is advertised. It exposes no GATT characteristic or HID identity.
-    const uint8_t event_mask[] = {mode == RADIO_PROBE_COEXISTENCE ? 0x1d : 0x10, 0, 0, 0, 0, 0, 0, 0x20};
+    const uint8_t event_mask[] = {mode == RADIO_PROBE_PERIPHERAL ? 0x10 : 0x1d, 0, 0, 0, 0, 0, 0, 0x20};
     const uint8_t le_event_mask[] = {0x05, 0, 0, 0, 0, 0, 0, 0};
     const uint8_t parameters[15] = {[0] = 0xa0, [2] = 0xa0, [5] = 1, [13] = 7};
     const uint8_t data[32] = {
@@ -646,6 +759,8 @@ static void probe_peripheral(probe_t *probe, radio_probe_mode_t mode)
     printf("GCU-HCI peripheral_initial_interval_us=%u\n", (unsigned)probe->connection_interval * 1250);
     if (mode == RADIO_PROBE_COEXISTENCE)
         probe_coexistence(probe);
+    else if (mode == RADIO_PROBE_POST_BLE)
+        probe_post_ble(probe);
     else if (peripheral_interval_probe(probe, 12) && peripheral_interval_probe(probe, 6) &&
         peripheral_interval_probe(probe, 4))
         peripheral_interval_probe(probe, 12);
@@ -677,7 +792,7 @@ static void probe_controller(probe_t *probe, uint32_t session_seed, radio_probe_
     printf("GCU-HCI reset_status=%d\n", reset_status);
     if (reset_status != HCI_STATUS_OK)
         return;
-    if (mode == RADIO_PROBE_PERIPHERAL || mode == RADIO_PROBE_COEXISTENCE)
+    if (mode == RADIO_PROBE_PERIPHERAL || mode == RADIO_PROBE_COEXISTENCE || mode == RADIO_PROBE_POST_BLE)
     {
         probe_peripheral(probe, mode);
         return;
@@ -705,6 +820,7 @@ uint16_t radio_probe(i2c_inst_t *bus, uint8_t address, bool (*power_source_valid
     probe.connection_handle = HCI_NO_HANDLE;
     probe.inquiry_complete_status = -1;
     probe.classic_handle = HCI_NO_HANDLE;
+    probe.classic_connection_status = -1;
     if (!check_power(&probe))
     {
         puts("GCU-HCI aborted: expected power source not confirmed");

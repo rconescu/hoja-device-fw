@@ -2,15 +2,46 @@
 """Run a verified, SRAM-only R4K diagnostic through closed-shell software BOOTSEL."""
 
 import argparse
+from contextlib import ExitStack
 import hashlib
+import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+from tempfile import TemporaryFile
 import time
 
 
-def main():
+def finish_mac_scan(process, log):
+    try:
+        process.wait(timeout=1)
+    except subprocess.TimeoutExpired:
+        process.terminate()
+        try:
+            process.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+    transcript = os.pread(log.fileno(), 4096, 0).decode("utf-8", errors="replace")
+    for line in transcript.splitlines():
+        if line.startswith("GCU-BLE "):
+            print(line, flush=True)
+
+
+def start_mac_scan(executable, resources):
+    log = resources.enter_context(TemporaryFile())
+    process = subprocess.Popen([executable, "--interval-bench"], stdout=log, stderr=subprocess.STDOUT)
+    resources.callback(finish_mac_scan, process, log)
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline and process.poll() is None:
+        if b"GCU-BLE scanning for the isolated interval diagnostic" in os.pread(log.fileno(), 4096, 0):
+            return
+        time.sleep(0.05)
+    raise ValueError("The Mac did not start the isolated BLE scan. The GCU remains in normal firmware.")
+
+
+def main(resources):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--kit", type=Path, required=True, help="extracted integrated kit")
     parser.add_argument("--picotool", type=Path, required=True, help="USB-enabled Raspberry Pi picotool")
@@ -20,7 +51,14 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--battery", choices=("reference", "unplug"), help="arm the battery trial")
     mode.add_argument("--classic-app", type=Path, help="signed BLE Check app executable for the dual-link trial")
+    parser.add_argument("--classic-after-ble", action="store_true", help="verify a fresh Classic link after BLE ends")
+    parser.add_argument("--expect-classic-direction", choices=("outgoing", "incoming"),
+                        help="require the specified direction in the post-BLE trial")
     args = parser.parse_args()
+    if args.classic_after_ble and not args.classic_app:
+        parser.error("--classic-after-ble requires --classic-app")
+    if args.expect_classic_direction and not args.classic_after_ble:
+        parser.error("--expect-classic-direction requires --classic-after-ble")
     picotool = args.picotool.resolve(strict=True)
     image = args.image.resolve(strict=True)
     if hashlib.sha256(image.read_bytes()).hexdigest() != args.sha256:
@@ -62,11 +100,15 @@ def main():
         sys.exit("This preflight is qualified for the 1798035900 / 0xB005 pair.")
     if not topology[1] or roms():
         sys.exit("Use a direct data cable and unplug other boards in RP2040 BOOTSEL.")
+    if classic_app:
+        start_mac_scan(classic_app, resources)
     ports_before = {entry.device for entry in list_ports.comports()}
     result = None
     classic_process = None
     dual_link_verified = False
     classic_handoff_verified = False
+    post_ble_direction = None
+    ble_ended_before_page = False
 
     def attached_rom():
         devices = roms()
@@ -143,6 +185,13 @@ def main():
                             dual_link_verified = "1" in dual_status.groups()
                         if re.fullmatch(r"GCU-HCI ble_disconnected_before_classic_echo=1 classic_l2cap_reply=0x0[19] classic_link_retained=1", line):
                             classic_handoff_verified = True
+                        if line == "GCU-HCI ble_ended_before_classic_page":
+                            ble_ended_before_page = True
+                        post_ble = re.fullmatch(
+                            r"GCU-HCI post_ble_classic_direction=(outgoing|incoming) ready_us=(\d+) peer_reply_us=(\d+) "
+                            r"echo=0x0[19] radio_restarts=0", line)
+                        if post_ble and ble_ended_before_page and int(post_ble[2]) <= int(post_ble[3]):
+                            post_ble_direction = post_ble[1]
                         if line.startswith("GCU-STANDBY reason="):
                             result = line.split(maxsplit=2)[1].removeprefix("reason=")
                             port.write(b"q")
@@ -183,6 +232,16 @@ def main():
                 classic_process.wait()
     if args.expect and result != args.expect:
         raise ValueError(f"Expected {args.expect} exit. The diagnostic reported {result}.")
+    if args.classic_after_ble:
+        if post_ble_direction is None:
+            raise ValueError("A new Classic link and peer response after BLE ended could not be verified.")
+        if args.expect_classic_direction and post_ble_direction != args.expect_classic_direction:
+            raise ValueError(f"Expected a {args.expect_classic_direction} page. Observed {post_ble_direction}.")
+        if post_ble_direction == "outgoing":
+            return
+        if classic_process is None or classic_process.returncode != 0:
+            raise ValueError("The Mac did not complete the unpaired incoming-page control.")
+        return
     if classic_app and not dual_link_verified:
         raise ValueError("The two live links and a BLE response during coexistence could not be verified.")
     if classic_app and not classic_handoff_verified:
@@ -193,6 +252,7 @@ def main():
 
 if __name__ == "__main__":
     try:
-        main()
+        with ExitStack() as resources:
+            main(resources)
     except (ValueError, OSError, subprocess.SubprocessError) as error:
         sys.exit(str(error))
