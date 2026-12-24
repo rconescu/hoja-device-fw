@@ -10,6 +10,7 @@ option(GCU_STANDBY_GPIO_WAKE "Use GPIO edges to wake before the next charger sta
 option(GCU_STANDBY_RADIO_TEST "Restart the radio after the standby timeout for diagnostic tracing" OFF)
 option(GCU_STANDBY_HCI_PROBE "Measure stock ESP32 HCI commands and bridge-only battery readings" OFF)
 option(GCU_STANDBY_BATTERY_CYCLE "Measure repeated bridge-only battery sampling across radio resets" OFF)
+option(GCU_STANDBY_BATTERY_TRIAL "Exercise bounded standby with fresh battery telemetry" OFF)
 option(GCU_STANDBY_HCI_PERIPHERAL "Run the unauthenticated BLE peripheral interval diagnostic" OFF)
 if((GCU_STANDBY_RADIO_TEST OR GCU_STANDBY_USB_LOW_CLOCK) AND NOT GCU_STANDBY_USB_TRACE)
     message(FATAL_ERROR "Radio testing and USB low-clock mode require GCU_STANDBY_USB_TRACE")
@@ -22,6 +23,10 @@ if(GCU_STANDBY_BATTERY_CYCLE AND (NOT GCU_STANDBY_HCI_PROBE OR NOT GCU_STANDBY_U
 endif()
 if(GCU_STANDBY_HCI_PERIPHERAL AND (NOT GCU_STANDBY_HCI_PROBE OR GCU_STANDBY_BATTERY_CYCLE))
     message(FATAL_ERROR "Peripheral testing requires the HCI probe without battery cycling")
+endif()
+if(GCU_STANDBY_BATTERY_TRIAL AND (NOT GCU_STANDBY_USB_LOW_CLOCK OR NOT GCU_STANDBY_GPIO_WAKE OR
+        GCU_STANDBY_HCI_PROBE OR GCU_STANDBY_RADIO_TEST))
+    message(FATAL_ERROR "The battery trial requires USB low clock and GPIO wake, without HCI or automatic radio tests")
 endif()
 
 add_executable(gcu-r4k-standby main.c)
@@ -38,9 +43,10 @@ target_compile_definitions(gcu-r4k-standby PRIVATE
     GCU_STANDBY_RADIO_TEST=$<BOOL:${GCU_STANDBY_RADIO_TEST}>
     GCU_STANDBY_HCI_PROBE=$<BOOL:${GCU_STANDBY_HCI_PROBE}>
     GCU_STANDBY_BATTERY_CYCLE=$<BOOL:${GCU_STANDBY_BATTERY_CYCLE}>
+    GCU_STANDBY_BATTERY_TRIAL=$<BOOL:${GCU_STANDBY_BATTERY_TRIAL}>
     GCU_STANDBY_HCI_PERIPHERAL=$<BOOL:${GCU_STANDBY_HCI_PERIPHERAL}>
 )
-if(GCU_STANDBY_HCI_PROBE)
+if(GCU_STANDBY_HCI_PROBE OR GCU_STANDBY_BATTERY_TRIAL)
     target_sources(gcu-r4k-standby PRIVATE radio_probe.c
         ../../library/HOJA-LIB-RP2040/src/drivers/bluetooth/hlink.c)
     target_link_libraries(gcu-r4k-standby PRIVATE pico_rand)

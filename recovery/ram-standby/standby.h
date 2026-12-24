@@ -12,10 +12,23 @@ typedef enum {
     STANDBY_TIMEOUT, STANDBY_HOME_HELD,
 } standby_result_t;
 
-static inline standby_result_t standby_sample(uint32_t elapsed, bool vin, bool power,
+typedef enum {
+    STANDBY_SOURCE_UNKNOWN,
+    STANDBY_SOURCE_USB,
+    STANDBY_SOURCE_BATTERY,
+} standby_source_t;
+
+static inline standby_source_t standby_source(bool pmic_read_ok, uint8_t status)
+{
+    if (!pmic_read_ok)
+        return STANDBY_SOURCE_UNKNOWN;
+    return status & 1u ? STANDBY_SOURCE_USB : STANDBY_SOURCE_BATTERY;
+}
+
+static inline standby_result_t standby_sample(uint32_t elapsed, bool power_source_valid, bool power,
                                                bool home, bool previous_home)
 {
-    if (!vin) return STANDBY_NO_VIN;
+    if (!power_source_valid) return STANDBY_NO_VIN;
     if (power) return STANDBY_POWER;
     if (elapsed == 0 && home) return STANDBY_HOME_HELD;
     if (elapsed >= STANDBY_LIMIT_MS) return STANDBY_TIMEOUT;

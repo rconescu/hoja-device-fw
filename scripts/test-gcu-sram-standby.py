@@ -15,7 +15,8 @@ def main():
     parser.add_argument("--picotool", type=Path, required=True, help="USB-enabled Raspberry Pi picotool")
     parser.add_argument("--image", type=Path, required=True, help="verified GCU standby diagnostic UF2")
     parser.add_argument("--sha256", required=True, help="diagnostic hash from the build or evidence")
-    parser.add_argument("--expect", choices=("home", "timeout"), help="required diagnostic exit")
+    parser.add_argument("--expect", help="required diagnostic exit")
+    parser.add_argument("--battery", choices=("reference", "unplug"), help="arm the battery trial")
     args = parser.parse_args()
     picotool = args.picotool.resolve(strict=True)
     image = args.image.resolve(strict=True)
@@ -82,31 +83,57 @@ def main():
         subprocess.run([picotool, "load", "-v", "-x", image, *select(rom)], check=True, timeout=12)
         started = time.monotonic()
         deadline = started + 45
+        location = None
+        armed = False
+        unplug_requested = False
         while time.monotonic() < deadline:
-            ports = [entry.device for entry in list_ports.comports()
+            ports = [entry for entry in list_ports.comports()
                      if (entry.vid, entry.pid) == (0x2E8A, 0x000A)
-                     and entry.device not in ports_before]
+                     and entry.device not in ports_before
+                     and (location is None or entry.location == location)]
             if len(ports) > 1:
                 raise ValueError("More than one new diagnostic serial device appeared.")
-            if ports:
-                break
-            time.sleep(0.1)
-        else:
-            raise ValueError("The diagnostic USB serial interface did not appear.")
+            if not ports:
+                if unplug_requested:
+                    try:
+                        snapshot()
+                    except (usb.core.USBError, ValueError):
+                        pass
+                    else:
+                        raise ValueError("The installed application returned before USB could read the battery result.")
+                time.sleep(0.1)
+                continue
+            location = ports[0].location
 
-        with serial.Serial(ports[0], 115200, timeout=0.3) as port:
-            while time.monotonic() < deadline:
-                line = port.readline().decode("ascii", errors="replace").strip()
-                if line.startswith(("GCU-STANDBY", "GCU-HCI")):
-                    print(f"{time.monotonic() - started:.3f}s {line}", flush=True)
-                if line.startswith("GCU-STANDBY reason="):
-                    result = line.split(maxsplit=2)[1].removeprefix("reason=")
-                    port.write(b"q")
-                    port.flush()
-                    time.sleep(0.35)
-                    break
-            else:
-                raise ValueError("The diagnostic did not report a result.")
+            try:
+                with serial.Serial(ports[0].device, 115200, timeout=0.3) as port:
+                    while time.monotonic() < deadline:
+                        line = port.readline().decode("ascii", errors="replace").strip()
+                        if line.startswith(("GCU-STANDBY", "GCU-HCI")):
+                            print(f"{time.monotonic() - started:.3f}s {line}", flush=True)
+                        if line.startswith("GCU-STANDBY battery-ready ") and args.battery and not armed:
+                            port.write(b"r" if args.battery == "reference" else b"b")
+                            port.flush()
+                            armed = True
+                        if line == "GCU-STANDBY battery-unplug-now" and args.battery == "unplug":
+                            unplug_requested = True
+                            print("Unplug USB now. Wait two seconds, press HOME once, then wait one second and reconnect.", flush=True)
+                        if line.startswith("GCU-STANDBY reason="):
+                            result = line.split(maxsplit=2)[1].removeprefix("reason=")
+                            port.write(b"q")
+                            port.flush()
+                            time.sleep(0.35)
+                            break
+            except (serial.SerialException, OSError):
+                if result is not None:
+                    break  # The bounded result window can end before the final acknowledgement.
+                if not unplug_requested:
+                    raise
+                time.sleep(0.1)
+            if result is not None:
+                break
+        else:
+            raise ValueError("The diagnostic did not report a result.")
     finally:
         if (rom := attached_rom()) is not None:
             subprocess.run([picotool, "reboot", "-a", *select(rom)], check=True, timeout=8)

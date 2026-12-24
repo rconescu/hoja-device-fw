@@ -44,7 +44,7 @@ typedef struct
     uint8_t queue[256];
     i2c_inst_t *bus;
     uint8_t address;
-    bool (*has_external_power)(void);
+    bool (*power_source_valid)(void);
     uint16_t bridge;
     uint16_t battery_mv;
     int ready_status;
@@ -99,12 +99,12 @@ static bool check_power(probe_t *probe)
     // Switch targets only with a fresh RP2040 master state. The charger read
     // is separate from the ESP32's frames on this shared bus.
     i2c_init(probe->bus, 100000);
-    bool powered = probe->has_external_power();
+    bool powered = probe->power_source_valid();
     if (!powered)
     {
         sleep_ms(2);
         i2c_init(probe->bus, 100000);
-        powered = probe->has_external_power();
+        powered = probe->power_source_valid();
     }
     i2c_init(probe->bus, GCU_R4K_HCI_I2C_HZ);
     i2c_hw_t *hw = i2c_get_hw(probe->bus);
@@ -442,19 +442,19 @@ static void probe_controller(probe_t *probe, uint32_t session_seed, radio_probe_
         interval_probe(probe, 12);
 }
 
-uint16_t radio_probe(i2c_inst_t *bus, uint8_t address, bool (*has_external_power)(void),
+uint16_t radio_probe(i2c_inst_t *bus, uint8_t address, bool (*power_source_valid)(void),
                      radio_probe_mode_t mode)
 {
     static probe_t probe;
     memset(&probe, 0, sizeof(probe));
     probe.bus = bus;
     probe.address = address;
-    probe.has_external_power = has_external_power;
+    probe.power_source_valid = power_source_valid;
     probe.ready_status = -1;
     probe.connection_handle = HCI_NO_HANDLE;
     if (!check_power(&probe))
     {
-        puts("GCU-HCI aborted: external power not confirmed");
+        puts("GCU-HCI aborted: expected power source not confirmed");
         return 0;
     }
     uint32_t base = time_us_32();
@@ -479,8 +479,17 @@ uint16_t radio_probe(i2c_inst_t *bus, uint8_t address, bool (*has_external_power
     hlink_send(&probe.link, HLINK_CH_CTRL, batmon, sizeof(batmon));
     uint32_t started = time_us_32();
     deadline = make_timeout_time_ms(1800);
+    absolute_time_t power_check = make_timeout_time_ms(100);
     while (!probe.battery_mv && !time_reached(deadline))
+    {
+        if (time_reached(power_check))
+        {
+            if (!check_power(&probe))
+                return 0;
+            power_check = make_timeout_time_ms(100);
+        }
         exchange(&probe);
+    }
     printf("GCU-HCI battery_before_bt_start_mv=%u wait_us=%lu exchanges=%u good_frames=%u fifo_nacks=%u tx_pending=%d\n",
            (unsigned)probe.battery_mv, (unsigned long)(time_us_32() - started),
            probe.exchanges, probe.good_frames, probe.full_fifo_nacks, hlink_tx_pending(&probe.link));
