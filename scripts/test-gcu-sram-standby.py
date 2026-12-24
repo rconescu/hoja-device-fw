@@ -15,6 +15,7 @@ def main():
     parser.add_argument("--picotool", type=Path, required=True, help="USB-enabled Raspberry Pi picotool")
     parser.add_argument("--image", type=Path, required=True, help="verified GCU standby diagnostic UF2")
     parser.add_argument("--sha256", required=True, help="diagnostic hash from the build or evidence")
+    parser.add_argument("--expect", choices=("home", "timeout"), help="required diagnostic exit")
     args = parser.parse_args()
     picotool = args.picotool.resolve(strict=True)
     image = args.image.resolve(strict=True)
@@ -52,6 +53,7 @@ def main():
     if not topology[1] or roms():
         sys.exit("Use a direct data cable and unplug other boards in RP2040 BOOTSEL.")
     ports_before = {entry.device for entry in list_ports.comports()}
+    result = None
 
     def attached_rom():
         devices = roms()
@@ -98,6 +100,7 @@ def main():
                 if line.startswith(("GCU-STANDBY", "GCU-HCI")):
                     print(f"{time.monotonic() - started:.3f}s {line}", flush=True)
                 if line.startswith("GCU-STANDBY reason="):
+                    result = line.split(maxsplit=2)[1].removeprefix("reason=")
                     port.write(b"q")
                     port.flush()
                     time.sleep(0.35)
@@ -120,6 +123,8 @@ def main():
             break
         else:
             raise ValueError("The installed application could not be verified after the diagnostic.")
+    if args.expect and result != args.expect:
+        raise ValueError(f"Expected {args.expect} exit. The diagnostic reported {result}.")
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
 set -eu
 
 script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
-output_dir="$script_dir/../GCU-R4K-Local"
+output_dir="${1:-$script_dir/../GCU-R4K-Local}"
 app_name="GC Ultimate BLE Check.app"
 mkdir -p "$output_dir"
 

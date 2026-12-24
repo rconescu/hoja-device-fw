@@ -15,6 +15,6 @@
   <key>CFBundleVersion</key>
   <string>1</string>
   <key>NSBluetoothAlwaysUsageDescription</key>
-  <string>Checks for the GC Ultimate controller's Bluetooth LE configuration beacon. The scan does not connect to the controller or change its settings.</string>
+  <string>Scans for the GC Ultimate configuration beacon or connects to its temporary engineering diagnostic. It does not pair with the controller or change its settings.</string>
 </dict>
 </plist>

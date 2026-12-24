@@ -4,6 +4,7 @@ import OSLog
 
 private let appTitle = "GC Ultimate BLE Check"
 private let configurationService = CBUUID(string: "B4C1F0A0-3E6D-4C5A-9F2E-6D1A7C8B9E10")
+private let intervalBenchService = CBUUID(string: "B9FA8268-31B6-4624-8C3D-D5B58723AC1E")
 private let log = Logger(subsystem: "com.rconescu.gcu-ble-check", category: "scan")
 
 private final class Scanner: NSObject, NSApplicationDelegate, CBCentralManagerDelegate {
@@ -115,6 +116,72 @@ private final class Scanner: NSObject, NSApplicationDelegate, CBCentralManagerDe
     }
 }
 
+private final class IntervalBench: NSObject, NSApplicationDelegate, CBCentralManagerDelegate {
+    private var central: CBCentralManager?
+    private var peer: CBPeripheral?
+    private var connected = false
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        print("GCU-BLE Bluetooth authorization \(CBCentralManager.authorization.rawValue)")
+        fflush(stdout)
+        central = CBCentralManager(delegate: self, queue: nil,
+                                   options: [CBCentralManagerOptionShowPowerAlertKey: false])
+        Timer.scheduledTimer(withTimeInterval: 45, repeats: false) { [weak self] _ in
+            self?.finish(3, "Diagnostic connection did not finish in 45 seconds.")
+        }
+    }
+
+    func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        print("GCU-BLE CoreBluetooth state \(central.state.rawValue)")
+        fflush(stdout)
+        switch central.state {
+        case .poweredOn:
+            if peer == nil && !central.isScanning {
+                central.scanForPeripherals(withServices: [intervalBenchService], options: nil)
+                print("GCU-BLE scanning for the isolated interval diagnostic")
+                fflush(stdout)
+            }
+        case .unknown, .resetting:
+            break
+        default:
+            finish(2, "Bluetooth unavailable. CoreBluetooth state \(central.state.rawValue).")
+        }
+    }
+
+    func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
+                        advertisementData: [String: Any], rssi RSSI: NSNumber) {
+        guard peer == nil, advertisementData[CBAdvertisementDataIsConnectable] as? Bool == true else { return }
+        peer = peripheral
+        central.stopScan()
+        print("GCU-BLE isolated peripheral discovered")
+        fflush(stdout)
+        central.connect(peripheral, options: nil)
+    }
+
+    func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        connected = true
+        print("GCU-BLE connected without requesting pairing or discovering services")
+        fflush(stdout)
+    }
+
+    func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
+        finish(1, "Diagnostic link failed to connect.")
+    }
+
+    func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral,
+                        error: Error?) {
+        finish(connected ? 0 : 1, "Diagnostic link disconnected.")
+    }
+
+    private func finish(_ status: Int32, _ message: String) {
+        central?.stopScan()
+        if let peer { central?.cancelPeripheralConnection(peer) }
+        print("GCU-BLE \(message)")
+        fflush(stdout)
+        exit(status)
+    }
+}
+
 // Refuse the old `swift …` launch before touching CoreBluetooth. macOS needs
 // the bundle's usage description when the app first requests Bluetooth.
 guard let reason = Bundle.main.object(forInfoDictionaryKey: "NSBluetoothAlwaysUsageDescription") as? String,
@@ -124,7 +191,8 @@ guard let reason = Bundle.main.object(forInfoDictionaryKey: "NSBluetoothAlwaysUs
 }
 
 let application = NSApplication.shared
-private let scanner = Scanner()
-application.delegate = scanner
-application.setActivationPolicy(.regular)
+private let intervalBench = CommandLine.arguments.contains("--interval-bench")
+private let controller: NSApplicationDelegate = intervalBench ? IntervalBench() : Scanner()
+application.delegate = controller
+application.setActivationPolicy(intervalBench ? .accessory : .regular)
 application.run()

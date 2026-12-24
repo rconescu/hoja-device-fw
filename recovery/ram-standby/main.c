@@ -168,7 +168,7 @@ static void standby_battery_cycles(uint16_t version)
         if (version != 0xb005)
             return;
         init_bus();
-        uint16_t mv = radio_probe(i2c1, RADIO_ADDRESS, vin_good, false);
+        uint16_t mv = radio_probe(i2c1, RADIO_ADDRESS, vin_good, RADIO_PROBE_BATTERY);
         gpio_set_dir(BLUETOOTH_DRIVER_ENABLE_PIN, GPIO_OUT);
         init_bus();
         printf("GCU-HCI standby_cycle=%u sample_mv=%u\n", cycle, (unsigned)mv);
@@ -279,7 +279,8 @@ int main(void)
             standby_battery_cycles(version);
 #else
             init_bus();
-            radio_probe(i2c1, RADIO_ADDRESS, vin_good, true);
+            radio_probe(i2c1, RADIO_ADDRESS, vin_good, GCU_STANDBY_HCI_PERIPHERAL ?
+                        RADIO_PROBE_PERIPHERAL : RADIO_PROBE_INITIATOR);
 #endif
         }
 #endif

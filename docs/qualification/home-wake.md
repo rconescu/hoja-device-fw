@@ -1,5 +1,7 @@
 # Nintendo Switch 2 HOME wake on the GC Ultimate V1
 
+See the [active engineering backlog](wake-backlog.md) for the subsequent physical HCI interval results and closed-shell standby tests.
+
 Native wireless HOME wake is blocked in the installed **1798035900 / 0xB005** pair. With the R4K powered, the first missing prerequisite is a Nintendo-recognized wake-capable wireless enrollment for this board. In battery-only ship mode, there is an earlier electrical barrier. The published 5 ms reconnect behavior is a separate radio-controller constraint.
 
 | Question | Finding | Evidence boundary |

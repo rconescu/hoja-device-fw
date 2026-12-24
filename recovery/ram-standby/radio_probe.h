@@ -3,7 +3,13 @@
 
 #include "hardware/i2c.h"
 
+typedef enum {
+    RADIO_PROBE_BATTERY,
+    RADIO_PROBE_INITIATOR,
+    RADIO_PROBE_PERIPHERAL,
+} radio_probe_mode_t;
+
 uint16_t radio_probe(i2c_inst_t *bus, uint8_t address, bool (*has_external_power)(void),
-                     bool probe_bluetooth);
+                     radio_probe_mode_t mode);
 
 #endif
