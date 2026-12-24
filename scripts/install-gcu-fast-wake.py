@@ -73,19 +73,27 @@ def snapshot():
 
 def wait_for_rom(topology):
     backend = usb_backend()
-    deadline = time.monotonic() + 12
-    while time.monotonic() < deadline:
-        devices = list(usb.core.find(find_all=True, idVendor=0x2E8A, idProduct=0x0003,
-                                     backend=backend))
-        matches = [dev for dev in devices if (dev.bus, dev.port_numbers) == topology]
-        if len(devices) == 1 and len(matches) == 1:
-            for _ in range(20):
+    for attempt in range(2):
+        deadline = time.monotonic() + (12 if attempt == 0 else 20)
+        same_port_rom_seen = False
+        while time.monotonic() < deadline:
+            devices = list(usb.core.find(find_all=True, idVendor=0x2E8A, idProduct=0x0003,
+                                         backend=backend))
+            same_port_rom = len(devices) == 1 and (devices[0].bus, devices[0].port_numbers) == topology
+            if same_port_rom:
+                same_port_rom_seen = True
                 try:
                     check_volume(Path("/Volumes/RPI-RP2"))
                     return
                 except ValueError:
-                    time.sleep(0.2)
-        time.sleep(0.1)
+                    pass  # macOS may need a cable reconnect before it mounts the ROM drive.
+            time.sleep(0.2)
+        if attempt == 0 and same_port_rom_seen:
+            input("RP2040 ROM is at the same USB port, but RPI-RP2 did not mount. "
+                  "Unplug and reconnect the USB cable to that port without holding buttons, "
+                  "then press Return. No flash has been written. ")
+            continue
+        break
     raise TimeoutError("Same-port RP2040 ROM and RPI-RP2 drive did not appear; no flash was written")
 
 

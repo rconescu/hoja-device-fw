@@ -135,6 +135,19 @@ class PowerOnInstallFlow(InstallFlow):
 class FastWakeInstallFlow(PowerOnInstallFlow):
     installer = fast_installer
 
+    def test_rom_mount_recovery_rechecks_same_port_before_copy(self):
+        rom = MagicMock()
+        rom.bus, rom.port_numbers = self.topology
+        with patch.object(self.install, "usb_backend"), \
+             patch.object(self.install.usb.core, "find", return_value=[rom]), \
+             patch.object(self.install, "check_volume", side_effect=[ValueError("not mounted"), None]) as volume, \
+             patch.object(self.install.time, "monotonic", side_effect=[0, 0, 13, 20, 20.1]), \
+             patch.object(self.install.time, "sleep"), \
+             patch("builtins.input", return_value="") as prompt:
+            self.install.wait_for_rom(self.topology)
+        prompt.assert_called_once()
+        self.assertEqual(volume.call_count, 2)
+
 
 if __name__ == "__main__":
     unittest.main()
