@@ -4,6 +4,7 @@
 import argparse
 import hashlib
 from pathlib import Path
+import re
 import subprocess
 import sys
 import time
@@ -16,12 +17,20 @@ def main():
     parser.add_argument("--image", type=Path, required=True, help="verified GCU standby diagnostic UF2")
     parser.add_argument("--sha256", required=True, help="diagnostic hash from the build or evidence")
     parser.add_argument("--expect", help="required diagnostic exit")
-    parser.add_argument("--battery", choices=("reference", "unplug"), help="arm the battery trial")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--battery", choices=("reference", "unplug"), help="arm the battery trial")
+    mode.add_argument("--classic-app", type=Path, help="signed BLE Check app executable for the dual-link trial")
     args = parser.parse_args()
     picotool = args.picotool.resolve(strict=True)
     image = args.image.resolve(strict=True)
     if hashlib.sha256(image.read_bytes()).hexdigest() != args.sha256:
         sys.exit("The diagnostic image does not match its expected SHA-256.")
+    classic_app = args.classic_app.resolve(strict=True) if args.classic_app else None
+    if classic_app:
+        adapter = subprocess.check_output([classic_app, "--classic-adapter"], timeout=5, text=True).strip()
+        adapter = re.sub("[:-]", "", adapter).lower()
+        if not re.fullmatch(r"[0-9a-f]{12}", adapter) or adapter in ("000000000000", "ffffffffffff"):
+            sys.exit("The Mac did not report a valid local Classic adapter address.")
 
     # Use the intact kit's pinned device protocols and USB dependencies.
     sys.path.insert(0, str(args.kit.resolve(strict=True) / "tools"))
@@ -55,6 +64,9 @@ def main():
         sys.exit("Use a direct data cable and unplug other boards in RP2040 BOOTSEL.")
     ports_before = {entry.device for entry in list_ports.comports()}
     result = None
+    classic_process = None
+    dual_link_verified = False
+    classic_handoff_verified = False
 
     def attached_rom():
         devices = roms()
@@ -118,6 +130,19 @@ def main():
                         if line == "GCU-STANDBY battery-unplug-now" and args.battery == "unplug":
                             unplug_requested = True
                             print("Unplug USB now. Wait two seconds, press HOME once, then wait one second and reconnect.", flush=True)
+                        if line == "GCU-HCI classic_peer_requested" and classic_app:
+                            port.write(adapter.encode("ascii"))
+                            port.flush()
+                        match = re.fullmatch(r"GCU-HCI classic_page_target=(02-00-00-00-[0-9a-f]{2}-[0-9a-f]{2})", line)
+                        if match and classic_app and classic_process is None:
+                            classic_process = subprocess.Popen([classic_app, "--classic-page", match[1]])
+                        dual_status = re.fullmatch(
+                            r"GCU-HCI classic_accept_status=0 dual_links=1 "
+                            r"ble_att_with_classic_link=([01]) ble_update_with_classic_link=([01])", line)
+                        if dual_status:
+                            dual_link_verified = "1" in dual_status.groups()
+                        if re.fullmatch(r"GCU-HCI ble_disconnected_before_classic_echo=1 classic_l2cap_reply=0x0[19] classic_link_retained=1", line):
+                            classic_handoff_verified = True
                         if line.startswith("GCU-STANDBY reason="):
                             result = line.split(maxsplit=2)[1].removeprefix("reason=")
                             port.write(b"q")
@@ -150,8 +175,20 @@ def main():
             break
         else:
             raise ValueError("The installed application could not be verified after the diagnostic.")
+        if classic_process is not None:
+            try:
+                classic_process.wait(timeout=8)
+            except subprocess.TimeoutExpired:
+                classic_process.kill()
+                classic_process.wait()
     if args.expect and result != args.expect:
         raise ValueError(f"Expected {args.expect} exit. The diagnostic reported {result}.")
+    if classic_app and not dual_link_verified:
+        raise ValueError("The two live links and a BLE response during coexistence could not be verified.")
+    if classic_app and not classic_handoff_verified:
+        raise ValueError("The Classic link did not confirm a response after BLE disconnected.")
+    if classic_app and (classic_process is None or classic_process.returncode != 0):
+        raise ValueError("The Mac Classic helper could not complete the unpaired page attempt.")
 
 
 if __name__ == "__main__":

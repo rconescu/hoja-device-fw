@@ -1,5 +1,6 @@
 import AppKit
 import CoreBluetooth
+import IOBluetooth
 import OSLog
 
 private let appTitle = "GC Ultimate BLE Check"
@@ -182,12 +183,67 @@ private final class IntervalBench: NSObject, NSApplicationDelegate, CBCentralMan
     }
 }
 
+private final class ClassicPageBench: NSObject {
+    private let device: IOBluetoothDevice
+    private var completion: IOReturn?
+
+    init(device: IOBluetoothDevice) { self.device = device }
+
+    @objc(connectionComplete:status:)
+    func connectionComplete(_ device: IOBluetoothDevice?, status: IOReturn) {
+        completion = status
+        print("GCU-BLE classic_open_completion=\(status)")
+        fflush(stdout)
+    }
+
+    func run() -> Int32 {
+        let status = device.openConnection(self, withPageTimeout: 4800, authenticationRequired: false)
+        print("GCU-BLE classic_open_command=\(status)")
+        fflush(stdout)
+        guard status == kIOReturnSuccess else { return 1 }
+        let deadline = Date().addingTimeInterval(6.5)
+        while completion == nil && Date() < deadline {
+            RunLoop.current.run(until: min(Date().addingTimeInterval(0.05), deadline))
+        }
+        if let completion {
+            guard completion == kIOReturnSuccess else { return 1 }
+            // Keep serving events while the SRAM diagnostic tests and closes the link.
+            RunLoop.current.run(until: deadline)
+        } else {
+            // The USB side requires a controller connection event and a response
+            // from this Mac. A missing API callback alone cannot prove link failure.
+            print("GCU-BLE classic_open_completion=unreported")
+        }
+        let paired = device.isPaired()
+        if device.isConnected() { device.closeConnection() }
+        print("GCU-BLE classic_paired=\(paired)")
+        return paired ? 1 : 0
+    }
+}
+
 // Refuse the old `swift …` launch before touching CoreBluetooth. macOS needs
 // the bundle's usage description when the app first requests Bluetooth.
 guard let reason = Bundle.main.object(forInfoDictionaryKey: "NSBluetoothAlwaysUsageDescription") as? String,
       !reason.isEmpty, Bundle.main.bundleURL.pathExtension == "app" else {
     fputs("Open GC Ultimate BLE Check.app from GCU-R4K-Local. Running this source directly cannot request Bluetooth access.\n", stderr)
     exit(2)
+}
+
+if CommandLine.arguments.dropFirst().first == "--classic-adapter" {
+    guard let address = IOBluetoothHostController.default()?.addressAsString() else { exit(2) }
+    print(address)
+    exit(0)
+}
+
+if CommandLine.arguments.dropFirst().first == "--classic-page" {
+    guard CommandLine.arguments.count == 3 else { exit(2) }
+    let address = CommandLine.arguments[2]
+    guard address.range(of: "^02-00-00-00-[0-9a-fA-F]{2}-[0-9a-fA-F]{2}$", options: .regularExpression) != nil,
+          let device = IOBluetoothDevice(addressString: address), !device.isPaired(), !device.isConnected() else {
+        fputs("The Classic test requires the unpaired SRAM lab address.\n", stderr)
+        exit(2)
+    }
+    exit(ClassicPageBench(device: device).run())
 }
 
 let application = NSApplication.shared

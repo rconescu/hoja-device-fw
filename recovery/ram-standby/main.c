@@ -496,8 +496,13 @@ int main(void)
             standby_battery_cycles(version);
 #else
             init_bus();
-            radio_probe(i2c1, RADIO_ADDRESS, vin_good, GCU_STANDBY_HCI_PERIPHERAL ?
-                        RADIO_PROBE_PERIPHERAL : RADIO_PROBE_INITIATOR);
+#if GCU_STANDBY_HCI_COEXISTENCE
+            radio_probe(i2c1, RADIO_ADDRESS, vin_good, RADIO_PROBE_COEXISTENCE);
+#elif GCU_STANDBY_HCI_PERIPHERAL
+            radio_probe(i2c1, RADIO_ADDRESS, vin_good, RADIO_PROBE_PERIPHERAL);
+#else
+            radio_probe(i2c1, RADIO_ADDRESS, vin_good, RADIO_PROBE_INITIATOR);
+#endif
 #endif
         }
 #endif
