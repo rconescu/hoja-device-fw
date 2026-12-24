@@ -183,6 +183,55 @@ private final class IntervalBench: NSObject, NSApplicationDelegate, CBCentralMan
     }
 }
 
+private final class NativeWakeBench: NSObject, NSApplicationDelegate, CBCentralManagerDelegate {
+    private let hostReversed: [UInt8]
+    private var central: CBCentralManager?
+
+    init(host: [UInt8]) {
+        hostReversed = Array(host.reversed())
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        central = CBCentralManager(delegate: self, queue: nil,
+                                   options: [CBCentralManagerOptionShowPowerAlertKey: false])
+        Timer.scheduledTimer(withTimeInterval: 40, repeats: false) { _ in
+            self.finish(3, "Native wake beacon not observed within 40 seconds.")
+        }
+    }
+
+    func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        switch central.state {
+        case .poweredOn:
+            guard !central.isScanning else { return }
+            central.scanForPeripherals(withServices: nil,
+                                       options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
+            print("GCU-BLE scanning for isolated native wake beacon")
+            fflush(stdout)
+        case .unknown, .resetting:
+            break
+        default:
+            finish(2, "Bluetooth unavailable. CoreBluetooth state \(central.state.rawValue).")
+        }
+    }
+
+    func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
+                        advertisementData: [String: Any], rssi RSSI: NSNumber) {
+        guard let payload = advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data else { return }
+        let bytes = [UInt8](payload)
+        guard bytes.count == 26, bytes[0] == 0x53, bytes[1] == 0x05,
+              bytes[7] == 0x73, bytes[8] == 0x20, bytes[11] == 0x81,
+              Array(bytes[12..<18]) == hostReversed else { return }
+        finish(0, "Native wake-shaped beacon observed at \(RSSI) dBm.")
+    }
+
+    private func finish(_ status: Int32, _ message: String) {
+        central?.stopScan()
+        print("GCU-BLE \(message)")
+        fflush(stdout)
+        exit(status)
+    }
+}
+
 private final class ClassicPageBench: NSObject {
     private let device: IOBluetoothDevice
     private var completion: IOReturn?
@@ -248,7 +297,24 @@ if CommandLine.arguments.dropFirst().first == "--classic-page" {
 
 let application = NSApplication.shared
 private let intervalBench = CommandLine.arguments.contains("--interval-bench")
-private let controller: NSApplicationDelegate = intervalBench ? IntervalBench() : Scanner()
+private let nativeWakeBench = CommandLine.arguments.dropFirst().first == "--native-wake-scan"
+private let controller: NSApplicationDelegate
+if nativeWakeBench {
+    guard CommandLine.arguments.count == 3,
+          CommandLine.arguments[2].range(of: "^[0-9a-f]{12}$", options: .regularExpression) != nil else {
+        fputs("Expected one lowercase, six-byte host address.\n", stderr)
+        exit(2)
+    }
+    let hex = CommandLine.arguments[2]
+    let bytes = stride(from: 0, to: 12, by: 2).map { offset -> UInt8 in
+        let first = hex.index(hex.startIndex, offsetBy: offset)
+        let last = hex.index(first, offsetBy: 2)
+        return UInt8(hex[first..<last], radix: 16)!
+    }
+    controller = NativeWakeBench(host: bytes)
+} else {
+    controller = intervalBench ? IntervalBench() : Scanner()
+}
 application.delegate = controller
-application.setActivationPolicy(intervalBench ? .accessory : .regular)
+application.setActivationPolicy(intervalBench || nativeWakeBench ? .accessory : .regular)
 application.run()

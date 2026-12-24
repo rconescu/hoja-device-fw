@@ -9,6 +9,9 @@
 #include "hardware/watchdog.h"
 #include "pico/rand.h"
 #include "pico/stdlib.h"
+#if GCU_NS2_WAKE
+#include "ns2_lib.h"
+#endif
 
 enum {
     HCI_INQUIRY = 0x0401,
@@ -90,6 +93,11 @@ typedef struct
     unsigned full_fifo_nacks;
     unsigned hci_events;
     unsigned bad_hci_events;
+#if GCU_NS2_WAKE
+    const uint8_t *wake_own_mac;
+    const uint8_t *wake_host_mac;
+    radio_wake_result_t *wake_result;
+#endif
 } probe_t;
 
 static uint16_t get_le16(const uint8_t *bytes)
@@ -105,6 +113,10 @@ static void receive_connection_event(probe_t *probe, const uint8_t *data, uint16
         if (handle == probe->connection_handle)
         {
             probe->connection_handle = HCI_NO_HANDLE;
+#if GCU_NS2_WAKE
+            if (probe->wake_result)
+                probe->wake_result->disconnect_reason = data[5];
+#endif
             printf("GCU-HCI le_disconnect_reason=0x%02x\n", (unsigned)data[5]);
         }
         if (handle == probe->classic_handle)
@@ -123,11 +135,22 @@ static void receive_connection_event(probe_t *probe, const uint8_t *data, uint16
     else if (data[0] == HCI_EVENT_LE_META && size >= 6)
     {
         uint16_t handle = get_le16(data + 4);
+#if GCU_NS2_WAKE
+        if (probe->wake_result && data[2] == HCI_LE_SUBEVENT_CONNECTION_COMPLETE && size == 21)
+            probe->wake_result->connection_status = data[3];
+#endif
         if (data[2] == HCI_LE_SUBEVENT_CONNECTION_COMPLETE && size == 21 &&
             data[3] == HCI_STATUS_OK && data[6] == 1)
         {
             probe->connection_handle = handle;
             probe->connection_interval = get_le16(data + 14);
+#if GCU_NS2_WAKE
+            if (probe->wake_result)
+            {
+                probe->wake_result->connected = true;
+                probe->wake_result->connection_interval_units = probe->connection_interval;
+            }
+#endif
         }
         else if (data[2] == HCI_LE_SUBEVENT_CONNECTION_UPDATE_COMPLETE && size == 12 &&
                  handle == probe->connection_handle)
@@ -768,6 +791,65 @@ static void probe_peripheral(probe_t *probe, radio_probe_mode_t mode)
         disconnect_link(probe, handle);
 }
 
+#if GCU_NS2_WAKE
+static void probe_ns2_wake(probe_t *probe)
+{
+    radio_wake_result_t *result = probe->wake_result;
+    ns2_device_config_s cfg = {0};
+    cfg.type = NS2_DEVTYPE_GC;
+    cfg.transport = NS2_TRANSPORT_BLE;
+    memcpy(cfg.device_mac, probe->wake_own_mac, 6);
+    memcpy(cfg.host_mac, probe->wake_host_mac, 6);
+    if (ns2_api_init(&cfg) != NS2_CONFIG_OK)
+        return;
+    uint8_t data[32] = {0};
+    data[0] = ns2_api_get_advertisement(data + 1, true);
+    if (data[0] != NS2_ADV_DATA_MAX_SIZE)
+        return;
+    // Public address comes from HLINK START_RADIO, not a synthetic random address.
+    const uint8_t event_mask[] = {0x10, 0, 0, 0, 0, 0, 0, 0x20};
+    const uint8_t le_event_mask[] = {0x05, 0, 0, 0, 0, 0, 0, 0};
+    const uint8_t parameters[15] = {[0] = 0x30, [2] = 0x30, [13] = 7};
+    const uint8_t enable = 1;
+    if (command(probe, HCI_SET_EVENT_MASK, event_mask, sizeof(event_mask)) != HCI_STATUS_OK ||
+        command(probe, HCI_LE_SET_EVENT_MASK, le_event_mask, sizeof(le_event_mask)) != HCI_STATUS_OK)
+        return;
+    result->advertising_parameters_status = command(probe, HCI_LE_SET_ADVERTISING_PARAMETERS,
+                                                     parameters, sizeof(parameters));
+    if (result->advertising_parameters_status != HCI_STATUS_OK)
+        return;
+    result->advertising_data_status = command(probe, HCI_LE_SET_ADVERTISING_DATA, data, sizeof(data));
+    if (result->advertising_data_status != HCI_STATUS_OK)
+        return;
+    result->advertising_enable_status = command(probe, HCI_LE_SET_ADVERTISING_ENABLE, &enable, 1);
+    if (result->advertising_enable_status != HCI_STATUS_OK)
+        return;
+
+    absolute_time_t deadline = make_timeout_time_ms(9000);
+    absolute_time_t power_check = make_timeout_time_ms(100);
+    while (!time_reached(deadline))
+    {
+        if (time_reached(power_check))
+        {
+            if (!check_power(probe))
+            {
+                result->power_interrupted = true;
+                break;
+            }
+            power_check = make_timeout_time_ms(100);
+        }
+        exchange(probe);
+    }
+    if (probe->connection_handle != HCI_NO_HANDLE)
+        disconnect_link(probe, probe->connection_handle);
+    else
+    {
+        const uint8_t disable = 0;
+        command(probe, HCI_LE_SET_ADVERTISING_ENABLE, &disable, 1);
+    }
+}
+#endif
+
 static void probe_controller(probe_t *probe, uint32_t session_seed, radio_probe_mode_t mode)
 {
     if (!check_power(probe))
@@ -777,13 +859,21 @@ static void probe_controller(probe_t *probe, uint32_t session_seed, radio_probe_
     }
 
     // Use a temporary diagnostic address instead of an enrolled identity.
-    const uint8_t start[] = {HLINK_CTRL_START_RADIO, 0x02, 0, 0, 0,
-                             (uint8_t)session_seed, (uint8_t)(session_seed >> 8)};
+    uint8_t start[] = {HLINK_CTRL_START_RADIO, 0x02, 0, 0, 0,
+                       (uint8_t)session_seed, (uint8_t)(session_seed >> 8)};
+#if GCU_NS2_WAKE
+    if (mode == RADIO_PROBE_NS2_WAKE)
+        memcpy(start + 1, probe->wake_own_mac, 6);
+#endif
     hlink_send(&probe->link, HLINK_CH_CTRL, start, sizeof(start));
     absolute_time_t deadline = make_timeout_time_ms(900);
     while (probe->ready_status < 0 && !time_reached(deadline))
         exchange(probe);
     printf("GCU-HCI controller_start_status=%d\n", probe->ready_status);
+#if GCU_NS2_WAKE
+    if (probe->wake_result)
+        probe->wake_result->radio_start_status = probe->ready_status;
+#endif
     if (probe->ready_status != HCI_STATUS_OK)
         return;
     if (!print_result(probe, HCI_READ_LOCAL_VERSION))
@@ -792,6 +882,21 @@ static void probe_controller(probe_t *probe, uint32_t session_seed, radio_probe_
     printf("GCU-HCI reset_status=%d\n", reset_status);
     if (reset_status != HCI_STATUS_OK)
         return;
+#if GCU_NS2_WAKE
+    if (mode == RADIO_PROBE_NS2_WAKE)
+    {
+        if (command(probe, HCI_READ_BD_ADDR, NULL, 0) != HCI_STATUS_OK || probe->result_size != 6)
+            return;
+        bool match = true;
+        for (unsigned i = 0; i < 6; ++i)
+            match &= probe->result[5 - i] == probe->wake_own_mac[i];
+        probe->wake_result->radio_identity_matches = match;
+        if (!match)
+            return;
+        probe_ns2_wake(probe);
+        return;
+    }
+#endif
     if (mode == RADIO_PROBE_PERIPHERAL || mode == RADIO_PROBE_COEXISTENCE || mode == RADIO_PROBE_POST_BLE)
     {
         probe_peripheral(probe, mode);
@@ -864,3 +969,45 @@ uint16_t radio_probe(i2c_inst_t *bus, uint8_t address, bool (*power_source_valid
            probe.exchanges, probe.good_frames, probe.full_fifo_nacks, hlink_tx_pending(&probe.link));
     return probe.battery_mv;
 }
+
+#if GCU_NS2_WAKE
+bool radio_probe_ns2_wake(i2c_inst_t *bus, uint8_t address, bool (*power_source_valid)(void),
+                          const uint8_t own_mac[6], const uint8_t host_mac[6],
+                          radio_wake_result_t *result)
+{
+    if (!own_mac || !host_mac || !result)
+        return false;
+    memset(result, 0, sizeof(*result));
+    result->radio_start_status = -1;
+    result->advertising_parameters_status = -1;
+    result->advertising_data_status = -1;
+    result->advertising_enable_status = -1;
+    result->connection_status = -1;
+    static probe_t probe;
+    memset(&probe, 0, sizeof(probe));
+    probe.bus = bus;
+    probe.address = address;
+    probe.power_source_valid = power_source_valid;
+    probe.ready_status = -1;
+    probe.connection_handle = HCI_NO_HANDLE;
+    probe.classic_handle = HCI_NO_HANDLE;
+    probe.wake_own_mac = own_mac;
+    probe.wake_host_mac = host_mac;
+    probe.wake_result = result;
+    if (!check_power(&probe))
+        return false;
+    uint32_t seed = time_us_32();
+    uint8_t session = (uint8_t)seed;
+    hlink_init(&probe.link, probe.queue, sizeof(probe.queue), session ? session : 1, on_packet, &probe);
+    const uint8_t hello[] = {HLINK_CTRL_HELLO, HLINK_PROTOCOL_VERSION};
+    hlink_send(&probe.link, HLINK_CH_CTRL, hello, sizeof(hello));
+    absolute_time_t deadline = make_timeout_time_ms(300);
+    while (!probe.bridge && !time_reached(deadline))
+        exchange(&probe);
+    if (probe.bridge == 0xb005)
+        probe_controller(&probe, seed, RADIO_PROBE_NS2_WAKE);
+    result->hci_events = probe.hci_events;
+    result->good_frames = probe.good_frames;
+    return result->advertising_enable_status == HCI_STATUS_OK;
+}
+#endif
