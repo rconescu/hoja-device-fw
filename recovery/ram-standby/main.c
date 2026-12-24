@@ -14,6 +14,13 @@
 // ordinary volatile radio version request. No application or PMIC writes.
 enum { PMIC_ADDRESS = 0x6a, RADIO_ADDRESS = 0x76, VIN_POLL_MS = 100 };
 
+typedef struct
+{
+    int write_count;
+    int read_count;
+    uint8_t status;
+} vin_sample_t;
+
 static void init_bus(void)
 {
     i2c_init(i2c1, 100000);
@@ -21,13 +28,20 @@ static void init_bus(void)
     gpio_set_function(23, GPIO_FUNC_I2C);
 }
 
-static bool vin_good(void)
+static vin_sample_t vin_sample(void)
 {
     uint8_t reg = 0;
-    uint8_t status;
-    return i2c_write_timeout_us(i2c1, PMIC_ADDRESS, &reg, 1, true, 2000) == 1 &&
-           i2c_read_timeout_us(i2c1, PMIC_ADDRESS, &status, 1, false, 2000) == 1 &&
-           (status & 1);
+    vin_sample_t sample = {0};
+    sample.write_count = i2c_write_timeout_us(i2c1, PMIC_ADDRESS, &reg, 1, true, 2000);
+    if (sample.write_count == 1)
+        sample.read_count = i2c_read_timeout_us(i2c1, PMIC_ADDRESS, &sample.status, 1, false, 2000);
+    return sample;
+}
+
+static bool vin_good(void)
+{
+    vin_sample_t sample = vin_sample();
+    return sample.read_count == 1 && (sample.status & 1);
 }
 
 static void input_pullup(uint pin)
@@ -36,6 +50,7 @@ static void input_pullup(uint pin)
     gpio_pull_up(pin);
 }
 
+#if !GCU_STANDBY_USB_TRACE
 static void power_save_clocks(void)
 {
     // Keep CLK_REF unchanged for the timer/watchdog. The host console starts
@@ -48,6 +63,7 @@ static void power_save_clocks(void)
     pll_deinit(pll_sys);
     pll_deinit(pll_usb);
 }
+#endif
 
 static standby_result_t wait_for_home(uint32_t *elapsed)
 {
@@ -99,6 +115,31 @@ static uint16_t radio_version(void)
     return 0;
 }
 
+#if GCU_STANDBY_USB_TRACE
+static bool trace_wait_for_usb(void)
+{
+    if (!stdio_usb_init())
+        return false;
+    for (int i = 0; i < 160 && !stdio_usb_connected(); ++i)
+    {
+        watchdog_update();
+        sleep_ms(25);
+    }
+    if (!stdio_usb_connected())
+        return false;
+
+    vin_sample_t sample = vin_sample();
+    for (int i = 0; i < 4; ++i)
+    {
+        printf("GCU-STANDBY ready vin_write=%d vin_read=%d status=0x%02x\n",
+               sample.write_count, sample.read_count, sample.status);
+        watchdog_update();
+        sleep_ms(50);
+    }
+    return true;
+}
+#endif
+
 int main(void)
 {
     // ESP32 EN is open-drain. GPIOs from other matrix rows are high-impedance
@@ -111,23 +152,47 @@ int main(void)
     input_pullup(PGPIO_BUTTON_MODE);
 
     watchdog_enable(3000, false);
+#if !GCU_STANDBY_USB_TRACE
     power_save_clocks();
+#endif
     init_bus();
     sleep_ms(10);
     uint32_t elapsed;
+#if GCU_STANDBY_USB_TRACE
+    if (!trace_wait_for_usb())
+    {
+        watchdog_reboot(0, 0, 0);
+        while (true) tight_loop_contents();
+    }
+#endif
     standby_result_t result = wait_for_home(&elapsed);
     gpio_set_dir(PGPIO_SCAN_C, GPIO_IN);
     watchdog_update();
+
+#if GCU_STANDBY_USB_TRACE
+    if (result == STANDBY_HOME)
+    {
+        printf("GCU-STANDBY home detected elapsed_ms=%lu\n", (unsigned long)elapsed);
+        stdio_flush();
+        sleep_ms(50);
+    }
+#endif
 
     // If VIN disappeared, leave immediately and let the installed firmware
     // resume its normal battery protection. No USB log is possible then.
     if (result != STANDBY_NO_VIN)
     {
+#if !GCU_STANDBY_USB_TRACE
         runtime_init_clocks();
         init_bus();
+#endif
         uint16_t version = result == STANDBY_HOME && vin_good() ? radio_version() : 0;
         gpio_set_dir(BLUETOOTH_DRIVER_ENABLE_PIN, GPIO_OUT);
+#if GCU_STANDBY_USB_TRACE
+        if (stdio_usb_connected())
+#else
         if (stdio_usb_init())
+#endif
         {
             const char *const reasons[] = {"wait", "home", "power", "no-vin", "timeout", "home-held"};
             for (int i = 0; i < 160 && vin_good(); ++i)

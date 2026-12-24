@@ -4,6 +4,8 @@ include(../../rp2040/pico_sdk_import.cmake)
 project(gcu_r4k_standby C CXX ASM)
 pico_sdk_init()
 
+option(GCU_STANDBY_USB_TRACE "Keep USB reporting active during the SRAM HOME check" OFF)
+
 add_executable(gcu-r4k-standby main.c)
 target_include_directories(gcu-r4k-standby PRIVATE
     ../../rp2040/gcu_1 ../../library/HOJA-LIB-RP2040/include
@@ -12,6 +14,7 @@ target_link_libraries(gcu-r4k-standby PRIVATE pico_stdlib hardware_i2c hardware_
 target_compile_definitions(gcu-r4k-standby PRIVATE
     PICO_STDIO_USB_ENABLE_RESET_VIA_BAUD_RATE=0
     PICO_STDIO_USB_ENABLE_RESET_VIA_VENDOR_INTERFACE=0
+    GCU_STANDBY_USB_TRACE=$<BOOL:${GCU_STANDBY_USB_TRACE}>
 )
 pico_set_binary_type(gcu-r4k-standby no_flash)
 pico_enable_stdio_uart(gcu-r4k-standby 0)
