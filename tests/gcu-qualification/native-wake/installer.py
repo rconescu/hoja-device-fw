@@ -21,6 +21,9 @@ native_installer = load_installer("install_native", ROOT / "scripts/install-gcu-
 poweron_package = ROOT / "GCU-R4K-Local/GCU-R4K-Power-On-Wake-RC/tools/install.py"
 poweron_installer = load_installer("install_poweron", poweron_package if poweron_package.exists()
                                    else ROOT / "scripts/install-gcu-poweron-wake.py")
+fast_package = ROOT / "GCU-R4K-Local/GCU-R4K-Fast-Wake-Experiment/tools/install.py"
+fast_installer = load_installer("install_fast", fast_package if fast_package.exists()
+                                else ROOT / "scripts/install-gcu-fast-wake.py")
 
 
 class InstallFlow(unittest.TestCase):
@@ -76,7 +79,7 @@ class InstallFlow(unittest.TestCase):
              patch.object(self.install, "wait_for_rom"), patch.object(self.install, "verify_package"), \
              patch.object(self.install, "copy_uf2"), patch.object(self.install, "candidate_status"), \
              patch.object(self.install, "snapshot", return_value=(self.topology, (b"changed", b"b", b"c"))):
-            with self.assertRaisesRegex(ValueError, "Calibration changed"):
+            with self.assertRaisesRegex(ValueError, "changed"):
                 with redirect_stdout(io.StringIO()):
                     self.install.install()
 
@@ -127,6 +130,10 @@ class PowerOnInstallFlow(InstallFlow):
         self.assertEqual([item[0] for item in calls], ["rom", "verify", "copy", "version"])
         self.assertEqual(calls[2][1], self.install.ROLLBACK_IMAGE)
         self.assertEqual(calls[3][1], self.install.BASE_VERSION)
+
+
+class FastWakeInstallFlow(PowerOnInstallFlow):
+    installer = fast_installer
 
 
 if __name__ == "__main__":

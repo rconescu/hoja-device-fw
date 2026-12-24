@@ -14,6 +14,7 @@ const symbols = Object.fromEntries(execFileSync('arm-none-eabi-nm', [elf], { enc
     const [address, , name] = line.trim().split(/\s+/);
     return [name, parseInt(address, 16)];
   }));
+const earlyRgb = symbols.gcu_poweron_wake_rgb_tick !== undefined;
 
 function exercise({ mode = 0, transport = 4, bonded = true, nativeBond = true,
                     battery = true, plugged = false, pmic = 0, millivolts = 4200 } = {}) {
@@ -38,7 +39,7 @@ function exercise({ mode = 0, transport = 4, bonded = true, nativeBond = true,
   mcu.writeUint8(boot, mode);
   mcu.writeUint8(boot + 1, transport);
   mcu.writeUint8(boot + 5, 1);
-  let samples = 0, wakes = 0, finalBusHz = 0;
+  let samples = 0, wakes = 0, finalBusHz = 0, rgbInits = 0, rgbTicks = 0;
   const stubs = new Map([
     [address('boot_get_info'), () => boot],
     [address('battery_get_status'), pointer => {
@@ -66,13 +67,16 @@ function exercise({ mode = 0, transport = 4, bonded = true, nativeBond = true,
       return 1;
     }],
     [address('i2c_init'), (bus, rate) => { finalBusHz = rate; return rate; }],
+    [address('mapper_init'), () => {}],
+    [address('rgb_init'), () => { rgbInits++; }],
+    [address('rgb_task'), () => { rgbTicks++; }],
   ]);
   const exit = 0x20041f80;
   core.PC = address('cb_hoja_poweron_wake');
   core.SP = 0x20041f00;
   core.LR = exit | 1;
   for (let step = 0; step < 100000; ++step) {
-    if (core.PC === exit) return { samples, wakes, finalBusHz };
+    if (core.PC === exit) return { samples, wakes, finalBusHz, rgbInits, rgbTicks };
     const stub = stubs.get(core.PC);
     if (stub) {
       core.registers[0] = stub(...core.registers.slice(0, 4)) ?? 0;
@@ -82,13 +86,15 @@ function exercise({ mode = 0, transport = 4, bonded = true, nativeBond = true,
   assert.fail(`power-on hook did not return, PC ${core.PC.toString(16)}`);
 }
 
-assert.deepEqual(exercise(), { samples: 1, wakes: 1, finalBusHz: 400000 });
-assert.deepEqual(exercise({ bonded: false }), { samples: 0, wakes: 0, finalBusHz: 0 });
-assert.deepEqual(exercise({ nativeBond: false }), { samples: 0, wakes: 0, finalBusHz: 0 });
-assert.deepEqual(exercise({ mode: 2 }), { samples: 0, wakes: 0, finalBusHz: 0 });
-assert.deepEqual(exercise({ transport: 2 }), { samples: 0, wakes: 0, finalBusHz: 0 });
-assert.deepEqual(exercise({ battery: false }), { samples: 0, wakes: 0, finalBusHz: 0 });
-assert.deepEqual(exercise({ plugged: true }), { samples: 0, wakes: 0, finalBusHz: 0 });
-assert.deepEqual(exercise({ pmic: -1 }), { samples: 0, wakes: 0, finalBusHz: 0 });
-assert.deepEqual(exercise({ millivolts: 2950 }), { samples: 1, wakes: 0, finalBusHz: 400000 });
+const noRgb = { rgbInits: 0, rgbTicks: 0 };
+const yesRgb = { rgbInits: Number(earlyRgb), rgbTicks: Number(earlyRgb) };
+assert.deepEqual(exercise(), { samples: 1, wakes: 1, finalBusHz: 400000, ...yesRgb });
+assert.deepEqual(exercise({ bonded: false }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
+assert.deepEqual(exercise({ nativeBond: false }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
+assert.deepEqual(exercise({ mode: 2 }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
+assert.deepEqual(exercise({ transport: 2 }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
+assert.deepEqual(exercise({ battery: false }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
+assert.deepEqual(exercise({ plugged: true }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
+assert.deepEqual(exercise({ pmic: -1 }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
+assert.deepEqual(exercise({ millivolts: 2950 }), { samples: 1, wakes: 0, finalBusHz: 400000, ...noRgb });
 console.log('PASS linked power-on wake startup and safety gates');

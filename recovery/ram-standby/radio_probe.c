@@ -792,6 +792,18 @@ static void probe_peripheral(probe_t *probe, radio_probe_mode_t mode)
 }
 
 #if GCU_NS2_WAKE
+#ifndef GCU_NS2_WAKE_ADVERTISE_MS
+#define GCU_NS2_WAKE_ADVERTISE_MS 9000
+#endif
+
+#if GCU_NS2_WAKE_ADVERTISE_MS < 1000 || GCU_NS2_WAKE_ADVERTISE_MS > 9000
+#error "GCU_NS2_WAKE_ADVERTISE_MS must be within 1000..9000 ms"
+#endif
+
+#if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
+extern void gcu_poweron_wake_rgb_tick(void);
+#endif
+
 static void probe_ns2_wake(probe_t *probe)
 {
     radio_wake_result_t *result = probe->wake_result;
@@ -825,10 +837,13 @@ static void probe_ns2_wake(probe_t *probe)
     if (result->advertising_enable_status != HCI_STATUS_OK)
         return;
 
-    absolute_time_t deadline = make_timeout_time_ms(9000);
+    absolute_time_t deadline = make_timeout_time_ms(GCU_NS2_WAKE_ADVERTISE_MS);
     absolute_time_t power_check = make_timeout_time_ms(100);
     while (!time_reached(deadline))
     {
+#if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
+        gcu_poweron_wake_rgb_tick();
+#endif
         if (time_reached(power_check))
         {
             if (!check_power(probe))

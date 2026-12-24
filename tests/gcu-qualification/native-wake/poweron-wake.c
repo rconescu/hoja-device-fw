@@ -14,6 +14,16 @@ static bool classic_bond, native_bond, pmic_valid, external_power;
 static bool power_lost_after_sample, advertise_ok;
 static uint16_t mv;
 static unsigned wake_calls, samples, holds, releases, bus_hz;
+#if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
+static unsigned mapper_inits, rgb_inits, rgb_ticks, pulses, clears;
+static uint32_t fake_time_us;
+uint32_t time_us_32(void) { return fake_time_us; }
+void mapper_init(void) { ++mapper_inits; }
+void rgb_init(int mode, int brightness) { assert(mode == -1 && brightness == -1); ++rgb_inits; }
+void rgb_task(uint64_t timestamp) { assert(timestamp == fake_time_us); ++rgb_ticks; }
+void rgb_set_pulsing(int color) { assert(color == COLOR_WHITE); ++pulses; }
+void rgb_clear_pulsing(void) { ++clears; }
+#endif
 
 const boot_info_s *boot_get_info(void) { return &boot; }
 void battery_get_status(battery_status_s *out) { *out = battery; }
@@ -36,7 +46,16 @@ uint16_t radio_probe(i2c_inst_t *b, uint8_t addr, bool (*valid)(void), int mode)
 { assert(b == i2c1 && addr == 0x76 && mode == RADIO_PROBE_BATTERY && valid()); ++samples; if (power_lost_after_sample) external_power = true; return mv; }
 bool radio_probe_ns2_wake(i2c_inst_t *b, uint8_t addr, bool (*valid)(void),
                           const uint8_t own[6], const uint8_t host[6], radio_wake_result_t *result)
-{ assert(b == i2c1 && addr == 0x76 && valid() && own[5] == 7 && host[0] == 3); ++wake_calls; result->radio_identity_matches = advertise_ok; return advertise_ok; }
+{
+    assert(b == i2c1 && addr == 0x76 && valid() && own[5] == 7 && host[0] == 3);
+#if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
+    fake_time_us += RGB_TASK_INTERVAL;
+    gcu_poweron_wake_rgb_tick();
+#endif
+    ++wake_calls;
+    result->radio_identity_matches = advertise_ok;
+    return advertise_ok;
+}
 unsigned esp32_battery_percent(uint16_t volts) { return volts >= 3600 ? 25 : 5; }
 
 #include "../../../rp2040/gcu_1/ns2_poweron_wake.c"
@@ -51,12 +70,18 @@ static void reset_case(void)
     external_power = false;
     mv = 4200;
     wake_calls = samples = holds = releases = bus_hz = 0;
+#if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
+    mapper_inits = rgb_inits = rgb_ticks = pulses = clears = fake_time_us = 0;
+#endif
 }
 
 int main(void)
 {
     reset_case(); cb_hoja_poweron_wake();
     assert(wake_calls == 1 && samples == 1 && holds >= 2 && releases == 2 && bus_hz == 400000);
+#if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
+    assert(mapper_inits == 1 && rgb_inits == 1 && rgb_ticks == 2 && pulses == 1 && clears == 1);
+#endif
     reset_case(); boot.mode_chosen = false; cb_hoja_poweron_wake(); assert(wake_calls == 0);
     reset_case(); boot.reportformat = CORE_REPORTFORMAT_SLIPPI; cb_hoja_poweron_wake(); assert(wake_calls == 0);
     reset_case(); boot.pairing = true; cb_hoja_poweron_wake(); assert(wake_calls == 0);
@@ -68,6 +93,9 @@ int main(void)
     reset_case(); pmic_valid = false; cb_hoja_poweron_wake(); assert(wake_calls == 0);
     reset_case(); mv = 3550; cb_hoja_poweron_wake(); assert(wake_calls == 0 && bus_hz == 400000);
     reset_case(); mv = 2950; cb_hoja_poweron_wake(); assert(wake_calls == 0);
+#if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
+    assert(mapper_inits == 0 && rgb_inits == 0 && rgb_ticks == 0 && pulses == 0 && clears == 0);
+#endif
     reset_case(); power_lost_after_sample = true; cb_hoja_poweron_wake();
     assert(wake_calls == 0 && bus_hz == 400000);
     reset_case(); advertise_ok = false; cb_hoja_poweron_wake();

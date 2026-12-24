@@ -42,4 +42,16 @@ bool radio_probe_ns2_wake(i2c_inst_t *, uint8_t, bool (*)(void),
                           const uint8_t[6], const uint8_t[6], radio_wake_result_t *);
 unsigned esp32_battery_percent(uint16_t);
 
+#if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
+#define RGB_TASK_INTERVAL 11111u
+#define COLOR_WHITE 1
+uint32_t time_us_32(void);
+void mapper_init(void);
+void rgb_init(int mode, int brightness);
+void rgb_task(uint64_t timestamp);
+void rgb_set_pulsing(int color);
+void rgb_clear_pulsing(void);
+void gcu_poweron_wake_rgb_tick(void);
+#endif
+
 #endif

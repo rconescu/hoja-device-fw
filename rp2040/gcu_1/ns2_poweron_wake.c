@@ -12,6 +12,10 @@
 #include "board_config.h"
 #include "devices/battery.h"
 #include "drivers/bluetooth/esp32_battery.h"
+#if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
+#include "devices/rgb.h"
+#include "input/mapper.h"
+#endif
 #include "hardware/i2c.h"
 #include "hardware/watchdog.h"
 #include "pico/stdlib.h"
@@ -23,6 +27,20 @@
 #endif
 
 enum { PMIC_ADDR = 0x6a, RADIO_ADDR = 0x76, MIN_WAKE_SOC = 20 };
+
+#if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
+static uint32_t last_rgb_tick_us;
+
+void gcu_poweron_wake_rgb_tick(void)
+{
+    uint32_t now = time_us_32();
+    if ((uint32_t)(now - last_rgb_tick_us) >= RGB_TASK_INTERVAL)
+    {
+        last_rgb_tick_us = now;
+        rgb_task(now);
+    }
+}
+#endif
 
 static int power_source(void)
 {
@@ -82,6 +100,10 @@ void cb_hoja_poweron_wake(void)
     if (!enrolled || !battery_only())
         return;
 
+#if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
+    bool early_rgb_started = false;
+#endif
+
     // The bridge boots once for an unsmoothed battery reading with its
     // controller stopped, then again for the bounded native wake exchange.
     // Failed checks skip the wake attempt and still permit Classic gameplay.
@@ -94,9 +116,24 @@ void cb_hoja_poweron_wake(void)
         !radio_release())
         goto done;
 
+#if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
+    // The boot hook still owns the radio. Start only local mapping and RGB so
+    // the controller visibly starts while the wake beacon is on the air.
+    mapper_init();
+    rgb_init(-1, -1);
+    rgb_set_pulsing(COLOR_WHITE);
+    early_rgb_started = true;
+    last_rgb_tick_us = time_us_32() - RGB_TASK_INTERVAL;
+    gcu_poweron_wake_rgb_tick();
+#endif
+
     radio_wake_result_t result;
     (void)radio_probe_ns2_wake(i2c1, RADIO_ADDR, battery_only, own_mac, host_mac, &result);
 done:
+#if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
+    if (early_rgb_started)
+        rgb_clear_pulsing();
+#endif
     // The subsequent normal FLOSS startup must own a fresh bridge session and
     // the board-configured 400 kHz PMIC bus, regardless of diagnostic outcome.
     radio_hold();
