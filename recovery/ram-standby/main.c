@@ -11,6 +11,10 @@
 #include "pico/stdio_usb.h"
 #include "pico/stdlib.h"
 
+#if GCU_STANDBY_HCI_PROBE
+#include "radio_probe.h"
+#endif
+
 // GCU-R4K has the PMIC and ESP32 on I2C1. Only read STATUS0 and send the
 // ordinary volatile radio version request. No application or PMIC writes.
 enum
@@ -82,7 +86,7 @@ static void power_save_clocks(void)
 }
 #endif
 
-static standby_result_t wait_for_home(uint32_t *elapsed)
+static standby_result_t wait_for_home(uint32_t *elapsed, uint32_t limit_ms)
 {
     bool vin = false;
     bool previous_home = false;
@@ -102,6 +106,8 @@ static standby_result_t wait_for_home(uint32_t *elapsed)
         standby_result_t result = standby_sample(*elapsed, vin, power, home, previous_home);
         if (result != STANDBY_WAIT)
             return result;
+        if (*elapsed >= limit_ms)
+            return STANDBY_TIMEOUT;
         first = false;
         previous_home = home;
         watchdog_update();
@@ -153,6 +159,33 @@ static uint16_t radio_version(void)
     return 0;
 }
 
+#if GCU_STANDBY_BATTERY_CYCLE
+static void standby_battery_cycles(uint16_t version)
+{
+    enum { SAMPLE_COUNT = 3, OFF_INTERVAL_MS = 4000 };
+    for (unsigned cycle = 1; cycle <= SAMPLE_COUNT; ++cycle)
+    {
+        if (version != 0xb005)
+            return;
+        init_bus();
+        uint16_t mv = radio_probe(i2c1, RADIO_ADDRESS, vin_good, false);
+        gpio_set_dir(BLUETOOTH_DRIVER_ENABLE_PIN, GPIO_OUT);
+        init_bus();
+        printf("GCU-HCI standby_cycle=%u sample_mv=%u\n", cycle, (unsigned)mv);
+        if (!mv || cycle == SAMPLE_COUNT)
+            return;
+
+        gpio_set_dir(PGPIO_SCAN_C, GPIO_OUT);
+        uint32_t elapsed;
+        standby_result_t result = wait_for_home(&elapsed, OFF_INTERVAL_MS);
+        gpio_set_dir(PGPIO_SCAN_C, GPIO_IN);
+        if (result != STANDBY_TIMEOUT)
+            return;
+        version = radio_version();
+    }
+}
+#endif
+
 #if GCU_STANDBY_USB_TRACE
 static bool trace_wait_for_usb(void)
 {
@@ -169,8 +202,9 @@ static bool trace_wait_for_usb(void)
     vin_sample_t sample = vin_sample();
     for (int i = 0; i < 4; ++i)
     {
-        printf("GCU-STANDBY ready vin_write=%d vin_read=%d status=0x%02x\n",
-               sample.write_count, sample.read_count, sample.status);
+        printf("GCU-STANDBY ready vin_write=%d vin_read=%d status=0x%02x sys_hz=%lu\n",
+               sample.write_count, sample.read_count, sample.status,
+               (unsigned long)clock_get_hz(clk_sys));
         watchdog_update();
         sleep_ms(50);
     }
@@ -190,7 +224,11 @@ int main(void)
     input_pullup(PGPIO_BUTTON_MODE);
 
     watchdog_enable(3000, false);
-#if !GCU_STANDBY_USB_TRACE
+#if GCU_STANDBY_USB_LOW_CLOCK
+    set_sys_clock_48mhz();
+    clock_stop(clk_adc);
+    clock_stop(clk_rtc);
+#elif !GCU_STANDBY_USB_TRACE
     power_save_clocks();
 #endif
     init_bus();
@@ -203,7 +241,7 @@ int main(void)
         while (true) tight_loop_contents();
     }
 #endif
-    standby_result_t result = wait_for_home(&elapsed);
+    standby_result_t result = wait_for_home(&elapsed, STANDBY_LIMIT_MS);
     gpio_set_dir(PGPIO_SCAN_C, GPIO_IN);
     watchdog_update();
     bool start_radio = result == STANDBY_HOME;
@@ -234,6 +272,17 @@ int main(void)
 #endif
         bool radio_powered = start_radio && vin_good();
         uint16_t version = radio_powered ? radio_version() : 0;
+#if GCU_STANDBY_HCI_PROBE
+        if (version == 0xb005)
+        {
+#if GCU_STANDBY_BATTERY_CYCLE
+            standby_battery_cycles(version);
+#else
+            init_bus();
+            radio_probe(i2c1, RADIO_ADDRESS, vin_good, true);
+#endif
+        }
+#endif
 #if GCU_STANDBY_USB_TRACE
         uint32_t bus_status = i2c_get_hw(i2c1)->status;
 #endif

@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""Run a verified, SRAM-only R4K diagnostic through closed-shell software BOOTSEL."""
+
+import argparse
+import hashlib
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--kit", type=Path, required=True, help="extracted integrated kit")
+    parser.add_argument("--picotool", type=Path, required=True, help="USB-enabled Raspberry Pi picotool")
+    parser.add_argument("--image", type=Path, required=True, help="verified GCU standby diagnostic UF2")
+    parser.add_argument("--sha256", required=True, help="diagnostic hash from the build or evidence")
+    args = parser.parse_args()
+    picotool = args.picotool.resolve(strict=True)
+    image = args.image.resolve(strict=True)
+    if hashlib.sha256(image.read_bytes()).hexdigest() != args.sha256:
+        sys.exit("The diagnostic image does not match its expected SHA-256.")
+
+    # Use the intact kit's pinned device protocols and USB dependencies.
+    sys.path.insert(0, str(args.kit.resolve(strict=True) / "tools"))
+    import serial
+    from serial.tools import list_ports
+    import usb.core
+    from calibration import COMMAND, READ_CONFIG, StockUSB, read_block
+    from ch340.protocol_ch340 import usb_backend
+    from diagnose import metadata
+    from recover import uf2_span, verify
+
+    verify(args.kit)
+    first, end = uf2_span(image)
+    if first != 0x20000000 or not first < end <= 0x20042000:
+        sys.exit("The UF2 must target RP2040 SRAM starting at 0x20000000.")
+    print(f"Verified RAM diagnostic {first:#010x}–{end:#010x} (end exclusive).", flush=True)
+    backend = usb_backend()
+
+    def roms():
+        return list(usb.core.find(find_all=True, idVendor=0x2E8A, idProduct=3, backend=backend))
+
+    def snapshot():
+        with StockUSB(("GCU 1",)) as pad:
+            return (metadata(pad), (pad.device.bus, pad.device.port_numbers),
+                    tuple(read_block(pad, READ_CONFIG, block) for block in (2, 4, 5)))
+
+    before, topology, calibration = snapshot()
+    if (before["rp2040"], before["esp32"]) != (1798035900, "0xB005"):
+        sys.exit("This preflight is qualified for the 1798035900 / 0xB005 pair.")
+    if not topology[1] or roms():
+        sys.exit("Use a direct data cable and unplug other boards in RP2040 BOOTSEL.")
+    ports_before = {entry.device for entry in list_ports.comports()}
+
+    def attached_rom():
+        devices = roms()
+        return next((rom for rom in devices if len(devices) == 1
+                     and (rom.bus, rom.port_numbers) == topology), None)
+
+    def select(rom):
+        return ["--vid", "0x2e8a", "--pid", "0x0003", "--bus", str(rom.bus),
+                "--address", str(rom.address)]
+
+    try:
+        with StockUSB(("GCU 1",)) as pad:
+            if (pad.device.bus, pad.device.port_numbers) != topology:
+                raise ValueError("The controller changed USB ports during preflight.")
+            try:
+                # GAMEPAD_CMD_RESET_TO_ROM_BOOTLOADER in the installed pair.
+                pad.write(bytes((COMMAND, 0, 10)))
+            except usb.core.USBError:
+                pass  # The USB transfer can detach as the reboot is accepted.
+        deadline = time.monotonic() + 10
+        while (rom := attached_rom()) is None and time.monotonic() < deadline:
+            time.sleep(0.1)
+        if rom is None:
+            raise ValueError("The RP2040 ROM did not appear at the controller's USB port.")
+
+        subprocess.run([picotool, "load", "-v", "-x", image, *select(rom)], check=True, timeout=12)
+        started = time.monotonic()
+        deadline = started + 45
+        while time.monotonic() < deadline:
+            ports = [entry.device for entry in list_ports.comports()
+                     if (entry.vid, entry.pid) == (0x2E8A, 0x000A)
+                     and entry.device not in ports_before]
+            if len(ports) > 1:
+                raise ValueError("More than one new diagnostic serial device appeared.")
+            if ports:
+                break
+            time.sleep(0.1)
+        else:
+            raise ValueError("The diagnostic USB serial interface did not appear.")
+
+        with serial.Serial(ports[0], 115200, timeout=0.3) as port:
+            while time.monotonic() < deadline:
+                line = port.readline().decode("ascii", errors="replace").strip()
+                if line.startswith(("GCU-STANDBY", "GCU-HCI")):
+                    print(f"{time.monotonic() - started:.3f}s {line}", flush=True)
+                if line.startswith("GCU-STANDBY reason="):
+                    port.write(b"q")
+                    port.flush()
+                    time.sleep(0.35)
+                    break
+            else:
+                raise ValueError("The diagnostic did not report a result.")
+    finally:
+        if (rom := attached_rom()) is not None:
+            subprocess.run([picotool, "reboot", "-a", *select(rom)], check=True, timeout=8)
+        deadline = time.monotonic() + 65
+        while time.monotonic() < deadline:
+            try:
+                after, actual_port, actual_calibration = snapshot()
+            except (usb.core.USBError, ValueError):
+                time.sleep(0.3)
+                continue
+            if (before, topology, calibration) != (after, actual_port, actual_calibration):
+                raise ValueError("Firmware readback, calibration or USB port changed.")
+            print("Normal application verified with identical versions and calibration.")
+            break
+        else:
+            raise ValueError("The installed application could not be verified after the diagnostic.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, OSError, subprocess.SubprocessError) as error:
+        sys.exit(str(error))

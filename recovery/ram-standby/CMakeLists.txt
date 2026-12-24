@@ -5,9 +5,18 @@ project(gcu_r4k_standby C CXX ASM)
 pico_sdk_init()
 
 option(GCU_STANDBY_USB_TRACE "Keep USB reporting active during the SRAM HOME check" OFF)
+option(GCU_STANDBY_USB_LOW_CLOCK "Run the USB trace using the USB PLL alone" OFF)
 option(GCU_STANDBY_RADIO_TEST "Restart the radio after the standby timeout for diagnostic tracing" OFF)
-if(GCU_STANDBY_RADIO_TEST AND NOT GCU_STANDBY_USB_TRACE)
-    message(FATAL_ERROR "GCU_STANDBY_RADIO_TEST requires GCU_STANDBY_USB_TRACE")
+option(GCU_STANDBY_HCI_PROBE "Measure stock ESP32 HCI commands and bridge-only battery readings" OFF)
+option(GCU_STANDBY_BATTERY_CYCLE "Measure repeated bridge-only battery sampling across radio resets" OFF)
+if((GCU_STANDBY_RADIO_TEST OR GCU_STANDBY_USB_LOW_CLOCK) AND NOT GCU_STANDBY_USB_TRACE)
+    message(FATAL_ERROR "Radio testing and USB low-clock mode require GCU_STANDBY_USB_TRACE")
+endif()
+if(GCU_STANDBY_HCI_PROBE AND NOT GCU_STANDBY_RADIO_TEST)
+    message(FATAL_ERROR "GCU_STANDBY_HCI_PROBE requires GCU_STANDBY_RADIO_TEST")
+endif()
+if(GCU_STANDBY_BATTERY_CYCLE AND (NOT GCU_STANDBY_HCI_PROBE OR NOT GCU_STANDBY_USB_LOW_CLOCK))
+    message(FATAL_ERROR "GCU_STANDBY_BATTERY_CYCLE requires the HCI probe and USB low-clock mode")
 endif()
 
 add_executable(gcu-r4k-standby main.c)
@@ -19,8 +28,15 @@ target_compile_definitions(gcu-r4k-standby PRIVATE
     PICO_STDIO_USB_ENABLE_RESET_VIA_BAUD_RATE=0
     PICO_STDIO_USB_ENABLE_RESET_VIA_VENDOR_INTERFACE=0
     GCU_STANDBY_USB_TRACE=$<BOOL:${GCU_STANDBY_USB_TRACE}>
+    GCU_STANDBY_USB_LOW_CLOCK=$<BOOL:${GCU_STANDBY_USB_LOW_CLOCK}>
     GCU_STANDBY_RADIO_TEST=$<BOOL:${GCU_STANDBY_RADIO_TEST}>
+    GCU_STANDBY_HCI_PROBE=$<BOOL:${GCU_STANDBY_HCI_PROBE}>
+    GCU_STANDBY_BATTERY_CYCLE=$<BOOL:${GCU_STANDBY_BATTERY_CYCLE}>
 )
+if(GCU_STANDBY_HCI_PROBE)
+    target_sources(gcu-r4k-standby PRIVATE radio_probe.c
+        ../../library/HOJA-LIB-RP2040/src/drivers/bluetooth/hlink.c)
+endif()
 pico_set_binary_type(gcu-r4k-standby no_flash)
 pico_enable_stdio_uart(gcu-r4k-standby 0)
 pico_enable_stdio_usb(gcu-r4k-standby 1)
