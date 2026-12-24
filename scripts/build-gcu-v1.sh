@@ -24,6 +24,9 @@ cp -R "$root/scripts/." "$stage/scripts/"
 if [ ! -L "$stage/library/HOJA-LIB-RP2040" ]; then
     ln -s "$library" "$stage/library/HOJA-LIB-RP2040"
 fi
+if [ ! -L "$stage/recovery" ]; then
+    ln -s "$root/recovery" "$stage/recovery"
+fi
 
 export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$root" show -s --format=%ct HEAD)}"
 # FLOSS includes source filenames in its assertions. Keep those names the
@@ -39,6 +42,8 @@ cmake -S "$stage/rp2040" -B "$work/ninja" -G Ninja \
     -DPICO_SDK_PATH="$sdk" -DCMAKE_BUILD_TYPE=Release \
     -DHOJA_GCU_R4K_RECONNECT_GRACE="${GCU_RECONNECT_GRACE:-OFF}" \
     -DHOJA_NS2_BLE_PROBE="${GCU_NS2_BLE_PROBE:-OFF}" \
+    -DHOJA_NS2_USB_ENROLL="${GCU_NS2_USB_ENROLL:-OFF}" \
+    -DHOJA_GCU_R4K_NATIVE_WAKE="${GCU_NATIVE_WAKE:-OFF}" \
     -DGCU_REPO_ROOT="$root" -DGCU_BUILD_ROOT="$work" \
     -DCMAKE_PROJECT_INCLUDE="$work/path-map.cmake" \
     -DPICOTOOL_GIT_BRANCH=a7eb3988f0645239185fadb4e25d8279478c2dbb \

@@ -1,5 +1,7 @@
 # GC Ultimate V1 Switch 2 development
 
+For the newer own-identity SRAM enrollment, physically observed HOME display wake and opt-in powered-standby build, see the [native wake integration candidate](qualification/native-wake-rc.md). The older investigation below records the baseline and earlier checkpoints.
+
 For a BLE radio check and future USB updates using the controller's external buttons, see the [closed-shell checklist](qualification/closed-shell.md).
 
 ## Source and branch selection

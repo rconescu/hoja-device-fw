@@ -1,5 +1,7 @@
 # GC Ultimate V1 integrated release candidate
 
+This page describes the preserved `1798035900` baseline. A newer, separately packaged [native HOME wake integration candidate](qualification/native-wake-rc.md) remains uninstalled and awaits controlled physical evaluation.
+
 **RP2040 build 1798035900 and stock ESP32 HCI bridge 0xB005** are the consolidated candidate for controlled physical evaluation. Start with the [final audit](qualification/final-audit.md) and [ordered acceptance plan](qualification/final-physical.md). Physical validation is pending.
 
 The release preserves the previous measured battery, external power and charging implementation and adds firmware-backed configuration persistence, calibration failure handling and small input-loop optimizations. It retains Switch compatibility radio mode and native wired GameCube mode. Native wireless enrollment, HOME wake and reconnection remain unresolved. The [feature inventory](qualification/switch2.md) documents the protocol and physical boundaries.

@@ -14,6 +14,19 @@ option(HOJA_GCU_R4K_RECONNECT_GRACE "Bench: keep Switch compatibility reconnect 
 if(HOJA_GCU_R4K_RECONNECT_GRACE)
     target_compile_definitions(${PROJECT_NAME} PRIVATE HOJA_GCU_R4K_RECONNECT_GRACE=1)
 endif()
+option(HOJA_GCU_R4K_NATIVE_WAKE "Opt-in powered HOME standby and own-identity wake handoff" OFF)
+if(HOJA_GCU_R4K_NATIVE_WAKE)
+    if(NOT HOJA_GCU_R4K_RECONNECT_GRACE OR NOT HOJA_NS2_USB_ENROLL)
+        message(FATAL_ERROR "Native wake requires reconnect grace and persistent USB enrollment")
+    endif()
+    target_compile_definitions(${PROJECT_NAME} PRIVATE HOJA_GCU_R4K_NATIVE_WAKE=1)
+    target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_SOURCE_DIR}/../recovery/ram-standby)
+    target_sources(${PROJECT_NAME} PRIVATE
+        ${CMAKE_CURRENT_LIST_DIR}/ns2_powered_standby.c
+        ${CMAKE_SOURCE_DIR}/../recovery/ram-standby/radio_probe.c)
+    set_source_files_properties(${CMAKE_SOURCE_DIR}/../recovery/ram-standby/radio_probe.c
+        PROPERTIES COMPILE_DEFINITIONS "GCU_NS2_WAKE=1;GCU_STANDBY_HCI_LONG_INQUIRY=0")
+endif()
 # The HOJA bootloader in front of the firmware (updates over the air, WinUSB update mode). No radio
 # region: the radio is the ESP32, with its own firmware.
 hoja_use_bootloader(${PROJECT_NAME} "GCU 1" 0x100000 0 RGB_PIN 27 RGB_LEDS 9)
