@@ -1,0 +1,9 @@
+# Classic host guard for Switch 2 wake
+
+The installed `1798120004 / 0xB005` pair is unchanged. This source-only follow-up prevents the power-on wake hook from advertising to the saved Switch 2 native host if the currently saved Classic Switch host address differs. It preserves ordinary Classic startup when the record is absent or mismatched. It does not implement Switch 1 wake or classify a newly paired Classic host by itself.
+
+The owner-only prior Classic WebUSB snapshot and native bond file both contained present host addresses, and a local comparison found that they matched. Their addresses and keys were not printed or copied into this repository. This establishes the guard's compatibility with that snapshot; it does not establish a universal Switch 2 address rule or prove the currently installed record's contents.
+
+The test includes the actual board hook with mocked PMIC, radio and pairing record, and checks matching/mismatching hosts, missing settings, missing bonds, power faults and early RGB. Both early-RGB and no-RGB host builds passed with address and undefined-behavior sanitizers. A full RP2040 target build also passed with the five-second wake and early RGB options. Its distinct, **uninstalled** bench artifact is in `.git/qualification/host-gate-build/source/builds/gcu_r4k/` with build ID `1798120006`; the BIN SHA-256 is `c1d3d5e2e8df0d6f42b3cacc2dce9a399704b38aafd21cb41206bb9e80823919`. The application used 443,452 bytes of flash and 134,676 bytes of RAM according to the linker. This artifact is not an owner deployment package.
+
+The host comparison still needs physical validation if a Switch 1 is paired later, including confirmation that the Classic slot changed and that no Switch 2 wake advertisement is sent. The Switch 1 BR/EDR wake sequence remains a separate radio firmware project.

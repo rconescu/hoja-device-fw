@@ -1,5 +1,7 @@
 # GCU-R4K power-on wake candidate
 
+This document records the earlier `1798120003` release candidate. The installed pair is now `1798120004 / 0xB005`; see [the current wake backlog](wake-backlog.md) for the latest physical observations and uninstalled source changes.
+
 ## Requirement and current state
 
 The owner wants the GCU to **shut down when the Switch 2 sleeps**. On the next battery-powered **A + Power** startup, the controller should send its own enrolled native wake advertisement, then reconnect as the already paired Classic Switch controller. HOME-only wake from a truly powered-off GCU is not expected: ship mode removes the RP2040's ability to scan HOME. On 2026-12-24, the owner authorized one RP2040 installation of `1798120003`; the same-port closed-shell installer reported `1798120003 / 0xB005` and matching analog, reserved legacy trigger and IMU block hashes after the write. The analog trigger calibration lives in the separate hover block and was omitted from that installer's comparison. Wireless acceptance testing is now in progress. The previous uninstalled `1798120002` powered-standby callback fix remains in source history.
