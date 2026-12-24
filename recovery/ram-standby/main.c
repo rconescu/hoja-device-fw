@@ -8,6 +8,7 @@
 #include "hardware/regs/i2c.h"
 #include "hardware/watchdog.h"
 #include "pico/runtime_init.h"
+#include "pico/sem.h"
 #include "pico/stdio_usb.h"
 #include "pico/stdlib.h"
 
@@ -86,6 +87,28 @@ static void power_save_clocks(void)
 }
 #endif
 
+#if GCU_STANDBY_GPIO_WAKE
+static semaphore_t standby_wake;
+
+static void standby_gpio_edge(uint gpio, uint32_t events)
+{
+    if ((gpio == PGPIO_PUSH_I || gpio == PGPIO_BUTTON_MODE) && events & GPIO_IRQ_EDGE_FALL)
+        sem_release(&standby_wake);
+}
+
+static void standby_set_gpio_wake(bool enabled)
+{
+    if (enabled)
+    {
+        sem_init(&standby_wake, 0, 1);
+        gpio_set_irq_enabled_with_callback(PGPIO_PUSH_I, GPIO_IRQ_EDGE_FALL, true, standby_gpio_edge);
+    }
+    else
+        gpio_set_irq_enabled(PGPIO_PUSH_I, GPIO_IRQ_EDGE_FALL, false);
+    gpio_set_irq_enabled(PGPIO_BUTTON_MODE, GPIO_IRQ_EDGE_FALL, enabled);
+}
+#endif
+
 static standby_result_t wait_for_home(uint32_t *elapsed, uint32_t limit_ms)
 {
     bool vin = false;
@@ -93,6 +116,10 @@ static standby_result_t wait_for_home(uint32_t *elapsed, uint32_t limit_ms)
     uint32_t next_vin = 0;
     const uint32_t start = to_ms_since_boot(get_absolute_time());
     bool first = true;
+    standby_result_t result;
+#if GCU_STANDBY_GPIO_WAKE
+    standby_set_gpio_wake(true);
+#endif
     while (true)
     {
         *elapsed = first ? 0 : to_ms_since_boot(get_absolute_time()) - start;
@@ -103,16 +130,31 @@ static standby_result_t wait_for_home(uint32_t *elapsed, uint32_t limit_ms)
             vin = vin_good();
             next_vin = *elapsed + VIN_POLL_MS;
         }
-        standby_result_t result = standby_sample(*elapsed, vin, power, home, previous_home);
+        result = standby_sample(*elapsed, vin, power, home, previous_home);
         if (result != STANDBY_WAIT)
-            return result;
+            break;
         if (*elapsed >= limit_ms)
-            return STANDBY_TIMEOUT;
+        {
+            result = STANDBY_TIMEOUT;
+            break;
+        }
         first = false;
         previous_home = home;
         watchdog_update();
+#if GCU_STANDBY_GPIO_WAKE
+        if (!home)
+        {
+            uint32_t wake_at = next_vin < limit_ms ? next_vin : limit_ms;
+            sem_acquire_timeout_ms(&standby_wake, wake_at - *elapsed);
+            continue;
+        }
+#endif
         sleep_ms(STANDBY_SAMPLE_MS);
     }
+#if GCU_STANDBY_GPIO_WAKE
+    standby_set_gpio_wake(false);
+#endif
+    return result;
 }
 
 static uint16_t radio_version(void)

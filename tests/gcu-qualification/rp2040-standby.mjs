@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const [modulePath, romPath, uf2, elf] = process.argv.slice(2);
+const [modulePath, romPath, uf2, elf, mode] = process.argv.slice(2);
 const { RP2040 } = await import(pathToFileURL(resolve(modulePath)));
 const { bootromB1 } = await import(pathToFileURL(resolve(romPath)));
 const firmware = readFileSync(uf2);
@@ -15,7 +15,9 @@ const symbols = Object.fromEntries(execFileSync('arm-none-eabi-nm', [elf], { enc
     return [name, parseInt(address, 16)];
   }));
 
-for (const scenario of ['home', 'radio-stop-timeout', 'home-held', 'power', 'no-vin', 'timeout']) {
+const scenarios = ['home', 'radio-stop-timeout', 'home-held', 'power', 'no-vin', 'timeout'];
+if (mode === '--gpio-wake') scenarios.push('home-bounce', 'home-after-vin-loss');
+for (const scenario of scenarios) {
   const mcu = new RP2040();
   mcu.loadBootrom(bootromB1);
   mcu.flash.fill(0x5a);
@@ -33,7 +35,7 @@ for (const scenario of ['home', 'radio-stop-timeout', 'home-held', 'power', 'no-
   const bus = mcu.i2c[1];
   const pressHome = scenario === 'home' || scenario === 'radio-stop-timeout';
   const stopDelayNs = scenario === 'radio-stop-timeout' ? 10_000_000 : 120_000;
-  let address = 0, i = 0, standbyAt, event, result, reachedReboot;
+  let address = 0, i = 0, standbyAt, eventAt, releaseAt, result, reachedReboot;
   let lastRadioByteAt, radioHeldInResetAt;
   let radioRequests = 0, seenLowPower = false, reconfiguredAfterRadio = false;
   const readRegister = bus.readUint32.bind(bus);
@@ -77,7 +79,9 @@ for (const scenario of ['home', 'radio-stop-timeout', 'home-held', 'power', 'no-
       standbyAt ??= ms;
       seenLowPower ||= mcu.clkSys === 12_000_000 &&
         (mcu.readUint32(0x40028004) & 0x29) === 0x29 && (mcu.readUint32(0x4002c004) & 0x29) === 0x29;
-      bus.completeRead(scenario === 'no-vin' && ms - standbyAt >= 70 ? 0 : 1);
+      const lostVin = (scenario === 'no-vin' && ms - standbyAt >= 70) ||
+        (scenario === 'home-after-vin-loss' && ms - standbyAt >= 60);
+      bus.completeRead(lostVin ? 0 : 1);
     } else {
       bus.completeRead([0, 0xb0, 0x05][i++] ?? 0);
       if (i === 24) lastRadioByteAt = mcu.clock.nanos;
@@ -90,10 +94,16 @@ for (const scenario of ['home', 'radio-stop-timeout', 'home-held', 'power', 'no-
   }
 
   for (let step = 0; step < 10_000_000; ++step) {
-    if (!event && standbyAt !== undefined && mcu.clock.nanos / 1e6 - standbyAt >= 65) {
-      if (pressHome) mcu.gpio[10].setInputValue(false);
+    if (eventAt === undefined && standbyAt !== undefined && mcu.clock.nanos / 1e6 - standbyAt >= 65) {
+      if (pressHome || scenario === 'home-bounce' || scenario === 'home-after-vin-loss')
+        mcu.gpio[10].setInputValue(false);
       if (scenario === 'power') mcu.gpio[5].setInputValue(false);
-      event = true;
+      eventAt = mcu.clock.nanos;
+      if (scenario === 'home-bounce') releaseAt = eventAt + 2_000_000;
+    }
+    if (releaseAt !== undefined && mcu.clock.nanos >= releaseAt) {
+      mcu.gpio[10].setInputValue(true);
+      releaseAt = undefined;
     }
     if (lastRadioByteAt !== undefined && radioHeldInResetAt === undefined && mcu.gpio[26].outputEnable)
       radioHeldInResetAt = mcu.clock.nanos;
@@ -109,18 +119,23 @@ for (const scenario of ['home', 'radio-stop-timeout', 'home-held', 'power', 'no-
       core.registers[0] = 'q'.charCodeAt(0);
       core.PC = core.LR & ~1;
     }
-    if (core.waiting && Number.isFinite(mcu.clock.nanosToNextAlarm))
-      mcu.clock.tick(mcu.clock.nanosToNextAlarm);
-    else mcu.step();
+    if (core.waiting && Number.isFinite(mcu.clock.nanosToNextAlarm)) {
+      const untilInput = eventAt === undefined && standbyAt !== undefined
+        ? Math.max(1, Math.ceil((standbyAt + 65) * 1e6 - mcu.clock.nanos)) : Infinity;
+      const untilRelease = releaseAt !== undefined ? releaseAt - mcu.clock.nanos : Infinity;
+      mcu.clock.tick(Math.min(mcu.clock.nanosToNextAlarm, untilInput, untilRelease));
+    } else mcu.step();
   }
   assert.ok(seenLowPower, 'did not reach the reduced-clock state');
   assert.ok(reachedReboot, `${scenario} did not reach reboot at PC ${core.PC.toString(16)} ` +
     `time ${mcu.clock.nanos / 1e6} ms result ${JSON.stringify(result)}`);
-  if (scenario === 'no-vin') assert.equal(result, undefined);
-  else assert.equal(result?.reason, pressHome ? 'home' : scenario);
+  if (scenario === 'no-vin' || scenario === 'home-after-vin-loss') assert.equal(result, undefined);
+  else assert.equal(result?.reason, pressHome ? 'home' : scenario === 'home-bounce' ? 'timeout' : scenario);
   assert.equal(radioRequests, pressHome ? 1 : 0);
   if (scenario === 'home') assert.equal(result.radio, 0xb005);
   if (scenario === 'radio-stop-timeout') assert.equal(result.radio, 0);
+  if (mode === '--gpio-wake' && (pressHome || scenario === 'power'))
+    assert.ok(result.ms < 90, `GPIO wake should beat the 100 ms charger poll, got ${result.ms} ms`);
   if (pressHome) {
     const expectedWait = Math.min(stopDelayNs, 2_000_000);
     assert.ok(radioHeldInResetAt - lastRadioByteAt >= expectedWait,

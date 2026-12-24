@@ -6,6 +6,7 @@ pico_sdk_init()
 
 option(GCU_STANDBY_USB_TRACE "Keep USB reporting active during the SRAM HOME check" OFF)
 option(GCU_STANDBY_USB_LOW_CLOCK "Run the USB trace using the USB PLL alone" OFF)
+option(GCU_STANDBY_GPIO_WAKE "Use GPIO edges to wake before the next charger status check" OFF)
 option(GCU_STANDBY_RADIO_TEST "Restart the radio after the standby timeout for diagnostic tracing" OFF)
 option(GCU_STANDBY_HCI_PROBE "Measure stock ESP32 HCI commands and bridge-only battery readings" OFF)
 option(GCU_STANDBY_BATTERY_CYCLE "Measure repeated bridge-only battery sampling across radio resets" OFF)
@@ -33,6 +34,7 @@ target_compile_definitions(gcu-r4k-standby PRIVATE
     PICO_STDIO_USB_ENABLE_RESET_VIA_VENDOR_INTERFACE=0
     GCU_STANDBY_USB_TRACE=$<BOOL:${GCU_STANDBY_USB_TRACE}>
     GCU_STANDBY_USB_LOW_CLOCK=$<BOOL:${GCU_STANDBY_USB_LOW_CLOCK}>
+    GCU_STANDBY_GPIO_WAKE=$<BOOL:${GCU_STANDBY_GPIO_WAKE}>
     GCU_STANDBY_RADIO_TEST=$<BOOL:${GCU_STANDBY_RADIO_TEST}>
     GCU_STANDBY_HCI_PROBE=$<BOOL:${GCU_STANDBY_HCI_PROBE}>
     GCU_STANDBY_BATTERY_CYCLE=$<BOOL:${GCU_STANDBY_BATTERY_CYCLE}>
