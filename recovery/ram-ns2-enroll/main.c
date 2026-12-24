@@ -31,6 +31,7 @@ static bool quit_requested;
 static uint32_t quit_at_ms;
 static uint8_t pairing_commands;
 static uint8_t reply_failures;
+static uint8_t pairing_stages;
 
 void ns2_api_hook_set_pairing(const ns2_pairing_s *pairing)
 {
@@ -70,6 +71,7 @@ static int16_t vendor_request(uint8_t request, uint16_t value, uint8_t *out, uin
         }
         out[33] = pairing_commands;
         out[34] = reply_failures;
+        out[35] = pairing_stages; // Address, key, confirmation, finalisation seen.
         return 36;
     }
     if (request == 0x7Fu)
@@ -84,9 +86,23 @@ static int16_t vendor_request(uint8_t request, uint16_t value, uint8_t *out, uin
 static void command_rx(const uint8_t *data, uint16_t len)
 {
     uint8_t reply[NS2_USB_COMMAND_REPLY_MAX];
-    if (len >= 4 && data[0] == 0x15 && pairing_commands != 255)
-        pairing_commands++;
+    bool pairing = len >= 4 && data[0] == 0x15;
+    if (pairing)
+    {
+        if (pairing_commands != 255)
+            pairing_commands++;
+        switch (data[3])
+        {
+        case 0x01: pairing_stages |= 0x01; break;
+        case 0x04: pairing_stages |= 0x02; break;
+        case 0x02: pairing_stages |= 0x04; break;
+        case 0x03: pairing_stages |= 0x08; break;
+        default: break;
+        }
+    }
     uint16_t n = ns2_usb_process_command(data, len, reply, sizeof(reply));
+    if (pairing && !n && reply_failures != 255)
+        reply_failures++;
     if (n && !hhl_tusb_ns2_reply(reply, n) && reply_failures != 255)
         reply_failures++;
 }

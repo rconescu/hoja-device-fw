@@ -145,10 +145,13 @@ def main():
                     except usb.core.USBError:
                         time.sleep(0.2)
                         continue
-                    print(f"USB pairing commands observed: {result[33]}, reply failures: {result[34]}, finalized bond: {bool(result[4])}.", flush=True)
+                    stages = result[35]
+                    seen = ", ".join(f"{name}={bool(stages & bit)}" for name, bit in
+                                     (("address", 1), ("key", 2), ("confirm", 4), ("finalize", 8)))
+                    print(f"USB pairing commands observed: {result[33]}; {seen}; reply failures={result[34]}; local finalize={bool(result[4])}.", flush=True)
                     host_mac = result[11:17]
                     key = result[17:33]
-                    valid_bond = (result[4] and result[34] == 0 and result[33] >= 3
+                    valid_bond = (result[4] and result[34] == 0 and result[35] == 0x0F
                                   and host_mac not in (bytes(6), bytes([0xFF]) * 6)
                                   and key not in (bytes(16), bytes([0xFF]) * 16))
                     if valid_bond:
