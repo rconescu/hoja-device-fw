@@ -38,6 +38,7 @@ EOF
 cmake -S "$stage/rp2040" -B "$work/ninja" -G Ninja \
     -DPICO_SDK_PATH="$sdk" -DCMAKE_BUILD_TYPE=Release \
     -DHOJA_GCU_R4K_RECONNECT_GRACE="${GCU_RECONNECT_GRACE:-OFF}" \
+    -DHOJA_NS2_BLE_PROBE="${GCU_NS2_BLE_PROBE:-OFF}" \
     -DGCU_REPO_ROOT="$root" -DGCU_BUILD_ROOT="$work" \
     -DCMAKE_PROJECT_INCLUDE="$work/path-map.cmake" \
     -DPICOTOOL_GIT_BRANCH=a7eb3988f0645239185fadb4e25d8279478c2dbb \
