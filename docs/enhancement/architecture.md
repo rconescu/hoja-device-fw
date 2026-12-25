@@ -4,7 +4,7 @@
 
 The library already implements four power-safe settings profiles (records 1–4), manufacturer WebUSB configuration, calibration and remapping, RGB animation and status overlays, and shutdown, pairing and tournament macros. FLOSS already offers an explicitly opened BLE configuration beacon using a six-button code and persistent app tokens; it transports the existing 64-byte configuration packets and has staged update messages. New applications should use that service and extend it with versioned capabilities. Do not expose Classic link keys or native pairing keys in configuration replies.
 
-The RP2040 record store has eight IDs: 0 global settings, 1–4 profiles, 6 the native Switch 2 bond, and 7 radio storage. ID 5 is available for a separate, versioned multi-host database. This leaves the native bond format and HHL blocks unchanged, so older firmware can ignore the new record. Record writes are power-safe at sector granularity; multi-processor firmware installation is not atomic and must use a compatibility manifest and a recovery order.
+The RP2040 enhancement record store has nine IDs: 0 global settings, 1–4 profiles, 5 a separate multi-host database, 6 the native Switch 2 bond, 7 radio storage and 8 optional RGB rules. IDs 5–7 are pinned so saved keys do not move when the record count grows. HHL blocks remain unchanged, and older firmware can ignore new IDs. An older firmware write may reclaim the optional ID 8 record, so preserve a rule backup when rolling back. Record writes are power-safe at sector granularity; multi-processor firmware installation is not atomic and must use a compatibility manifest and a recovery order.
 
 ## Work boundaries
 
