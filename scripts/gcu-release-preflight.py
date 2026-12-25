@@ -103,7 +103,14 @@ def verify_current_snapshot(root, entry):
 
 
 def verify_pair(root, pair, uf2_span):
-    require(set(pair) == {"name", "rp2040", "esp32"}, "Invalid pair description")
+    require(set(pair) in ({"name", "rp2040", "esp32"},
+                          {"name", "rp2040", "esp32", "optional_records"}),
+            "Invalid pair description")
+    if "optional_records" in pair:
+        records = pair["optional_records"]
+        require(isinstance(records, list) and
+                records == [name for name in ("rgb-v1", "turbo-v1") if name in records],
+                "Invalid or duplicate optional record declaration")
     rp = pair["rp2040"]
     radio = pair["esp32"]
     require(set(rp) == {"version", "image"} and type(rp["version"]) is int and
@@ -129,6 +136,8 @@ def verify_manifest(root, manifest):
                               "private_configuration"}, "Unexpected compatibility manifest fields")
     require(manifest["schema"] == 1 and manifest["hardware"] == "GCU-R4K",
             "Unsupported compatibility manifest")
+    # The existing v1 package predates optional records. A new firmware pair
+    # must declare them explicitly; absence cannot silently skip their backup.
     recovery = manifest["recovery"]
     require(set(recovery) == {"directory", "manifest_sha256"}, "Invalid recovery reference")
     kit = safe_path(root, recovery["directory"])
@@ -137,6 +146,9 @@ def verify_manifest(root, manifest):
     module = recovery_module(kit)
     kit_files = module.verify(kit)
     require(isinstance(manifest["pairs"], list) and manifest["pairs"], "No compatible pairs")
+    if any("optional_records" in pair for pair in manifest["pairs"]):
+        require(all("optional_records" in pair for pair in manifest["pairs"]),
+                "Every pair must declare its optional records")
     names = set()
     for pair in manifest["pairs"]:
         require(isinstance(pair.get("name"), str) and pair["name"] not in names,

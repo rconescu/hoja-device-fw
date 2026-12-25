@@ -42,6 +42,10 @@ def run_transition(plan, backend):
     """
     if plan.get("schema") != 1 or plan.get("hardware") != "GCU-R4K":
         raise ValueError("Unsupported transition plan")
+    optional = plan.get("source_optional_records", [])
+    if not isinstance(optional, list) or optional != [name for name in ("rgb-v1", "turbo-v1")
+                                                      if name in optional]:
+        raise ValueError("Invalid optional-record plan")
     stages = [entry["stage"] for entry in plan["steps"]]
     expected = ["identify", "backup", "recovery"]
     if plan["radio_write_required"]:
@@ -58,9 +62,13 @@ def run_transition(plan, backend):
         source = backend.read_pair(plan["from"])
         current = "backup"
         backup = backend.save_private_backup(source)
+        if optional:
+            backend.save_optional_records(backup, source, optional)
         current = "recovery"
         backend.verify_both_rom_routes()
         backend.require_source_unchanged(plan["from"], source)
+        if optional:
+            backend.require_optional_records_unchanged(optional)
         if plan["radio_write_required"]:
             current = "esp32-rom"
             backend.enter_and_probe_esp32_rom()

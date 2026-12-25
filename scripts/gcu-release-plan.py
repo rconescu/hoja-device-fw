@@ -37,7 +37,8 @@ def transition_plan(manifest, source_name, target_name):
     on_failure = []
     steps = [
         {"stage": "identify", "action": "Read hardware identity and both running versions; require the selected source pair"},
-        {"stage": "backup", "action": "Make and verify a fresh private copy of all nine configuration blocks"},
+        {"stage": "backup", "action": "Make and verify a fresh private copy of all nine configuration blocks"
+         + (" and declared optional RGB/turbo records" if source.get("optional_records") else "")},
         {"stage": "recovery", "action": "Verify both application-independent ROM routes without a flash write; return to normal mode"},
     ]
     if radio_changed:
@@ -61,7 +62,9 @@ def transition_plan(manifest, source_name, target_name):
     ])
     return {"schema": 1, "hardware": manifest["hardware"], "from": source_name,
             "to": target_name, "radio_write_required": radio_changed,
-            "rp2040_write_required": rp_changed, "steps": steps,
+            "rp2040_write_required": rp_changed,
+            "source_optional_records": source.get("optional_records", []),
+            "target_optional_records": target.get("optional_records", []), "steps": steps,
             "on_failure": on_failure,
             "automatic_execution_available": False}
 

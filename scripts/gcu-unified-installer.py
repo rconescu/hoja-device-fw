@@ -53,6 +53,7 @@ class PhysicalBackend:
         self.kit = preflight.safe_path(root, manifest["recovery"]["directory"])
         self.topology = None
         self.radio_port = None
+        self.optional_backups = {}
 
     def _topology(self, pair_name):
         from calibration import StockUSB
@@ -85,6 +86,35 @@ class PhysicalBackend:
         self.snapshot.verify_private_snapshot(output, self.preflight.CONFIG_SIZES)
         print(f"Fresh private configuration backup verified at {output}")
         return output
+
+    def _read_optional_record(self, name):
+        from calibration import StockUSB
+        helper = sibling("gcu-rgb-settings.py" if name == "rgb-v1" else
+                         "gcu-turbo-settings.py", "gcu_optional_" + name.replace("-", "_"))
+        with StockUSB(("GCU 1",)) as pad:
+            if (pad.device.bus, pad.device.port_numbers) != self.topology:
+                raise ValueError("Optional settings reader found a different USB device or port")
+            value = helper.read_consistent(pad)
+        return helper, value
+
+    def save_optional_records(self, backup, source, names):
+        # Fail before either processor write if any declared extension is absent.
+        for name in names:
+            helper, value = self._read_optional_record(name)
+            data = helper.make_backup(source["rp2040"], source["esp32"], value)
+            path = backup / ("rgb.gcrb" if name == "rgb-v1" else "turbo.gctb")
+            helper.write_private(path, data)
+            if helper.verify_backup(path.read_bytes()) != (source["rp2040"],
+                                                                  source["esp32"], value):
+                raise ValueError(f"Optional {name} backup failed readback")
+            self.optional_backups[name] = value
+        print(f"Verified {len(names)} declared optional settings backup(s) beside the nine blocks.")
+
+    def require_optional_records_unchanged(self, names):
+        for name in names:
+            _, value = self._read_optional_record(name)
+            if value != self.optional_backups.get(name):
+                raise ValueError(f"Optional {name} settings changed during recovery preflight")
 
     def _same_port_rom(self):
         self.launch.check_volume(self.launch.VOLUME)

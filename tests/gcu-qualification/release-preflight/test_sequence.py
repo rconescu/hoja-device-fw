@@ -51,6 +51,12 @@ class FakeBackend:
         self.call("backup")
         return snapshot["settings"]
 
+    def save_optional_records(self, backup, source, names):
+        self.call("optional-backup")
+
+    def require_optional_records_unchanged(self, names):
+        self.call("optional-unchanged")
+
     def verify_both_rom_routes(self):
         self.call("recovery")
 
@@ -100,6 +106,21 @@ class SequenceTests(unittest.TestCase):
         backend = FakeBackend()
         SEQUENCE.run_transition(self.plan("target", "target"), backend)
         self.assertFalse(any(call.startswith("write:") for call in backend.calls))
+
+    def test_declared_optional_records_are_backed_up_before_rom_or_write(self):
+        manifest = {"hardware": MANIFEST["hardware"], "pairs": [dict(pair) for pair in MANIFEST["pairs"]]}
+        for pair in manifest["pairs"]:
+            pair["optional_records"] = ["rgb-v1", "turbo-v1"] if pair["name"] == "source" else []
+        plan = PLAN.transition_plan(manifest, "source", "target")
+        backend = FakeBackend()
+        SEQUENCE.run_transition(plan, backend)
+        self.assertLess(backend.calls.index("optional-backup"), backend.calls.index("recovery"))
+        self.assertLess(backend.calls.index("optional-unchanged"), backend.calls.index("write:esp32"))
+        for failure in ("optional-backup", "optional-unchanged"):
+            backend = FakeBackend(fail=failure)
+            with self.assertRaises(SEQUENCE.TransitionFailure):
+                SEQUENCE.run_transition(plan, backend)
+            self.assertFalse(any(call.startswith("write:") for call in backend.calls))
 
     def test_every_failure_stops_without_retry_or_implicit_rollback(self):
         baseline = FakeBackend()
