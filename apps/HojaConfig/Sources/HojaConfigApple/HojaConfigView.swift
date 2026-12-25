@@ -31,6 +31,8 @@ public struct HojaConfigView: View {
     @State private var rgbSelectedRule: UInt8 = 0
     @State private var confirmingRGBReplace = false
     @State private var confirmingRGBConditionReplace = false
+    @State private var rgbPriority = 0
+    @State private var confirmingRGBPriorityReplace = false
     @State private var confirmingRGBDelete = false
     @State private var selectedHostChoice = -1
     @State private var confirmingHostSelection = false
@@ -500,6 +502,13 @@ public struct HojaConfigView: View {
                     }
                     .disabled(client.state != .ready || !rgbConditionReplaceAvailable ||
                               exportedRGBBackup == nil || exportedRGBBackup != client.rgbBackupData)
+                    Stepper("Draft priority: \(rgbPriority)", value: $rgbPriority, in: 0...255)
+                    Button("Change selected rule priority") {
+                        confirmingRGBPriorityReplace = true
+                    }
+                    .disabled(client.state != .ready ||
+                              !client.rgbRules.contains(where: { $0.index == rgbSelectedRule }) ||
+                              exportedRGBBackup == nil || exportedRGBBackup != client.rgbBackupData)
                     Button("Delete selected rule", role: .destructive) { confirmingRGBDelete = true }
                         .disabled(client.state != .ready ||
                                   !client.rgbRules.contains(where: { $0.index == rgbSelectedRule }) ||
@@ -690,6 +699,26 @@ public struct HojaConfigView: View {
             }
         } message: {
             Text("This replaces the rule's required condition and profile choice. Its exclusion conditions, color, priority and LED group remain intact. The app checks the acknowledgement and two full readbacks.")
+        }
+        .confirmationDialog("Change the selected RGB rule's priority?",
+                            isPresented: $confirmingRGBPriorityReplace) {
+            Button("Write and verify priority \(rgbPriority)") {
+                guard let backup = exportedRGBBackup,
+                      let item = client.rgbRules.first(where: { $0.index == rgbSelectedRule }) else {
+                    return
+                }
+                let old = item.rule
+                let changed = HojaRGBRule(whenAll: old.whenAll, whenNone: old.whenNone,
+                    rgb: old.rgb, group: old.group, priority: UInt8(rgbPriority),
+                    profileMask: old.profileMask)
+                do {
+                    try client.replaceRGBRule(index: item.index, with: changed,
+                                              exportedBackup: backup)
+                    readError = nil
+                } catch { readError = "RGB priority change could not start; read rules and check the private backup" }
+            }
+        } message: {
+            Text("The selected rule keeps its conditions, color, LED group and profiles. Higher priority wins between matching background rules; manufacturer status LEDs remain protected. The app checks the acknowledgement and two full readbacks.")
         }
         .confirmationDialog("Delete the selected RGB rule?",
                             isPresented: $confirmingRGBDelete) {
