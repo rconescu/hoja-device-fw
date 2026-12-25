@@ -8,6 +8,8 @@
 #include <string.h>
 #include "hal/record_hal.h"
 #include "input/face_sequence_runtime.h"
+#include "input/face_sequence_config.h"
+#include "usb/webusb.h"
 
 static uint8_t stored[RECORD_HAL_PAYLOAD_MAX_LEN];
 static uint32_t stored_len;
@@ -15,6 +17,16 @@ static unsigned writes;
 static bool fail_write;
 static atomic_bool done;
 static face_sequence_s profiles[FACE_SEQUENCE_PROFILE_COUNT];
+static uint8_t response[64];
+static uint16_t response_len;
+
+const webusb_sink_s *webusb_get_sink(void) { return NULL; }
+void webusb_send_bulk(const uint8_t *data, uint16_t size)
+{
+    assert(size <= sizeof(response));
+    memcpy(response, data, size);
+    response_len = size;
+}
 
 const uint8_t *record_hal_find(uint16_t id, uint32_t *len)
 {
@@ -80,15 +92,62 @@ int main(void)
     assert(face_sequence_runtime_get(readback) && readback[1].steps[0].face_mask == 2);
     face_sequence_runtime_init();
     assert(face_sequence_runtime_get(readback) && readback[1].count == 1);
+    uint8_t read_cmd[] = {FACE_SEQUENCE_CONFIG_ID, 1, FACE_SEQUENCE_CONFIG_READ, 1};
+    face_sequence_config_command(read_cmd, sizeof(read_cmd));
+    assert(response_len == 41 && response[0] == FACE_SEQUENCE_CONFIG_ID &&
+           response[3] == 0 && response[4] == 1 && response[5] == 9 &&
+           response[6] == 1 && response[9] == 2 && response[11] == 100);
+    uint8_t set_cmd[40] = {FACE_SEQUENCE_CONFIG_ID, 1, FACE_SEQUENCE_CONFIG_SET, 1,
+                           9, 1, 0, 0, 4, 0, 120, 0};
+    response_len = 0;
+    unsigned before = writes;
+    face_sequence_config_command(set_cmd, sizeof(set_cmd));
+    assert(response_len == 0 && writes == before); // Queued, no flash on callback.
+    face_sequence_config_command(set_cmd, sizeof(set_cmd));
+    assert(response_len == 5 && response[3] == 2); // Busy.
+    assert(face_sequence_config_task() && response[3] == 0 && writes == before + 1);
+    face_sequence_config_command(read_cmd, sizeof(read_cmd));
+    assert(response_len == 41 && response[9] == 4 && response[11] == 120);
+    mapper_input_s mapped = {0};
+    face_sequence_runtime_apply(1, 1, true, 1000, &mapped); // Rearm after save.
+    mapped.presses[0] = mapped.presses[3] = true;
+    face_sequence_runtime_apply(1, 1, true, 2000, &mapped);
+    assert(mapped.presses[2] && !mapped.presses[0] && !mapped.presses[3]);
+    mapped = (mapper_input_s){0};
+    mapped.presses[0] = mapped.presses[3] = true;
+    face_sequence_runtime_apply(1, 1, true, 3000, &mapped);
+    assert(mapped.presses[2]); // Same cached generation continues the step.
+    mapped = (mapper_input_s){0};
+    mapped.presses[0] = mapped.presses[3] = true;
+    face_sequence_runtime_apply(1, 0, true, 4000, &mapped);
+    assert(mapped.presses[0] && mapped.presses[3] && !mapped.presses[2]);
+    set_cmd[3] = 0;
+    face_sequence_config_command(set_cmd, sizeof(set_cmd));
+    assert(response_len == 5 && response[3] == 1); // Profile zero is safe.
+    set_cmd[3] = 1;
+    set_cmd[16] = 1; // Nonzero unused step is not a canonical record.
+    face_sequence_config_command(set_cmd, sizeof(set_cmd));
+    assert(response[3] == 1);
+    set_cmd[16] = 0;
+    set_cmd[8] = 2; // Change the saved rule so failed-write injection reaches flash.
     profiles[1].steps[0].face_mask = 1;
     fail_write = true;
     assert(!face_sequence_runtime_save(profiles));
-    assert(face_sequence_runtime_get(readback) && readback[1].steps[0].face_mask == 2);
+    assert(face_sequence_runtime_get(readback) && readback[1].steps[0].face_mask == 4);
+    face_sequence_config_command(set_cmd, sizeof(set_cmd));
+    assert(face_sequence_config_task() && response[3] == 3);
     fail_write = false;
+    face_sequence_config_command(set_cmd, sizeof(set_cmd));
+    face_sequence_config_fail_pending();
+    assert(response[3] == 3 && !face_sequence_config_task());
     stored[4] = 2; // Future record version is disabled, not rewritten.
     face_sequence_runtime_init();
-    assert(face_sequence_runtime_get(readback) && readback[1].count == 0);
+    assert(!face_sequence_runtime_get(readback));
+    assert(!face_sequence_runtime_save(profiles));
+    face_sequence_config_command(read_cmd, sizeof(read_cmd));
+    assert(response_len == 5 && response[3] == 3);
     stored_len = 0;
+    face_sequence_runtime_init();
     profiles[1].steps[0].face_mask = 2;
     assert(face_sequence_runtime_save(profiles));
     pthread_t a, b;

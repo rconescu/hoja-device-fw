@@ -39,6 +39,9 @@ int main(void)
     invalid.count = 9;
     assert(!face_sequence_valid(&invalid, 1));
     invalid = sequence;
+    invalid.steps[3].duration_ms = 20;
+    assert(!face_sequence_valid(&invalid, 1));
+    invalid = sequence;
     for (unsigned i = 0; i < FACE_SEQUENCE_MAX_STEPS; ++i)
         invalid.steps[i].duration_ms = 500;
     invalid.count = FACE_SEQUENCE_MAX_STEPS;

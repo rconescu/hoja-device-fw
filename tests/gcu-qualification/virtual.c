@@ -21,6 +21,9 @@
 #if defined(HOJA_GCU_R4K_TURBO) && HOJA_GCU_R4K_TURBO
 #include "input/turbo_runtime.h"
 #endif
+#if defined(HOJA_GCU_R4K_FACE_SEQUENCE) && HOJA_GCU_R4K_FACE_SEQUENCE
+#include "input/face_sequence_runtime.h"
+#endif
 
 uint8_t virtual_flash[PICO_FLASH_SIZE_BYTES];
 static const char *flash_path;
@@ -237,6 +240,9 @@ int main(int argc, char **argv)
 #endif
 #if defined(HOJA_GCU_R4K_TURBO) && HOJA_GCU_R4K_TURBO
     turbo_runtime_init();
+#endif
+#if defined(HOJA_GCU_R4K_FACE_SEQUENCE) && HOJA_GCU_R4K_FACE_SEQUENCE
+    face_sequence_runtime_init();
 #endif
     hover_init();
     analog_init();

@@ -25,6 +25,7 @@ SOURCES = (
     "gcu-unified-installer.py",
     "gcu-turbo-settings.py",
     "gcu-rgb-settings.py",
+    "gcu-sequence-settings.py",
 )
 LAUNCHER = """#!/bin/zsh
 set -euo pipefail
@@ -55,6 +56,7 @@ exec "$python" -E -s -B "$here/tools/gcu-turbo-settings.py" \\
   "$@" --kit "$root/GCU-R4K-Recovery"
 """
 RGB_LAUNCHER = TURBO_LAUNCHER.replace("gcu-turbo-settings.py", "gcu-rgb-settings.py")
+SEQUENCE_LAUNCHER = TURBO_LAUNCHER.replace("gcu-turbo-settings.py", "gcu-sequence-settings.py")
 
 
 def load_preflight():
@@ -101,11 +103,15 @@ def main():
     rgb_launcher = output / "RGBSettings.command"
     rgb_launcher.write_text(RGB_LAUNCHER)
     rgb_launcher.chmod(0o755)
+    sequence_launcher = output / "SequenceSettings.command"
+    sequence_launcher.write_text(SEQUENCE_LAUNCHER)
+    sequence_launcher.chmod(0o755)
     (output / "SOURCE-REVISIONS.json").write_text(json.dumps({
         "schema": 1, "device_commit": source_revision, "library_commit": library_revision,
         "recovery_manifest_sha256": manifest["recovery"]["manifest_sha256"],
     }, indent=2) + "\n")
     paths = ["compatibility.json", "Installer.command", "TurboSettings.command", "RGBSettings.command",
+             "SequenceSettings.command",
              "SOURCE-REVISIONS.json"] + \
             ["tools/" + name for name in SOURCES]
     checksums = []

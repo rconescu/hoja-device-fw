@@ -110,7 +110,7 @@ class SequenceTests(unittest.TestCase):
     def test_declared_optional_records_are_backed_up_before_rom_or_write(self):
         manifest = {"hardware": MANIFEST["hardware"], "pairs": [dict(pair) for pair in MANIFEST["pairs"]]}
         for pair in manifest["pairs"]:
-            pair["optional_records"] = ["rgb-v1", "turbo-v1"] if pair["name"] == "source" else []
+            pair["optional_records"] = ["rgb-v1", "turbo-v1", "sequence-v1"] if pair["name"] == "source" else []
         plan = PLAN.transition_plan(manifest, "source", "target")
         backend = FakeBackend()
         SEQUENCE.run_transition(plan, backend)

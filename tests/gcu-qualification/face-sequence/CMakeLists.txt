@@ -11,7 +11,8 @@ add_test(NAME gcu_face_sequence COMMAND gcu_face_sequence)
 find_package(Threads REQUIRED)
 add_executable(gcu_face_sequence_runtime runtime_test.c
     ../../../library/HOJA-LIB-RP2040/src/input/face_sequence.c
-    ../../../library/HOJA-LIB-RP2040/src/input/face_sequence_runtime.c)
+    ../../../library/HOJA-LIB-RP2040/src/input/face_sequence_runtime.c
+    ../../../library/HOJA-LIB-RP2040/src/input/face_sequence_config.c)
 target_compile_features(gcu_face_sequence_runtime PRIVATE c_std_11)
 target_compile_options(gcu_face_sequence_runtime PRIVATE -Wall -Wextra -Werror)
 target_compile_definitions(gcu_face_sequence_runtime PRIVATE HOJA_GCU_R4K_FACE_SEQUENCE=1)

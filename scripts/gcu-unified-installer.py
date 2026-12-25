@@ -89,8 +89,12 @@ class PhysicalBackend:
 
     def _read_optional_record(self, name):
         from calibration import StockUSB
-        helper = sibling("gcu-rgb-settings.py" if name == "rgb-v1" else
-                         "gcu-turbo-settings.py", "gcu_optional_" + name.replace("-", "_"))
+        helpers = {"rgb-v1": "gcu-rgb-settings.py",
+                   "turbo-v1": "gcu-turbo-settings.py",
+                   "sequence-v1": "gcu-sequence-settings.py"}
+        if name not in helpers:
+            raise ValueError(f"Unknown optional settings record: {name}")
+        helper = sibling(helpers[name], "gcu_optional_" + name.replace("-", "_"))
         with StockUSB(("GCU 1",)) as pad:
             if (pad.device.bus, pad.device.port_numbers) != self.topology:
                 raise ValueError("Optional settings reader found a different USB device or port")
@@ -102,7 +106,9 @@ class PhysicalBackend:
         for name in names:
             helper, value = self._read_optional_record(name)
             data = helper.make_backup(source["rp2040"], source["esp32"], value)
-            path = backup / ("rgb.gcrb" if name == "rgb-v1" else "turbo.gctb")
+            paths = {"rgb-v1": "rgb.gcrb", "turbo-v1": "turbo.gctb",
+                     "sequence-v1": "sequence.gcsq"}
+            path = backup / paths[name]
             helper.write_private(path, data)
             if helper.verify_backup(path.read_bytes()) != (source["rp2040"],
                                                                   source["esp32"], value):

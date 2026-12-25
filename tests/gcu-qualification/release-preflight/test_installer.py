@@ -24,6 +24,7 @@ INSTALLER = load("gcu_installer", ROOT / "scripts/gcu-unified-installer.py")
 PREFLIGHT = load("gcu_preflight", ROOT / "scripts/gcu-release-preflight.py")
 RGB = load("gcu_rgb", ROOT / "scripts/gcu-rgb-settings.py")
 TURBO = load("gcu_turbo", ROOT / "scripts/gcu-turbo-settings.py")
+SEQUENCE = load("gcu_sequence", ROOT / "scripts/gcu-sequence-settings.py")
 
 
 class InstallerTests(unittest.TestCase):
@@ -45,17 +46,22 @@ class InstallerTests(unittest.TestCase):
         backend = object.__new__(INSTALLER.PhysicalBackend)
         backend.optional_backups = {}
         turbo = bytes((0xB3, 1, 0, 0)) + bytes(16)
+        sequence = tuple(bytes((0xB5, 1, 0, 0, profile)) + bytes(36)
+                         for profile in range(4))
         backend._read_optional_record = Mock(side_effect=lambda name:
-            (RGB, ()) if name == "rgb-v1" else (TURBO, turbo))
+            {"rgb-v1": (RGB, ()), "turbo-v1": (TURBO, turbo),
+             "sequence-v1": (SEQUENCE, sequence)}[name])
         with tempfile.TemporaryDirectory() as directory:
             folder = Path(directory)
             source = {"rp2040": 1798120022, "esp32": 0xB005}
-            names = ["rgb-v1", "turbo-v1"]
+            names = ["rgb-v1", "turbo-v1", "sequence-v1"]
             backend.save_optional_records(folder, source, names)
             self.assertEqual(RGB.verify_backup((folder / "rgb.gcrb").read_bytes()),
                              (source["rp2040"], source["esp32"], ()))
             self.assertEqual(TURBO.verify_backup((folder / "turbo.gctb").read_bytes()),
                              (source["rp2040"], source["esp32"], turbo))
+            self.assertEqual(SEQUENCE.verify_backup((folder / "sequence.gcsq").read_bytes()),
+                             (source["rp2040"], source["esp32"], sequence))
             backend.require_optional_records_unchanged(names)
             backend._read_optional_record = Mock(return_value=(TURBO,
                 turbo[:12] + bytes((2, 50, 100, 0)) + turbo[16:]))

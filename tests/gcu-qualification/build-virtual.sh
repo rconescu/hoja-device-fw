@@ -16,6 +16,10 @@ if [ "${GCU_VIRTUAL_TURBO:-0}" = 1 ]; then
   extra_flags=-DHOJA_GCU_R4K_TURBO=1
   extra_sources="$lib/src/input/turbo.c $lib/src/input/turbo_runtime.c $lib/src/input/turbo_config.c"
 fi
+if [ "${GCU_VIRTUAL_FACE_SEQUENCE:-0}" = 1 ]; then
+  extra_flags="$extra_flags -DHOJA_GCU_R4K_FACE_SEQUENCE=1"
+  extra_sources="$extra_sources $lib/src/input/face_sequence.c $lib/src/input/face_sequence_runtime.c $lib/src/input/face_sequence_config.c"
+fi
 if [ "${GCU_VIRTUAL_RGB:-0}" = 1 ]; then
   extra_flags="$extra_flags -DHOJA_GCU_R4K_RGB_RULES=1"
   extra_sources="$extra_sources $lib/src/devices/animations/rgb_rules.c $lib/src/devices/animations/rgb_rules_config.c"

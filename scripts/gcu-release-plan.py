@@ -38,7 +38,7 @@ def transition_plan(manifest, source_name, target_name):
     steps = [
         {"stage": "identify", "action": "Read hardware identity and both running versions; require the selected source pair"},
         {"stage": "backup", "action": "Make and verify a fresh private copy of all nine configuration blocks"
-         + (" and declared optional RGB/turbo records" if source.get("optional_records") else "")},
+         + (" and declared optional RGB/turbo/sequence records" if source.get("optional_records") else "")},
         {"stage": "recovery", "action": "Verify both application-independent ROM routes without a flash write; return to normal mode"},
     ]
     if radio_changed:
