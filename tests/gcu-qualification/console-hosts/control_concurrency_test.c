@@ -122,6 +122,18 @@ int main(void)
     assert(atomic_load(&last_status) == 6 && console_hosts_load(&result) &&
            result.hosts[0].console_type == CONSOLE_TYPE_SWITCH_2 &&
            result.hosts[0].confirmation == CONSOLE_CONFIRM_USB);
+    const uint8_t wrong_profile[] = {0xB2, 1, CONSOLE_HOSTS_CONTROL_PROFILE, 0, 2,
+                                     9, 2, 3, 4, 5, 6};
+    console_hosts_control_command(wrong_profile, sizeof(wrong_profile));
+    console_hosts_control_task();
+    assert(atomic_load(&last_status) == 5 && console_hosts_load(&result) &&
+           result.hosts[0].profile == 0);
+    const uint8_t guarded_profile[] = {0xB2, 1, CONSOLE_HOSTS_CONTROL_PROFILE, 0, 2,
+                                       1, 2, 3, 4, 5, 6};
+    console_hosts_control_command(guarded_profile, sizeof(guarded_profile));
+    console_hosts_control_task();
+    assert(atomic_load(&last_status) == 0 && console_hosts_load(&result) &&
+           result.hosts[0].profile == 2);
     const uint8_t wrong_host[] = {0xB2, 1, CONSOLE_HOSTS_CONTROL_CLEAR_CONFIRM, 0,
                                   9, 2, 3, 4, 5, 6};
     console_hosts_control_command(wrong_host, sizeof(wrong_host));
@@ -136,7 +148,7 @@ int main(void)
            result.hosts[0].console_type == CONSOLE_TYPE_UNKNOWN &&
            result.hosts[0].confirmation == CONSOLE_CONFIRM_NONE &&
            result.hosts[0].wake == CONSOLE_WAKE_NONE &&
-           result.hosts[0].profile == 0 &&
+           result.hosts[0].profile == 2 &&
            memcmp(result.hosts[0].host_mac, mac, sizeof(mac)) == 0 &&
            memcmp(result.hosts[0].link_key, key, sizeof(key)) == 0);
     console_hosts_control_command(confirm, sizeof(confirm));

@@ -71,6 +71,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     private var hostReadTimer: Timer?
     private var hostSelectionEdit: HojaHostSelectionEdit?
     private var hostClassificationEdit: HojaHostClassificationEdit?
+    private var hostProfileEdit: HojaHostProfileEdit?
     private var requestedProfileIndex: UInt8?
     private var profileReadTimer: Timer?
     private var profileReadBuffer: [HojaProfileInfo] = []
@@ -171,7 +172,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
               diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil,
               faceSequenceTimer == nil, turboEdit == nil, rgbEdit == nil,
               faceSequenceEdit == nil, hostSelectionEdit == nil,
-              hostClassificationEdit == nil else {
+              hostClassificationEdit == nil, hostProfileEdit == nil else {
             throw HojaProtocolError.invalidState
         }
         try beginBackupRead()
@@ -203,7 +204,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
               diagnosticTimer == nil, turboReadTimer == nil,
               rgbReadTimer == nil, faceSequenceTimer == nil,
               turboEdit == nil, rgbEdit == nil, faceSequenceEdit == nil,
-              hostSelectionEdit == nil, hostClassificationEdit == nil else {
+              hostSelectionEdit == nil, hostClassificationEdit == nil, hostProfileEdit == nil else {
             throw HojaProtocolError.invalidState
         }
         let plan = try HojaConfigurationRestore(targetArchive: targetArchive,
@@ -331,6 +332,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
             self.requestedHostIndex = nil
             self.hostSelectionEdit = nil
             self.hostClassificationEdit = nil
+            self.hostProfileEdit = nil
             self.hosts = []
             self.hostSelected = nil
             self.hostReadStatus = "Host extension unavailable or timed out"
@@ -342,7 +344,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
               backupIndex == nil, requestedHostIndex == nil,
               requestedProfileIndex == nil, restore == nil, profileSnapshot == nil, diagnosticTimer == nil,
               turboReadTimer == nil, rgbReadTimer == nil, faceSequenceTimer == nil,
-              hostSelectionEdit == nil, hostClassificationEdit == nil else { throw HojaProtocolError.invalidState }
+              hostSelectionEdit == nil, hostClassificationEdit == nil, hostProfileEdit == nil else { throw HojaProtocolError.invalidState }
         let edit = try HojaHostSelectionEdit(selected: index, current: hostSelected,
                                             hosts: hosts)
         try send(HojaWrite.webPacket(edit.writeRequest()))
@@ -368,7 +370,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
               backupIndex == nil, requestedHostIndex == nil, requestedProfileIndex == nil, restore == nil, profileSnapshot == nil,
               diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil,
               faceSequenceTimer == nil, hostSelectionEdit == nil,
-              hostClassificationEdit == nil else { throw HojaProtocolError.invalidState }
+              hostClassificationEdit == nil, hostProfileEdit == nil else { throw HojaProtocolError.invalidState }
         let edit = try HojaHostClassificationEdit(index: index, consoleType: consoleType,
                                                   wake: wake, selected: hostSelected, hosts: hosts)
         try send(HojaWrite.webPacket(edit.writeRequest()))
@@ -390,6 +392,36 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         hosts = []
         hostSelected = nil
         hostReadStatus = "Console classification unverified; read host metadata again"
+    }
+
+    public func associateHostProfile(_ index: UInt8, profile: UInt8) throws {
+        guard state == .ready, firmwarePair != nil, reader == nil, identityReader == nil,
+              backupIndex == nil, requestedHostIndex == nil, requestedProfileIndex == nil,
+              restore == nil, profileSnapshot == nil, diagnosticTimer == nil,
+              turboReadTimer == nil, rgbReadTimer == nil, faceSequenceTimer == nil,
+              hostSelectionEdit == nil, hostClassificationEdit == nil, hostProfileEdit == nil,
+              profiles.count == HojaProfiles.count else { throw HojaProtocolError.invalidState }
+        let edit = try HojaHostProfileEdit(index: index, profile: profile,
+                                           selected: hostSelected, hosts: hosts)
+        try send(HojaWrite.webPacket(edit.writeRequest()))
+        hostProfileEdit = edit
+        requestedHostIndex = 0xFD
+        hostReadStatus = "Saving host profile association; waiting for acknowledgement"
+        hostReadTimer?.invalidate()
+        hostReadTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in
+            guard let self, self.hostProfileEdit != nil else { return }
+            self.failHostProfile()
+        }
+    }
+
+    private func failHostProfile() {
+        hostProfileEdit = nil
+        requestedHostIndex = nil
+        hostReadTimer?.invalidate()
+        hostReadTimer = nil
+        hosts = []
+        hostSelected = nil
+        hostReadStatus = "Host profile association unverified; read host metadata again"
     }
 
     public func readProfiles() throws {
@@ -414,7 +446,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
               profileSwitch == nil, diagnosticTimer == nil, turboReadTimer == nil,
               rgbReadTimer == nil, faceSequenceTimer == nil,
               turboEdit == nil, rgbEdit == nil, faceSequenceEdit == nil,
-              hostSelectionEdit == nil, hostClassificationEdit == nil else {
+              hostSelectionEdit == nil, hostClassificationEdit == nil, hostProfileEdit == nil else {
             throw HojaProtocolError.invalidState
         }
         let transaction = try HojaProfileSwitch(target: index, current: profiles)
@@ -459,7 +491,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
               diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil,
               faceSequenceTimer == nil, turboEdit == nil, rgbEdit == nil,
               faceSequenceEdit == nil, hostSelectionEdit == nil,
-              hostClassificationEdit == nil else { throw HojaProtocolError.invalidState }
+              hostClassificationEdit == nil, hostProfileEdit == nil else { throw HojaProtocolError.invalidState }
         let bound = try HojaBoundConfigurationBackup.decode(activeBackup)
         guard bound.firmware == firmwarePair else { throw HojaProtocolError.invalidState }
         profileSnapshotData = nil
@@ -889,6 +921,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         requestedHostIndex = nil
         hostSelectionEdit = nil
         hostClassificationEdit = nil
+        hostProfileEdit = nil
         hostSelected = nil
         hostReadTimer?.invalidate()
         hostReadTimer = nil
@@ -1326,6 +1359,20 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                         } catch { failHostClassification() }
                         break
                     }
+                    if var edit = hostProfileEdit {
+                        do {
+                            if let next = try edit.acceptRow(packet) {
+                                hostProfileEdit = edit
+                                try requestHost(next[2])
+                                hostReadStatus = "Verifying associated profile on controller"
+                            } else {
+                                hosts[Int(edit.index)] = info
+                                hostProfileEdit = nil
+                                hostReadStatus = "Host profile saved and verified twice"
+                            }
+                        } catch { failHostProfile() }
+                        break
+                    }
                     if requestedHostIndex == HojaConsoleHosts.headerOnly {
                         if var edit = hostSelectionEdit {
                             do {
@@ -1386,6 +1433,20 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                         try requestHost(next[2])
                         hostReadStatus = "Verifying console classification on controller"
                     } catch { failHostClassification() }
+                    break
+                }
+                if packet.first == HojaHostControl.id,
+                   var edit = hostProfileEdit,
+                   edit.phase == .awaitingAck, requestedHostIndex == 0xFD {
+                    hostReadTimer?.invalidate()
+                    hostReadTimer = nil
+                    requestedHostIndex = nil
+                    do {
+                        let next = try edit.acceptAck(packet)
+                        hostProfileEdit = edit
+                        try requestHost(next[2])
+                        hostReadStatus = "Verifying associated profile on controller"
+                    } catch { failHostProfile() }
                     break
                 }
                 if var active = reader {

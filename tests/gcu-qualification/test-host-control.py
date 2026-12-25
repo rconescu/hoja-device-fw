@@ -65,8 +65,17 @@ def check(binary: pathlib.Path) -> None:
         assert cleared[4] == cleared[2]
         after_restart = run(binary, flash, ["R b10100"])
         assert after_restart[0][0][12:17] == bytes([0, 0, 3, 0, 0])
+        address = after_restart[0][0][6:12]
+        guarded_profile = (bytes([0xB2, 1, 3, 0, 1]) + address).hex()
+        wrong_profile = (bytes([0xB2, 1, 3, 0, 1, address[0] ^ 0xFF]) + address[1:]).hex()
+        profile_replies = run(binary, flash, ["R " + wrong_profile, "T", "R b10100",
+                                              "R " + guarded_profile, "T", "R b10100"])
+        assert profile_replies[1] == [bytes([0xB2, 1, 3, 5, 0])]
+        assert profile_replies[2][0][12:17] == bytes([0, 0, 3, 0, 0])
+        assert profile_replies[4] == [bytes([0xB2, 1, 3, 0, 0])]
+        assert profile_replies[5][0][12:17] == bytes([0, 0, 1, 0, 0])
 
-    print("PASS queued host controls, reversible confirmation, failure retention and reboot")
+    print("PASS queued host controls, guarded profile association, failure retention and reboot")
 
 
 if __name__ == "__main__":

@@ -34,6 +34,9 @@ public struct HojaConfigView: View {
     @State private var classificationType = 0
     @State private var classificationWake = 0
     @State private var confirmingHostClassification = false
+    @State private var hostProfileSlot = 0
+    @State private var hostProfileChoice = 0
+    @State private var confirmingHostProfile = false
     @State private var selectedProfile = 0
     @State private var confirmingProfileSwitch = false
     @State private var profileBackupDocument: HojaProfileBackupDocument?
@@ -201,6 +204,22 @@ public struct HojaConfigView: View {
                               client.hostSelected == nil ||
                               !client.hosts.contains(where: { Int($0.index) == classificationSlot }))
                 Text("Identify the saved console yourself. Switch 2 wake requires this controller's matching native enrollment and current HHL host. Switch 1 wake is not yet implemented. The address and saved record are checked before the change is accepted. To correct a conflicting USB or protocol classification, clear it to Unconfirmed first, then assign the new type.")
+                Picker("Console profile slot", selection: $hostProfileSlot) {
+                    ForEach(client.hosts, id: \.index) { host in
+                        Text("Slot \(host.index + 1)").tag(Int(host.index))
+                    }
+                }
+                Picker("Profile for this console", selection: $hostProfileChoice) {
+                    ForEach(client.profiles, id: \.index) { profile in
+                        Text(profile.name).tag(Int(profile.index))
+                    }
+                }
+                Button("Associate profile with console") { confirmingHostProfile = true }
+                    .disabled(client.state != .ready || client.hostSelected == nil ||
+                              client.profiles.count != HojaProfiles.count ||
+                              !client.hosts.contains(where: { Int($0.index) == hostProfileSlot &&
+                                                               $0.profile != UInt8(hostProfileChoice) }))
+                Text("Read both the saved host list and HHL profiles first. Association changes which existing profile is selected after a confirmed host connects; it does not switch the current profile. The firmware checks the saved host address before writing.")
             }
             Section("Live diagnostics") {
                 Button("Read battery and updater status") {
@@ -598,6 +617,18 @@ public struct HojaConfigView: View {
             }
         } message: {
             Text("Only choose a type after identifying this saved console. Clearing returns it to unconfirmed without deleting its bond. Switch 2 wake transmits only if the native enrollment and current HHL host match. The app requires an acknowledgement and two matching controller readbacks.")
+        }
+        .confirmationDialog("Associate an HHL profile with this console?",
+                            isPresented: $confirmingHostProfile) {
+            Button("Save and verify profile association") {
+                do {
+                    try client.associateHostProfile(UInt8(hostProfileSlot),
+                                                    profile: UInt8(hostProfileChoice))
+                    readError = nil
+                } catch { readError = "Profile association could not start; read hosts and profiles again" }
+            }
+        } message: {
+            Text("This changes one saved host's profile choice for future automatic handoff. It preserves the bond, console type and wake strategy. Success requires an acknowledgement and two matching host readbacks.")
         }
         .onChange(of: client.turboBackupData) { _, current in
             if exportedTurboBackup != current { exportedTurboBackup = nil }
