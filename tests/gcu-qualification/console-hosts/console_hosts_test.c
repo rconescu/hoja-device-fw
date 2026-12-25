@@ -213,6 +213,19 @@ int main(void)
     assert(console_hosts_load(&loaded) && loaded.count == 1 &&
            loaded.selected == CONSOLE_HOSTS_AUTO);
     assert(!console_hosts_forget_classic(third_mac));
+    assert(!console_hosts_forget_legacy_preflight(NULL));
+    assert(console_hosts_forget_legacy_preflight(third_mac)); // Already absent.
+    fail_write = true;
+    assert(!console_hosts_forget_legacy_preflight(mac));
+    fail_write = false;
+    assert(console_hosts_load(&loaded) && loaded.count == 1);
+    assert(console_hosts_forget_legacy_preflight(mac));
+    assert(console_hosts_load(&loaded) && loaded.count == 0);
+    assert(console_hosts_forget_legacy_preflight(mac));
+    stored[4] = 2; // Unknown schema is unusable here, HHL forget still works.
+    assert(console_hosts_forget_legacy_preflight(mac));
+    stored_len = 0;
+    assert(console_hosts_forget_legacy_preflight(mac));
 
     puts("PASS versioned console host storage and selection");
     return 0;

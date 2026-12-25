@@ -23,11 +23,13 @@ STUB
 clang -std=gnu11 -g -O1 -fsanitize=address,undefined -ffunction-sections -fdata-sections \
   -DHOJA_BOOTLOADER=1 -DHOJA_BOOT_FLASH_SIZE_BYTES=1048576 -DHOJA_BOOT_RADIO_SIZE=0 \
   -DHOJA_BOOT_SIZE=0x8000 -DHOJA_BOOT_TOP_SIZE=0x10000 -DHOJA_BOOT_STAGE_HEADER_SIZE=0x1000 \
+  -DHOJA_GCU_R4K_HOST_CAPTURE=1 -DHOJA_GCU_R4K_HOST_CONFIG=1 \
   -I "$build" -I rp2040/gcu_1 -I "$lib/include" -I "$lib/include/hal/rp2040" \
   -I "$lib/external/NS-LIB-HID/include" -I "$lib/external/NS2-LIB-HID/include" \
   -I "$lib/external/SINPUT-LIB-HID/include" -I "$lib/external/HHL-TINYUSB-DRIVERS/include" \
   tests/gcu-qualification/virtual.c \
   "$lib/src/usb/webusb.c" "$lib/src/utilities/settings.c" "$lib/src/utilities/profiles.c" \
+  "$lib/src/utilities/console_hosts.c" \
   "$lib/src/input/motion_gesture.c" "$lib/external/NS-LIB-HID/ns_lib_motion.c" \
   "$lib/src/input/analog.c" "$lib/src/input/imu.c" "$lib/src/utilities/interval.c" \
   "$lib/src/input/stick_scaling.c" "$lib/src/input/stick_deadzone.c" \

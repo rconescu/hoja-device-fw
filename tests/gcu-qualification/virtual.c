@@ -234,6 +234,30 @@ int main(int argc, char **argv)
                 for (unsigned i = 0; i < 2100; i++) imu_task(simulated_time += 4000);
                 break;
             case 'F': write_limit = atoi(line + 2); break;
+            case 'P':
+            {
+                unsigned mac_byte, key_byte;
+                assert(sscanf(line + 2, "%u %u", &mac_byte, &key_byte) == 2 &&
+                       mac_byte > 0 && mac_byte < 255 && key_byte > 0 && key_byte < 255);
+                memset(gamepad_config->host_mac_switch, (int)mac_byte, 6);
+                memset(switchpair_config->link_key, (int)key_byte, 16);
+                switchpair_config->switchpair_config_version = CFG_BLOCK_SWITCHPAIR_VERSION;
+                settings_commit_blocks();
+                profiles_queue_switch_pair_capture();
+                break;
+            }
+            case 'C':
+            {
+                unsigned mac_byte, key_byte;
+                assert(sscanf(line + 2, "%u %u", &mac_byte, &key_byte) == 2);
+                bool match = true;
+                for (unsigned i = 0; i < 6; ++i)
+                    match &= gamepad_config->host_mac_switch[i] == mac_byte;
+                for (unsigned i = 0; i < 16; ++i)
+                    match &= switchpair_config->link_key[i] == key_byte;
+                printf("pair-match %u\n", match ? 1u : 0u);
+                break;
+            }
             case 'W': printf("writes %u\n", writes); break;
             default: abort();
         }
