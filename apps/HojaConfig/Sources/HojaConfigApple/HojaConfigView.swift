@@ -11,6 +11,11 @@ public struct HojaConfigView: View {
     @State private var exportingBackup = false
     @State private var rgbBackupDocument: HojaRGBBackupDocument?
     @State private var exportingRGBBackup = false
+    @State private var exportedRGBBackup: Data?
+    @State private var rgbProfile = 0
+    @State private var rgbCondition = 0
+    @State private var rgbHex = "0080FF"
+    @State private var confirmingRGBEdit = false
     @State private var turboBackupDocument: HojaTurboBackupDocument?
     @State private var exportingTurboBackup = false
     @State private var exportedTurboBackup: Data?
@@ -21,6 +26,13 @@ public struct HojaConfigView: View {
     @State private var confirmingTurboEdit = false
 
     public init() {}
+
+    private let rgbConditions: [(String, UInt32)] = [
+        ("Always", 0), ("Connected", 1), ("Wireless", 2),
+        ("Charging", 4), ("External power", 8), ("Low battery", 16),
+        ("Pairing", 32), ("Firmware update", 128),
+        ("Confirmed Switch 1", 512), ("Confirmed Switch 2", 1024),
+    ]
 
     public var body: some View {
         Form {
@@ -196,6 +208,22 @@ public struct HojaConfigView: View {
                         exportingRGBBackup = true
                     } catch { readError = "RGB backup integrity check failed" }
                 }.disabled(client.rgbBackupData == nil)
+                Text("Append a background color rule. Player and notification LEDs keep manufacturer priority. Export a fresh private backup before each change.")
+                Picker("Profile", selection: $rgbProfile) {
+                    ForEach(0..<4, id: \.self) { index in
+                        Text("Profile \(index + 1)").tag(index)
+                    }
+                }
+                Picker("When", selection: $rgbCondition) {
+                    ForEach(rgbConditions.indices, id: \.self) { index in
+                        Text(rgbConditions[index].0).tag(index)
+                    }
+                }
+                TextField("RGB color (six hex digits)", text: $rgbHex)
+                Button("Add background rule") { confirmingRGBEdit = true }
+                    .disabled(client.state != .ready || client.rgbRules.count >= HojaRGBRules.maximum ||
+                              rgbHex.count != 6 || UInt32(rgbHex, radix: 16) == nil ||
+                              exportedRGBBackup == nil || exportedRGBBackup != client.rgbBackupData)
             }
         }
         .frame(minWidth: 360, minHeight: 280)
@@ -205,7 +233,10 @@ public struct HojaConfigView: View {
         }
         .fileExporter(isPresented: $exportingRGBBackup, document: rgbBackupDocument,
                       contentType: .data, defaultFilename: "gcu-private-rgb.gcrb") { result in
-            if case .failure = result { readError = "RGB backup was not saved" }
+            switch result {
+            case .success: exportedRGBBackup = rgbBackupDocument?.contents
+            case .failure: readError = "RGB backup was not saved"
+            }
         }
         .fileExporter(isPresented: $exportingTurboBackup, document: turboBackupDocument,
                       contentType: .data, defaultFilename: "gcu-private-turbo.gctb") { result in
@@ -230,8 +261,27 @@ public struct HojaConfigView: View {
         } message: {
             Text("This changes controller settings. Keep the exported private backup. Success requires two matching readbacks; a timeout needs a fresh read before retrying.")
         }
+        .confirmationDialog("Append a background RGB rule?",
+                            isPresented: $confirmingRGBEdit) {
+            Button("Write and verify RGB rule") {
+                guard let backup = exportedRGBBackup,
+                      let color = UInt32(rgbHex, radix: 16), rgbHex.count == 6 else { return }
+                let rule = HojaRGBRule(whenAll: rgbConditions[rgbCondition].1,
+                    whenNone: 0, rgb: color, group: 0xff, priority: 0,
+                    profileMask: UInt8(1 << rgbProfile))
+                do {
+                    try client.appendRGBRule(rule, exportedBackup: backup)
+                    readError = nil
+                } catch { readError = "RGB edit could not start; read rules and check the private backup" }
+            }
+        } message: {
+            Text("This adds one persistent background rule for profile \(rgbProfile + 1). The app requires an acknowledgement and two full readbacks. Keep the exported private backup.")
+        }
         .onChange(of: client.turboBackupData) { _, current in
             if exportedTurboBackup != current { exportedTurboBackup = nil }
+        }
+        .onChange(of: client.rgbBackupData) { _, current in
+            if exportedRGBBackup != current { exportedRGBBackup = nil }
         }
     }
 }

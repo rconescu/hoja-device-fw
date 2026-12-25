@@ -57,4 +57,24 @@ final class RGBRulesTests: XCTestCase {
         XCTAssertThrowsError(try HojaRGBBackup.decode(damaged))
         XCTAssertThrowsError(try HojaRGBBackup.decode(backup.dropLast()))
     }
+
+    func testAppendNeedsExactBackupAckAndTwoFullReads() throws {
+        let rule = HojaRGBRule(whenAll: 1, whenNone: 0, rgb: 0x102030,
+                               group: 0xff, priority: 0, profileMask: 2)
+        let backup = try HojaRGBBackup.encode(rp2040: 1798120022, esp32: 0xB005,
+                                              rules: [])
+        XCTAssertThrowsError(try HojaRGBEdit(appending: rule, current: [], backup: backup,
+                                              rp2040: 1798120023, esp32: 0xB005))
+        XCTAssertThrowsError(try HojaRGBEdit(appending: rule, current: [rule], backup: backup,
+                                              rp2040: 1798120022, esp32: 0xB005))
+        var edit = try HojaRGBEdit(appending: rule, current: [], backup: backup,
+                                   rp2040: 1798120022, esp32: 0xB005)
+        XCTAssertEqual(try edit.writeRequest(), try HojaRGBRules.put(index: 0, rule: rule))
+        XCTAssertThrowsError(try edit.acceptAck(Data([0xB4, 1, 2, 3, 0])))
+        try edit.acceptAck(Data([0xB4, 1, 2, 0, 0]))
+        XCTAssertThrowsError(try edit.acceptReadback(first: [rule], second: []))
+        try edit.acceptReadback(first: [rule], second: [rule])
+        XCTAssertEqual(edit.phase, .complete)
+        XCTAssertThrowsError(try edit.acceptReadback(first: [rule], second: [rule]))
+    }
 }

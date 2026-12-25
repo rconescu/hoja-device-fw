@@ -151,3 +151,42 @@ public enum HojaRGBBackup {
         return (rp, radio, rules)
     }
 }
+
+// A single append-only rule edit. The app must have exported this exact
+// twice-read rule set first; it then checks the ACK and repeats the full read.
+public struct HojaRGBEdit {
+    public enum Phase: Equatable { case awaitingAck, awaitingReadback, complete }
+
+    public private(set) var phase: Phase = .awaitingAck
+    public let index: UInt8
+    public let expected: [HojaRGBRule]
+
+    public init(appending rule: HojaRGBRule, current: [HojaRGBRule], backup: Data,
+                rp2040: UInt32, esp32: UInt16) throws {
+        let saved = try HojaRGBBackup.decode(backup)
+        guard saved.rp2040 == rp2040, saved.esp32 == esp32,
+              saved.rules == current, current.count < HojaRGBRules.maximum,
+              rule.isValid else { throw HojaProtocolError.invalidState }
+        index = UInt8(current.count)
+        expected = current + [rule]
+    }
+
+    public func writeRequest() throws -> Data {
+        guard phase == .awaitingAck else { throw HojaProtocolError.invalidState }
+        return try HojaRGBRules.put(index: index, rule: expected[Int(index)])
+    }
+
+    public mutating func acceptAck(_ packet: Data) throws {
+        guard phase == .awaitingAck else { throw HojaProtocolError.invalidState }
+        _ = try HojaRGBCommandResult.decode(packet, operation: 2, index: index)
+        phase = .awaitingReadback
+    }
+
+    public mutating func acceptReadback(first: [HojaRGBRule],
+                                        second: [HojaRGBRule]) throws {
+        guard phase == .awaitingReadback, first == second, second == expected else {
+            throw HojaProtocolError.invalidState
+        }
+        phase = .complete
+    }
+}

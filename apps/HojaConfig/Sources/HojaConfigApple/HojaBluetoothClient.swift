@@ -65,6 +65,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     private var rgbExpectedCount: UInt8 = 0
     private var rgbReadPass: UInt8 = 0
     private var rgbFirstRules: [HojaRGBRuleReply] = []
+    private var rgbEdit: HojaRGBEdit?
     private var diagnosticTimer: Timer?
     private let tokens = HojaTokenStore()
     private var keepalive: Timer?
@@ -310,6 +311,29 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         try requestRGB(.max)
     }
 
+    public func appendRGBRule(_ rule: HojaRGBRule, exportedBackup: Data) throws {
+        guard state == .ready, let pair = firmwarePair,
+              exportedBackup == rgbBackupData,
+              reader == nil, identityReader == nil, backupIndex == nil,
+              requestedHostIndex == nil, requestedProfileIndex == nil,
+              diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil,
+              rgbEdit == nil else { throw HojaProtocolError.invalidState }
+        let edit = try HojaRGBEdit(appending: rule, current: rgbRules.map(\.rule),
+                                   backup: exportedBackup, rp2040: pair.rp2040,
+                                   esp32: pair.esp32)
+        try send(HojaWrite.webPacket(edit.writeRequest()))
+        rgbEdit = edit
+        rgbReadStatus = "Saving RGB rule; waiting for controller acknowledgement"
+        rgbReadTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in
+            guard let self, self.rgbEdit != nil else { return }
+            self.rgbReadTimer = nil
+            self.rgbEdit = nil
+            self.rgbRules = []
+            self.rgbBackupData = nil
+            self.rgbReadStatus = "RGB edit unverified; read rules again before retrying"
+        }
+    }
+
     private func finishRGBPass() throws {
         if rgbReadPass == 0 {
             rgbFirstRules = rgbRules
@@ -321,11 +345,29 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         guard rgbRules == rgbFirstRules else {
             rgbRules = []
             rgbFirstRules = []
+            rgbEdit = nil
+            rgbBackupData = nil
             rgbReadStatus = "RGB rules changed during read; retry"
             return
         }
+        var editCompleted = false
+        if var edit = rgbEdit {
+            do {
+                try edit.acceptReadback(first: rgbFirstRules.map(\.rule),
+                                        second: rgbRules.map(\.rule))
+                editCompleted = true
+            } catch {
+                rgbRules = []
+                rgbBackupData = nil
+                rgbReadStatus = "RGB edit unverified; read rules again before retrying"
+            }
+            rgbEdit = nil
+            rgbFirstRules = []
+            guard !rgbRules.isEmpty else { return }
+        }
         rgbFirstRules = []
-        rgbReadStatus = rgbRules.isEmpty ? "No custom RGB rules" :
+        rgbReadStatus = editCompleted ? "RGB rule saved and verified twice" :
+            rgbRules.isEmpty ? "No custom RGB rules" :
             "Verified \(rgbRules.count) custom RGB rules twice"
         if let pair = firmwarePair {
             rgbBackupData = try HojaRGBBackup.encode(rp2040: pair.rp2040,
@@ -379,6 +421,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
             self.rgbReadTimer = nil
             self.rgbRequestedIndex = nil
             self.rgbFirstRules = []
+            self.rgbEdit = nil
             self.rgbRules = []
             self.rgbBackupData = nil
             self.rgbReadStatus = "RGB extension unavailable or timed out"
@@ -433,6 +476,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         rgbExpectedCount = 0
         rgbReadPass = 0
         rgbFirstRules = []
+        rgbEdit = nil
         rgbRules = []
         rgbReadStatus = nil
         rgbBackupData = nil
@@ -587,8 +631,26 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                     } catch {
                         rgbRules = []
                         rgbFirstRules = []
+                        rgbEdit = nil
                         rgbBackupData = nil
                         rgbReadStatus = "Unsupported RGB rule format"
+                    }
+                    break
+                }
+                if packet.first == HojaRGBRules.id, var edit = rgbEdit,
+                   edit.phase == .awaitingAck, rgbReadTimer != nil {
+                    rgbReadTimer?.invalidate()
+                    rgbReadTimer = nil
+                    do {
+                        try edit.acceptAck(packet)
+                        rgbEdit = edit
+                        try readRGBRules()
+                        rgbReadStatus = "Verifying new RGB rule on controller"
+                    } catch {
+                        rgbEdit = nil
+                        rgbRules = []
+                        rgbBackupData = nil
+                        rgbReadStatus = "RGB edit unverified; read rules again before retrying"
                     }
                     break
                 }
