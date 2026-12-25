@@ -369,7 +369,7 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                                 backupData = try HojaConfigurationBackup.encode(backupBlocks)
                                 backupBlocks = [:]
                                 backupIndex = nil
-                                backupStatus = "All nine blocks read; choose a private backup location"
+                                backupStatus = "Nine active HHL blocks read; choose a private backup location"
                             } else {
                                 backupIndex = next
                                 backupStatus = "Reading \(next + 1) of \(HojaConfigBlock.allCases.count)"

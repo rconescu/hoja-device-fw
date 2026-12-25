@@ -52,13 +52,13 @@ public struct HojaConfigView: View {
                 if let lastRead = client.lastRead { Text(lastRead) }
             }
             Section("Private backup") {
-                Text("Contains calibration and pairing data. Save it in a private location.")
-                Button("Read all settings and calibration") {
+                Text("Backs up the nine active HHL blocks only. Contains private calibration and pairing data; saved profiles and recovery records need separate backups.")
+                Button("Read active HHL blocks") {
                     do { try client.readBackup(); readError = nil }
                     catch { readError = "Backup read could not start" }
                 }.disabled(client.state != .ready)
                 if let status = client.backupStatus { Text(status) }
-                Button("Save private backup") {
+                Button("Save private active-settings backup") {
                     guard let data = client.backupData else { return }
                     do {
                         backupDocument = try HojaBackupDocument(contents: data)
