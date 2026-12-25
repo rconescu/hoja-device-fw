@@ -35,7 +35,8 @@ def read_top(link) -> bytes:
             if not chunk:
                 raise ValueError("PICOBOOT returned a short record-pool sector")
             block.extend(chunk)
-        link.write(b"")  # Required zero-length OUT acknowledgement for an IN command.
+        # Match Raspberry Pi picotool's OUT completion transfer after an IN read.
+        link.write(b"\0")
         result.extend(block)
     return bytes(result)
 

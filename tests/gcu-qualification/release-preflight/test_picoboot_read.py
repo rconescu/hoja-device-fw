@@ -22,7 +22,7 @@ class FakeLink:
         self.short = short
 
     def write(self, data):
-        if not data:
+        if data == b"\0":
             assert self.pending == 0
             self.acks += 1
             return
@@ -47,7 +47,7 @@ class FakeLink:
 
 
 class PicobootReadTests(unittest.TestCase):
-    def test_only_bounded_rom_reads_and_zero_length_acknowledgements(self):
+    def test_only_bounded_rom_reads_and_completion_transfers(self):
         link = FakeLink()
         result = READER.read_top(link)
         self.assertEqual(len(result), READER.TOP_SIZE)
