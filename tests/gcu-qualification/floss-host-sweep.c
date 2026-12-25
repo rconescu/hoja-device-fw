@@ -1,9 +1,36 @@
 // Application-level page cancellation regression, linked against the exact
 // FLOSS submodule. Keeps GCU-specific tests out of the upstream checkout.
+#include <string.h>
 #include "test_common.h"
+#include "hal/record_hal.h"
+#include "utilities/console_hosts.h"
+
+// This scenario supplies its host table in memory. No flash writes are used.
+const uint8_t *record_hal_find(uint16_t id, uint32_t *len)
+{
+    (void)id;
+    if (len) *len = 0;
+    return NULL;
+}
+
+bool record_hal_write(uint16_t id, const record_hal_part_s *parts, uint8_t count)
+{
+    (void)id;
+    (void)parts;
+    (void)count;
+    return false;
+}
 
 static floss_hid_config_t config;
 static unsigned failures;
+static unsigned connected_count;
+static floss_addr_t connected_host;
+
+static void on_connected(const floss_addr_t *host)
+{
+    connected_host = *host;
+    ++connected_count;
+}
 
 static void on_connect_failed(uint8_t reason, uint16_t channel_status)
 {
@@ -13,6 +40,7 @@ static void on_connect_failed(uint8_t reason, uint16_t channel_status)
 }
 
 static const floss_hid_callbacks_t callbacks = {
+    .on_connected = on_connected,
     .on_connect_failed = on_connect_failed,
 };
 
@@ -25,6 +53,8 @@ static bool ready(void *unused)
 static void start(floss_transport_t *transport)
 {
     failures = 0;
+    connected_count = 0;
+    memset(&connected_host, 0, sizeof connected_host);
     floss_tc_hid_config(&config, 0);
     config.auto_reconnect = false;
     floss_init_t init = {.transport = transport, .chipset = NULL};
@@ -96,9 +126,53 @@ TEST(cancel_absent_host_then_connect_saved_host)
     floss_tc_assert_sim_clean();
 }
 
+TEST(inbound_host_during_outbound_page_reports_actual_peer)
+{
+    start(floss_tc_sim_init(NULL));
+    floss_addr_t absent = floss_tc_host;
+    absent.b[0] ^= 0x20;
+    floss_sim_peer_add(&absent, FLOSS_TC_HOST_COD);
+    floss_sim_peer_set_present(&absent, false);
+    ASSERT_EQ(floss_hid_connect(&absent), FLOSS_OK);
+    ASSERT_EQ(floss_hid_state(), FLOSS_HID_STATE_CONNECTING);
+
+    // Another bonded host may page us while the attempted host is absent.
+    // The HAL must receive the address of the real HID peer, not the page target.
+    floss_sim_chan_t *control, *interrupt;
+    (void)floss_tc_hid_session(&control, &interrupt);
+    ASSERT_TRUE(floss_hid_connected());
+    ASSERT_EQ(connected_count, 1);
+    ASSERT_MEM_EQ(connected_host.b, floss_tc_host.b, sizeof connected_host.b);
+    const floss_bond_t *bond = floss_gap_bond_find(&connected_host);
+    ASSERT_NOT_NULL(bond);
+    console_hosts_s hosts = {.count = 1, .selected = CONSOLE_HOSTS_AUTO};
+    hosts.hosts[0].console_type = CONSOLE_TYPE_SWITCH_1;
+    hosts.hosts[0].confirmation = CONSOLE_CONFIRM_OWNER;
+    uint8_t actual_mac[6], actual_key[16], legacy_mac[6], legacy_key[16];
+    for (unsigned i = 0; i < 6; ++i) {
+        actual_mac[i] = connected_host.b[5u - i];
+        legacy_mac[i] = absent.b[5u - i];
+    }
+    for (unsigned i = 0; i < 16; ++i) {
+        actual_key[i] = bond->key.key[15u - i];
+        legacy_key[i] = 0x55;
+    }
+    memcpy(hosts.hosts[0].host_mac, actual_mac, 6);
+    memcpy(hosts.hosts[0].link_key, actual_key, 16);
+    console_host_s matched;
+    ASSERT_TRUE(console_hosts_match_connected(&hosts, legacy_mac, legacy_key,
+                                               actual_mac, actual_key, &matched));
+    ASSERT_MEM_EQ(matched.host_mac, actual_mac, 6);
+    ASSERT_FALSE(console_hosts_match_connected(&hosts, legacy_mac, legacy_key,
+                                                actual_mac, legacy_key, &matched));
+    ASSERT_EQ(failures, 0);
+    floss_tc_assert_sim_clean();
+}
+
 static const floss_test_case_t tests[] = {
     TEST_CASE(cancel_first_page_before_calling_second_host),
     TEST_CASE(cancel_absent_host_then_connect_saved_host),
+    TEST_CASE(inbound_host_during_outbound_page_reports_actual_peer),
 };
 
 FLOSS_TEST_MAIN("gcu_host_sweep", tests)
