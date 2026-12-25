@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Build an isolated Bluedroid-capable GCU ESP32 bridge for a link-size check.
+
+This never opens USB or runs a flash command. It does not implement Switch 1
+wake or produce an installable release image.
+"""
+
+import argparse
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import tarfile
+
+
+ROOT = Path(__file__).resolve().parent.parent
+GIT_DIR = Path(subprocess.check_output(
+    ["git", "rev-parse", "--absolute-git-dir"], cwd=ROOT, text=True).strip())
+BRIDGE = GIT_DIR / "research/HOJA-ESP32-HCI-Bridge"
+IDF = GIT_DIR / "research/esp-idf-v5.5.7"
+TOOLS = GIT_DIR / "research/idf-tools"
+BRIDGE_REV = "e2e9f03fe4edaf882eceaa3e4e05a7398c9f348e"
+
+
+def git(repo: Path, *args: str) -> str:
+    return subprocess.check_output(["git", "-C", str(repo), *args], text=True).strip()
+
+
+def replace_once(path: Path, old: str, new: str) -> None:
+    content = path.read_text()
+    if content.count(old) != 1:
+        raise ValueError(f"Pinned source shape changed: {path.name}")
+    path.write_text(content.replace(old, new))
+
+
+def stage(output: Path) -> Path:
+    source = output / "source"
+    source.mkdir()
+    archive = subprocess.check_output(["git", "-C", str(BRIDGE), "archive", "HEAD"])
+    with tarfile.open(fileobj=io.BytesIO(archive)) as packed:
+        for member in packed.getmembers():
+            path = Path(member.name)
+            if path.is_absolute() or ".." in path.parts or member.issym() or member.islnk():
+                raise ValueError("Unexpected archive path or link")
+        packed.extractall(source, filter="data")
+
+    replace_once(source / "CMakeLists.txt",
+                 '"${CMAKE_CURRENT_LIST_DIR}/../hoja-device-fw/library/HOJA-LIB-RP2040"',
+                 '"$ENV{GCU_HOJA_LIB_PATH}"')
+    replace_once(source / "sdkconfig.defaults", "CONFIG_BT_CONTROLLER_ONLY=y",
+                 "CONFIG_BT_BLUEDROID_ENABLED=y\n"
+                 "CONFIG_BT_CLASSIC_ENABLED=y\nCONFIG_BT_BLE_ENABLED=y")
+    # ESP-IDF 5.5.7 moved the ESP32 slave initializer into the HAL.
+    replace_once(source / "main/link_i2c.c", "i2c_ll_slave_init(dev);",
+                 "i2c_hal_slave_init(&hal);")
+    main = source / "main/main.c"
+    replace_once(main, '#include "esp_bt.h"',
+                 '#include "esp_bt.h"\n#include "esp_bt_main.h"')
+    replace_once(main, "void app_main(void)\n{",
+                 "// Link only: no code path calls this experimental host probe.\n"
+                 "void gcu_hybrid_link_probe(void)\n{\n"
+                 "    (void)esp_bluedroid_init();\n"
+                 "    (void)esp_bluedroid_enable();\n"
+                 "    (void)esp_bluedroid_disable();\n"
+                 "    (void)esp_bluedroid_deinit();\n}\n\n"
+                 "void app_main(void)\n{")
+    replace_once(main,
+                 '    ESP_LOGI(TAG, "HOJA HCI bridge 0x%04X, link protocol %u", '
+                 'BRIDGE_FW_VERSION, HLINK_PROTOCOL_VERSION);',
+                 '    ESP_LOGI(TAG, "HOJA HCI bridge 0x%04X, link protocol %u", '
+                 'BRIDGE_FW_VERSION, HLINK_PROTOCOL_VERSION);\n'
+                 '    ESP_LOGI(TAG, "experimental host link probe %p", '
+                 '(void *)gcu_hybrid_link_probe);')
+    return source
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", required=True, type=Path,
+                        help="new direct child of .git/qualification")
+    args = parser.parse_args()
+    output = args.output.resolve()
+    if output.parent != GIT_DIR / "qualification" or output.exists():
+        raise ValueError("Output must be a new direct child of .git/qualification")
+    if git(BRIDGE, "rev-parse", "HEAD") != BRIDGE_REV:
+        raise ValueError("The pinned ESP32 bridge revision is unavailable")
+    if git(IDF, "describe", "--tags", "--always") != "v5.5.7":
+        raise ValueError("Use the pinned ESP-IDF 5.5.7 checkout")
+    library = ROOT / "library/HOJA-LIB-RP2040"
+    if not (library / "src/drivers/bluetooth/hlink.c").is_file():
+        raise ValueError("HOJA link source is missing")
+
+    output.mkdir()
+    source = stage(output)
+    build = output / "build"
+    env = dict(os.environ, IDF_PATH=str(IDF), IDF_TOOLS_PATH=str(TOOLS),
+               GCU_HOJA_LIB_PATH=str(library))
+    command = ('source "$1/export.sh" >/dev/null 2>&1 && '
+               'python "$1/tools/idf.py" -C "$2" -B "$3" build')
+    with (output / "build.log").open("w") as log:
+        result = subprocess.run(["/bin/zsh", "-c", command, "gcu", str(IDF),
+                                 str(source), str(build)], env=env, cwd=ROOT,
+                                stdout=log, stderr=subprocess.STDOUT)
+    if result.returncode:
+        raise RuntimeError(f"ESP-IDF build failed; inspect {output / 'build.log'}")
+    image = build / "hoja_hci_bridge.bin"
+    data = image.read_bytes()
+    receipt = {"purpose": "link-size-only; never flash", "bridge_revision": BRIDGE_REV,
+               "idf": "v5.5.7", "library_revision": git(library, "rev-parse", "HEAD"),
+               "image_sha256": hashlib.sha256(data).hexdigest(),
+               "image_bytes": len(data), "app_partition_bytes": 0x100000,
+               "app_partition_free_bytes": 0x100000 - len(data)}
+    (output / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
+    print(json.dumps(receipt, indent=2))
+
+
+if __name__ == "__main__":
+    main()
