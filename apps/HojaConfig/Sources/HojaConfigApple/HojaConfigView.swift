@@ -7,6 +7,8 @@ public struct HojaConfigView: View {
     @StateObject private var client = HojaBluetoothClient()
     @State private var selectedBlock: HojaConfigBlock = .gamepad
     @State private var readError: String?
+    @State private var backupDocument: HojaBackupDocument?
+    @State private var exportingBackup = false
 
     public init() {}
 
@@ -49,6 +51,21 @@ public struct HojaConfigView: View {
                 if let readError { Text(readError).foregroundStyle(.red) }
                 if let lastRead = client.lastRead { Text(lastRead) }
             }
+            Section("Private backup") {
+                Text("Contains calibration and pairing data. Save it in a private location.")
+                Button("Read all settings and calibration") {
+                    do { try client.readBackup(); readError = nil }
+                    catch { readError = "Backup read could not start" }
+                }.disabled(client.state != .ready)
+                if let status = client.backupStatus { Text(status) }
+                Button("Save private backup") {
+                    guard let data = client.backupData else { return }
+                    do {
+                        backupDocument = try HojaBackupDocument(contents: data)
+                        exportingBackup = true
+                    } catch { readError = "Backup integrity check failed" }
+                }.disabled(client.backupData == nil)
+            }
             Section("Saved consoles") {
                 Button("Read host metadata") {
                     do { try client.readHosts(); readError = nil }
@@ -75,5 +92,9 @@ public struct HojaConfigView: View {
             }
         }
         .frame(minWidth: 360, minHeight: 280)
+        .fileExporter(isPresented: $exportingBackup, document: backupDocument,
+                      contentType: .data, defaultFilename: "gcu-private-settings.hjbk") { result in
+            if case .failure = result { readError = "Backup was not saved" }
+        }
     }
 }

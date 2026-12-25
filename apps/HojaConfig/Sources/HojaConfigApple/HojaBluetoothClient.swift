@@ -25,6 +25,8 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     @Published public private(set) var hostReadStatus: String?
     @Published public private(set) var profiles: [HojaProfileInfo] = []
     @Published public private(set) var profileReadStatus: String?
+    @Published public private(set) var backupStatus: String?
+    @Published public private(set) var backupData: Data?
     @Published public private(set) var discovered: [HojaDiscoveredController] = []
 
     private var central: CBCentralManager!
@@ -33,6 +35,9 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     private var notifies: CBCharacteristic?
     private var session = HojaSession()
     private var reader: HojaBlockReader?
+    private var readerTimer: Timer?
+    private var backupIndex: Int?
+    private var backupBlocks: [HojaConfigBlock: Data] = [:]
     private var requestedHostIndex: UInt8?
     private var hostReadTimer: Timer?
     private var requestedProfileIndex: UInt8?
@@ -90,13 +95,47 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     // absent until app-level backup, confirmation and readback are implemented.
     public func read(_ block: HojaConfigBlock) throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
-        guard reader == nil, requestedHostIndex == nil, requestedProfileIndex == nil else {
+        guard reader == nil, backupIndex == nil,
+              requestedHostIndex == nil, requestedProfileIndex == nil else {
             throw HojaProtocolError.invalidState
         }
+        try requestBlock(block)
+    }
+
+    // Reads every manufacturer block over the existing authenticated session.
+    // The resulting private bytes stay in memory until the owner exports them.
+    public func readBackup() throws {
+        guard state == .ready else { throw HojaProtocolError.authenticationRequired }
+        guard reader == nil, backupIndex == nil,
+              requestedHostIndex == nil, requestedProfileIndex == nil else {
+            throw HojaProtocolError.invalidState
+        }
+        backupData = nil
+        backupBlocks = [:]
+        backupIndex = 0
+        backupStatus = "Reading 1 of \(HojaConfigBlock.allCases.count)"
+        do { try requestBlock(HojaConfigBlock.allCases[0]) }
+        catch { backupIndex = nil; backupBlocks = [:]; throw error }
+    }
+
+    private func requestBlock(_ block: HojaConfigBlock) throws {
         reader = HojaBlockReader(block: block)
         lastRead = nil
         do { try send(HojaWrite.webPacket(block.readRequest)) }
         catch { reader = nil; throw error }
+        armReaderTimer()
+    }
+
+    private func armReaderTimer() {
+        readerTimer?.invalidate()
+        readerTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in
+            guard let self, self.reader != nil else { return }
+            self.reader = nil
+            if self.backupIndex == nil { self.lastRead = "Configuration read timed out" }
+            else { self.backupStatus = "Backup read timed out" }
+            self.backupIndex = nil
+            self.backupBlocks = [:]
+        }
     }
 
     public func readHosts() throws {
@@ -167,6 +206,12 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         writes = nil
         notifies = nil
         reader = nil
+        readerTimer?.invalidate()
+        readerTimer = nil
+        backupIndex = nil
+        backupBlocks = [:]
+        backupData = nil
+        backupStatus = nil
         requestedHostIndex = nil
         hostReadTimer?.invalidate()
         hostReadTimer = nil
@@ -314,9 +359,29 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                 }
                 if var active = reader {
                     if let data = try active.accept(packet) {
-                        lastRead = "\(active.block) read: \(data.count) bytes"
                         reader = nil
-                    } else { reader = active }
+                        readerTimer?.invalidate()
+                        readerTimer = nil
+                        if let index = backupIndex {
+                            backupBlocks[active.block] = data
+                            let next = index + 1
+                            if next == HojaConfigBlock.allCases.count {
+                                backupData = try HojaConfigurationBackup.encode(backupBlocks)
+                                backupBlocks = [:]
+                                backupIndex = nil
+                                backupStatus = "All nine blocks read; choose a private backup location"
+                            } else {
+                                backupIndex = next
+                                backupStatus = "Reading \(next + 1) of \(HojaConfigBlock.allCases.count)"
+                                try requestBlock(HojaConfigBlock.allCases[next])
+                            }
+                        } else {
+                            lastRead = "\(active.block) read: \(data.count) bytes"
+                        }
+                    } else {
+                        reader = active
+                        armReaderTimer() // Large blocks can span many BLE notifications.
+                    }
                 }
             case .authenticationRejected:
                 tokens.remove(for: peripheral.identifier)
