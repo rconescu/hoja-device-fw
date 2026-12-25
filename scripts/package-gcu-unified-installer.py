@@ -28,6 +28,7 @@ SOURCES = (
     "gcu-sequence-settings.py",
     "gcu-host-record-inspect.py",
     "gcu-picoboot-read.py",
+    "gcu-top-restore-plan.py",
 )
 LAUNCHER = """#!/bin/zsh
 set -euo pipefail
@@ -79,6 +80,19 @@ if [[ ${#libhash} -ne 64 ]]; then
 fi
 exec "$python" -E -s -B "$here/tools/gcu-picoboot-read.py" \\
   --libusb "$kit/tools/libusb-1.0.0.dylib" --libusb-sha256 "$libhash" "$@"
+"""
+TOP_RESTORE_PLAN_LAUNCHER = """#!/bin/zsh
+set -euo pipefail
+here=${0:A:h}
+root=${here:h}
+python="$root/GCU-R4K-Recovery/runtime/bin/python3.13"
+if [[ ! -x "$python" ]]; then
+  print -u2 'Bundled recovery Python is missing.'
+  exit 1
+fi
+cd "$here"
+shasum -a 256 -c SHA256SUMS
+exec "$python" -E -s -B "$here/tools/gcu-top-restore-plan.py" "$@"
 """
 
 
@@ -132,12 +146,15 @@ def main():
     pool_launcher = output / "PrivateTopBackup.command"
     pool_launcher.write_text(HOST_POOL_LAUNCHER)
     pool_launcher.chmod(0o755)
+    restore_plan_launcher = output / "PrivateTopRestorePlan.command"
+    restore_plan_launcher.write_text(TOP_RESTORE_PLAN_LAUNCHER)
+    restore_plan_launcher.chmod(0o755)
     (output / "SOURCE-REVISIONS.json").write_text(json.dumps({
         "schema": 1, "device_commit": source_revision, "library_commit": library_revision,
         "recovery_manifest_sha256": manifest["recovery"]["manifest_sha256"],
     }, indent=2) + "\n")
     paths = ["compatibility.json", "Installer.command", "TurboSettings.command", "RGBSettings.command",
-             "SequenceSettings.command", "PrivateTopBackup.command",
+             "SequenceSettings.command", "PrivateTopBackup.command", "PrivateTopRestorePlan.command",
              "SOURCE-REVISIONS.json"] + \
             ["tools/" + name for name in SOURCES]
     checksums = []
