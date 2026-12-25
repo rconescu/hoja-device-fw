@@ -43,6 +43,11 @@ public struct HojaConfigView: View {
     @State private var exportingProfileBackup = false
     @State private var importingProfileCompare = false
     @State private var profileComparison: String?
+    @State private var exportedProfileBackup: Data?
+    @State private var importedProfileRestore: Data?
+    @State private var profileRestoreChanged: [UInt8] = []
+    @State private var profileRestoreChoice = 0
+    @State private var confirmingProfileRestore = false
     @State private var turboBackupDocument: HojaTurboBackupDocument?
     @State private var exportingTurboBackup = false
     @State private var exportedTurboBackup: Data?
@@ -273,12 +278,25 @@ public struct HojaConfigView: View {
                         exportingProfileBackup = true
                     } catch { readError = "Saved-profile backup failed integrity check" }
                 }.disabled(client.profileSnapshotData == nil)
-                Button("Compare saved profile backup") { importingProfileCompare = true }
+                Button("Compare or import saved profile backup") { importingProfileCompare = true }
                     .disabled(client.profileSnapshotData == nil)
                 if client.profileSnapshotData != nil, let profileComparison {
                     Text(profileComparison)
                 }
-                Text("Requires an active-settings backup for device binding and the optional read-only profile snapshot command. The installed firmware does not expose this extension. This export cannot restore profiles by itself; keep the independent recovery kit.")
+                Picker("Inactive profile to restore", selection: $profileRestoreChoice) {
+                    ForEach(client.profiles, id: \.index) { profile in
+                        Text(profile.name).tag(Int(profile.index))
+                    }
+                }
+                Button("Restore one inactive saved profile") { confirmingProfileRestore = true }
+                    .disabled(client.state != .ready || importedProfileRestore == nil ||
+                              exportedProfileBackup == nil ||
+                              exportedProfileBackup != client.profileSnapshotData ||
+                              !profileRestoreChanged.contains(UInt8(profileRestoreChoice)) ||
+                              !client.profiles.contains(where: { Int($0.index) == profileRestoreChoice &&
+                                                               $0.activeIndex != $0.index }))
+                if let status = client.profileRestoreStatus { Text(status) }
+                Text("Requires an active-settings backup and the optional profile snapshot and restore commands. Save a current private profile backup before importing a matching archive. The installed firmware does not expose these extensions. Restore changes one inactive profile only; keep the independent recovery kit.")
             }
             Section("Optional automation") {
                 Text("Read both firmware versions first. The app verifies turbo settings twice before offering a private backup.")
@@ -446,7 +464,10 @@ public struct HojaConfigView: View {
         }
         .fileExporter(isPresented: $exportingProfileBackup, document: profileBackupDocument,
                       contentType: .data, defaultFilename: "gcu-private-profiles.hjpf") { result in
-            if case .failure = result { readError = "Profile backup was not saved" }
+            switch result {
+            case .success: exportedProfileBackup = profileBackupDocument?.contents
+            case .failure: readError = "Profile backup was not saved"
+            }
         }
         .fileImporter(isPresented: $importingProfileCompare, allowedContentTypes: [.data],
                       allowsMultipleSelection: false) { result in
@@ -461,11 +482,16 @@ public struct HojaConfigView: View {
                       size >= 161, size <= 16_445 else {
                     throw HojaProtocolError.invalidLength
                 }
+                let imported = try Data(contentsOf: url)
                 let changed = try HojaPrivateProfilesBackup.changedProfiles(
-                    imported: Data(contentsOf: url), current: current)
+                    imported: imported, current: current)
+                profileRestoreChanged = changed
+                importedProfileRestore = changed.isEmpty ? nil : imported
                 profileComparison = changed.isEmpty ? "All four saved profiles match this snapshot" :
                     "Different saved profiles: \(changed.map { String(Int($0) + 1) }.joined(separator: ", "))"
             } catch {
+                importedProfileRestore = nil
+                profileRestoreChanged = []
                 profileComparison = "Comparison failed: invalid archive, controller or firmware pair"
             }
         }
@@ -605,6 +631,21 @@ public struct HojaConfigView: View {
         } message: {
             Text("The manufacturer firmware saves the current profile before switching. This app requires a successful controller acknowledgement and two matching complete profile reads.")
         }
+        .confirmationDialog("Restore inactive profile \(profileRestoreChoice + 1)?",
+                            isPresented: $confirmingProfileRestore) {
+            Button("Stage, commit and verify saved profile") {
+                guard let target = importedProfileRestore,
+                      let current = exportedProfileBackup else { return }
+                do {
+                    try client.restoreSavedProfile(targetArchive: target,
+                                                   exportedCurrentArchive: current,
+                                                   profile: UInt8(profileRestoreChoice))
+                    readError = nil
+                } catch { readError = "Saved-profile restore could not start; read and export current profiles again" }
+            }
+        } message: {
+            Text("This writes one inactive HHL profile through an experimental firmware command. A changed record or incomplete transfer is rejected. If the commit result is uncertain, reconnect and read the saved profiles before taking another action. Keep both private archives and the independent recovery kit.")
+        }
         .confirmationDialog("Confirm this saved console?",
                             isPresented: $confirmingHostClassification) {
             Button("Save and verify console type") {
@@ -640,6 +681,13 @@ public struct HojaConfigView: View {
             if exportedFaceSequenceBackup != current {
                 exportedFaceSequenceBackup = nil
                 loadedSequenceProfile = nil
+            }
+        }
+        .onChange(of: client.profileSnapshotData) { _, current in
+            if exportedProfileBackup != current {
+                exportedProfileBackup = nil
+                importedProfileRestore = nil
+                profileRestoreChanged = []
             }
         }
         .onChange(of: client.backupData) { _, current in

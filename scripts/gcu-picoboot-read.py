@@ -74,13 +74,14 @@ class UsbBulkLink:
         usb.util.dispose_resources(self.device)
 
 
-def save_private(output: Path, pool: bytes, checkout: Path) -> str:
+def save_private(output: Path, pool: bytes, checkout: Path | None) -> str:
     output = Path(output)
     resolved = output.resolve()
-    checkout = checkout.resolve()
-    allowed_local = checkout / "GCU-R4K-Local"
-    if resolved.is_relative_to(checkout) and not resolved.is_relative_to(allowed_local):
-        raise ValueError("Private pool dump must stay outside public source directories")
+    if checkout is not None:
+        checkout = checkout.resolve()
+        allowed_local = checkout / "GCU-R4K-Local"
+        if resolved.is_relative_to(checkout) and not resolved.is_relative_to(allowed_local):
+            raise ValueError("Private pool dump must stay outside public source directories")
     if len(pool) != TOP_SIZE or output.is_symlink() or not output.parent.is_dir() or \
             output.parent.is_symlink():
         raise ValueError("Choose a new file in an existing private directory")
@@ -100,6 +101,37 @@ def save_private(output: Path, pool: bytes, checkout: Path) -> str:
         raise
 
 
+def capture_verified_top(bus, ports, output, volume, libusb, libusb_sha256, checkout):
+    """Double-read ROM, bind it to the known USB port, and save it privately."""
+    if volume.is_symlink() or not volume.is_mount() or \
+            "Board-ID: RPI-RP2" not in (volume / "INFO_UF2.TXT").read_text():
+        raise ValueError("Expected mounted RP2040 BOOTSEL ROM at RPI-RP2")
+    if not libusb.is_file() or libusb.is_symlink() or \
+            len(libusb_sha256) != 64 or \
+            hashlib.sha256(libusb.read_bytes()).hexdigest() != libusb_sha256:
+        raise ValueError("Use the verified private recovery kit libusb")
+    import usb.backend.libusb1
+    import usb.core
+    backend = usb.backend.libusb1.get_backend(find_library=lambda _: str(libusb.resolve()))
+    devices = list(usb.core.find(find_all=True, idVendor=0x2E8A, idProduct=0x0003,
+                                 backend=backend))
+    matches = [device for device in devices
+               if device.bus == bus and tuple(device.port_numbers or ()) == tuple(ports)]
+    if len(devices) != 1 or len(matches) != 1:
+        raise ValueError("BOOTSEL ROM topology differs from the known GCU-R4K Mac port")
+    link = UsbBulkLink(matches[0])
+    try:
+        first = read_top(link)
+        second = read_top(link)
+    finally:
+        link.close()
+    if first != second:
+        raise ValueError("Record pool changed between read-only ROM passes")
+    checksum = save_private(output, first, checkout)
+    print(f"Saved 64 KiB private RP2040 top flash area; SHA-256 {checksum}. Exit BOOTSEL normally.")
+    return checksum
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bus", type=int, required=True)
@@ -112,32 +144,9 @@ def main() -> None:
     parser.add_argument("--libusb-sha256", required=True,
                         help="Expected SHA-256 from the checked recovery-kit manifest")
     args = parser.parse_args()
-    if args.volume.is_symlink() or not args.volume.is_mount() or \
-            "Board-ID: RPI-RP2" not in (args.volume / "INFO_UF2.TXT").read_text():
-        raise ValueError("Expected mounted RP2040 BOOTSEL ROM at RPI-RP2")
-    if not args.libusb.is_file() or args.libusb.is_symlink() or \
-            len(args.libusb_sha256) != 64 or \
-            hashlib.sha256(args.libusb.read_bytes()).hexdigest() != args.libusb_sha256:
-        raise ValueError("Use the verified private recovery kit libusb")
-    import usb.backend.libusb1
-    import usb.core
-    backend = usb.backend.libusb1.get_backend(find_library=lambda _: str(args.libusb.resolve()))
-    devices = list(usb.core.find(find_all=True, idVendor=0x2E8A, idProduct=0x0003,
-                                 backend=backend))
-    matches = [device for device in devices
-               if device.bus == args.bus and tuple(device.port_numbers or ()) == tuple(args.ports)]
-    if len(devices) != 1 or len(matches) != 1:
-        raise ValueError("BOOTSEL ROM topology differs from the known GCU-R4K Mac port")
-    link = UsbBulkLink(matches[0])
-    try:
-        first = read_top(link)
-        second = read_top(link)
-    finally:
-        link.close()
-    if first != second:
-        raise ValueError("Record pool changed between read-only ROM passes")
-    checksum = save_private(args.output, first, Path(__file__).resolve().parent.parent)
-    print(f"Saved 64 KiB private RP2040 top flash area; SHA-256 {checksum}. Exit BOOTSEL normally.")
+    capture_verified_top(args.bus, args.ports, args.output, args.volume,
+                         args.libusb, args.libusb_sha256,
+                         Path(__file__).resolve().parent.parent)
 
 
 if __name__ == "__main__":

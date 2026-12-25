@@ -30,6 +30,12 @@ fi
 if [ "${GCU_VIRTUAL_PROFILE_SNAPSHOT:-0}" = 1 ]; then
   extra_flags="$extra_flags -DHOJA_GCU_R4K_PROFILE_SNAPSHOT=1"
 fi
+if [ "${GCU_VIRTUAL_PROFILE_RESTORE:-0}" = 1 ]; then
+  if [ "${GCU_VIRTUAL_PROFILE_SNAPSHOT:-0}" != 1 ]; then
+    echo 'Profile restore virtual build requires snapshot support' >&2; exit 2
+  fi
+  extra_flags="$extra_flags -DHOJA_GCU_R4K_PROFILE_RESTORE=1"
+fi
 mkdir -p "$build/pico" "$build/hardware/structs"
 printf "%s\n" "typedef volatile unsigned io_rw_32; extern struct { io_rw_32 scratch[8]; } *watchdog_hw;" > "$build/hardware/structs/watchdog.h"
 cat > "$build/pico/multicore.h" <<'STUB'

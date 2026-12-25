@@ -1,6 +1,7 @@
 """The exact local radio command uses manifest images and preserved flash settings."""
 
 import importlib.util
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -41,6 +42,77 @@ class InstallerTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "different USB device"):
                 backend._read_optional_record("rgb-v1")
         helper.read_consistent.assert_not_called()
+
+    def test_private_rom_backup_is_required_before_processor_consent(self):
+        backend = object.__new__(INSTALLER.PhysicalBackend)
+        backend.top_backup = None
+        backend.top_backup_sha256 = None
+        with patch("builtins.input", return_value="WRITE RP2040 candidate") as ask:
+            with self.assertRaisesRegex(ValueError, "top-area backup"):
+                backend.confirm_processor_write("rp2040", "candidate")
+        ask.assert_not_called()
+        with tempfile.TemporaryDirectory() as directory:
+            backup = Path(directory) / "rp2040-top-64k.bin"
+            backup.write_bytes(bytes(0x10000))
+            backend.top_backup = backup
+            backend.top_backup_sha256 = hashlib.sha256(backup.read_bytes()).hexdigest()
+            backup.write_bytes(bytes([1]) + bytes(0xFFFF))
+            with patch("builtins.input", return_value="WRITE ESP32 candidate") as ask:
+                with self.assertRaisesRegex(ValueError, "missing or changed"):
+                    backend.confirm_processor_write("esp32", "candidate")
+            ask.assert_not_called()
+
+    def test_private_rom_capture_fails_closed_before_ram_helper(self):
+        backend = object.__new__(INSTALLER.PhysicalBackend)
+        backend.topology = (1, (2,))
+        backend.top_backup = None
+        backend.top_backup_sha256 = None
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            kit = root / "kit"
+            kit.mkdir()
+            (kit / "SHA256SUMS").write_text("a" * 64 + "  tools/libusb-1.0.0.dylib\n")
+            backend.kit = kit
+            backend.output = root
+            backend.launch = SimpleNamespace(VOLUME=root / "RPI-RP2")
+            backend.snapshot = SimpleNamespace(checkout_root_for=lambda _: root / "public")
+            backend._enter_rp_rom = Mock()
+            backend._start_esp_rom_from_rp_rom = Mock()
+            reader = SimpleNamespace(capture_verified_top=Mock(side_effect=ValueError("short ROM read")))
+            with patch.object(INSTALLER, "sibling", return_value=reader):
+                with self.assertRaisesRegex(ValueError, "short ROM read"):
+                    backend.verify_both_rom_routes()
+            backend._enter_rp_rom.assert_called_once()
+            backend._start_esp_rom_from_rp_rom.assert_not_called()
+
+    def test_private_rom_capture_precedes_ram_helper_and_is_hashed(self):
+        backend = object.__new__(INSTALLER.PhysicalBackend)
+        backend.topology = (1, (2,))
+        backend.top_backup = None
+        backend.top_backup_sha256 = None
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            kit = root / "kit"
+            kit.mkdir()
+            (kit / "SHA256SUMS").write_text("a" * 64 + "  tools/libusb-1.0.0.dylib\n")
+            backend.kit = kit
+            backend.output = root
+            backend.launch = SimpleNamespace(VOLUME=root / "RPI-RP2")
+            backend.snapshot = SimpleNamespace(checkout_root_for=lambda _: None)
+            order = []
+            backend._enter_rp_rom = Mock(side_effect=lambda: order.append("rom"))
+            backend._start_esp_rom_from_rp_rom = Mock(side_effect=lambda: order.append("helper"))
+            def capture(_, __, output, *args):
+                order.append("backup")
+                output.write_bytes(bytes(0x10000))
+                return hashlib.sha256(output.read_bytes()).hexdigest()
+            reader = SimpleNamespace(TOP_SIZE=0x10000, capture_verified_top=capture)
+            with patch.object(INSTALLER, "sibling", return_value=reader), \
+                    patch("builtins.input", return_value=""):
+                backend.verify_both_rom_routes()
+            self.assertEqual(order, ["rom", "backup", "helper"])
+            self.assertEqual(backend.top_backup_sha256,
+                             hashlib.sha256(backend.top_backup.read_bytes()).hexdigest())
 
     def test_declared_optional_records_have_private_verified_source_backup(self):
         backend = object.__new__(INSTALLER.PhysicalBackend)

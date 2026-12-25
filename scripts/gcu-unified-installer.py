@@ -54,6 +54,8 @@ class PhysicalBackend:
         self.topology = None
         self.radio_port = None
         self.optional_backups = {}
+        self.top_backup = None
+        self.top_backup_sha256 = None
 
     def _topology(self, pair_name):
         from calibration import StockUSB
@@ -142,15 +144,41 @@ class PhysicalBackend:
         subprocess.run(probe, check=True)
         print("ESP32 ROM flash ID responded. No flash write requested by this probe.")
 
-    def _enter_esp_rom(self):
-        self._enter_rp_rom()
+    def _capture_private_top_rom(self):
+        if self.topology is None or self.top_backup is not None:
+            raise ValueError("A fresh, single source-pair ROM backup is required")
+        entries = [line.split("  ", 1)[0] for line in
+                   (self.kit / "SHA256SUMS").read_text().splitlines()
+                   if line.endswith("  tools/libusb-1.0.0.dylib")]
+        if len(entries) != 1:
+            raise ValueError("Verified recovery-kit libusb is missing or duplicated")
+        helper = sibling("gcu-picoboot-read.py", "gcu_installer_top_reader")
+        output = self.output / "rp2040-top-64k.bin"
+        digest = helper.capture_verified_top(
+            self.topology[0], self.topology[1], output, self.launch.VOLUME,
+            self.kit / "tools/libusb-1.0.0.dylib", entries[0],
+            self.snapshot.checkout_root_for(__file__))
+        if output.stat().st_size != helper.TOP_SIZE or \
+                hashlib.sha256(output.read_bytes()).hexdigest() != digest:
+            raise ValueError("Private ROM backup failed disk readback")
+        self.top_backup = output
+        self.top_backup_sha256 = digest
+        print("Fresh private ROM top-area backup verified before any processor write.")
+
+    def _start_esp_rom_from_rp_rom(self):
         input("Hold SW16 and keep holding through the RAM helper and any later radio write. Press Return. ")
         helper = self.kit / "ram-recovery/gcu-r4k-radio-recovery.uf2"
         self.launch.copy_uf2(helper, "RAM-only radio helper")
         self._probe_esp_rom()
 
+    def _enter_esp_rom(self):
+        self._enter_rp_rom()
+        self._start_esp_rom_from_rp_rom()
+
     def verify_both_rom_routes(self):
-        self._enter_esp_rom()
+        self._enter_rp_rom()
+        self._capture_private_top_rom()
+        self._start_esp_rom_from_rp_rom()
         input("Release SW16, tap SW14, reconnect in normal USB mode, then press Return. ")
         # The sequence immediately rereads the source pair and all nine blocks.
 
@@ -166,6 +194,11 @@ class PhysicalBackend:
         self._enter_rp_rom()
 
     def confirm_processor_write(self, processor, target_name):
+        if self.top_backup is None or self.top_backup_sha256 is None or \
+                self.top_backup.is_symlink() or \
+                self.top_backup.stat().st_size != 0x10000 or \
+                hashlib.sha256(self.top_backup.read_bytes()).hexdigest() != self.top_backup_sha256:
+            raise ValueError("Private ROM top-area backup is missing or changed; no write allowed")
         phrase = f"WRITE {processor.upper()} {target_name}"
         if input(f"Type {phrase} to authorize this processor write: ").strip() != phrase:
             raise ValueError("Owner canceled before processor write")

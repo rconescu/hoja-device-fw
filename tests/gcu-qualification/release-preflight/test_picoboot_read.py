@@ -74,6 +74,9 @@ class PicobootReadTests(unittest.TestCase):
                 READER.save_private(output, data, root)
             with self.assertRaisesRegex(ValueError, "public source"):
                 READER.save_private(root / "tracked.bin", data, root)
+            outside_checkout = root / "standalone"
+            outside_checkout.mkdir()
+            self.assertEqual(len(READER.save_private(outside_checkout / "pool.bin", data, None)), 64)
 
 
 if __name__ == "__main__":

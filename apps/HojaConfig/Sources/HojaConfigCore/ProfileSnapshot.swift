@@ -60,7 +60,7 @@ public struct HojaProfileSnapshotReader {
         UInt32(data[offset + 2]) << 16 | UInt32(data[offset + 3]) << 24
     }
 
-    private static func crc32(_ data: Data) -> UInt32 {
+    static func crc32(_ data: Data) -> UInt32 {
         var value: UInt32 = 0xFFFFFFFF
         for byte in data {
             value ^= UInt32(byte)

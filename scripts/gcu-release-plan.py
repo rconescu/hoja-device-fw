@@ -42,7 +42,7 @@ def transition_plan(manifest, source_name, target_name):
         {"stage": "identify", "action": "Read hardware identity and both running versions; require the selected source pair"},
         {"stage": "backup", "action": "Make and verify a fresh private copy of all nine configuration blocks"
          + (" and declared optional RGB/turbo/sequence records" if source.get("optional_records") else "")},
-        {"stage": "recovery", "action": "Verify both application-independent ROM routes without a flash write; return to normal mode"},
+        {"stage": "recovery", "action": "Double-read and privately save the RP2040 top 64 KiB through BOOTSEL ROM, verify both application-independent ROM routes without a flash write, then return to normal mode"},
     ]
     if radio_changed:
         steps.extend([
