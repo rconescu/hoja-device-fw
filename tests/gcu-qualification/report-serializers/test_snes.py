@@ -49,13 +49,12 @@ class ReportSerializerTests(unittest.TestCase):
     def test_n64_passthrough_encoder(self):
         self.check_encoder("n64")
 
-    def test_wii_input_adapter(self):
+    def test_wii_packet(self):
         nwii = LIB / "external/NWII-LIB-HID"
         self.check_encoder("wii", extra_flags=(
             "-I", str(nwii / "include"),
         ), extra_sources=(
-            str(nwii / "nwii_lib_aim.c"),
-            str(nwii / "nwii_lib_ir.c"),
+            *(str(path) for path in sorted(nwii.glob("*.c"))),
             str(LIB / "src/input/motion_gesture.c"),
         ))
 

@@ -24,7 +24,9 @@ mode. The production N64 encoder case confirms its ordinary A, Z, Start,
 C-pad and neutral stick report with automation policy disabled. A new Wii
 case calls the production input adapter with the production aim, IR and
 gesture helpers: remote A/HOME/up, Nunchuk C and a stick value remain ordinary
-inputs, then release to neutral. It also confirms automation is disabled for
-the Wii format. This case stops before the NWII packet encoder and Bluetooth
-session; Wii packet serialization, broader packet fields and hardware latency
-remain open. This harness does not imply physical gameplay qualification.
+inputs, then release to neutral. It drives the production NWII protocol encoder
+through its default `0x30` remote-button report and checks pressed and released
+bytes. It also confirms automation is disabled for the Wii format. Nunchuk
+extension packet modes, a live Bluetooth session, broader packet fields and
+hardware latency remain open. This harness does not imply physical gameplay
+qualification.
