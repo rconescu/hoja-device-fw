@@ -279,6 +279,15 @@ int main(void)
     loaded.hosts[0].wake = CONSOLE_WAKE_SWITCH_2;
     loaded.hosts[0].confirmation = CONSOLE_CONFIRM_USB;
     assert(console_hosts_save(&loaded));
+    const unsigned verified_writes = writes;
+    assert(console_hosts_confirm(mac, CONSOLE_TYPE_SWITCH_2, CONSOLE_CONFIRM_OWNER,
+                                 CONSOLE_WAKE_NONE));
+    assert(console_hosts_load(&loaded) && loaded.hosts[0].confirmation == CONSOLE_CONFIRM_USB &&
+           loaded.hosts[0].wake == CONSOLE_WAKE_NONE);
+    assert(!console_hosts_confirm(mac, CONSOLE_TYPE_SWITCH_1, CONSOLE_CONFIRM_OWNER,
+                                  CONSOLE_WAKE_NONE));
+    assert(writes == verified_writes + 1 && console_hosts_load(&loaded) &&
+           loaded.hosts[0].console_type == CONSOLE_TYPE_SWITCH_2);
     assert(console_hosts_remember_classic(mac, key, 1));
     assert(console_hosts_load(&loaded) && loaded.hosts[0].console_type == CONSOLE_TYPE_SWITCH_2 &&
            loaded.hosts[0].profile == 0);

@@ -17,6 +17,8 @@ Starting checkpoint for this update: device `328a8b8`, library `0e2cf09`. The pr
 
 ## Release decision
 
+Latest multi-host qualification: direct and queued owner classification can no longer downgrade stronger evidence or silently replace a conflicting verified console type. The app requires an explicit clear before such a correction. C sanitizer, production-handler virtual and Swift tests pass; two opt-in target builds match byte-for-byte. The installed image remains unchanged and multi-host RF behavior remains physically unverified.
+
 Latest offline addition: the native apps can compare an imported `.hjpf` private saved-profile archive with a twice-read live snapshot, reporting changed profile numbers only after firmware-pair, device-MAC and archive-integrity checks. The source-only ROM restore adapter now times out stalled picotool and unmount commands and revokes further sector writes on failure. Neither change qualifies physical profile restoration or lifts the private-host-record installer gate.
 
 The installed `1798120004 / 0xB005` pair remains the only physically demonstrated Switch 2 wake configuration. The enhancement branch is **not ready for controller installation**. Its manual and automatic Classic host routing and RGB rules are opt-in source features. Whole-HAL multi-host behavior, Switch 1 wake, physical native app restore/editing, automated inputs and physical performance comparison remain open. The [backlog](backlog.md) records those tasks; the [baseline](baseline.md) records exact installed hashes and recovery assets.

@@ -200,7 +200,7 @@ public struct HojaConfigView: View {
                     .disabled(client.state != .ready || client.firmwarePair == nil ||
                               client.hostSelected == nil ||
                               !client.hosts.contains(where: { Int($0.index) == classificationSlot }))
-                Text("Identify the saved console yourself. Switch 2 wake requires this controller's matching native enrollment and current HHL host. Switch 1 wake is not yet implemented. The address and saved record are checked before the change is accepted.")
+                Text("Identify the saved console yourself. Switch 2 wake requires this controller's matching native enrollment and current HHL host. Switch 1 wake is not yet implemented. The address and saved record are checked before the change is accepted. To correct a conflicting USB or protocol classification, clear it to Unconfirmed first, then assign the new type.")
             }
             Section("Live diagnostics") {
                 Button("Read battery and updater status") {
@@ -594,7 +594,7 @@ public struct HojaConfigView: View {
                                             consoleType: UInt8(classificationType),
                                             wake: UInt8(classificationWake))
                     readError = nil
-                } catch { readError = "Console type could not be saved; read the host list again" }
+                } catch { readError = "Console type could not be saved; read the host list again. Clear a conflicting verified type before reassigning it." }
             }
         } message: {
             Text("Only choose a type after identifying this saved console. Clearing returns it to unconfirmed without deleting its bond. Switch 2 wake transmits only if the native enrollment and current HHL host match. The app requires an acknowledgement and two matching controller readbacks.")

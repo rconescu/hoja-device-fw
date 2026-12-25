@@ -17,6 +17,7 @@ static uint32_t stored_len;
 static atomic_uint responses;
 static atomic_uint successes;
 static atomic_uint failures;
+static atomic_uint last_status;
 static atomic_bool writer_done;
 static const webusb_sink_s sink = {0};
 
@@ -40,6 +41,7 @@ const webusb_sink_s *webusb_get_sink(void) { return &sink; }
 void webusb_send_bulk(const uint8_t *data, uint16_t size)
 {
     assert(size == 5 && data[0] == CONSOLE_HOSTS_CONTROL_ID && data[1] == 1);
+    atomic_store(&last_status, data[3]);
     if (data[3] == 0) atomic_fetch_add(&successes, 1);
     else if (data[3] != 2) atomic_fetch_add(&failures, 1);
     atomic_fetch_add(&responses, 1);
@@ -112,6 +114,13 @@ int main(void)
     console_hosts_control_task();
     assert(console_hosts_load(&result) &&
            result.hosts[0].wake == CONSOLE_WAKE_NONE &&
+           result.hosts[0].confirmation == CONSOLE_CONFIRM_USB);
+    const uint8_t conflicting_type[] = {0xB2, 1, CONSOLE_HOSTS_CONTROL_CONFIRM, 0, 1, 0,
+                                        1, 2, 3, 4, 5, 6};
+    console_hosts_control_command(conflicting_type, sizeof(conflicting_type));
+    console_hosts_control_task();
+    assert(atomic_load(&last_status) == 6 && console_hosts_load(&result) &&
+           result.hosts[0].console_type == CONSOLE_TYPE_SWITCH_2 &&
            result.hosts[0].confirmation == CONSOLE_CONFIRM_USB);
     const uint8_t wrong_host[] = {0xB2, 1, CONSOLE_HOSTS_CONTROL_CLEAR_CONFIRM, 0,
                                   9, 2, 3, 4, 5, 6};

@@ -26,6 +26,11 @@ final class HostControlTests: XCTestCase {
         let ok = try HojaHostControlResult.decode(Data([0xB2, 1, 1, 0, 0xFF]),
                                                   operation: 1, index: .max)
         XCTAssertEqual(ok.status, 0)
+        let conflict = try HojaHostControlResult.decode(Data([0xB2, 1, 2, 6, 0]),
+                                                       operation: 2, index: 0)
+        XCTAssertEqual(conflict.status, 6)
+        XCTAssertThrowsError(try HojaHostControlResult.decode(Data([0xB2, 1, 2, 7, 0]),
+                                                                operation: 2, index: 0))
         XCTAssertThrowsError(try HojaHostControlResult.decode(Data([0xB2, 1, 1, 0, 0]),
                                                                 operation: 1, index: .max))
         XCTAssertThrowsError(try HojaHostControlResult.decode(Data([0xB2, 2, 1, 0, 0xFF]),
@@ -93,6 +98,8 @@ final class HostControlTests: XCTestCase {
         let usbVerified = try HojaConsoleHostInfo.decode(Data([
             0xB1, 1, 0, 1, 0xFF, 0, 1, 2, 3, 4, 5, 6, 2, 2, 3, 2, 2
         ]), requestedIndex: 0)
+        XCTAssertThrowsError(try HojaHostClassificationEdit(index: 0, consoleType: 1,
+            wake: 0, selected: .max, hosts: [usbVerified]))
         edit = try HojaHostClassificationEdit(index: 0, consoleType: 2,
             wake: 0, selected: .max, hosts: [usbVerified])
         _ = try edit.acceptAck(Data([0xB2, 1, 2, 0, 0]))

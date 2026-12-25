@@ -60,6 +60,12 @@ public struct HojaHostClassificationEdit {
             throw HojaProtocolError.invalidState
         }
         let old = hosts[Int(index)]
+        // An owner edit cannot silently replace a conflicting USB/protocol
+        // classification. Clear it explicitly before assigning a new type.
+        if consoleType != 0, old.consoleType != 0, old.consoleType != consoleType,
+           let confirmation = old.confirmation, confirmation > 1 {
+            throw HojaProtocolError.invalidState
+        }
         let expected: UInt8
         if consoleType == 0 {
             expected = 0
@@ -128,7 +134,7 @@ public struct HojaHostControlResult: Equatable, Sendable {
     public static func decode(_ packet: Data, operation: UInt8, index: UInt8) throws -> Self {
         guard packet.count == 5, packet[0] == HojaHostControl.id,
               packet[1] == HojaHostControl.version, packet[2] == operation,
-              packet[3] <= 4, packet[4] == index else {
+              packet[3] <= 6, packet[4] == index else {
             throw HojaProtocolError.invalidLength
         }
         return Self(operation: operation, status: packet[3], index: index)
