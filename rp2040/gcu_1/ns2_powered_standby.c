@@ -20,7 +20,9 @@
 #include "transport/transport.h"
 #include "transport/transport_bt.h"
 #include "utilities/boot.h"
+#include "utilities/console_hosts.h"
 #include "utilities/ns2_pairing_store.h"
+#include "utilities/settings.h"
 #endif
 
 enum {
@@ -120,7 +122,19 @@ bool cb_hoja_standby(void)
     transport_mode_mac(own_mac, CORE_REPORTFORMAT_SLIPPI);
     bool enrolled = ns2_pairing_store_load(own_mac, host_mac, key);
     memset(key, 0, sizeof(key));
-    if (!enrolled)
+    // Recheck at the board handoff. A manufacturer re-pair or a manual host
+    // change after the transport requested standby must not wake an old host.
+    if (!enrolled || !gamepad_config || !switchpair_config ||
+        memcmp(host_mac, gamepad_config->host_mac_switch, sizeof(host_mac)) != 0)
+        return false;
+#if defined(HOJA_GCU_R4K_HOST_MANUAL) && HOJA_GCU_R4K_HOST_MANUAL
+    console_hosts_s hosts;
+    const console_hosts_s *saved = console_hosts_load(&hosts) ? &hosts : NULL;
+#else
+    const console_hosts_s *saved = NULL;
+#endif
+    if (!console_hosts_legacy_wake_allowed(saved, gamepad_config->host_mac_switch,
+                                           switchpair_config->link_key, NULL, NULL))
         return false;
 
     // USB is absent in this path. Keep the radio off between voltage samples;

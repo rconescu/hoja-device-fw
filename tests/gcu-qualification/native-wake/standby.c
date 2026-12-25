@@ -10,11 +10,26 @@
 static jmp_buf reboot_jump;
 static uint32_t now_ms, home_at, home_until, power_at, usb_at;
 static bool has_bond, wake_ok, pmic_error, immediate_wake;
+static bool selected_host_allowed;
 static uint16_t sample_mv;
 static unsigned battery_samples, wake_attempts, boot_writes;
 static boot_memory_s next_boot;
 static i2c_inst_t bus;
 i2c_inst_t *i2c1 = &bus;
+static gamepadConfig_s gamepad = {{3, 3, 3, 3, 3, 3}};
+static switchpairConfig_s switchpair = {{4, 4, 4, 4, 4, 4, 4, 4,
+                                          4, 4, 4, 4, 4, 4, 4, 4}};
+gamepadConfig_s *gamepad_config = &gamepad;
+switchpairConfig_s *switchpair_config = &switchpair;
+bool console_hosts_load(console_hosts_s *out)
+{ out->selected = 0; return true; }
+bool console_hosts_legacy_wake_allowed(const console_hosts_s *hosts,
+                                       const uint8_t legacy_mac[6], const uint8_t legacy_key[16],
+                                       const uint8_t active_mac[6], const uint8_t active_key[16])
+{
+    assert((!hosts || hosts->selected == 0) && !active_mac && !active_key);
+    return selected_host_allowed && legacy_mac[0] == 3 && legacy_key[0] == 4;
+}
 
 void i2c_init(i2c_inst_t *b, uint32_t rate) { assert(b == i2c1 && rate == 100000); }
 void gpio_set_function(unsigned pin, unsigned fn) { assert((pin == 22 || pin == 23) && fn == GPIO_FUNC_I2C); }
@@ -56,6 +71,9 @@ static void reset_case(void)
 {
     now_ms = 0; home_at = home_until = power_at = usb_at = UINT32_MAX;
     has_bond = wake_ok = true; pmic_error = immediate_wake = false; sample_mv = 4200;
+    selected_host_allowed = true;
+    memset(gamepad.host_mac_switch, 3, sizeof(gamepad.host_mac_switch));
+    memset(switchpair.link_key, 4, sizeof(switchpair.link_key));
     battery_samples = wake_attempts = boot_writes = 0;
     memset(&next_boot, 0, sizeof(next_boot));
 }
@@ -64,6 +82,14 @@ int main(void)
 {
     reset_case();
     has_bond = false;
+    assert(!cb_hoja_standby() && !battery_samples && !wake_attempts);
+
+    reset_case();
+    gamepad.host_mac_switch[0] = 9; // Manufacturer pairing changed after admission.
+    assert(!cb_hoja_standby() && !battery_samples && !wake_attempts);
+
+    reset_case();
+    selected_host_allowed = false; // Manual route no longer targets this bond.
     assert(!cb_hoja_standby() && !battery_samples && !wake_attempts);
 
     reset_case();
