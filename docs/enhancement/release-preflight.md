@@ -2,6 +2,8 @@
 
 The source verifier [`gcu-release-preflight.py`](../../scripts/gcu-release-preflight.py) is read-only. It validates a versioned compatibility manifest for the GCU-R4K, exact RP2040 UF2 span and SHA-256, all three ESP32 flash segments and offsets, the 2,480-file standalone recovery kit, the private calibration archive and all nine active private configuration blocks. An optional `--device-readonly PAIR_NAME` checks the attached controller's two version reports and reads those nine blocks twice.
 
+The optional enhancement record ID 9 for face-button turbo is outside this v1 manifest and nine-block snapshot. A separate [source-level helper](../../scripts/gcu-turbo-settings.py) can privately back up, compare and explicitly restore its versioned `0xB3` settings after firmware implementing that extension is installed. It verifies the pinned kit reader and passes simulated interrupted-write tests. The current owner package does not contain this helper, and no turbo-enabled image is approved for installation. A future installer must include and verify ID 9 backup before offering such an image.
+
 The working compatibility manifest is owner-local at `GCU-R4K-Local/GCU-R4K-Enhancement/compatibility.json` and is ignored by Git. It names the exact installed `1798120004 / 0xB005` pair and original `1752900969 / 0xA02C` pair. Its private backup references and contents stay outside public repositories. From the project root, run:
 
 ```sh
