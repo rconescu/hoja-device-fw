@@ -1,0 +1,65 @@
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
+#include <assert.h>
+#include <stdio.h>
+
+#include "input/face_automation_policy.h"
+#include "input/face_sequence.h"
+#include "input/turbo.h"
+
+static mapper_input_s physical(uint8_t mask)
+{
+    mapper_input_s mapped = {0};
+    for (unsigned i = 0; i < 4; ++i) {
+        mapped.presses[i] = (mask & (1u << i)) != 0;
+        mapped.inputs[i] = mapped.presses[i] ? 0x0fff : 0;
+    }
+    mapped.presses[INPUT_CODE_HOME] = true;
+    return mapped;
+}
+
+static void check_mode(core_reportformat_t format, bool allowed)
+{
+    assert(face_automation_supported(format) == allowed);
+    turbo_profile_s turbo = {.face_mask = 1, .period_ms = 100, .duty_percent = 50};
+    turbo_state_s turbo_state;
+    turbo_reset(&turbo_state);
+    mapper_input_s mapped = physical(0);
+    turbo_apply(&turbo_state, &turbo, 1, allowed, 0, &mapped);
+    mapped = physical(1);
+    turbo_apply(&turbo_state, &turbo, 1, allowed, 1000, &mapped);
+    mapped = physical(1);
+    turbo_apply(&turbo_state, &turbo, 1, allowed, 51000, &mapped);
+    assert(mapped.presses[0] == !allowed);
+    assert(mapped.presses[INPUT_CODE_HOME]);
+
+    face_sequence_s sequence = {.trigger_mask = 0x09, .count = 1,
+                                .steps = {{.face_mask = 0x02, .duration_ms = 100}}};
+    face_sequence_state_s sequence_state;
+    face_sequence_reset(&sequence_state);
+    mapped = physical(0);
+    face_sequence_apply(&sequence_state, &sequence, 1, allowed, 0, &mapped);
+    mapped = physical(0x09);
+    face_sequence_apply(&sequence_state, &sequence, 1, allowed, 1000, &mapped);
+    assert(mapped.presses[0] == !allowed &&
+           mapped.presses[1] == allowed &&
+           mapped.presses[3] == !allowed);
+    assert(mapped.presses[INPUT_CODE_HOME]);
+}
+
+int main(void)
+{
+    check_mode(CORE_REPORTFORMAT_SWPRO, true);
+    check_mode(CORE_REPORTFORMAT_XINPUT, true);
+    check_mode(CORE_REPORTFORMAT_SLIPPI, true);
+    check_mode(CORE_REPORTFORMAT_GAMECUBE, true);
+    check_mode(CORE_REPORTFORMAT_SNES, true);
+    check_mode(CORE_REPORTFORMAT_SINPUT, true);
+    check_mode(CORE_REPORTFORMAT_N64, false);
+    check_mode(CORE_REPORTFORMAT_WII, false);
+    check_mode(CORE_REPORTFORMAT_UNDEFINED, false);
+    check_mode(CORE_REPORTFORMAT_MAX, false);
+    puts("PASS production face policy for all report formats");
+    return 0;
+}
