@@ -120,6 +120,25 @@ int main(void)
                                           db.hosts[1].host_mac, db.hosts[1].link_key, NULL));
     assert(console_hosts_match_connected(NULL, db.hosts[0].host_mac, db.hosts[0].link_key,
                                          db.hosts[0].host_mac, db.hosts[0].link_key, &connected));
+    assert(console_hosts_legacy_pair_write_allowed(&db, db.hosts[0].host_mac,
+                                                    db.hosts[0].host_mac, false));
+    assert(!console_hosts_legacy_pair_write_allowed(&db, db.hosts[0].host_mac,
+                                                     db.hosts[1].host_mac, false));
+    assert(!console_hosts_legacy_pair_write_allowed(&db, db.hosts[0].host_mac,
+                                                     unknown_mac, false));
+    assert(console_hosts_legacy_pair_write_allowed(&db, db.hosts[0].host_mac,
+                                                    unknown_mac, true));
+    assert(console_hosts_legacy_pair_write_allowed(NULL, db.hosts[0].host_mac,
+                                                    unknown_mac, false));
+    console_hosts_s invalid_db = db;
+    invalid_db.count = CONSOLE_HOSTS_MAX + 1;
+    assert(console_hosts_legacy_pair_write_allowed(&invalid_db, db.hosts[0].host_mac,
+                                                    unknown_mac, false));
+    uint8_t blank_mac[6] = {0};
+    assert(console_hosts_legacy_pair_write_allowed(&db, blank_mac,
+                                                    unknown_mac, false));
+    assert(!console_hosts_legacy_pair_write_allowed(&db, db.hosts[0].host_mac,
+                                                     blank_mac, true));
     console_hosts_s manual = db;
     manual.selected = 1;
     assert(console_hosts_plan_attempts(&manual, db.hosts[0].host_mac, db.hosts[0].link_key,
