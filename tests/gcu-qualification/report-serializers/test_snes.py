@@ -49,6 +49,16 @@ class ReportSerializerTests(unittest.TestCase):
     def test_n64_passthrough_encoder(self):
         self.check_encoder("n64")
 
+    def test_wii_input_adapter(self):
+        nwii = LIB / "external/NWII-LIB-HID"
+        self.check_encoder("wii", extra_flags=(
+            "-I", str(nwii / "include"),
+        ), extra_sources=(
+            str(nwii / "nwii_lib_aim.c"),
+            str(nwii / "nwii_lib_ir.c"),
+            str(LIB / "src/input/motion_gesture.c"),
+        ))
+
     def test_switch_packet(self):
         ns = LIB / "external/NS-LIB-HID"
         self.check_encoder("switch", extra_flags=("-Wno-unused-variable", "-Wno-unused-function",

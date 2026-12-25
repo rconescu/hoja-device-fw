@@ -19,9 +19,12 @@ and face/system button bytes produced by their vendor libraries. The test
 fixtures make no claim about physical transport timing or console acceptance.
 
 Run `python3 -m unittest discover -s tests/gcu-qualification/report-serializers -p 'test_*.py'`.
-Seven tests pass. The all-format policy test separately covers every declared
-mode. A seventh production N64 encoder case confirms its ordinary A, Z, Start,
-C-pad and neutral stick report with automation policy disabled; it does not
-exercise a Wii session. Wii report serialization, broader packet fields, and
-hardware latency remain open. This harness does not
-imply physical gameplay qualification.
+Eight tests pass. The all-format policy test separately covers every declared
+mode. The production N64 encoder case confirms its ordinary A, Z, Start,
+C-pad and neutral stick report with automation policy disabled. A new Wii
+case calls the production input adapter with the production aim, IR and
+gesture helpers: remote A/HOME/up, Nunchuk C and a stick value remain ordinary
+inputs, then release to neutral. It also confirms automation is disabled for
+the Wii format. This case stops before the NWII packet encoder and Bluetooth
+session; Wii packet serialization, broader packet fields and hardware latency
+remain open. This harness does not imply physical gameplay qualification.
