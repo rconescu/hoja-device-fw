@@ -54,6 +54,18 @@ class ReportSerializerTests(unittest.TestCase):
             "-I", str(tinyusb),
         ))
 
+    def test_slippi_encoder(self):
+        sdk = Path(os.environ.get("PICO_SDK_PATH", ROOT / ".git/research/pico-sdk-2.2.0"))
+        tinyusb = sdk / "lib/tinyusb/src"
+        if not (tinyusb / "tusb.h").is_file():
+            self.skipTest("Set PICO_SDK_PATH to a Pico SDK checkout with TinyUSB")
+        self.check_encoder("slippi", extra_flags=(
+            "-DCFG_TUSB_MCU=OPT_MCU_RP2040", "-DCFG_TUSB_OS=OPT_OS_NONE",
+            "-I", str(LIB / "external/HHL-TINYUSB-DRIVERS/include"),
+            "-I", str(LIB / "external/HOJA-LIB-DONGLE/include"),
+            "-I", str(tinyusb),
+        ))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -29,7 +29,11 @@ the policy and engines offline, but does not exercise full controller report
 serialization or physical timing.
 
 A separate sanitizer-backed harness now exercises the production SNES,
-GameCube and XInput report generators after the optional engines. It verifies
+GameCube, Slippi and XInput report generators after the optional engines. It verifies
 the serialized face fields and an unrelated button in each mode, including
 SNES's active-low format. See [report serializer tests](report-serializer-tests.md).
-The other report encoders and physical timing remain to be qualified.
+The four tests pass. Two subsequent isolated combined target builds with
+`SOURCE_DATE_EPOCH=1798120025` produced identical UF2 SHA-256
+`553ab753a689d95cdd8803973921f856d4c82d1fe4a2c4596fead0fccc3917f6`.
+The ELF uses 454,140 bytes of flash and 133,792 bytes of RAM. The other report
+encoders and physical timing remain to be qualified.
