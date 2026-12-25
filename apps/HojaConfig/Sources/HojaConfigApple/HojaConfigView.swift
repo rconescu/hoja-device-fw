@@ -28,6 +28,9 @@ public struct HojaConfigView: View {
     @State private var rgbCondition = 0
     @State private var rgbHex = "0080FF"
     @State private var confirmingRGBEdit = false
+    @State private var rgbSelectedRule: UInt8 = 0
+    @State private var confirmingRGBReplace = false
+    @State private var confirmingRGBDelete = false
     @State private var selectedHostChoice = -1
     @State private var confirmingHostSelection = false
     @State private var classificationSlot = 0
@@ -74,7 +77,7 @@ public struct HojaConfigView: View {
     private let rgbConditions: [(String, UInt32)] = [
         ("Always", 0), ("Connected", 1), ("Wireless", 2),
         ("Charging", 4), ("External power", 8), ("Low battery", 16),
-        ("Pairing", 32), ("Firmware update", 128),
+        ("Pairing", 32), ("Firmware update", 128), ("Radio fault", 256),
         ("Confirmed Switch 1", 512), ("Confirmed Switch 2", 1024),
     ]
 
@@ -455,7 +458,7 @@ public struct HojaConfigView: View {
                         exportingRGBBackup = true
                     } catch { readError = "RGB backup integrity check failed" }
                 }.disabled(client.rgbBackupData == nil)
-                Text("Append a background color rule. Player and notification LEDs keep manufacturer priority. Export a fresh private backup before each change.")
+                Text("Player and notification LEDs keep manufacturer priority. Export a fresh private backup before each change.")
                 Picker("Profile", selection: $rgbProfile) {
                     ForEach(0..<4, id: \.self) { index in
                         Text("Profile \(index + 1)").tag(index)
@@ -471,6 +474,22 @@ public struct HojaConfigView: View {
                     .disabled(client.state != .ready || client.rgbRules.count >= HojaRGBRules.maximum ||
                               rgbHex.count != 6 || UInt32(rgbHex, radix: 16) == nil ||
                               exportedRGBBackup == nil || exportedRGBBackup != client.rgbBackupData)
+                if !client.rgbRules.isEmpty {
+                    Picker("Existing rule", selection: $rgbSelectedRule) {
+                        ForEach(client.rgbRules, id: \.index) { item in
+                            Text("Rule \(item.index + 1)").tag(item.index)
+                        }
+                    }
+                    Button("Change selected rule color") { confirmingRGBReplace = true }
+                        .disabled(client.state != .ready ||
+                                  !client.rgbRules.contains(where: { $0.index == rgbSelectedRule }) ||
+                                  rgbHex.count != 6 || UInt32(rgbHex, radix: 16) == nil ||
+                                  exportedRGBBackup == nil || exportedRGBBackup != client.rgbBackupData)
+                    Button("Delete selected rule", role: .destructive) { confirmingRGBDelete = true }
+                        .disabled(client.state != .ready ||
+                                  !client.rgbRules.contains(where: { $0.index == rgbSelectedRule }) ||
+                                  exportedRGBBackup == nil || exportedRGBBackup != client.rgbBackupData)
+                }
             }
         }
         .frame(minWidth: 360, minHeight: 280)
@@ -616,6 +635,38 @@ public struct HojaConfigView: View {
             }
         } message: {
             Text("This adds one persistent background rule for profile \(rgbProfile + 1). The app requires an acknowledgement and two full readbacks. Keep the exported private backup.")
+        }
+        .confirmationDialog("Change the selected RGB rule's color?",
+                            isPresented: $confirmingRGBReplace) {
+            Button("Write and verify color") {
+                guard let backup = exportedRGBBackup,
+                      let item = client.rgbRules.first(where: { $0.index == rgbSelectedRule }),
+                      let color = UInt32(rgbHex, radix: 16), rgbHex.count == 6 else { return }
+                let old = item.rule
+                let changed = HojaRGBRule(whenAll: old.whenAll, whenNone: old.whenNone,
+                    rgb: color, group: old.group, priority: old.priority,
+                    profileMask: old.profileMask)
+                do {
+                    try client.replaceRGBRule(index: item.index, with: changed,
+                                              exportedBackup: backup)
+                    readError = nil
+                } catch { readError = "RGB color change could not start; read rules and check the private backup" }
+            }
+        } message: {
+            Text("Only the color changes. The rule's conditions, priority, LED group and profiles stay the same. The app checks the acknowledgement and two full readbacks.")
+        }
+        .confirmationDialog("Delete the selected RGB rule?",
+                            isPresented: $confirmingRGBDelete) {
+            Button("Delete and verify rule", role: .destructive) {
+                guard let backup = exportedRGBBackup,
+                      client.rgbRules.contains(where: { $0.index == rgbSelectedRule }) else { return }
+                do {
+                    try client.deleteRGBRule(index: rgbSelectedRule, exportedBackup: backup)
+                    readError = nil
+                } catch { readError = "RGB deletion could not start; read rules and check the private backup" }
+            }
+        } message: {
+            Text("Later rules shift up one position. The app checks the acknowledgement and two full readbacks. Keep the exported private backup.")
         }
         .confirmationDialog("Change the next console connection?",
                             isPresented: $confirmingHostSelection) {

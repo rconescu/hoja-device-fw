@@ -77,4 +77,46 @@ final class RGBRulesTests: XCTestCase {
         XCTAssertEqual(edit.phase, .complete)
         XCTAssertThrowsError(try edit.acceptReadback(first: [rule], second: [rule]))
     }
+
+    func testReplaceAndDeleteNeedExactBackupAndCompleteReadback() throws {
+        let first = HojaRGBRule(whenAll: 1, whenNone: 0, rgb: 0x102030,
+                                group: 0xff, priority: 3, profileMask: 1)
+        let second = HojaRGBRule(whenAll: 4, whenNone: 1, rgb: 0x405060,
+                                 group: 2, priority: 7, profileMask: 2)
+        let changed = HojaRGBRule(whenAll: first.whenAll, whenNone: first.whenNone,
+                                  rgb: 0xabcdef, group: first.group,
+                                  priority: first.priority, profileMask: first.profileMask)
+        let backup = try HojaRGBBackup.encode(rp2040: 1798120022, esp32: 0xB005,
+                                              rules: [first, second])
+        XCTAssertThrowsError(try HojaRGBEdit(replacing: 2, with: changed,
+                                              current: [first, second], backup: backup,
+                                              rp2040: 1798120022, esp32: 0xB005))
+        XCTAssertThrowsError(try HojaRGBEdit(deleting: 0, current: [first], backup: backup,
+                                              rp2040: 1798120022, esp32: 0xB005))
+        var replace = try HojaRGBEdit(replacing: 0, with: changed,
+                                      current: [first, second], backup: backup,
+                                      rp2040: 1798120022, esp32: 0xB005)
+        XCTAssertEqual(try replace.writeRequest(), try HojaRGBRules.put(index: 0, rule: changed))
+        try replace.acceptAck(Data([0xB4, 1, 2, 0, 0]))
+        XCTAssertThrowsError(try replace.acceptReadback(first: [changed, second],
+                                                        second: [first, second]))
+        try replace.acceptReadback(first: [changed, second], second: [changed, second])
+        XCTAssertEqual(replace.phase, .complete)
+
+        var remove = try HojaRGBEdit(deleting: 0, current: [first, second], backup: backup,
+                                     rp2040: 1798120022, esp32: 0xB005)
+        XCTAssertEqual(try remove.writeRequest(), try HojaRGBRules.delete(index: 0))
+        XCTAssertThrowsError(try remove.acceptAck(Data([0xB4, 1, 2, 0, 0])))
+        try remove.acceptAck(Data([0xB4, 1, 3, 0, 0]))
+        try remove.acceptReadback(first: [second], second: [second])
+        XCTAssertEqual(remove.phase, .complete)
+
+        let lastBackup = try HojaRGBBackup.encode(rp2040: 1798120022, esp32: 0xB005,
+                                                  rules: [first])
+        var removeLast = try HojaRGBEdit(deleting: 0, current: [first], backup: lastBackup,
+                                         rp2040: 1798120022, esp32: 0xB005)
+        try removeLast.acceptAck(Data([0xB4, 1, 3, 0, 0]))
+        try removeLast.acceptReadback(first: [], second: [])
+        XCTAssertEqual(removeLast.expected, [])
+    }
 }

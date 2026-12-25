@@ -152,33 +152,68 @@ public enum HojaRGBBackup {
     }
 }
 
-// A single append-only rule edit. The app must have exported this exact
-// twice-read rule set first; it then checks the ACK and repeats the full read.
+// A single guarded rule edit. The app must have exported this exact twice-read
+// rule set first; it then checks the ACK and repeats the full read.
 public struct HojaRGBEdit {
     public enum Phase: Equatable { case awaitingAck, awaitingReadback, complete }
 
     public private(set) var phase: Phase = .awaitingAck
     public let index: UInt8
     public let expected: [HojaRGBRule]
+    public let operation: UInt8
+
+    private static func checkBackup(_ backup: Data, current: [HojaRGBRule],
+                                    rp2040: UInt32, esp32: UInt16) throws {
+        let saved = try HojaRGBBackup.decode(backup)
+        guard saved.rp2040 == rp2040, saved.esp32 == esp32,
+              saved.rules == current else { throw HojaProtocolError.invalidState }
+    }
 
     public init(appending rule: HojaRGBRule, current: [HojaRGBRule], backup: Data,
                 rp2040: UInt32, esp32: UInt16) throws {
-        let saved = try HojaRGBBackup.decode(backup)
-        guard saved.rp2040 == rp2040, saved.esp32 == esp32,
-              saved.rules == current, current.count < HojaRGBRules.maximum,
+        try Self.checkBackup(backup, current: current, rp2040: rp2040, esp32: esp32)
+        guard current.count < HojaRGBRules.maximum,
               rule.isValid else { throw HojaProtocolError.invalidState }
         index = UInt8(current.count)
         expected = current + [rule]
+        operation = 2
+    }
+
+    public init(replacing index: UInt8, with rule: HojaRGBRule,
+                current: [HojaRGBRule], backup: Data,
+                rp2040: UInt32, esp32: UInt16) throws {
+        try Self.checkBackup(backup, current: current, rp2040: rp2040, esp32: esp32)
+        guard Int(index) < current.count, rule.isValid else {
+            throw HojaProtocolError.invalidState
+        }
+        self.index = index
+        var changed = current
+        changed[Int(index)] = rule
+        expected = changed
+        operation = 2
+    }
+
+    public init(deleting index: UInt8, current: [HojaRGBRule], backup: Data,
+                rp2040: UInt32, esp32: UInt16) throws {
+        try Self.checkBackup(backup, current: current, rp2040: rp2040, esp32: esp32)
+        guard Int(index) < current.count else { throw HojaProtocolError.invalidState }
+        self.index = index
+        var changed = current
+        changed.remove(at: Int(index))
+        expected = changed
+        operation = 3
     }
 
     public func writeRequest() throws -> Data {
         guard phase == .awaitingAck else { throw HojaProtocolError.invalidState }
-        return try HojaRGBRules.put(index: index, rule: expected[Int(index)])
+        return operation == 2 ?
+            try HojaRGBRules.put(index: index, rule: expected[Int(index)]) :
+            try HojaRGBRules.delete(index: index)
     }
 
     public mutating func acceptAck(_ packet: Data) throws {
         guard phase == .awaitingAck else { throw HojaProtocolError.invalidState }
-        _ = try HojaRGBCommandResult.decode(packet, operation: 2, index: index)
+        _ = try HojaRGBCommandResult.decode(packet, operation: operation, index: index)
         phase = .awaitingReadback
     }
 

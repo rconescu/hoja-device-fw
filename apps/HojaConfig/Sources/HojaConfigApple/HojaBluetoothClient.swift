@@ -845,16 +845,42 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         try requestRGB(.max)
     }
 
-    public func appendRGBRule(_ rule: HojaRGBRule, exportedBackup: Data) throws {
+    private func rgbEditPair(exportedBackup: Data) throws -> HojaFirmwarePair {
         guard state == .ready, let pair = firmwarePair,
               exportedBackup == rgbBackupData,
               reader == nil, identityReader == nil, backupIndex == nil,
               requestedHostIndex == nil, requestedProfileIndex == nil, restore == nil, profileSnapshot == nil, profileRestore == nil,
               diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil, faceSequenceTimer == nil,
               rgbEdit == nil else { throw HojaProtocolError.invalidState }
+        return pair
+    }
+
+    public func appendRGBRule(_ rule: HojaRGBRule, exportedBackup: Data) throws {
+        let pair = try rgbEditPair(exportedBackup: exportedBackup)
         let edit = try HojaRGBEdit(appending: rule, current: rgbRules.map(\.rule),
                                    backup: exportedBackup, rp2040: pair.rp2040,
                                    esp32: pair.esp32)
+        try beginRGBEdit(edit)
+    }
+
+    public func replaceRGBRule(index: UInt8, with rule: HojaRGBRule,
+                               exportedBackup: Data) throws {
+        let pair = try rgbEditPair(exportedBackup: exportedBackup)
+        let edit = try HojaRGBEdit(replacing: index, with: rule,
+                                   current: rgbRules.map(\.rule), backup: exportedBackup,
+                                   rp2040: pair.rp2040, esp32: pair.esp32)
+        try beginRGBEdit(edit)
+    }
+
+    public func deleteRGBRule(index: UInt8, exportedBackup: Data) throws {
+        let pair = try rgbEditPair(exportedBackup: exportedBackup)
+        let edit = try HojaRGBEdit(deleting: index, current: rgbRules.map(\.rule),
+                                   backup: exportedBackup, rp2040: pair.rp2040,
+                                   esp32: pair.esp32)
+        try beginRGBEdit(edit)
+    }
+
+    private func beginRGBEdit(_ edit: HojaRGBEdit) throws {
         try send(HojaWrite.webPacket(edit.writeRequest()))
         rgbEdit = edit
         rgbReadStatus = "Saving RGB rule; waiting for controller acknowledgement"
@@ -897,10 +923,10 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
             }
             rgbEdit = nil
             rgbFirstRules = []
-            guard !rgbRules.isEmpty else { return }
+            guard editCompleted else { return }
         }
         rgbFirstRules = []
-        rgbReadStatus = editCompleted ? "RGB rule saved and verified twice" :
+        rgbReadStatus = editCompleted ? "RGB change saved and verified twice" :
             rgbRules.isEmpty ? "No custom RGB rules" :
             "Verified \(rgbRules.count) custom RGB rules twice"
         if let pair = firmwarePair {
