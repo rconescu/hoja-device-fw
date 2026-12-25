@@ -147,24 +147,33 @@ def verify_manifest(root, manifest):
     return kit_files
 
 
-def device_readonly(root, manifest, pair_name):
+def read_device_snapshot(root, manifest, pair_name):
     pair = next((p for p in manifest["pairs"] if p["name"] == pair_name), None)
     require(pair is not None, "Unknown pair")
+    stock = (pair["rp2040"]["version"] == 1752900969 and
+             pair["esp32"]["version"] == "0xA02C")
+    name = b"GCU-R4K" if stock else b"GCU 1"
     kit = safe_path(root, manifest["recovery"]["directory"])
     sys.path.insert(0, str(kit / "tools"))
     from calibration import READ_CONFIG, READ_STATIC, StockUSB, read_block
-    with StockUSB(("GCU 1",)) as pad:
+    with StockUSB((name.decode("ascii"),)) as pad:
         identity = read_block(pad, READ_STATIC, 0, 802)
         version = int.from_bytes(identity[704:708], "little")
-        radio = int.from_bytes(read_block(pad, READ_STATIC, 6, 63)[25:27], "little")
-        require(identity[:16].split(b"\0", 1)[0] == b"GCU 1" and
+        radio_data = read_block(pad, READ_STATIC, 6, 5 if stock else 63)
+        radio = int.from_bytes(radio_data[:2] if stock else radio_data[25:27], "little")
+        require(identity[:16].split(b"\0", 1)[0] == name and
                 version == pair["rp2040"]["version"] and
                 radio == int(pair["esp32"]["version"], 16),
                 "Attached controller firmware does not match the selected pair")
         first = [read_block(pad, READ_CONFIG, i, size) for i, size in enumerate(CONFIG_SIZES)]
         second = [read_block(pad, READ_CONFIG, i, size) for i, size in enumerate(CONFIG_SIZES)]
         require(first == second, "Configuration changed during read-only preflight")
-    print(f"Read-only device check: GCU 1, RP2040 {version}, ESP32 0x{radio:04X}; "
+    return version, radio, first
+
+
+def device_readonly(root, manifest, pair_name):
+    version, radio, _ = read_device_snapshot(root, manifest, pair_name)
+    print(f"Read-only device check: GCU-R4K hardware, RP2040 {version}, ESP32 0x{radio:04X}; "
           "nine active configuration blocks read consistently. No device write requested.")
 
 
