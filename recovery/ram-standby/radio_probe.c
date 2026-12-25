@@ -1,4 +1,7 @@
 #include "radio_probe.h"
+#if GCU_STANDBY_HCI_CLASSIC_FEATURES
+#include "classic_caps.h"
+#endif
 
 #include <stdio.h>
 #include <string.h>
@@ -904,7 +907,18 @@ static void probe_controller(probe_t *probe, uint32_t session_seed, radio_probe_
     {
         // Read-only standard HCI queries. Raw results must be interpreted
         // against the controller spec; they cannot prove the private ROM hooks.
+#if GCU_STANDBY_HCI_CLASSIC_FEATURES
+        bool commands_ok = print_result(probe, HCI_READ_LOCAL_SUPPORTED_COMMANDS);
+        gcu_classic_commands_s commands = {0};
+        commands_ok = commands_ok &&
+                      gcu_classic_parse_commands(probe->result, probe->result_size, &commands);
+        printf("GCU-HCI classic_commands_valid=%u truncated_page=%u cancel=%u csb_tx=%u csb_rx=%u sync_train_tx=%u sync_train_rx=%u\n",
+               commands_ok, commands.truncated_page, commands.truncated_page_cancel,
+               commands.csb_transmit, commands.csb_receive,
+               commands.start_sync_train, commands.receive_sync_train);
+#else
         print_result(probe, HCI_READ_LOCAL_SUPPORTED_COMMANDS);
+#endif
         print_result(probe, HCI_READ_LOCAL_SUPPORTED_FEATURES);
         const uint8_t page_zero = 0;
         int status = command(probe, HCI_READ_LOCAL_EXTENDED_FEATURES, &page_zero, 1);
@@ -912,6 +926,28 @@ static void probe_controller(probe_t *probe, uint32_t session_seed, radio_probe_
         for (uint8_t i = 0; i < probe->result_size; ++i)
             printf("%02x", (unsigned)probe->result[i]);
         puts("");
+#if GCU_STANDBY_HCI_CLASSIC_FEATURES
+        // Page 2 reports Connectionless Broadcast capabilities. Page 0 alone
+        // cannot say whether the radio exposes those standard operations.
+        if (status == HCI_STATUS_OK && probe->result_size == 10 &&
+            probe->result[0] == 0 && probe->result[1] >= 2)
+        {
+            const uint8_t page_two = 2;
+            status = command(probe, HCI_READ_LOCAL_EXTENDED_FEATURES, &page_two, 1);
+            printf("GCU-HCI extended_page2_status=%d data=", status);
+            for (uint8_t i = 0; i < probe->result_size; ++i)
+                printf("%02x", (unsigned)probe->result[i]);
+            puts("");
+            gcu_classic_page2_s features = {0};
+            const bool valid = status == HCI_STATUS_OK &&
+                               gcu_classic_parse_page2(probe->result, probe->result_size, &features);
+            printf("GCU-HCI classic_page2_valid=%u csb_master=%u csb_slave=%u sync_train_master=%u sync_scan_slave=%u\n",
+                   valid, features.csb_master, features.csb_slave,
+                   features.sync_train_master, features.sync_scan_slave);
+        }
+        else
+            puts("GCU-HCI classic_page2_valid=0 reason=not_advertised_or_incomplete");
+#endif
         return;
     }
 #if GCU_NS2_WAKE
