@@ -119,6 +119,19 @@ int main(void)
                                               db.hosts[0].link_key, NULL, NULL));
     assert(console_hosts_legacy_wake_allowed(&db, db.hosts[0].host_mac,
                                               db.hosts[0].link_key, NULL, NULL));
+    console_hosts_s automatic = db;
+    automatic.hosts[0].wake = CONSOLE_WAKE_NONE;
+    assert(!console_hosts_legacy_wake_allowed(&automatic, db.hosts[0].host_mac,
+                                               db.hosts[0].link_key, NULL, NULL));
+    automatic.hosts[0].console_type = CONSOLE_TYPE_SWITCH_1;
+    automatic.hosts[0].wake = CONSOLE_WAKE_SWITCH_1;
+    assert(!console_hosts_legacy_wake_allowed(&automatic, db.hosts[0].host_mac,
+                                               db.hosts[0].link_key, NULL, NULL));
+    automatic.hosts[0].console_type = CONSOLE_TYPE_UNKNOWN;
+    automatic.hosts[0].wake = CONSOLE_WAKE_NONE;
+    automatic.hosts[0].confirmation = CONSOLE_CONFIRM_NONE;
+    assert(console_hosts_legacy_wake_allowed(&automatic, db.hosts[0].host_mac,
+                                              db.hosts[0].link_key, NULL, NULL));
     assert(console_hosts_legacy_wake_allowed(&db, db.hosts[0].host_mac,
                                               db.hosts[0].link_key, db.hosts[0].host_mac,
                                               db.hosts[0].link_key));
