@@ -2,6 +2,7 @@
 // FLOSS submodule. Keeps GCU-specific tests out of the upstream checkout.
 #include <string.h>
 #include "test_common.h"
+#include "floss/floss_buf.h"
 #include "hal/record_hal.h"
 #include "utilities/console_hosts.h"
 
@@ -48,6 +49,12 @@ static bool ready(void *unused)
 {
     (void)unused;
     return floss_hci_ready();
+}
+
+static bool send_ready(void *unused)
+{
+    (void)unused;
+    return floss_hid_can_send_now();
 }
 
 static void start(floss_transport_t *transport)
@@ -169,10 +176,36 @@ TEST(inbound_host_during_outbound_page_reports_actual_peer)
     floss_tc_assert_sim_clean();
 }
 
+TEST(shared_buffer_exhaustion_after_send_preflight)
+{
+    start(floss_tc_sim_init(NULL));
+    floss_sim_chan_t *control, *interrupt;
+    (void)floss_tc_hid_session(&control, &interrupt);
+    ASSERT_TRUE(floss_sim_pump_until(send_ready, NULL, 500));
+
+    floss_buf_t *held[256];
+    unsigned n = 0;
+    while (n < sizeof held / sizeof held[0] &&
+           (held[n] = floss_buf_alloc()) != NULL)
+        ++n;
+    ASSERT_TRUE(n > 0);
+    ASSERT_EQ(floss_buf_free_count(), 0);
+    const uint8_t input[] = {0x12, 0x34};
+    ASSERT_TRUE(floss_hid_can_send_now());
+    ASSERT_EQ(floss_hid_send_input_now(1, input, sizeof input), FLOSS_ERR_BUSY);
+    for (unsigned i = 0; i < n; ++i)
+        floss_buf_free(held[i]);
+    ASSERT_TRUE(floss_hid_can_send_now());
+    ASSERT_EQ(floss_hid_send_input_now(1, input, sizeof input), FLOSS_OK);
+    floss_sim_pump(20);
+    floss_tc_assert_sim_clean();
+}
+
 static const floss_test_case_t tests[] = {
     TEST_CASE(cancel_first_page_before_calling_second_host),
     TEST_CASE(cancel_absent_host_then_connect_saved_host),
     TEST_CASE(inbound_host_during_outbound_page_reports_actual_peer),
+    TEST_CASE(shared_buffer_exhaustion_after_send_preflight),
 };
 
 FLOSS_TEST_MAIN("gcu_host_sweep", tests)
