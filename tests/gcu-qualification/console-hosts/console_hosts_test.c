@@ -105,7 +105,8 @@ int main(void)
     assert(!console_hosts_remember_classic(mac, key, 0));
     stored_len = 0;
     assert(console_hosts_remember_classic(mac, key, 0));
-    assert(console_hosts_load(&loaded) && loaded.count == 1 && loaded.selected == 0);
+    assert(console_hosts_load(&loaded) && loaded.count == 1 &&
+           loaded.selected == CONSOLE_HOSTS_AUTO);
     assert(loaded.hosts[0].console_type == CONSOLE_TYPE_UNKNOWN &&
            loaded.hosts[0].wake == CONSOLE_WAKE_NONE &&
            loaded.hosts[0].confirmation == CONSOLE_CONFIRM_NONE);
@@ -116,6 +117,10 @@ int main(void)
     assert(!console_hosts_confirm(mac, CONSOLE_TYPE_SWITCH_1, CONSOLE_CONFIRM_OWNER,
                                   CONSOLE_WAKE_SWITCH_2));
     assert(!console_hosts_select(1));
+    assert(console_hosts_select(CONSOLE_HOSTS_AUTO));
+    assert(console_hosts_select(0));
+    assert(console_hosts_remember_classic(mac, key, 0));
+    assert(console_hosts_load(&loaded) && loaded.selected == 0);
     assert(console_hosts_select(CONSOLE_HOSTS_AUTO));
     assert(console_hosts_confirm(mac, CONSOLE_TYPE_SWITCH_2, CONSOLE_CONFIRM_OWNER,
                                  CONSOLE_WAKE_SWITCH_2));
