@@ -4,14 +4,57 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+#include <pthread.h>
+#include <stdatomic.h>
 
 #include "devices/animations/rgb_rules.h"
+#include "devices/animations/rgb_rules_config.h"
 #include "hal/record_hal.h"
+#include "usb/webusb.h"
 
 static uint8_t stored[RECORD_HAL_PAYLOAD_MAX_LEN];
 static uint32_t stored_len;
 static unsigned writes;
 static bool fail_write;
+static uint8_t response[64];
+static uint16_t response_len;
+static pthread_mutex_t response_lock = PTHREAD_MUTEX_INITIALIZER;
+static atomic_bool producer_done;
+
+const webusb_sink_s *webusb_get_sink(void) { return NULL; }
+void webusb_send_bulk(const uint8_t *data, uint16_t size)
+{
+    assert(size <= sizeof(response));
+    assert(pthread_mutex_lock(&response_lock) == 0);
+    memcpy(response, data, size);
+    response_len = size;
+    assert(pthread_mutex_unlock(&response_lock) == 0);
+}
+
+static void *produce_config(void *unused)
+{
+    (void)unused;
+    uint8_t put[] = {RGB_RULES_CONFIG_ID, 1, RGB_RULES_CONFIG_PUT, 0,
+                     RGB_RULE_CONTEXT_CONNECTED, 0, 0, 0, 0, 0, 0, 0,
+                     0x30, 0x20, 0x10, 0, RGB_RULE_ALL_GROUPS, 1, 1, 0};
+    for (unsigned i = 0; i < 20000; ++i)
+    {
+        put[17] = (uint8_t)(i & 1u);
+        rgb_rules_config_command(put, sizeof(put));
+    }
+    atomic_store_explicit(&producer_done, true, memory_order_release);
+    return NULL;
+}
+
+static void *consume_config(void *unused)
+{
+    (void)unused;
+    while (!atomic_load_explicit(&producer_done, memory_order_acquire))
+        rgb_rules_config_task();
+    for (unsigned i = 0; i < 10; ++i)
+        rgb_rules_config_task();
+    return NULL;
+}
 
 const uint8_t *record_hal_find(uint16_t id, uint32_t *size)
 {
@@ -107,10 +150,76 @@ int main(void)
     fail_write = false;
     assert(rgb_rules_load(&loaded) && loaded.rules[0].priority == 1);
 
+    uint8_t header[] = {RGB_RULES_CONFIG_ID, 1, RGB_RULES_CONFIG_HEADER};
+    rgb_rules_config_command(header, sizeof(header));
+    assert(response_len == 0); // All extension replies run on the settings task.
+    assert(rgb_rules_config_task() && response_len == 5 && response[4] == 6);
+    uint8_t read[] = {RGB_RULES_CONFIG_ID, 1, RGB_RULES_CONFIG_RULE, 0};
+    rgb_rules_config_command(read, sizeof(read));
+    assert(rgb_rules_config_task() && response_len == 21 && response[4] == 0);
+    assert(response[13] == 0x30 && response[14] == 0x20 && response[15] == 0x10);
+    uint8_t put[] = {RGB_RULES_CONFIG_ID, 1, RGB_RULES_CONFIG_PUT, 0,
+                     RGB_RULE_CONTEXT_CONNECTED, 0, 0, 0, 0, 0, 0, 0,
+                     0x30, 0x20, 0x10, 0, RGB_RULE_ALL_GROUPS, 5, 1, 0};
+    unsigned before = writes;
+    rgb_rules_config_command(put, sizeof(put));
+    assert(writes == before);
+    rgb_rules_config_command(put, sizeof(put));
+    assert(response[3] == 2); // Busy request cannot replace queued rule.
+    assert(rgb_rules_config_task() && response[3] == 0 && writes == before + 1);
+    assert(rgb_rules_load(&loaded) && loaded.rules[0].priority == 5);
+    put[17] = 6;
+    fail_write = true;
+    rgb_rules_config_command(put, sizeof(put));
+    assert(rgb_rules_config_task() && response[3] == 3);
+    fail_write = false;
+    assert(rgb_rules_load(&loaded) && loaded.rules[0].priority == 5);
+    uint8_t clear[] = {RGB_RULES_CONFIG_ID, 1, RGB_RULES_CONFIG_CLEAR};
+    rgb_rules_config_command(clear, sizeof(clear));
+    rgb_rules_config_fail_pending();
+    assert(response[3] == 3 && !rgb_rules_config_task());
+    rgb_rules_config_command(clear, sizeof(clear));
+    assert(rgb_rules_config_task() && response[3] == 0);
+    assert(rgb_rules_load(&loaded) && loaded.count == 0);
+    assert(!rgb_rules_any_active());
+    put[18] = 0; // A rule with no profile is rejected before a write.
+    before = writes;
+    rgb_rules_config_command(put, sizeof(put));
+    assert(response[3] == 1 && writes == before);
+    put[18] = 1;
+    for (uint8_t index = 0; index < RGB_RULES_MAX; ++index)
+    {
+        put[3] = index;
+        put[17] = index;
+        rgb_rules_config_command(put, sizeof(put));
+        assert(rgb_rules_config_task() && response[3] == 0);
+    }
+    rgb_rules_config_command(header, sizeof(header));
+    assert(rgb_rules_config_task() && response[4] == RGB_RULES_MAX);
+    put[3] = RGB_RULES_MAX;
+    rgb_rules_config_command(put, sizeof(put));
+    assert(response[3] == 1); // Fixed capacity cannot overflow.
+    uint8_t del[] = {RGB_RULES_CONFIG_ID, 1, RGB_RULES_CONFIG_DELETE, 0};
+    rgb_rules_config_command(del, sizeof(del));
+    assert(rgb_rules_config_task() && response[3] == 0);
+    assert(rgb_rules_load(&loaded) && loaded.count == RGB_RULES_MAX - 1u &&
+           loaded.rules[0].priority == 1);
+
     stored[4] = 2; // Future version: preserve bytes, disable rules on init.
     assert(!rgb_rules_load(&unchanged) && unchanged.count == 99);
     rgb_rules_init();
     assert(!rgb_rules_any_active());
+    rgb_rules_config_command(header, sizeof(header));
+    assert(rgb_rules_config_task() && response[3] == 3);
+    rgb_rules_config_command(clear, sizeof(clear));
+    assert(rgb_rules_config_task() && response[3] == 0);
+    pthread_t producer, consumer;
+    assert(pthread_create(&producer, NULL, produce_config, NULL) == 0);
+    assert(pthread_create(&consumer, NULL, consume_config, NULL) == 0);
+    assert(pthread_join(producer, NULL) == 0);
+    assert(pthread_join(consumer, NULL) == 0);
+    assert(rgb_rules_load(&loaded) && loaded.count == 1 &&
+           loaded.rules[0].profile_mask == 1);
     stored[4] = 1;
     --stored_len;
     assert(!rgb_rules_load(&unchanged) && unchanged.count == 99);

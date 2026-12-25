@@ -12,6 +12,9 @@
 #include "utilities/settings.h"
 #include "utilities/profiles.h"
 #include "utilities/boot.h"
+#if defined(HOJA_GCU_R4K_RGB_RULES) && HOJA_GCU_R4K_RGB_RULES
+#include "devices/animations/rgb_rules.h"
+#endif
 #if defined(HOJA_GCU_R4K_TURBO) && HOJA_GCU_R4K_TURBO
 #include "input/turbo_runtime.h"
 #endif
@@ -212,6 +215,9 @@ int main(int argc, char **argv)
     input_static.input_info[INPUT_CODE_LT_ANALOG].input_type = MAPPER_INPUT_TYPE_HOVER;
     input_static.input_info[INPUT_CODE_RT_ANALOG].input_type = MAPPER_INPUT_TYPE_HOVER;
     settings_init();
+#if defined(HOJA_GCU_R4K_RGB_RULES) && HOJA_GCU_R4K_RGB_RULES
+    rgb_rules_init();
+#endif
 #if defined(HOJA_GCU_R4K_TURBO) && HOJA_GCU_R4K_TURBO
     turbo_runtime_init();
 #endif

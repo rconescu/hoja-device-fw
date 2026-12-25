@@ -121,6 +121,16 @@ public struct HojaConfigView: View {
                     Text("Profile \(index + 1): \(setting.faceMask == 0 ? "off" : "face mask \(setting.faceMask), \(setting.periodMs) ms")")
                 }
             }
+            Section("Custom RGB") {
+                Button("Read RGB rules") {
+                    do { try client.readRGBRules(); readError = nil }
+                    catch { readError = "RGB rule request could not be sent" }
+                }.disabled(client.state != .ready)
+                if let status = client.rgbReadStatus { Text(status) }
+                ForEach(client.rgbRules, id: \.index) { item in
+                    Text("Rule \(item.index + 1): #\(String(format: "%06X", item.rule.rgb)), priority \(item.rule.priority), profiles \(item.rule.profileMask)")
+                }
+            }
         }
         .frame(minWidth: 360, minHeight: 280)
         .fileExporter(isPresented: $exportingBackup, document: backupDocument,
