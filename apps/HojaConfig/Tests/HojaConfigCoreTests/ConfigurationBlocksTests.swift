@@ -3,6 +3,25 @@ import XCTest
 @testable import HojaConfigCore
 
 final class ConfigurationBlocksTests: XCTestCase {
+    func testStaticFirmwareIdentityUsesSameStrictChunks() throws {
+        var device = Data(repeating: 0, count: 802)
+        device.replaceSubrange(0..<5, with: Data("GCU 1".utf8))
+        device.replaceSubrange(704..<708, with: Data([0x56, 0x22, 0x2d, 0x6b]))
+        var radio = Data(repeating: 0, count: 63)
+        radio.replaceSubrange(0..<9, with: Data("ESP32 HCI".utf8))
+        radio.replaceSubrange(25..<27, with: Data([0x05, 0xb0]))
+        XCTAssertEqual(try HojaFirmwarePair.decode(device: device, bluetooth: radio).esp32,
+                       0xB005)
+        var reader = HojaStaticBlockReader(block: .bluetooth)
+        XCTAssertEqual(HojaStaticBlock.bluetooth.readRequest, Data([0x03, 6]))
+        XCTAssertNil(try reader.accept(Data([0x03, 6, 32, 0]) + radio.prefix(32)))
+        XCTAssertNil(try reader.accept(Data([0x03, 6, 31, 1]) + radio.suffix(31)))
+        XCTAssertEqual(try reader.accept(Data([0x03, 6, 0, 0xff])), radio)
+        XCTAssertThrowsError(try reader.accept(Data([0x03, 6, 0, 0xff])))
+        var invalid = radio
+        invalid[0] = 0
+        XCTAssertThrowsError(try HojaFirmwarePair.decode(device: device, bluetooth: invalid))
+    }
     func testEveryManufacturerBlockRoundTrips() throws {
         for block in HojaConfigBlock.allCases {
             let original = Data((0..<block.byteCount).map { UInt8($0 & 0xff) })

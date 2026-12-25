@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 public enum HojaRGBRules {
@@ -9,6 +10,15 @@ public enum HojaRGBRules {
         guard index < maximum else { throw HojaProtocolError.invalidLength }
         return Data([id, version, 1, index])
     }
+    public static func put(index: UInt8, rule: HojaRGBRule) throws -> Data {
+        guard index < maximum else { throw HojaProtocolError.invalidLength }
+        return Data([id, version, 2, index]) + (try rule.wireData())
+    }
+    public static func delete(index: UInt8) throws -> Data {
+        guard index < maximum else { throw HojaProtocolError.invalidLength }
+        return Data([id, version, 3, index])
+    }
+    public static func clear() -> Data { Data([id, version, 4]) }
 }
 
 public struct HojaRGBRule: Equatable, Sendable {
@@ -35,6 +45,30 @@ public struct HojaRGBRule: Equatable, Sendable {
             rgb <= 0xffffff && (group == 0xff || group < 32) &&
             profileMask != 0 && profileMask & 0xf0 == 0
     }
+
+    public func wireData() throws -> Data {
+        guard isValid else { throw HojaProtocolError.invalidLength }
+        var bytes = Data()
+        for field in [whenAll, whenNone, rgb] {
+            for shift in stride(from: 0, through: 24, by: 8) {
+                bytes.append(UInt8(truncatingIfNeeded: field >> shift))
+            }
+        }
+        bytes.append(contentsOf: [group, priority, profileMask, 0])
+        return bytes
+    }
+
+    public static func fromWire(_ bytes: Data) throws -> Self {
+        guard bytes.count == 16, bytes[15] == 0 else { throw HojaProtocolError.invalidLength }
+        func word(_ at: Int) -> UInt32 {
+            UInt32(bytes[at]) | UInt32(bytes[at + 1]) << 8 |
+                UInt32(bytes[at + 2]) << 16 | UInt32(bytes[at + 3]) << 24
+        }
+        let rule = Self(whenAll: word(0), whenNone: word(4), rgb: word(8),
+                        group: bytes[12], priority: bytes[13], profileMask: bytes[14])
+        guard rule.isValid else { throw HojaProtocolError.invalidLength }
+        return rule
+    }
 }
 
 public struct HojaRGBRuleHeader: Equatable, Sendable {
@@ -60,15 +94,60 @@ public struct HojaRGBRuleReply: Equatable, Sendable {
               packet[3] == 0, packet[4] == index else {
             throw HojaProtocolError.invalidLength
         }
-        func word(_ at: Int) -> UInt32 {
-            UInt32(packet[at]) | UInt32(packet[at + 1]) << 8 |
-                UInt32(packet[at + 2]) << 16 | UInt32(packet[at + 3]) << 24
+        return Self(index: index, rule: try HojaRGBRule.fromWire(Data(packet[5..<21])))
+    }
+}
+
+public struct HojaRGBCommandResult: Equatable, Sendable {
+    public let operation: UInt8
+    public let index: UInt8
+
+    public static func decode(_ packet: Data, operation: UInt8, index: UInt8) throws -> Self {
+        guard (2...4).contains(operation), packet == Data([HojaRGBRules.id,
+              HojaRGBRules.version, operation, 0, index]) else {
+            throw HojaProtocolError.invalidState
         }
-        guard packet[20] == 0 else { throw HojaProtocolError.invalidLength }
-        let rule = HojaRGBRule(whenAll: word(5), whenNone: word(9),
-                               rgb: word(13), group: packet[17],
-                               priority: packet[18], profileMask: packet[19])
-        guard rule.isValid else { throw HojaProtocolError.invalidLength }
-        return Self(index: index, rule: rule)
+        return Self(operation: operation, index: index)
+    }
+}
+
+// Exact .gcrb format shared with the owner-local Mac recovery helper. The
+// caller must obtain both firmware versions from the same authenticated device
+// session before offering export or restore.
+public enum HojaRGBBackup {
+    private static let magic = Data([0x47, 0x43, 0x52, 0x42, 1])
+
+    public static func encode(rp2040: UInt32, esp32: UInt16, rules: [HojaRGBRule]) throws -> Data {
+        guard rules.count <= HojaRGBRules.maximum else { throw HojaProtocolError.invalidLength }
+        var body = magic
+        for shift in stride(from: 0, through: 24, by: 8) {
+            body.append(UInt8(truncatingIfNeeded: rp2040 >> shift))
+        }
+        body.append(UInt8(truncatingIfNeeded: esp32))
+        body.append(UInt8(truncatingIfNeeded: esp32 >> 8))
+        body.append(UInt8(rules.count))
+        for rule in rules { body.append(try rule.wireData()) }
+        return body + Data(SHA256.hash(data: body))
+    }
+
+    public static func decode(_ data: Data) throws -> (rp2040: UInt32, esp32: UInt16, rules: [HojaRGBRule]) {
+        guard data.count >= 44, data.prefix(5) == magic,
+              Int(data[11]) <= HojaRGBRules.maximum,
+              data.count == 44 + Int(data[11]) * 16 else {
+            throw HojaProtocolError.invalidLength
+        }
+        let body = data.dropLast(32)
+        guard Data(SHA256.hash(data: body)) == data.suffix(32) else {
+            throw HojaProtocolError.invalidState
+        }
+        let rp = UInt32(data[5]) | UInt32(data[6]) << 8 |
+                 UInt32(data[7]) << 16 | UInt32(data[8]) << 24
+        let radio = UInt16(data[9]) | UInt16(data[10]) << 8
+        var rules: [HojaRGBRule] = []
+        for index in 0..<Int(data[11]) {
+            let start = 12 + index * 16
+            rules.append(try HojaRGBRule.fromWire(Data(data[start..<(start + 16)])))
+        }
+        return (rp, radio, rules)
     }
 }

@@ -29,6 +29,9 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     @Published public private(set) var turboReadStatus: String?
     @Published public private(set) var rgbRules: [HojaRGBRuleReply] = []
     @Published public private(set) var rgbReadStatus: String?
+    @Published public private(set) var rgbBackupData: Data?
+    @Published public private(set) var firmwarePair: HojaFirmwarePair?
+    @Published public private(set) var identityStatus: String?
     @Published public private(set) var linkInfo: HojaLinkInfo?
     @Published public private(set) var updateInfo: HojaUpdateInfo?
     @Published public private(set) var diagnosticStatus: String?
@@ -43,6 +46,9 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     private var session = HojaSession()
     private var reader: HojaBlockReader?
     private var readerTimer: Timer?
+    private var identityReader: HojaStaticBlockReader?
+    private var identityTimer: Timer?
+    private var identityDevice: Data?
     private var backupIndex: Int?
     private var backupBlocks: [HojaConfigBlock: Data] = [:]
     private var requestedHostIndex: UInt8?
@@ -53,6 +59,8 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     private var rgbReadTimer: Timer?
     private var rgbRequestedIndex: UInt8?
     private var rgbExpectedCount: UInt8 = 0
+    private var rgbReadPass: UInt8 = 0
+    private var rgbFirstRules: [HojaRGBRuleReply] = []
     private var diagnosticTimer: Timer?
     private let tokens = HojaTokenStore()
     private var keepalive: Timer?
@@ -107,7 +115,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     // absent until app-level backup, confirmation and readback are implemented.
     public func read(_ block: HojaConfigBlock) throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
-        guard reader == nil, backupIndex == nil,
+        guard reader == nil, identityReader == nil, backupIndex == nil,
               requestedHostIndex == nil, requestedProfileIndex == nil,
               diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil else {
             throw HojaProtocolError.invalidState
@@ -119,7 +127,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     // The resulting private bytes stay in memory until the owner exports them.
     public func readBackup() throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
-        guard reader == nil, backupIndex == nil,
+        guard reader == nil, identityReader == nil, backupIndex == nil,
               requestedHostIndex == nil, requestedProfileIndex == nil,
               diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil else {
             throw HojaProtocolError.invalidState
@@ -154,7 +162,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
 
     public func readHosts() throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
-        guard reader == nil, requestedHostIndex == nil, requestedProfileIndex == nil,
+        guard reader == nil, identityReader == nil, requestedHostIndex == nil, requestedProfileIndex == nil,
               diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil else {
             throw HojaProtocolError.invalidState
         }
@@ -165,7 +173,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
 
     public func readHostCaptureStatus() throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
-        guard reader == nil, requestedHostIndex == nil, requestedProfileIndex == nil,
+        guard reader == nil, identityReader == nil, requestedHostIndex == nil, requestedProfileIndex == nil,
               diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil else {
             throw HojaProtocolError.invalidState
         }
@@ -186,7 +194,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
 
     public func readProfiles() throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
-        guard reader == nil, requestedHostIndex == nil, requestedProfileIndex == nil,
+        guard reader == nil, identityReader == nil, requestedHostIndex == nil, requestedProfileIndex == nil,
               diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil else {
             throw HojaProtocolError.invalidState
         }
@@ -197,7 +205,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
 
     public func readDiagnostics() throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
-        guard reader == nil, backupIndex == nil, requestedHostIndex == nil,
+        guard reader == nil, identityReader == nil, backupIndex == nil, requestedHostIndex == nil,
               requestedProfileIndex == nil, diagnosticTimer == nil,
               turboReadTimer == nil, rgbReadTimer == nil else {
             throw HojaProtocolError.invalidState
@@ -227,7 +235,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
 
     public func readTurboSettings() throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
-        guard reader == nil, backupIndex == nil, requestedHostIndex == nil,
+        guard reader == nil, identityReader == nil, backupIndex == nil, requestedHostIndex == nil,
               requestedProfileIndex == nil, diagnosticTimer == nil,
               turboReadTimer == nil, rgbReadTimer == nil else { throw HojaProtocolError.invalidState }
         turboSettings = []
@@ -242,14 +250,72 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
 
     public func readRGBRules() throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
-        guard reader == nil, backupIndex == nil, requestedHostIndex == nil,
+        guard reader == nil, identityReader == nil, backupIndex == nil, requestedHostIndex == nil,
               requestedProfileIndex == nil, diagnosticTimer == nil,
               turboReadTimer == nil, rgbReadTimer == nil else {
             throw HojaProtocolError.invalidState
         }
         rgbRules = []
+        rgbFirstRules = []
+        rgbReadPass = 0
+        rgbBackupData = nil
         rgbReadStatus = "Reading optional RGB rules"
         try requestRGB(.max)
+    }
+
+    private func finishRGBPass() throws {
+        if rgbReadPass == 0 {
+            rgbFirstRules = rgbRules
+            rgbRules = []
+            rgbReadPass = 1
+            try requestRGB(.max)
+            return
+        }
+        guard rgbRules == rgbFirstRules else {
+            rgbRules = []
+            rgbFirstRules = []
+            rgbReadStatus = "RGB rules changed during read; retry"
+            return
+        }
+        rgbFirstRules = []
+        rgbReadStatus = rgbRules.isEmpty ? "No custom RGB rules" :
+            "Verified \(rgbRules.count) custom RGB rules twice"
+        if let pair = firmwarePair {
+            rgbBackupData = try HojaRGBBackup.encode(rp2040: pair.rp2040,
+                                                     esp32: pair.esp32,
+                                                     rules: rgbRules.map(\.rule))
+        }
+    }
+
+    public func readFirmwarePair() throws {
+        guard state == .ready else { throw HojaProtocolError.authenticationRequired }
+        guard reader == nil, identityReader == nil, backupIndex == nil,
+              requestedHostIndex == nil, requestedProfileIndex == nil,
+              diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil else {
+            throw HojaProtocolError.invalidState
+        }
+        firmwarePair = nil
+        rgbBackupData = nil
+        identityDevice = nil
+        identityStatus = "Reading RP2040 and radio firmware versions"
+        try requestStatic(.device)
+    }
+
+    private func requestStatic(_ block: HojaStaticBlock) throws {
+        identityReader = HojaStaticBlockReader(block: block)
+        do { try send(HojaWrite.webPacket(block.readRequest)) }
+        catch { identityReader = nil; throw error }
+        armIdentityTimer()
+    }
+
+    private func armIdentityTimer() {
+        identityTimer?.invalidate()
+        identityTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in
+            guard let self, self.identityReader != nil else { return }
+            self.identityReader = nil
+            self.identityDevice = nil
+            self.identityStatus = "Firmware version read timed out"
+        }
     }
 
     private func requestRGB(_ index: UInt8) throws {
@@ -264,6 +330,9 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
             guard let self, self.rgbRequestedIndex != nil else { return }
             self.rgbReadTimer = nil
             self.rgbRequestedIndex = nil
+            self.rgbFirstRules = []
+            self.rgbRules = []
+            self.rgbBackupData = nil
             self.rgbReadStatus = "RGB extension unavailable or timed out"
         }
     }
@@ -286,6 +355,12 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         reader = nil
         readerTimer?.invalidate()
         readerTimer = nil
+        identityReader = nil
+        identityTimer?.invalidate()
+        identityTimer = nil
+        identityDevice = nil
+        firmwarePair = nil
+        identityStatus = nil
         backupIndex = nil
         backupBlocks = [:]
         backupData = nil
@@ -304,8 +379,11 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         rgbReadTimer = nil
         rgbRequestedIndex = nil
         rgbExpectedCount = 0
+        rgbReadPass = 0
+        rgbFirstRules = []
         rgbRules = []
         rgbReadStatus = nil
+        rgbBackupData = nil
         diagnosticTimer?.invalidate()
         diagnosticTimer = nil
         linkInfo = nil
@@ -411,6 +489,29 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                 pairingCode = nil
                 state = .ready
             case .packet(let packet):
+                if packet.first == 0x03, var active = identityReader {
+                    if let data = try active.accept(packet) {
+                        identityReader = nil
+                        identityTimer?.invalidate()
+                        identityTimer = nil
+                        if active.block == .device {
+                            identityDevice = data
+                            try requestStatic(.bluetooth)
+                        } else {
+                            guard let identityDevice else {
+                                throw HojaProtocolError.invalidState
+                            }
+                            firmwarePair = try HojaFirmwarePair.decode(device: identityDevice,
+                                                                       bluetooth: data)
+                            self.identityDevice = nil
+                            identityStatus = "Firmware pair read from the controller"
+                        }
+                    } else {
+                        identityReader = active
+                        armIdentityTimer()
+                    }
+                    break
+                }
                 if packet.first == HojaRGBRules.id, let index = rgbRequestedIndex {
                     rgbReadTimer?.invalidate()
                     rgbReadTimer = nil
@@ -419,7 +520,7 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                         if index == .max {
                             rgbExpectedCount = try HojaRGBRuleHeader.decode(packet).count
                             if rgbExpectedCount == 0 {
-                                rgbReadStatus = "No custom RGB rules"
+                                try finishRGBPass()
                             } else {
                                 try requestRGB(0)
                             }
@@ -428,10 +529,13 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                             if index + 1 < rgbExpectedCount {
                                 try requestRGB(index + 1)
                             } else {
-                                rgbReadStatus = "Read \(rgbRules.count) custom RGB rules"
+                                try finishRGBPass()
                             }
                         }
                     } catch {
+                        rgbRules = []
+                        rgbFirstRules = []
+                        rgbBackupData = nil
                         rgbReadStatus = "Unsupported RGB rule format"
                     }
                     break

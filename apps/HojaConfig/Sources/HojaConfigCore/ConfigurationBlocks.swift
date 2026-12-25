@@ -20,24 +20,26 @@ public enum HojaConfigBlock: UInt8, CaseIterable, Sendable {
     public var readRequest: Data { Data([0x01, rawValue]) }
 }
 
-// Reassembles the existing HHL 32-byte configuration chunks without altering their format.
-// The terminal packet is accepted only after every byte has arrived. A duplicate chunk must
-// contain the same bytes; a conflicting duplicate invalidates the read.
-public struct HojaBlockReader {
-    public let block: HojaConfigBlock
+// Shared HHL chunk assembler for configuration and read-only static blocks.
+// The terminal packet is accepted only after every byte has arrived. A duplicate
+// chunk must contain identical bytes; a conflicting duplicate fails closed.
+private struct HojaChunkAssembler {
+    let command: UInt8
+    let block: UInt8
     private var bytes: [UInt8]
     private var seen: [Bool]
     private var finished = false
 
-    public init(block: HojaConfigBlock) {
+    init(command: UInt8, block: UInt8, byteCount: Int) {
+        self.command = command
         self.block = block
-        bytes = Array(repeating: 0, count: block.byteCount)
-        seen = Array(repeating: false, count: block.byteCount)
+        bytes = Array(repeating: 0, count: byteCount)
+        seen = Array(repeating: false, count: byteCount)
     }
 
-    public mutating func accept(_ packet: Data) throws -> Data? {
+    mutating func accept(_ packet: Data) throws -> Data? {
         guard !finished else { throw HojaProtocolError.invalidState }
-        guard packet.count >= 4, packet[0] == 0x01, packet[1] == block.rawValue else {
+        guard packet.count >= 4, packet[0] == command, packet[1] == block else {
             throw HojaProtocolError.invalidLength
         }
         let length = Int(packet[2])
@@ -62,6 +64,61 @@ public struct HojaBlockReader {
             seen[target] = true
         }
         return nil
+    }
+}
+
+public struct HojaBlockReader {
+    public let block: HojaConfigBlock
+    private var assembler: HojaChunkAssembler
+
+    public init(block: HojaConfigBlock) {
+        self.block = block
+        assembler = HojaChunkAssembler(command: 0x01, block: block.rawValue,
+                                       byteCount: block.byteCount)
+    }
+
+    public mutating func accept(_ packet: Data) throws -> Data? {
+        try assembler.accept(packet)
+    }
+}
+
+public enum HojaStaticBlock: UInt8, Sendable {
+    case device = 0, bluetooth = 6
+
+    public var byteCount: Int { self == .device ? 802 : 63 }
+    public var readRequest: Data { Data([0x03, rawValue]) }
+}
+
+public struct HojaStaticBlockReader {
+    public let block: HojaStaticBlock
+    private var assembler: HojaChunkAssembler
+
+    public init(block: HojaStaticBlock) {
+        self.block = block
+        assembler = HojaChunkAssembler(command: 0x03, block: block.rawValue,
+                                       byteCount: block.byteCount)
+    }
+
+    public mutating func accept(_ packet: Data) throws -> Data? {
+        try assembler.accept(packet)
+    }
+}
+
+public struct HojaFirmwarePair: Equatable, Sendable {
+    public let rp2040: UInt32
+    public let esp32: UInt16
+
+    public static func decode(device: Data, bluetooth: Data) throws -> Self {
+        guard device.count == 802, bluetooth.count == 63,
+              device.prefix(5) == Data("GCU 1".utf8),
+              bluetooth.prefix(5) == Data("ESP32".utf8) else {
+            throw HojaProtocolError.invalidLength
+        }
+        let rp = UInt32(device[704]) | UInt32(device[705]) << 8 |
+                 UInt32(device[706]) << 16 | UInt32(device[707]) << 24
+        let radio = UInt16(bluetooth[25]) | UInt16(bluetooth[26]) << 8
+        guard rp != 0, radio != 0 else { throw HojaProtocolError.invalidState }
+        return Self(rp2040: rp, esp32: radio)
     }
 }
 

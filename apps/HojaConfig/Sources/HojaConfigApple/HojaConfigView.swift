@@ -9,6 +9,8 @@ public struct HojaConfigView: View {
     @State private var readError: String?
     @State private var backupDocument: HojaBackupDocument?
     @State private var exportingBackup = false
+    @State private var rgbBackupDocument: HojaRGBBackupDocument?
+    @State private var exportingRGBBackup = false
 
     public init() {}
 
@@ -50,6 +52,16 @@ public struct HojaConfigView: View {
                 }.disabled(client.state != .ready)
                 if let readError { Text(readError).foregroundStyle(.red) }
                 if let lastRead = client.lastRead { Text(lastRead) }
+            }
+            Section("Firmware identity") {
+                Button("Read both firmware versions") {
+                    do { try client.readFirmwarePair(); readError = nil }
+                    catch { readError = "Firmware version request could not be sent" }
+                }.disabled(client.state != .ready)
+                if let status = client.identityStatus { Text(status) }
+                if let pair = client.firmwarePair {
+                    Text("RP2040: \(pair.rp2040), ESP32: 0x\(String(format: "%04X", pair.esp32))")
+                }
             }
             Section("Private backup") {
                 Text("Backs up the nine active HHL blocks only. Contains private calibration and pairing data; saved profiles and recovery records need separate backups.")
@@ -122,6 +134,7 @@ public struct HojaConfigView: View {
                 }
             }
             Section("Custom RGB") {
+                Text("Read both firmware versions first. The app verifies the rules twice before offering a private backup.")
                 Button("Read RGB rules") {
                     do { try client.readRGBRules(); readError = nil }
                     catch { readError = "RGB rule request could not be sent" }
@@ -130,12 +143,23 @@ public struct HojaConfigView: View {
                 ForEach(client.rgbRules, id: \.index) { item in
                     Text("Rule \(item.index + 1): #\(String(format: "%06X", item.rule.rgb)), priority \(item.rule.priority), profiles \(item.rule.profileMask)")
                 }
+                Button("Save private RGB rules backup") {
+                    guard let data = client.rgbBackupData else { return }
+                    do {
+                        rgbBackupDocument = try HojaRGBBackupDocument(contents: data)
+                        exportingRGBBackup = true
+                    } catch { readError = "RGB backup integrity check failed" }
+                }.disabled(client.rgbBackupData == nil)
             }
         }
         .frame(minWidth: 360, minHeight: 280)
         .fileExporter(isPresented: $exportingBackup, document: backupDocument,
                       contentType: .data, defaultFilename: "gcu-private-settings.hjbk") { result in
             if case .failure = result { readError = "Backup was not saved" }
+        }
+        .fileExporter(isPresented: $exportingRGBBackup, document: rgbBackupDocument,
+                      contentType: .data, defaultFilename: "gcu-private-rgb.gcrb") { result in
+            if case .failure = result { readError = "RGB backup was not saved" }
         }
     }
 }
