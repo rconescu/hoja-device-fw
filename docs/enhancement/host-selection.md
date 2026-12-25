@@ -17,3 +17,9 @@ With `GCU_HOST_CAPTURE=ON`, the compiled GCU-R4K target links. The stateful virt
 5. Qualify HHL reads, writes, calibration, pairing and forget after enabling the feature; compare power-cycle and failed-update behavior. HHL will continue to show its legacy pair, while the new app exposes secondary slots. Do not claim that HHL can edit secondary slots.
 
 The remaining live work is implementable offline, but it must be tested against the production callback and task boundaries before any experimental deployment. Physical multi-console and wake trials will still be required.
+
+## Optional owner controls (source-only)
+
+`GCU_HOST_CONTROL=ON` enables versioned command `0xB2` on the existing configuration transport. `SELECT` chooses an ID 5 slot or `0xFF` automatic; `CONFIRM` records an explicit owner choice of Switch 1 or Switch 2 and a matching or disabled wake strategy; `PROFILE` associates one of the four existing HHL profiles. A five-byte acknowledgement follows the deferred ID 5 write. Busy requests are rejected and failed writes retain the durable record. The command neither changes HHL's legacy pair nor changes the live reconnect or wake path.
+
+The production-handler virtual controller verified queued acknowledgement, busy handling, selection, confirmation, profile association, rejected versions, failed-write retention and reboot persistence. The target firmware linked with this option (flash 439,204 / 978,944 bytes; RAM 133,020 / 262,144 bytes), and the official HHL app passed its 21 browser-to-virtual-controller checks. The Swift package contains a strict codec; its Apple UI remains read-only pending private backup and readback. Physical multi-console operation is untested.

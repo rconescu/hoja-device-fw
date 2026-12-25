@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""Check queued host control against production WebUSB, profiles and flash."""
+
+import pathlib
+import subprocess
+import sys
+import tempfile
+
+
+def run(binary: pathlib.Path, flash: pathlib.Path, commands: list[str]) -> list[list[bytes]]:
+    result = subprocess.run(
+        [str(binary), str(flash)], input="\n".join(commands) + "\n",
+        text=True, capture_output=True, check=True,
+    )
+    groups: list[list[bytes]] = [[]]
+    for line in result.stdout.splitlines():
+        if line == ".":
+            groups.append([])
+        elif line.startswith(("b1", "b2")):
+            groups[-1].append(bytes.fromhex(line))
+    assert len(groups) == len(commands) + 1, (len(groups), len(commands))
+    return groups[:-1]
+
+
+def check(binary: pathlib.Path) -> None:
+    with tempfile.TemporaryDirectory(prefix="gcu-host-control-") as temp:
+        flash = pathlib.Path(temp) / "flash.bin"
+        commands = [
+            "P 2 3", "T", "T", "T",  # Known HHL pair, unconfirmed ID 5 record.
+            "R b2010100", "R b20101ff", "T", "R b101ff",
+            "R b20102000202", "T", "R b10100",
+            "R b201030003", "T", "R b10100",
+            "R b2020100",  # Unsupported protocol version.
+            "F 1", "R b20101ff", "T", "R b101ff",
+        ]
+        replies = run(binary, flash, commands)
+        assert replies[4] == []  # No success acknowledgement before the task write.
+        assert replies[5] == [bytes([0xB2, 1, 1, 2, 0xFF])]  # Busy, no write.
+        assert replies[6] == [bytes([0xB2, 1, 1, 0, 0])]
+        assert replies[7][0][:6] == bytes([0xB1, 1, 0, 1, 0, 0xFF])
+        assert replies[8] == [] and replies[9] == [bytes([0xB2, 1, 2, 0, 0])]
+        assert replies[10][0][12:17] == bytes([2, 2, 0, 0, 1])
+        assert replies[11] == [] and replies[12] == [bytes([0xB2, 1, 3, 0, 0])]
+        assert replies[13][0][12:17] == bytes([2, 2, 3, 0, 1])
+        assert replies[14] == [bytes([0xB2, 1, 1, 1, 0])]
+        assert replies[16] == [] and replies[17] == [bytes([0xB2, 1, 1, 3, 0xFF])]
+        assert replies[18][0][4] == 0  # Failed write retains manual selection.
+        reboot = run(binary, flash, ["C 2 3", "R b10100"])
+        assert reboot[1][0][12:17] == bytes([2, 2, 3, 0, 1])
+
+    print("PASS queued host controls, owner confirmation, failure retention and reboot")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        raise SystemExit("usage: test-host-control.py <stateful-virtual-controller>")
+    check(pathlib.Path(sys.argv[1]).resolve())
