@@ -1,0 +1,118 @@
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include "input/face_sequence.h"
+
+static mapper_input_s chord(uint8_t face_mask)
+{
+    mapper_input_s mapped = {0};
+    for (unsigned i = 0; i < 4; ++i)
+        if (face_mask & (1u << i)) {
+            mapped.presses[i] = true;
+            mapped.inputs[i] = 0x0fff;
+        }
+    mapped.presses[INPUT_CODE_HOME] = true;
+    return mapped;
+}
+
+int main(void)
+{
+    face_sequence_s sequence = {.trigger_mask = 0x09, .count = 3,
+        .steps = {{.face_mask = 0x02, .duration_ms = 100},
+                  {.face_mask = 0, .duration_ms = 50},
+                  {.face_mask = 0x04, .duration_ms = 100}}};
+    assert(face_sequence_valid(&sequence, 1));
+    assert(!face_sequence_valid(&sequence, 0));
+    face_sequence_s invalid = sequence;
+    invalid.trigger_mask = 1;
+    assert(!face_sequence_valid(&invalid, 1));
+    invalid = sequence;
+    invalid.steps[0].face_mask = 0x10;
+    assert(!face_sequence_valid(&invalid, 1));
+    invalid = sequence;
+    invalid.steps[0].duration_ms = 19;
+    assert(!face_sequence_valid(&invalid, 1));
+    invalid = sequence;
+    invalid.count = 9;
+    assert(!face_sequence_valid(&invalid, 1));
+    invalid = sequence;
+    for (unsigned i = 0; i < FACE_SEQUENCE_MAX_STEPS; ++i)
+        invalid.steps[i].duration_ms = 500;
+    invalid.count = FACE_SEQUENCE_MAX_STEPS;
+    assert(!face_sequence_valid(&invalid, 1));
+
+    face_sequence_state_s state;
+    face_sequence_reset(&state);
+    mapper_input_s mapped = chord(0x09);
+    face_sequence_apply(&state, &sequence, 1, true, 0, &mapped);
+    assert(mapped.presses[0] && mapped.presses[3] && !mapped.presses[1]);
+    mapped = chord(0);
+    face_sequence_apply(&state, &sequence, 1, true, 1000, &mapped);
+    mapped = chord(0x09);
+    face_sequence_apply(&state, &sequence, 1, true, 2000, &mapped);
+    assert(!mapped.presses[0] && mapped.presses[1] && !mapped.presses[3]);
+    assert(mapped.inputs[1] == 0x0fff && mapped.presses[INPUT_CODE_HOME]);
+    mapped = chord(0x09);
+    face_sequence_apply(&state, &sequence, 1, true, 102000, &mapped);
+    assert(!mapped.presses[0] && !mapped.presses[1] && !mapped.presses[3]);
+    mapped = chord(0x09);
+    face_sequence_apply(&state, &sequence, 1, true, 152000, &mapped);
+    assert(mapped.presses[2] && !mapped.presses[0] && !mapped.presses[3]);
+    mapped = chord(0x09);
+    face_sequence_apply(&state, &sequence, 1, true, 252000, &mapped);
+    assert(!mapped.presses[0] && !mapped.presses[2] && !mapped.presses[3]);
+    mapped = chord(0x09);
+    face_sequence_apply(&state, &sequence, 1, true, 300000, &mapped);
+    assert(!mapped.presses[0] && !mapped.presses[3]); // No repeat while held.
+    mapped = chord(0);
+    face_sequence_apply(&state, &sequence, 1, true, 301000, &mapped);
+    mapped = chord(0x09);
+    face_sequence_apply(&state, &sequence, 1, true, 302000, &mapped);
+    assert(mapped.presses[1]);
+    mapped = chord(0x0b);
+    face_sequence_apply(&state, &sequence, 1, true, 303000, &mapped);
+    assert(!state.active && mapped.presses[0] && mapped.presses[1] && mapped.presses[3]);
+    mapped = chord(0x09);
+    face_sequence_apply(&state, &sequence, 1, true, 304000, &mapped);
+    assert(!state.active && mapped.presses[0]);
+    mapped = chord(0);
+    face_sequence_apply(&state, &sequence, 1, true, 305000, &mapped);
+    mapped = chord(0x09);
+    face_sequence_apply(&state, &sequence, 1, true, 306000, &mapped);
+    assert(state.active);
+    mapped = chord(0x09);
+    face_sequence_apply(&state, &sequence, 2, true, 307000, &mapped);
+    assert(!state.active && mapped.presses[0]);
+    mapped = chord(0);
+    face_sequence_apply(&state, &sequence, 2, false, 308000, &mapped);
+    assert(!state.active);
+    mapped = chord(0x09);
+    face_sequence_apply(&state, &sequence, 1, true, 309000, &mapped);
+    assert(!state.active && mapped.presses[0]);
+    // Fault injection: skipped reports, other face presses and connection
+    // changes must never synthesize system buttons or out-of-range values.
+    uint32_t rng = 0x72a31u;
+    uint64_t now = 310000;
+    for (unsigned i = 0; i < 20000; ++i) {
+        rng = rng * 1664525u + 1013904223u;
+        now += rng % 150000u;
+        bool connected = (rng & 0x1000u) != 0;
+        uint8_t face = (uint8_t)(rng & 15u);
+        mapped = chord(face);
+        mapped.presses[INPUT_CODE_SHARE] = (rng & 0x2000u) != 0;
+        bool share_before = mapped.presses[INPUT_CODE_SHARE];
+        face_sequence_apply(&state, &sequence, (rng & 0x4000u) ? 1 : 0,
+                            connected, now, &mapped);
+        assert(mapped.presses[INPUT_CODE_HOME]);
+        assert(mapped.presses[INPUT_CODE_SHARE] == share_before);
+        for (unsigned j = 0; j < 4; ++j)
+            assert(mapped.inputs[j] == 0 || mapped.inputs[j] == 0x0fff);
+        if (!connected)
+            assert(!state.active);
+    }
+    puts("PASS bounded face sequence and cancellation");
+    return 0;
+}
