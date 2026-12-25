@@ -12,6 +12,9 @@
 #include "utilities/settings.h"
 #include "utilities/profiles.h"
 #include "utilities/boot.h"
+#if defined(HOJA_GCU_R4K_TURBO) && HOJA_GCU_R4K_TURBO
+#include "input/turbo_runtime.h"
+#endif
 
 uint8_t virtual_flash[PICO_FLASH_SIZE_BYTES];
 static const char *flash_path;
@@ -209,6 +212,9 @@ int main(int argc, char **argv)
     input_static.input_info[INPUT_CODE_LT_ANALOG].input_type = MAPPER_INPUT_TYPE_HOVER;
     input_static.input_info[INPUT_CODE_RT_ANALOG].input_type = MAPPER_INPUT_TYPE_HOVER;
     settings_init();
+#if defined(HOJA_GCU_R4K_TURBO) && HOJA_GCU_R4K_TURBO
+    turbo_runtime_init();
+#endif
     hover_init();
     analog_init();
     for (unsigned i = 0; i < 16; i++) profiles_task(i * PROFILES_TASK_INTERVAL_US);
