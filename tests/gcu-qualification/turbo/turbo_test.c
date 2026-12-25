@@ -17,8 +17,39 @@ static mapper_input_s input(bool face)
     return result;
 }
 
+static void check_skipped_edges(uint16_t period_ms, uint8_t duty)
+{
+    turbo_profile_s enabled = {.face_mask = 1, .duty_percent = duty,
+                               .period_ms = period_ms};
+    turbo_state_s state;
+    turbo_reset(&state);
+    mapper_input_s report = input(false);
+    turbo_apply(&state, &enabled, 1, true, 0, &report);
+    report = input(true);
+    turbo_apply(&state, &enabled, 1, true, 1000, &report);
+    assert(report.presses[0]);
+    uint32_t rng = 0x491e5u;
+    uint64_t now = 1000;
+    const uint32_t period_us = (uint32_t)period_ms * 1000u;
+    const uint32_t on_us = period_us * duty / 100u;
+    for (unsigned i = 0; i < 1000; ++i)
+    {
+        rng = rng * 1664525u + 1013904223u;
+        now += 1u + (rng % 280000u);
+        if (now - 1000u >= TURBO_MAX_RUN_US)
+            break;
+        report = input(true);
+        turbo_apply(&state, &enabled, 1, true, now, &report);
+        assert(report.presses[0] == ((now - 1000u) % period_us < on_us));
+        assert(report.presses[SWITCH_CODE_HOME]);
+    }
+}
+
 int main(void)
 {
+    check_skipped_edges(40, 25);
+    check_skipped_edges(100, 50);
+    check_skipped_edges(250, 75);
     turbo_profile_s safe = {0};
     turbo_profile_s enabled = {.face_mask = 1, .duty_percent = 50, .period_ms = 100};
     assert(turbo_profile_valid(&safe, 0));
@@ -51,33 +82,45 @@ int main(void)
     report = input(true);
     turbo_apply(&state, &enabled, 1, true, 101000, &report);
     assert(report.presses[0] && report.inputs[0] == 4095);
-
     report = input(true);
-    turbo_apply(&state, &enabled, 1, false, 151000, &report);
-    assert(report.presses[0]); // Disconnected operation preserves physical input.
+    turbo_apply(&state, &enabled, 1, true, 150999, &report);
+    assert(report.presses[0]); // Last microsecond of the on phase.
     report = input(true);
-    turbo_apply(&state, &enabled, 1, true, 201000, &report);
-    assert(report.presses[0]); // No turbo on an already-held button after reconnect.
-    report = input(false);
-    turbo_apply(&state, &enabled, 1, true, 202000, &report);
+    turbo_apply(&state, &enabled, 1, true, 151000, &report);
+    assert(!report.presses[0]);
     report = input(true);
-    turbo_apply(&state, &enabled, 1, true, 203000, &report);
+    turbo_apply(&state, &enabled, 1, true, 411000, &report);
+    assert(report.presses[0]); // Missed cycles do not require a catch-up loop.
     report = input(true);
-    turbo_apply(&state, &enabled, 1, true, 253000, &report);
+    turbo_apply(&state, &enabled, 1, true, 478000, &report);
     assert(!report.presses[0]);
 
     report = input(true);
-    turbo_apply(&state, &enabled, 2, true, 254000, &report);
+    turbo_apply(&state, &enabled, 1, false, 479000, &report);
+    assert(report.presses[0]); // Disconnected operation preserves physical input.
+    report = input(true);
+    turbo_apply(&state, &enabled, 1, true, 480000, &report);
+    assert(report.presses[0]); // No turbo on an already-held button after reconnect.
+    report = input(false);
+    turbo_apply(&state, &enabled, 1, true, 481000, &report);
+    report = input(true);
+    turbo_apply(&state, &enabled, 1, true, 482000, &report);
+    report = input(true);
+    turbo_apply(&state, &enabled, 1, true, 532000, &report);
+    assert(!report.presses[0]);
+
+    report = input(true);
+    turbo_apply(&state, &enabled, 2, true, 533000, &report);
     assert(report.presses[0]); // Profile switch cancels automation.
     report = input(false);
-    turbo_apply(&state, &enabled, 2, true, 255000, &report);
+    turbo_apply(&state, &enabled, 2, true, 534000, &report);
     report = input(true);
-    turbo_apply(&state, &enabled, 2, true, 256000, &report);
+    turbo_apply(&state, &enabled, 2, true, 535000, &report);
     report = input(true);
-    turbo_apply(&state, &enabled, 2, true, 256000 + TURBO_MAX_RUN_US, &report);
+    turbo_apply(&state, &enabled, 2, true, 535000 + TURBO_MAX_RUN_US, &report);
     assert(report.presses[0]); // A long hold reverts to ordinary input.
     report = input(true);
-    turbo_apply(&state, &enabled, 2, true, 256000 + TURBO_MAX_RUN_US + 50000, &report);
+    turbo_apply(&state, &enabled, 2, true, 535000 + TURBO_MAX_RUN_US + 50000, &report);
     assert(report.presses[0]);
 
     report = input(true);
