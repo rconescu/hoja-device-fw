@@ -106,6 +106,8 @@ class PicotoolTopBackend:
                       str(output), "-t", "bin", "-v")
             data = output.read_bytes()
         if len(data) != length:
+            self._write_authorized = False
+            self._allowed_sectors.clear()
             raise ValueError("ROM read returned the wrong number of bytes")
         return data
 

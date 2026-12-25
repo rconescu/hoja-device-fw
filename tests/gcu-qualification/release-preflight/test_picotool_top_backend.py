@@ -154,6 +154,60 @@ class PicotoolBackendTests(unittest.TestCase):
             backend.write_sector(BACKEND.TOP_OFFSET, bytes(BACKEND.SECTOR_SIZE))
         self.assertEqual(self.commands, [])
 
+    def test_interrupted_second_sector_requires_fresh_consent_and_resumes(self):
+        backup = bytes([0xFF] * BACKEND.TOP_SIZE)
+        digest = hashlib.sha256(backup).hexdigest()
+        attempts = [0]
+
+        def interrupted(command, **kwargs):
+            if command[1] == "load":
+                attempts[0] += 1
+                if attempts[0] == 2:
+                    self.commands.append(command)
+                    offset = int(command[command.index("-o") + 1], 16)
+                    at = offset - BACKEND.FLASH_BASE - BACKEND.TOP_OFFSET
+                    self.flash[at:at + 256] = Path(command[4]).read_bytes()[:256]
+                    return SimpleNamespace(returncode=1)
+            return self.run_picotool(command, **kwargs)
+
+        first = self.backend(runner=interrupted)
+        with self.assertRaises(SEQUENCE.RestoreFailure) as failure:
+            SEQUENCE.restore_top(backup, digest, first)
+        self.assertTrue(failure.exception.writes_started)
+        self.assertEqual(failure.exception.stage, "sector-15")
+        self.assertEqual(attempts[0], 2)
+        self.assertNotEqual(self.flash, backup)
+        with self.assertRaisesRegex(ValueError, "authorize"):
+            first.write_sector(BACKEND.TOP_OFFSET + 15 * BACKEND.SECTOR_SIZE,
+                               bytes([0xFF] * BACKEND.SECTOR_SIZE))
+
+        answers = []
+
+        def fresh_consent(prompt):
+            answers.append(prompt)
+            return self.answer
+
+        second = self.backend(ask=fresh_consent)
+        result = SEQUENCE.restore_top(backup, digest, second)
+        self.assertEqual(result["sectors_restored"], 1)
+        self.assertEqual(len(answers), 1)
+        self.assertEqual(self.flash, backup)
+
+    def test_short_rom_read_revokes_pending_write(self):
+        def short_read(command, **kwargs):
+            if command[1] == "save":
+                Path(command[5]).write_bytes(b"short")
+                return SimpleNamespace(returncode=0)
+            return self.run_picotool(command, **kwargs)
+
+        backend = self.backend(runner=short_read)
+        backend.verify_rom()
+        backend.confirm_top_write([0])
+        with self.assertRaisesRegex(ValueError, "wrong number"):
+            backend.read_sector(BACKEND.TOP_OFFSET)
+        with self.assertRaisesRegex(ValueError, "authorize"):
+            backend.write_sector(BACKEND.TOP_OFFSET, bytes(BACKEND.SECTOR_SIZE))
+
 
 if __name__ == "__main__":
     unittest.main()
