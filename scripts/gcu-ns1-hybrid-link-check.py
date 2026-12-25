@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build isolated ESP32 bridge variants for a link-size check.
+"""Build isolated ESP32 bridge variants for link and diagnostic checks.
 
 This never opens USB or runs a flash command. It does not implement Switch 1
 wake or produce an installable release image.
@@ -102,6 +102,24 @@ def stage(output: Path, mode: str) -> Path:
                      'BRIDGE_FW_VERSION, HLINK_PROTOCOL_VERSION);\n'
                      '    ESP_LOGI(TAG, "source-only wake policy link %p", '
                      '(void *)ns1_wake_session_phase3);')
+    elif mode == "controller-probe":
+        probe = ROOT / "tests/gcu-qualification/ns1-wake"
+        for name in ("esp32_controller_probe.c", "esp32_controller_probe.h"):
+            shutil.copy2(probe / name, source / "main" / name)
+        replace_once(source / "main/CMakeLists.txt", '        "link_i2c.c"',
+                     '        "link_i2c.c"\n'
+                     '        "esp32_controller_probe.c"')
+        main = source / "main/main.c"
+        replace_once(main, '#include "link_i2c.h"',
+                     '#include "link_i2c.h"\n#include "esp32_controller_probe.h"')
+        replace_once(main, '    _radio_up = true;',
+                     '    _radio_up = true;\n    ns1_controller_probe_log();')
+        replace_once(main, '            else\n            {\n                uint8_t msg[sizeof(line) + 1];',
+                     '            else if(!strcmp(line, "ns1state"))\n'
+                     '            {\n'
+                     '                ns1_controller_probe_log();\n'
+                     '            }\n'
+                     '            else\n            {\n                uint8_t msg[sizeof(line) + 1];')
     return source
 
 
@@ -110,7 +128,7 @@ def main() -> None:
     parser.add_argument("--output", required=True, type=Path,
                         help="new direct child of .git/qualification")
     parser.add_argument("--mode", choices=("host-link", "controller-only",
-                                           "controller-policy"),
+                                           "controller-policy", "controller-probe"),
                         default="host-link")
     args = parser.parse_args()
     output = args.output.resolve()
@@ -140,14 +158,30 @@ def main() -> None:
     image = build / "hoja_hci_bridge.bin"
     data = image.read_bytes()
     linked_symbols = []
-    if args.mode == "controller-policy":
+    if args.mode in ("controller-policy", "controller-probe"):
         link_map = (build / "hoja_hci_bridge.map").read_text()
         linked_symbols = [name for name in CONTROLLER_SYMBOLS if re.search(
             rf"0x[0-9a-fA-F]+\s+{re.escape(name)}\b", link_map)]
         if len(linked_symbols) != len(CONTROLLER_SYMBOLS):
             raise RuntimeError("Pinned controller symbol set did not link")
-    receipt = {"purpose": "link-size-only; never flash", "mode": args.mode,
+        if args.mode == "controller-probe" and not re.search(
+                r"0x[0-9a-fA-F]+\s+ns1_controller_probe_log\b", link_map):
+            raise RuntimeError("Controller-state probe did not link")
+        if args.mode == "controller-probe":
+            for name, address in (("ld_csb_rx_env", "3ffb8278"),
+                                  ("ld_csb_tx_env", "3ffb827c")):
+                if not re.search(
+                        rf"0x{address}\s+PROVIDE \({name} = 0x{address}\)", link_map):
+                    raise RuntimeError(f"ROM controller cell changed: {name}")
+            if not re.search(r"\.bss\.r_ip_funcs_p\s+0x[0-9a-fA-F]+\s+0x4\s+[^\n]+\(plf_funcs\.o\)",
+                             link_map):
+                raise RuntimeError("Controller function-table pointer is not archive BSS")
+    purpose = ("isolated nontransmitting controller-state probe; do not flash"
+               if args.mode == "controller-probe" else "link-size-only; do not flash")
+    receipt = {"purpose": purpose, "mode": args.mode,
                "wake_backend": False,
+               "contains_runtime_controller_state_probe": args.mode == "controller-probe",
+               "hardware_executed": False,
                "linked_controller_symbols": linked_symbols,
                "bridge_revision": BRIDGE_REV,
                "idf": "v5.5.7", "library_revision": git(library, "rev-parse", "HEAD"),
