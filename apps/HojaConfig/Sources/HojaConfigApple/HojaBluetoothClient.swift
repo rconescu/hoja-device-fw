@@ -21,6 +21,8 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     @Published public private(set) var pairingProgress: String?
     @Published public private(set) var lastError: String?
     @Published public private(set) var lastRead: String?
+    @Published public private(set) var hosts: [HojaConsoleHostInfo] = []
+    @Published public private(set) var hostReadStatus: String?
     @Published public private(set) var discovered: [HojaDiscoveredController] = []
 
     private var central: CBCentralManager!
@@ -29,6 +31,8 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     private var notifies: CBCharacteristic?
     private var session = HojaSession()
     private var reader: HojaBlockReader?
+    private var requestedHostIndex: UInt8?
+    private var hostReadTimer: Timer?
     private let tokens = HojaTokenStore()
     private var keepalive: Timer?
     private var scanTimer: Timer?
@@ -82,10 +86,31 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     // absent until app-level backup, confirmation and readback are implemented.
     public func read(_ block: HojaConfigBlock) throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
+        guard reader == nil, requestedHostIndex == nil else { throw HojaProtocolError.invalidState }
         reader = HojaBlockReader(block: block)
         lastRead = nil
         do { try send(HojaWrite.webPacket(block.readRequest)) }
         catch { reader = nil; throw error }
+    }
+
+    public func readHosts() throws {
+        guard state == .ready else { throw HojaProtocolError.authenticationRequired }
+        guard reader == nil, requestedHostIndex == nil else { throw HojaProtocolError.invalidState }
+        hosts = []
+        hostReadStatus = "Reading host metadata"
+        try requestHost(HojaConsoleHosts.headerOnly)
+    }
+
+    private func requestHost(_ index: UInt8) throws {
+        requestedHostIndex = index
+        do { try send(HojaWrite.webPacket(HojaConsoleHosts.request(index: index))) }
+        catch { requestedHostIndex = nil; throw error }
+        hostReadTimer?.invalidate()
+        hostReadTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in
+            guard let self, self.requestedHostIndex != nil else { return }
+            self.requestedHostIndex = nil
+            self.hostReadStatus = "Host extension unavailable or timed out"
+        }
     }
 
     private func send(_ data: Data) throws {
@@ -104,6 +129,9 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         writes = nil
         notifies = nil
         reader = nil
+        requestedHostIndex = nil
+        hostReadTimer?.invalidate()
+        hostReadTimer = nil
         session.disconnect()
         pairingCode = nil
         pairingProgress = nil
@@ -204,6 +232,23 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                 pairingCode = nil
                 state = .ready
             case .packet(let packet):
+                if packet.first == HojaConsoleHosts.id,
+                   let requestedHostIndex {
+                    let info = try HojaConsoleHostInfo.decode(packet, requestedIndex: requestedHostIndex)
+                    self.requestedHostIndex = nil
+                    hostReadTimer?.invalidate()
+                    hostReadTimer = nil
+                    if requestedHostIndex == HojaConsoleHosts.headerOnly {
+                        hostReadStatus = info.available ? "\(info.count) saved hosts" : "No host database yet"
+                        if info.available && info.count > 0 { try requestHost(0) }
+                    } else {
+                        hosts.append(info)
+                        if requestedHostIndex + 1 < info.count {
+                            try requestHost(requestedHostIndex + 1)
+                        }
+                    }
+                    break
+                }
                 if var active = reader {
                     if let data = try active.accept(packet) {
                         lastRead = "\(active.block) read: \(data.count) bytes"

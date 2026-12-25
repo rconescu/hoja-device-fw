@@ -49,6 +49,16 @@ public struct HojaConfigView: View {
                 if let readError { Text(readError).foregroundStyle(.red) }
                 if let lastRead = client.lastRead { Text(lastRead) }
             }
+            Section("Saved consoles") {
+                Button("Read host metadata") {
+                    do { try client.readHosts(); readError = nil }
+                    catch { readError = "Host request could not be sent" }
+                }.disabled(client.state != .ready)
+                if let status = client.hostReadStatus { Text(status) }
+                ForEach(client.hosts, id: \.index) { host in
+                    Text("Slot \(host.index + 1): \(host.consoleType == 2 ? "Switch 2" : host.consoleType == 1 ? "Switch 1" : "Unconfirmed"), profile \((host.profile ?? 0) + 1)")
+                }
+            }
         }
         .frame(minWidth: 360, minHeight: 280)
     }

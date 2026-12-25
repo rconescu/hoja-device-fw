@@ -49,6 +49,12 @@ static console_host_s host(uint8_t address, uint8_t key, console_type_t type,
 
 int main(void)
 {
+    uint8_t reply[CONSOLE_HOSTS_CONFIG_REPLY_LEN];
+    assert(!console_hosts_config_reply(0, NULL));
+    assert(console_hosts_config_reply(0, reply) && reply[2] == 1);
+    for (unsigned i = 3; i < sizeof(reply); ++i)
+        assert(reply[i] == 0);
+
     console_hosts_s unchanged = {.count = 9};
     assert(!console_hosts_load(&unchanged) && unchanged.count == 9);
 
@@ -60,6 +66,22 @@ int main(void)
     console_hosts_s loaded = {0};
     assert(console_hosts_load(&loaded));
     assert(memcmp(&db, &loaded, sizeof(db)) == 0);
+    assert(console_hosts_config_reply(CONSOLE_HOSTS_CONFIG_HEADER_ONLY, reply));
+    assert(reply[0] == CONSOLE_HOSTS_CONFIG_ID &&
+           reply[1] == CONSOLE_HOSTS_CONFIG_VERSION && reply[2] == 0 &&
+           reply[3] == 2 && reply[4] == CONSOLE_HOSTS_AUTO &&
+           reply[5] == CONSOLE_HOSTS_CONFIG_HEADER_ONLY);
+    for (unsigned i = 6; i < sizeof(reply); ++i)
+        assert(reply[i] == 0);
+    assert(console_hosts_config_reply(0, reply) && reply[2] == 0);
+    assert(memcmp(&reply[6], db.hosts[0].host_mac, 6) == 0);
+    assert(reply[12] == CONSOLE_TYPE_SWITCH_2 && reply[13] == CONSOLE_WAKE_SWITCH_2 &&
+           reply[14] == 1 && reply[15] == 2 && reply[16] == CONSOLE_CONFIRM_USB);
+    for (unsigned i = 0; i + sizeof(db.hosts[0].link_key) <= sizeof(reply); ++i)
+        assert(memcmp(reply + i, db.hosts[0].link_key, sizeof(db.hosts[0].link_key)) != 0);
+    assert(console_hosts_config_reply(2, reply) && reply[2] == 2 && reply[3] == 2);
+    for (unsigned i = 6; i < sizeof(reply); ++i)
+        assert(reply[i] == 0);
 
     const bool both[CONSOLE_HOSTS_MAX] = {true, true};
     const bool first_only[CONSOLE_HOSTS_MAX] = {true};
@@ -133,13 +155,17 @@ int main(void)
     assert(console_hosts_save(&loaded));
     assert(console_hosts_remember_classic(mac, key, 1));
     assert(console_hosts_load(&loaded) && loaded.hosts[0].console_type == CONSOLE_TYPE_SWITCH_2 &&
-           loaded.hosts[0].profile == 1);
+           loaded.hosts[0].profile == 0);
+    loaded.hosts[0].profile = 3; // Owner-assigned profile survives pairing again.
+    assert(console_hosts_save(&loaded));
+    assert(console_hosts_remember_classic(mac, key, 0));
+    assert(console_hosts_load(&loaded) && loaded.hosts[0].profile == 3);
     uint8_t new_key[16];
     memset(new_key, 7, sizeof(new_key));
     assert(console_hosts_remember_classic(mac, new_key, 2));
     assert(console_hosts_load(&loaded) && loaded.hosts[0].console_type == CONSOLE_TYPE_UNKNOWN &&
            loaded.hosts[0].wake == CONSOLE_WAKE_NONE &&
-           loaded.hosts[0].confirmation == CONSOLE_CONFIRM_NONE);
+           loaded.hosts[0].confirmation == CONSOLE_CONFIRM_NONE && loaded.hosts[0].profile == 3);
 
     const uint8_t second_mac[6] = {9, 9, 9, 9, 9, 9};
     const uint8_t third_mac[6] = {10, 10, 10, 10, 10, 10};
