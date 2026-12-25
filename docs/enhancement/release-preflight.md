@@ -8,6 +8,8 @@ The protected installed pair does not declare ID 10. The `sequence-v1` path pass
 
 The versioned ID 5 multi-host database may contain private pairing keys. A future pair that enables it must declare `hosts-v1` in `optional_records`. The manifest verifier recognizes that declaration, but the planner and transition runner currently refuse installation **to or from** such a pair. There is no qualified private host-database backup/restore path yet. This fail-closed gate prevents the installer from presenting a multi-host release as recoverable by its nine-block backup. The installed pair declares no optional host record. A controlled private ROM flash backup and restore design remains an open engineering task.
 
+A read-only offline inspector now parses a private 48 KiB RP2040 record-pool dump from flash offset `0xF0000`. It follows the production record header, CRC and newest-whole-sequence rules, then validates the ID 5 host record without printing addresses or keys. Synthetic torn, duplicate-address, invalid-newest and absent-record cases pass. The inspector does not capture flash, restore records or lift the installer gate. A ROM-backed pool reader, private archive and safe restore transaction still need implementation and physical qualification.
+
 The working compatibility manifest is owner-local at `GCU-R4K-Local/GCU-R4K-Enhancement/compatibility.json` and is ignored by Git. It names the exact installed `1798120004 / 0xB005` pair and original `1752900969 / 0xA02C` pair. Its private backup references and contents stay outside public repositories. From the project root, run:
 
 ```sh
