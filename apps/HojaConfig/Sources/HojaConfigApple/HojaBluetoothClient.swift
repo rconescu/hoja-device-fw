@@ -23,6 +23,8 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     @Published public private(set) var lastRead: String?
     @Published public private(set) var hosts: [HojaConsoleHostInfo] = []
     @Published public private(set) var hostReadStatus: String?
+    @Published public private(set) var profiles: [HojaProfileInfo] = []
+    @Published public private(set) var profileReadStatus: String?
     @Published public private(set) var discovered: [HojaDiscoveredController] = []
 
     private var central: CBCentralManager!
@@ -33,6 +35,8 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     private var reader: HojaBlockReader?
     private var requestedHostIndex: UInt8?
     private var hostReadTimer: Timer?
+    private var requestedProfileIndex: UInt8?
+    private var profileReadTimer: Timer?
     private let tokens = HojaTokenStore()
     private var keepalive: Timer?
     private var scanTimer: Timer?
@@ -86,7 +90,9 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     // absent until app-level backup, confirmation and readback are implemented.
     public func read(_ block: HojaConfigBlock) throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
-        guard reader == nil, requestedHostIndex == nil else { throw HojaProtocolError.invalidState }
+        guard reader == nil, requestedHostIndex == nil, requestedProfileIndex == nil else {
+            throw HojaProtocolError.invalidState
+        }
         reader = HojaBlockReader(block: block)
         lastRead = nil
         do { try send(HojaWrite.webPacket(block.readRequest)) }
@@ -95,7 +101,9 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
 
     public func readHosts() throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
-        guard reader == nil, requestedHostIndex == nil else { throw HojaProtocolError.invalidState }
+        guard reader == nil, requestedHostIndex == nil, requestedProfileIndex == nil else {
+            throw HojaProtocolError.invalidState
+        }
         hosts = []
         hostReadStatus = "Reading host metadata"
         try requestHost(HojaConsoleHosts.headerOnly)
@@ -110,6 +118,28 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
             guard let self, self.requestedHostIndex != nil else { return }
             self.requestedHostIndex = nil
             self.hostReadStatus = "Host extension unavailable or timed out"
+        }
+    }
+
+    public func readProfiles() throws {
+        guard state == .ready else { throw HojaProtocolError.authenticationRequired }
+        guard reader == nil, requestedHostIndex == nil, requestedProfileIndex == nil else {
+            throw HojaProtocolError.invalidState
+        }
+        profiles = []
+        profileReadStatus = "Reading profiles"
+        try requestProfile(0)
+    }
+
+    private func requestProfile(_ index: UInt8) throws {
+        requestedProfileIndex = index
+        do { try send(HojaWrite.webPacket(HojaProfiles.infoRequest(index: index))) }
+        catch { requestedProfileIndex = nil; throw error }
+        profileReadTimer?.invalidate()
+        profileReadTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in
+            guard let self, self.requestedProfileIndex != nil else { return }
+            self.requestedProfileIndex = nil
+            self.profileReadStatus = "Profile read timed out"
         }
     }
 
@@ -132,6 +162,9 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         requestedHostIndex = nil
         hostReadTimer?.invalidate()
         hostReadTimer = nil
+        requestedProfileIndex = nil
+        profileReadTimer?.invalidate()
+        profileReadTimer = nil
         session.disconnect()
         pairingCode = nil
         pairingProgress = nil
@@ -232,6 +265,20 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                 pairingCode = nil
                 state = .ready
             case .packet(let packet):
+                if packet.first == HojaProfiles.id,
+                   let requestedProfileIndex {
+                    let info = try HojaProfileInfo.decode(packet, requestedIndex: requestedProfileIndex)
+                    self.requestedProfileIndex = nil
+                    profileReadTimer?.invalidate()
+                    profileReadTimer = nil
+                    profiles.append(info)
+                    if requestedProfileIndex + 1 < UInt8(HojaProfiles.count) {
+                        try requestProfile(requestedProfileIndex + 1)
+                    } else {
+                        profileReadStatus = "Read \(profiles.count) profiles"
+                    }
+                    break
+                }
                 if packet.first == HojaConsoleHosts.id,
                    let requestedHostIndex {
                     let info = try HojaConsoleHostInfo.decode(packet, requestedIndex: requestedHostIndex)

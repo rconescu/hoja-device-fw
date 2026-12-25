@@ -83,6 +83,36 @@ int main(void)
     for (unsigned i = 6; i < sizeof(reply); ++i)
         assert(reply[i] == 0);
 
+    console_host_s attempts[CONSOLE_HOSTS_ATTEMPTS_MAX];
+    assert(console_hosts_plan_attempts(&db, db.hosts[0].host_mac, db.hosts[0].link_key,
+                                       attempts) == 2);
+    assert(memcmp(attempts[0].host_mac, db.hosts[0].host_mac, 6) == 0 &&
+           attempts[0].console_type == CONSOLE_TYPE_SWITCH_2 &&
+           memcmp(attempts[1].host_mac, db.hosts[1].host_mac, 6) == 0);
+    uint8_t changed_key[16];
+    memset(changed_key, 7, sizeof(changed_key));
+    assert(console_hosts_plan_attempts(&db, db.hosts[0].host_mac, changed_key, attempts) == 2);
+    assert(attempts[0].console_type == CONSOLE_TYPE_UNKNOWN &&
+           attempts[0].wake == CONSOLE_WAKE_NONE &&
+           memcmp(attempts[0].link_key, changed_key, 16) == 0);
+    assert(console_hosts_plan_attempts(NULL, db.hosts[0].host_mac, db.hosts[0].link_key,
+                                       attempts) == 1 && attempts[0].wake == CONSOLE_WAKE_NONE);
+    assert(console_hosts_plan_attempts(&db, NULL, NULL, attempts) == 2 &&
+           attempts[0].console_type == CONSOLE_TYPE_SWITCH_1);
+    console_hosts_s manual = db;
+    manual.selected = 1;
+    assert(console_hosts_plan_attempts(&manual, db.hosts[0].host_mac, db.hosts[0].link_key,
+                                       attempts) == 1 &&
+           memcmp(attempts[0].host_mac, db.hosts[1].host_mac, 6) == 0);
+    manual.selected = 0;
+    assert(console_hosts_plan_attempts(&manual, db.hosts[0].host_mac, changed_key,
+                                       attempts) == 0);
+    uint8_t blank_key[16] = {0};
+    assert(console_hosts_plan_attempts(&db, db.hosts[0].host_mac, blank_key,
+                                       attempts) == 1 &&
+           memcmp(attempts[0].host_mac, db.hosts[1].host_mac, 6) == 0);
+    assert(console_hosts_plan_attempts(&db, NULL, NULL, NULL) == 0);
+
     const bool both[CONSOLE_HOSTS_MAX] = {true, true};
     const bool first_only[CONSOLE_HOSTS_MAX] = {true};
     assert(console_hosts_pick(&loaded, both) == 1);

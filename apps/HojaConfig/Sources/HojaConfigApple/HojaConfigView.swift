@@ -59,6 +59,16 @@ public struct HojaConfigView: View {
                     Text("Slot \(host.index + 1): \(host.consoleType == 2 ? "Switch 2" : host.consoleType == 1 ? "Switch 1" : "Unconfirmed"), profile \((host.profile ?? 0) + 1)")
                 }
             }
+            Section("Profiles") {
+                Button("Read profiles") {
+                    do { try client.readProfiles(); readError = nil }
+                    catch { readError = "Profile request could not be sent" }
+                }.disabled(client.state != .ready)
+                if let status = client.profileReadStatus { Text(status) }
+                ForEach(client.profiles, id: \.index) { profile in
+                    Text("\(profile.name)\(profile.index == profile.activeIndex ? " (active)" : "")")
+                }
+            }
         }
         .frame(minWidth: 360, minHeight: 280)
     }
