@@ -110,6 +110,17 @@ public struct HojaConfigView: View {
                     Text("\(profile.name)\(profile.index == profile.activeIndex ? " (active)" : "")")
                 }
             }
+            Section("Optional automation") {
+                Button("Read turbo settings") {
+                    do { try client.readTurboSettings(); readError = nil }
+                    catch { readError = "Turbo settings request could not be sent" }
+                }.disabled(client.state != .ready)
+                if let status = client.turboReadStatus { Text(status) }
+                ForEach(client.turboSettings.indices, id: \.self) { index in
+                    let setting = client.turboSettings[index]
+                    Text("Profile \(index + 1): \(setting.faceMask == 0 ? "off" : "face mask \(setting.faceMask), \(setting.periodMs) ms")")
+                }
+            }
         }
         .frame(minWidth: 360, minHeight: 280)
         .fileExporter(isPresented: $exportingBackup, document: backupDocument,

@@ -8,11 +8,23 @@
 
 #include "hal/record_hal.h"
 #include "input/turbo_runtime.h"
+#include "input/turbo_config.h"
+#include "usb/webusb.h"
 
 static uint8_t stored[RECORD_HAL_PAYLOAD_MAX_LEN];
 static uint32_t stored_len;
 static unsigned writes;
 static bool fail_write;
+static uint8_t response[64];
+static uint16_t response_len;
+
+const webusb_sink_s *webusb_get_sink(void) { return NULL; }
+void webusb_send_bulk(const uint8_t *data, uint16_t size)
+{
+    assert(size <= sizeof(response));
+    memcpy(response, data, size);
+    response_len = size;
+}
 
 const uint8_t *record_hal_find(uint16_t id, uint32_t *len)
 {
@@ -58,6 +70,10 @@ static void *read_reports(void *unused)
     (void)unused;
     for (unsigned i = 0; i < 100000; ++i)
     {
+        turbo_profile_s snapshot[TURBO_PROFILE_COUNT];
+        if (turbo_runtime_get(snapshot))
+            for (uint8_t profile = 0; profile < TURBO_PROFILE_COUNT; ++profile)
+                assert(turbo_profile_valid(&snapshot[profile], profile));
         mapper_input_s value = face(true);
         value.presses[SWITCH_CODE_HOME] = true;
         turbo_runtime_apply(0, 1, true, (uint64_t)i * 1000u, &value);
@@ -81,6 +97,37 @@ int main(void)
     settings[0] = (turbo_profile_s){0};
     assert(turbo_runtime_save(settings) && writes == 1);
     assert(turbo_runtime_save(settings) && writes == 1); // No-op save avoids flash wear.
+    uint8_t read_cmd[] = {TURBO_CONFIG_ID, TURBO_CONFIG_VERSION, TURBO_CONFIG_READ};
+    turbo_config_command(read_cmd, sizeof(read_cmd));
+    assert(response_len == 20 && response[3] == 0 && response[8] == 1 &&
+           response[9] == 50 && response[10] == 100);
+    uint8_t invalid_cmd[] = {TURBO_CONFIG_ID, TURBO_CONFIG_VERSION, TURBO_CONFIG_SET,
+                             0, 1, 50, 100, 0};
+    turbo_config_command(invalid_cmd, sizeof(invalid_cmd));
+    assert(response_len == 5 && response[3] == 1 && writes == 1);
+    uint8_t set_cmd[] = {TURBO_CONFIG_ID, TURBO_CONFIG_VERSION, TURBO_CONFIG_SET,
+                         2, 2, 50, 100, 0};
+    turbo_config_command(set_cmd, sizeof(set_cmd));
+    assert(writes == 1); // No flash write in the transport callback.
+    turbo_config_command(set_cmd, sizeof(set_cmd));
+    assert(response[3] == 2); // A second request cannot replace a queued one.
+    assert(turbo_config_task() && response[3] == 0 && writes == 2);
+    assert(!turbo_config_task());
+    turbo_config_command(read_cmd, sizeof(read_cmd));
+    assert(response[12] == 2 && response[13] == 50 && response[14] == 100);
+    turbo_config_command(set_cmd, sizeof(set_cmd));
+    assert(turbo_config_task() && writes == 2); // No-op avoids flash wear.
+    set_cmd[6] = 40;
+    fail_write = true;
+    turbo_config_command(set_cmd, sizeof(set_cmd));
+    assert(turbo_config_task() && response[3] == 3 && writes == 3);
+    fail_write = false;
+    turbo_config_command(read_cmd, sizeof(read_cmd));
+    assert(response[14] == 100); // Failed flash write retains prior setting.
+    turbo_config_command(set_cmd, sizeof(set_cmd));
+    turbo_config_fail_pending();
+    assert(response[3] == 3 && writes == 3);
+    assert(!turbo_config_task());
     value = face(true);
     turbo_runtime_apply(0, 1, true, 1000, &value);
     assert(value.presses[0]); // A config change while held needs release.

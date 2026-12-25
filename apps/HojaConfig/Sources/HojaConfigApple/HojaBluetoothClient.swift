@@ -25,6 +25,8 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     @Published public private(set) var hostReadStatus: String?
     @Published public private(set) var profiles: [HojaProfileInfo] = []
     @Published public private(set) var profileReadStatus: String?
+    @Published public private(set) var turboSettings: [HojaTurboSetting] = []
+    @Published public private(set) var turboReadStatus: String?
     @Published public private(set) var linkInfo: HojaLinkInfo?
     @Published public private(set) var updateInfo: HojaUpdateInfo?
     @Published public private(set) var diagnosticStatus: String?
@@ -45,6 +47,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     private var hostReadTimer: Timer?
     private var requestedProfileIndex: UInt8?
     private var profileReadTimer: Timer?
+    private var turboReadTimer: Timer?
     private var diagnosticTimer: Timer?
     private let tokens = HojaTokenStore()
     private var keepalive: Timer?
@@ -101,7 +104,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
         guard reader == nil, backupIndex == nil,
               requestedHostIndex == nil, requestedProfileIndex == nil,
-              diagnosticTimer == nil else {
+              diagnosticTimer == nil, turboReadTimer == nil else {
             throw HojaProtocolError.invalidState
         }
         try requestBlock(block)
@@ -113,7 +116,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
         guard reader == nil, backupIndex == nil,
               requestedHostIndex == nil, requestedProfileIndex == nil,
-              diagnosticTimer == nil else {
+              diagnosticTimer == nil, turboReadTimer == nil else {
             throw HojaProtocolError.invalidState
         }
         backupData = nil
@@ -147,7 +150,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     public func readHosts() throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
         guard reader == nil, requestedHostIndex == nil, requestedProfileIndex == nil,
-              diagnosticTimer == nil else {
+              diagnosticTimer == nil, turboReadTimer == nil else {
             throw HojaProtocolError.invalidState
         }
         hosts = []
@@ -158,7 +161,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     public func readHostCaptureStatus() throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
         guard reader == nil, requestedHostIndex == nil, requestedProfileIndex == nil,
-              diagnosticTimer == nil else {
+              diagnosticTimer == nil, turboReadTimer == nil else {
             throw HojaProtocolError.invalidState
         }
         try requestHost(HojaConsoleHosts.captureStatus)
@@ -179,7 +182,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     public func readProfiles() throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
         guard reader == nil, requestedHostIndex == nil, requestedProfileIndex == nil,
-              diagnosticTimer == nil else {
+              diagnosticTimer == nil, turboReadTimer == nil else {
             throw HojaProtocolError.invalidState
         }
         profiles = []
@@ -190,7 +193,8 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     public func readDiagnostics() throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
         guard reader == nil, backupIndex == nil, requestedHostIndex == nil,
-              requestedProfileIndex == nil, diagnosticTimer == nil else {
+              requestedProfileIndex == nil, diagnosticTimer == nil,
+              turboReadTimer == nil else {
             throw HojaProtocolError.invalidState
         }
         updateInfo = nil
@@ -213,6 +217,21 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
             guard let self, self.requestedProfileIndex != nil else { return }
             self.requestedProfileIndex = nil
             self.profileReadStatus = "Profile read timed out"
+        }
+    }
+
+    public func readTurboSettings() throws {
+        guard state == .ready else { throw HojaProtocolError.authenticationRequired }
+        guard reader == nil, backupIndex == nil, requestedHostIndex == nil,
+              requestedProfileIndex == nil, diagnosticTimer == nil,
+              turboReadTimer == nil else { throw HojaProtocolError.invalidState }
+        turboSettings = []
+        turboReadStatus = "Reading optional turbo settings"
+        try send(HojaWrite.webPacket(HojaTurbo.read()))
+        turboReadTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in
+            guard let self, self.turboReadTimer != nil else { return }
+            self.turboReadTimer = nil
+            self.turboReadStatus = "Turbo extension unavailable or timed out"
         }
     }
 
@@ -244,6 +263,10 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         requestedProfileIndex = nil
         profileReadTimer?.invalidate()
         profileReadTimer = nil
+        turboReadTimer?.invalidate()
+        turboReadTimer = nil
+        turboSettings = []
+        turboReadStatus = nil
         diagnosticTimer?.invalidate()
         diagnosticTimer = nil
         linkInfo = nil
@@ -349,6 +372,17 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                 pairingCode = nil
                 state = .ready
             case .packet(let packet):
+                if packet.first == HojaTurbo.id, turboReadTimer != nil {
+                    turboReadTimer?.invalidate()
+                    turboReadTimer = nil
+                    do {
+                        turboSettings = try HojaTurboSnapshot.decode(packet).settings
+                        turboReadStatus = "Optional turbo settings read"
+                    } catch {
+                        turboReadStatus = "Unsupported turbo settings format"
+                    }
+                    break
+                }
                 if packet.first == HojaProfiles.id,
                    let requestedProfileIndex {
                     let info = try HojaProfileInfo.decode(packet, requestedIndex: requestedProfileIndex)
