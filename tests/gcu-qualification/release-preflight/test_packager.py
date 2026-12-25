@@ -43,6 +43,7 @@ class PackagerTests(unittest.TestCase):
     def test_launcher_requires_explicit_restore_flag(self):
         self.assertIn("--picotool-sha256", PACKAGER.TOP_RESTORE_LAUNCHER)
         self.assertIn("shasum -a 256 -c SHA256SUMS", PACKAGER.TOP_RESTORE_LAUNCHER)
+        self.assertIn("Pinned recovery-kit manifest differs", PACKAGER.TOP_RESTORE_LAUNCHER)
         self.assertNotIn("--execute-private-restore", PACKAGER.TOP_RESTORE_LAUNCHER)
 
 

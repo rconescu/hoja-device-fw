@@ -105,13 +105,20 @@ TOP_RESTORE_LAUNCHER = """#!/bin/zsh
 set -euo pipefail
 here=${0:A:h}
 root=${here:h}
-python="$root/GCU-R4K-Recovery/runtime/bin/python3.13"
+kit="$root/GCU-R4K-Recovery"
+python="$kit/runtime/bin/python3.13"
 if [[ ! -x "$python" ]]; then
   print -u2 'Bundled recovery Python is missing.'
   exit 1
 fi
 cd "$here"
 shasum -a 256 -c SHA256SUMS
+kitsha=$(shasum -a 256 "$kit/SHA256SUMS" | awk '{print $1}')
+if [[ "$kitsha" != "29b81dd2bcc5a85b95e450159fb2fdf811dd1e4bc62b04f631d3f8d204046377" ]]; then
+  print -u2 'Pinned recovery-kit manifest differs.'
+  exit 1
+fi
+(cd "$kit" && shasum -a 256 -c SHA256SUMS >/dev/null)
 picohash=$(awk '$2 == "rom/bin/picotool" {print $1}' SHA256SUMS)
 libhash=$(awk '$2 == "rom/lib/libusb-1.0.0.dylib" {print $1}' SHA256SUMS)
 if [[ ${#picohash} -ne 64 || ${#libhash} -ne 64 ]]; then
