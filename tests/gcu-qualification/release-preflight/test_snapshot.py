@@ -65,6 +65,7 @@ class SnapshotTests(unittest.TestCase):
         self.assertTrue(SNAPSHOT.private_destination_allowed(package / "backup", package, checkout))
         self.assertTrue(SNAPSHOT.private_destination_allowed(self.parent / "external", package, checkout))
         self.assertFalse(SNAPSHOT.private_destination_allowed(checkout / "backup", checkout, checkout))
+        self.assertTrue(SNAPSHOT.private_destination_allowed(package / "backup", package, None))
 
 
 class DeviceReadTests(unittest.TestCase):
@@ -112,6 +113,41 @@ class DeviceReadTests(unittest.TestCase):
                 self.assertEqual((found_version, found_radio), (version, int(radio, 16)))
                 self.assertEqual(len(blocks), 9)
                 self.assertEqual(calls[1], (3, 6, radio_size))
+
+    def test_stock_radio_query_retries_once_after_rom(self):
+        preflight = SNAPSHOT.preflight_module()
+        identity = bytearray(802)
+        identity[:7] = b"GCU-R4K"
+        identity[704:708] = (1752900969).to_bytes(4, "little")
+        reads = 0
+
+        class FakeUSB:
+            def __init__(self, names):
+                assert names == ("GCU-R4K",)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                pass
+
+        def fake_read(_pad, report, block, size=None):
+            nonlocal reads
+            if report == 3 and block == 0:
+                return bytes(identity)
+            if report == 3 and block == 6:
+                reads += 1
+                return b"\0" * 5 if reads == 1 else b"\x2c\xa0\0\0\0"
+            return bytes([block]) * size
+
+        calibration = types.SimpleNamespace(READ_CONFIG=1, READ_STATIC=3,
+            StockUSB=FakeUSB, read_block=fake_read)
+        manifest = {"recovery": {"directory": "tests"}, "pairs": [{"name": "stock",
+            "rp2040": {"version": 1752900969}, "esp32": {"version": "0xA02C"}}]}
+        with patch.dict("sys.modules", {"calibration": calibration}), \
+             patch.object(preflight.time, "sleep"):
+            _, radio, _ = preflight.read_device_snapshot(Path("."), manifest, "stock")
+        self.assertEqual((radio, reads), (0xA02C, 2))
 
 
 if __name__ == "__main__":

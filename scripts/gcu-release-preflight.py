@@ -12,6 +12,7 @@ import json
 from pathlib import Path
 import re
 import sys
+import time
 
 
 HEX_SHA256 = re.compile(r"[0-9a-f]{64}\Z")
@@ -161,6 +162,13 @@ def read_device_snapshot(root, manifest, pair_name):
         version = int.from_bytes(identity[704:708], "little")
         radio_data = read_block(pad, READ_STATIC, 6, 5 if stock else 63)
         radio = int.from_bytes(radio_data[:2] if stock else radio_data[25:27], "little")
+        if stock and radio in (0, 0xFFFF):
+            # The stock baseband can still be exiting its ROM session on the
+            # first static query. The verified recovery kit makes this same
+            # bounded second read; do not accept an unknown radio version.
+            time.sleep(0.1)
+            radio_data = read_block(pad, READ_STATIC, 6, 5)
+            radio = int.from_bytes(radio_data[:2], "little")
         require(identity[:16].split(b"\0", 1)[0] == name and
                 version == pair["rp2040"]["version"] and
                 radio == int(pair["esp32"]["version"], 16),

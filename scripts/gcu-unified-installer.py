@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""Guided GCU-R4K firmware-pair installer; default mode is read-only.
+
+--execute requires an owner at the controller, a fresh private backup, both ROM
+routes, and a separate typed confirmation immediately before each processor.
+Never use this for an unlisted pair or unattended installation.
+"""
+
+import argparse
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+
+def sibling(filename, name):
+    path = Path(__file__).with_name(filename)
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def pair_for(manifest, name):
+    return next(pair for pair in manifest["pairs"] if pair["name"] == name)
+
+
+def radio_write_command(base, segments, root, preflight):
+    """Use the verified recovery kit's esptool invocation and pinned manifest images."""
+    marker = base.index("write_flash")
+    command = base[:marker + 1] + base[marker + 1:-6]
+    for segment in segments:
+        image = preflight.verified_file(root, segment["image"])
+        command.extend((hex(segment["offset"]), str(image)))
+    return command
+
+
+class PhysicalBackend:
+    def __init__(self, root, manifest, source_name, target_name, output,
+                 preflight, snapshot, kit_launch, kit_recover):
+        self.root = root
+        self.manifest = manifest
+        self.source_name = source_name
+        self.target_name = target_name
+        self.output = output
+        self.preflight = preflight
+        self.snapshot = snapshot
+        self.launch = kit_launch
+        self.recover = kit_recover
+        self.kit = preflight.safe_path(root, manifest["recovery"]["directory"])
+        self.topology = None
+        self.radio_port = None
+
+    def _topology(self, pair_name):
+        from calibration import StockUSB
+        pair = pair_for(self.manifest, pair_name)
+        stock = pair["rp2040"]["version"] == 1752900969 and pair["esp32"]["version"] == "0xA02C"
+        with StockUSB(("GCU-R4K" if stock else "GCU 1",)) as pad:
+            topology = pad.device.bus, pad.device.port_numbers
+        if not topology[1]:
+            raise ValueError("Use a direct USB data cable and keep the same Mac port")
+        return topology
+
+    def read_pair(self, pair_name):
+        if pair_name == self.target_name:
+            input("Release SW16, tap SW14 if the RAM helper is running, reconnect to this Mac in normal USB mode, then press Return. ")
+        version, radio, blocks = self.preflight.read_device_snapshot(self.root, self.manifest, pair_name)
+        topology = self._topology(pair_name)
+        if self.topology is None:
+            self.topology = topology
+        elif topology != self.topology:
+            raise ValueError("The controller changed USB ports")
+        return {"pair": pair_name, "rp2040": version, "esp32": radio,
+                "blocks": tuple(blocks)}
+
+    def save_private_backup(self, source):
+        if not self.snapshot.private_destination_allowed(self.output, self.root,
+                                                         self.snapshot.checkout_root_for(__file__)):
+            raise ValueError("Private backup would be inside the public checkout")
+        output = self.snapshot.write_private_snapshot(self.output, source["blocks"],
+            source["rp2040"], source["esp32"], self.preflight.CONFIG_SIZES)
+        self.snapshot.verify_private_snapshot(output, self.preflight.CONFIG_SIZES)
+        print(f"Fresh private configuration backup verified at {output}")
+        return output
+
+    def _same_port_rom(self):
+        self.launch.check_volume(self.launch.VOLUME)
+        import usb.core
+        from ch340.protocol_ch340 import usb_backend
+        devices = list(usb.core.find(find_all=True, idVendor=0x2E8A, idProduct=0x0003,
+                                     backend=usb_backend()))
+        if len(devices) != 1 or (devices[0].bus, devices[0].port_numbers) != self.topology:
+            raise ValueError("BOOTSEL ROM did not appear at the source controller's USB port")
+
+    def _enter_rp_rom(self):
+        input("Hold SW15, tap SW14, release SW15, and leave RPI-RP2 mounted. Press Return. ")
+        self._same_port_rom()
+
+    def _probe_esp_rom(self):
+        self.radio_port = self.launch.radio_port()
+        base = self.recover.radio_command(self.kit, self.radio_port, "bridge")
+        probe = base[:base.index("write_flash")] + ["flash_id"]
+        subprocess.run(probe, check=True)
+        print("ESP32 ROM flash ID responded. No flash write requested by this probe.")
+
+    def _enter_esp_rom(self):
+        self._enter_rp_rom()
+        input("Hold SW16 and keep holding through the RAM helper and any later radio write. Press Return. ")
+        helper = self.kit / "ram-recovery/gcu-r4k-radio-recovery.uf2"
+        self.launch.copy_uf2(helper, "RAM-only radio helper")
+        self._probe_esp_rom()
+
+    def verify_both_rom_routes(self):
+        self._enter_esp_rom()
+        input("Release SW16, tap SW14, reconnect in normal USB mode, then press Return. ")
+        # The sequence immediately rereads the source pair and all nine blocks.
+
+    def require_source_unchanged(self, source_name, source):
+        reread = self.read_pair(source_name)
+        if reread["blocks"] != source["blocks"]:
+            raise ValueError("Settings changed during recovery preflight")
+
+    def enter_and_probe_esp32_rom(self):
+        self._enter_esp_rom()
+
+    def enter_and_probe_rp2040_rom(self):
+        self._enter_rp_rom()
+
+    def confirm_processor_write(self, processor, target_name):
+        phrase = f"WRITE {processor.upper()} {target_name}"
+        if input(f"Type {phrase} to authorize this processor write: ").strip() != phrase:
+            raise ValueError("Owner canceled before processor write")
+
+    def write_and_verify_esp32(self, target_name):
+        pair = pair_for(self.manifest, target_name)
+        base = self.recover.radio_command(self.kit, self.radio_port, "bridge")
+        command = radio_write_command(base, pair["esp32"]["segments"], self.root, self.preflight)
+        result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        if result.returncode or result.stdout.count("Hash of data verified.") != 3:
+            raise ValueError("ESP32 write did not confirm all three flash digests")
+        print("ESP32 bootloader, partition table and application flash digests verified. Release SW16.")
+
+    def write_and_verify_rp2040(self, target_name):
+        image = self.preflight.verified_file(self.root, pair_for(self.manifest, target_name)["rp2040"]["image"])
+        self._same_port_rom()
+        self.launch.copy_uf2(image, f"RP2040 {target_name}")
+
+    def require_configuration_unchanged(self, backup, target):
+        manifest = self.snapshot.verify_private_snapshot(backup, self.preflight.CONFIG_SIZES)
+        hashes = [hashlib.sha256(block).hexdigest() for block in target["blocks"]]
+        if hashes != manifest["sha256"]:
+            raise ValueError("One or more configuration blocks differ from the private backup")
+        print("All nine configuration blocks match the fresh private backup.")
+
+    def print_physical_acceptance_plan(self):
+        print("Next: verify HHL settings and calibration, all inputs, battery/charging, wired and wireless modes, and Switch wake/reconnection. Keep the standalone recovery kit available.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--package-root", required=True, type=Path)
+    parser.add_argument("--manifest", required=True, type=Path)
+    parser.add_argument("--from-pair", required=True)
+    parser.add_argument("--to-pair", required=True)
+    parser.add_argument("--private-backup", type=Path)
+    parser.add_argument("--execute", action="store_true", help="Guided, owner-authorized physical installation")
+    args = parser.parse_args()
+    preflight = sibling("gcu-release-preflight.py", "gcu_preflight")
+    plan_module = sibling("gcu-release-plan.py", "gcu_plan")
+    snapshot = sibling("gcu-config-snapshot.py", "gcu_snapshot")
+    sequence = sibling("gcu-update-sequence.py", "gcu_sequence")
+    root = args.package_root.resolve()
+    preflight.require(root.is_dir() and not args.package_root.is_symlink(), "Missing package root")
+    preflight.require(args.manifest.is_file() and not args.manifest.is_symlink(), "Missing manifest")
+    manifest = json.loads(args.manifest.read_text())
+    preflight.verify_manifest(root, manifest)
+    plan = plan_module.transition_plan(manifest, args.from_pair, args.to_pair)
+    print(json.dumps(plan, indent=2))
+    if not args.execute:
+        print("Plan only. No controller operation requested.")
+        return
+    if not (plan["radio_write_required"] or plan["rp2040_write_required"]):
+        raise ValueError("Selected pairs require no firmware write")
+    if args.private_backup is None:
+        raise ValueError("--private-backup is required for execution")
+    kit = preflight.safe_path(root, manifest["recovery"]["directory"])
+    sys.path.insert(0, str(kit / "tools"))  # Kit was fully verified before importing its code.
+    import launch
+    import recover
+    backend = PhysicalBackend(root, manifest, args.from_pair, args.to_pair,
+                              args.private_backup, preflight, snapshot, launch, recover)
+    print("Execution requires the owner at the controller. No write occurs until its exact processor confirmation.")
+    try:
+        sequence.run_transition(plan, backend)
+    except sequence.TransitionFailure as error:
+        raise ValueError(str(error)) from error
+    print("Firmware pair and private configuration readback passed. Physical acceptance remains required.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as error:
+        sys.exit(f"Installation stopped: {error}")
