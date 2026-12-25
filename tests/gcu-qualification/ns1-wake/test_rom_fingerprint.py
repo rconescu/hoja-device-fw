@@ -3,6 +3,7 @@
 import importlib.util
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 
 script = Path(__file__).resolve().parents[3] / "scripts/gcu-ns1-rom-fingerprint.py"
@@ -33,6 +34,24 @@ class ROMFingerprintTest(unittest.TestCase):
         self.assertEqual(len(rom.ROM_POINTS), 4)
         self.assertTrue(all(0x40000000 <= address < 0x40080000 and address % 4 == 0
                             for address in rom.ROM_POINTS.values()))
+
+    def test_complete_read_sequence_uses_only_rom_commands(self):
+        calls = []
+
+        def fake_run(_root, operation, *args):
+            calls.append((operation, args))
+            if operation == "flash_id":
+                return "ROM flash ID accepted"
+            self.assertEqual(operation, "read_mem")
+            address = int(args[0], 16)
+            return f"0x{address:08x} = 0x{address ^ 0xA5A5A5A5:08x}\n"
+
+        with patch.object(rom, "verify_kit"), patch.object(rom, "run", side_effect=fake_run):
+            result = rom.fingerprint(Path("/private/recovery"))
+        self.assertEqual(len(calls), 1 + 4 * rom.WORDS_PER_POINT)
+        self.assertEqual(calls[0], ("flash_id", ()))
+        self.assertEqual(set(result), set(rom.ROM_POINTS))
+        self.assertTrue(all(len(digest) == 64 for digest in result.values()))
 
 
 if __name__ == "__main__":
