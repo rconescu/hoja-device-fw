@@ -28,7 +28,10 @@ inputs, then release to neutral. It drives the production NWII protocol encoder
 through its default `0x30` remote-button report and checks pressed and released
 bytes. It then selects `0x32` and waits through the production extension attach
 delay, checking Nunchuk C/stick and Classic A/HOME/L packet fields. A simulated
-short Power tap selects Classic through the production mode handler. Automation
-remains disabled for the Wii format. A live Bluetooth session, other report
-modes, broader packet fields and hardware latency remain open. This harness
+short Power tap selects Classic through the production mode handler. The harness
+also selects `0x31`, `0x33`–`0x37` and `0x3D`, checks each encoded report ID and
+length and confirms remote A survives every layout that contains remote buttons.
+The interleaved `0x3E`/`0x3F` pair alternates as expected. Automation remains
+disabled for the Wii format. A live Bluetooth session, detailed motion/IR
+packet fields and hardware latency remain open. This harness
 does not imply physical gameplay qualification.

@@ -36,8 +36,8 @@ class ReportSerializerTests(unittest.TestCase):
             ]
             built = subprocess.run(command, capture_output=True, text=True)
             self.assertEqual(built.returncode, 0, built.stderr)
-            result = subprocess.run([str(output)], check=True,
-                                    capture_output=True, text=True)
+            result = subprocess.run([str(output)], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("PASS production", result.stdout)
 
     def test_snes_encoder(self):

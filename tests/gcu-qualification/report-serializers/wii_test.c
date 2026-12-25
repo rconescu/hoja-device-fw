@@ -113,6 +113,30 @@ int main(void)
     assert(length == 11 && packet[0] == 0x32);
     assert((packet[7] & (0x08 | 0x20)) == 0); // HOME and L held
     assert((packet[8] & 0x10) == 0);          // A held
+
+    // Exercise every remaining report layout through the production encoder.
+    // A Classic extension is attached here; 0x3D contains extension data only.
+    mapped.presses[WII_CODE_A] = true;
+    static const struct { uint8_t mode; uint8_t length; } layouts[] = {
+        {0x31, 6}, {0x33, 18}, {0x34, 22}, {0x35, 22},
+        {0x36, 22}, {0x37, 22}, {0x3D, 22},
+    };
+    for (unsigned i = 0; i < sizeof(layouts) / sizeof(layouts[0]); ++i)
+    {
+        const uint8_t command[] = {0x12, 0x04, layouts[i].mode};
+        nwii_api_output_tunnel(command, sizeof(command));
+        for (int settle = 0; settle < 50; ++settle)
+            assert(nwii_api_generate_inputreport(packet, &length));
+        assert(length == layouts[i].length && packet[0] == layouts[i].mode);
+        if (layouts[i].mode != 0x3D)
+            assert((packet[2] & 0x08) == 0x08); // Remote A survives each layout.
+    }
+    const uint8_t interleaved[] = {0x12, 0x04, 0x3E};
+    nwii_api_output_tunnel(interleaved, sizeof(interleaved));
+    assert(nwii_api_generate_inputreport(packet, &length));
+    assert(length == 22 && packet[0] == 0x3E);
+    assert(nwii_api_generate_inputreport(packet, &length));
+    assert(length == 22 && packet[0] == 0x3F);
     puts("PASS production Wii packet preserves unautomated controls");
     return 0;
 }
