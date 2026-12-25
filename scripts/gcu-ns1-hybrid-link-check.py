@@ -11,6 +11,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tarfile
@@ -23,6 +24,13 @@ BRIDGE = GIT_DIR / "research/HOJA-ESP32-HCI-Bridge"
 IDF = GIT_DIR / "research/esp-idf-v5.5.7"
 TOOLS = GIT_DIR / "research/idf-tools"
 BRIDGE_REV = "e2e9f03fe4edaf882eceaa3e4e05a7398c9f348e"
+CONTROLLER_SYMBOLS = (
+    "config_ld_csb_tx_funcs_reset",
+    "r_ld_csb_tx_en_wrapper",
+    "lb_csb_rx_ind_handler",
+    "hci_rec_sync_train_cmd_handler",
+    "r_hci_bt_acl_bdaddr_register_hack",
+)
 
 
 def git(repo: Path, *args: str) -> str:
@@ -131,8 +139,16 @@ def main() -> None:
         raise RuntimeError(f"ESP-IDF build failed; inspect {output / 'build.log'}")
     image = build / "hoja_hci_bridge.bin"
     data = image.read_bytes()
+    linked_symbols = []
+    if args.mode == "controller-policy":
+        link_map = (build / "hoja_hci_bridge.map").read_text()
+        linked_symbols = [name for name in CONTROLLER_SYMBOLS if re.search(
+            rf"0x[0-9a-fA-F]+\s+{re.escape(name)}\b", link_map)]
+        if len(linked_symbols) != len(CONTROLLER_SYMBOLS):
+            raise RuntimeError("Pinned controller symbol set did not link")
     receipt = {"purpose": "link-size-only; never flash", "mode": args.mode,
                "wake_backend": False,
+               "linked_controller_symbols": linked_symbols,
                "bridge_revision": BRIDGE_REV,
                "idf": "v5.5.7", "library_revision": git(library, "rev-parse", "HEAD"),
                "image_sha256": hashlib.sha256(data).hexdigest(),
