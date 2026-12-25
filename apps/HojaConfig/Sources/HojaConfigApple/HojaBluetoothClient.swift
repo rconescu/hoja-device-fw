@@ -199,7 +199,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         let plan = try HojaConfigurationRestore(targetArchive: targetArchive,
                                                 currentArchive: current)
         guard plan.phase != .complete else {
-            restoreStatus = "Settings already match this backup; no write needed"
+            restoreStatus = "Selected archive matches the exported snapshot; no write requested"
             return
         }
         restore = plan

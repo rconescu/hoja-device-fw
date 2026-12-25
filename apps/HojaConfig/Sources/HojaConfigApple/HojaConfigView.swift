@@ -412,7 +412,7 @@ public struct HojaConfigView: View {
                                                         currentArchive: current)
                 importedRestore = data
                 restoreSummary = plan.changedBlocks.isEmpty ?
-                    "Imported backup already matches; no write is needed" :
+                    "Imported backup matches the exported snapshot; no write is needed" :
                     "Imported backup matches this controller and firmware. Changed blocks: \(plan.changedBlocks.map { String(describing: $0) }.joined(separator: ", "))"
                 readError = nil
             } catch {
