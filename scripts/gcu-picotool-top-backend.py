@@ -40,11 +40,17 @@ def _check_volume(volume):
         "Board-ID: RPI-RP2" in (volume / "INFO_UF2.TXT").read_text()
 
 
+def _unmount_volume(volume):
+    result = subprocess.run(["/usr/sbin/diskutil", "unmount", str(volume)],
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    return result.returncode == 0
+
+
 class PicotoolTopBackend:
     def __init__(self, picotool, picotool_sha256, libusb, libusb_sha256,
                  bus, ports, volume="/Volumes/RPI-RP2", *, runner=subprocess.run,
                  enumerate_rom=_rom_devices, volume_check=_check_volume,
-                 ask=input):
+                 unmount_volume=_unmount_volume, ask=input):
         self.picotool = _checked_tool(picotool, picotool_sha256)
         self.libusb = _checked_tool(libusb, libusb_sha256)
         self.picotool_sha256 = picotool_sha256
@@ -55,13 +61,16 @@ class PicotoolTopBackend:
         self.runner = runner
         self.enumerate_rom = enumerate_rom
         self.volume_check = volume_check
+        self.unmount_volume = unmount_volume
         self.ask = ask
         self.address = None
         self._write_authorized = False
+        self._msc_unmounted = False
         self._allowed_sectors = set()
 
     def verify_rom(self):
         self._write_authorized = False
+        self._msc_unmounted = False
         self._allowed_sectors.clear()
         if not self.volume_check(self.volume):
             raise ValueError("RPI-RP2 ROM drive is absent or unexpected")
@@ -78,8 +87,11 @@ class PicotoolTopBackend:
         try:
             _checked_tool(self.picotool, self.picotool_sha256)
             _checked_tool(self.libusb, self.libusb_sha256)
-            if not self.volume_check(self.volume):
-                raise ValueError("RPI-RP2 ROM drive disappeared during private recovery")
+            mounted = self.volume_check(self.volume)
+            if mounted == self._msc_unmounted:
+                raise ValueError("RPI-RP2 ROM drive mount state changed during private recovery")
+            if arguments[0] == "load" and not self._msc_unmounted:
+                raise ValueError("BOOTSEL mass storage must be unmounted before flash writes")
             devices = self.enumerate_rom(self.libusb)
             if len(devices) != 1 or devices[0].bus != self.bus or \
                     tuple(devices[0].port_numbers or ()) != self.ports or \
@@ -118,12 +130,24 @@ class PicotoolTopBackend:
         return self._save(FLASH_BASE + offset, SECTOR_SIZE)
 
     def confirm_top_write(self, changed):
+        self._write_authorized = False
+        self._allowed_sectors.clear()
+        if self.address is None or self._msc_unmounted:
+            raise ValueError("A fresh mounted BOOTSEL ROM verification is required")
         if not changed or len(changed) > 16 or changed != sorted(set(changed)) or \
                 any(not 0 <= index < 16 for index in changed):
             raise ValueError("Invalid private top-area sector plan")
         phrase = "RESTORE GCU-R4K PRIVATE TOP"
         if self.ask(f"Restore {len(changed)} private top-flash sector(s)? Type {phrase}: ").strip() != phrase:
             raise ValueError("Owner did not authorize private top-flash restoration")
+        if not self.unmount_volume(self.volume) or self.volume_check(self.volume):
+            raise ValueError("Could not unmount the BOOTSEL mass-storage volume")
+        devices = self.enumerate_rom(self.libusb)
+        if len(devices) != 1 or devices[0].bus != self.bus or \
+                tuple(devices[0].port_numbers or ()) != self.ports or \
+                devices[0].address != self.address:
+            raise ValueError("BOOTSEL ROM USB identity changed after volume unmount")
+        self._msc_unmounted = True
         self._write_authorized = True
         self._allowed_sectors = set(changed)
 

@@ -39,11 +39,19 @@ class PicotoolBackendTests(unittest.TestCase):
         self.commands = []
         self.device = SimpleNamespace(bus=3, address=7, port_numbers=(2, 4))
         self.answer = "RESTORE GCU-R4K PRIVATE TOP"
+        self.volume_present = True
+        self.unmounts = 0
+
+    def unmount(self, _):
+        self.unmounts += 1
+        self.volume_present = False
+        return True
 
     def backend(self, **changes):
         args = dict(runner=self.run_picotool,
                     enumerate_rom=lambda _: [self.device],
-                    volume_check=lambda _: True, ask=lambda _: self.answer)
+                    volume_check=lambda _: self.volume_present,
+                    unmount_volume=self.unmount, ask=lambda _: self.answer)
         args.update(changes)
         return BACKEND.PicotoolTopBackend(
             self.tool, hashlib.sha256(self.tool.read_bytes()).hexdigest(),
@@ -79,6 +87,7 @@ class PicotoolBackendTests(unittest.TestCase):
         self.assertEqual([command[command.index("-o") + 1] for command in writes],
                          ["0x100f0000", "0x100ff000"])
         self.assertTrue(all("-u" in command and "-v" in command for command in writes))
+        self.assertEqual(self.unmounts, 1)
 
     def test_wrong_topology_or_denied_consent_never_loads(self):
         backup = bytes([0xFF] * BACKEND.TOP_SIZE)
@@ -126,8 +135,7 @@ class PicotoolBackendTests(unittest.TestCase):
         self.assertEqual(len([command for command in self.commands if command[1] == "load"]), 1)
 
     def test_changed_rom_address_or_lost_volume_revokes_write(self):
-        volume_present = [True]
-        backend = self.backend(volume_check=lambda _: volume_present[0])
+        backend = self.backend()
         backend.verify_rom()
         backend.confirm_top_write([0])
         self.device.address = 8
@@ -136,10 +144,11 @@ class PicotoolBackendTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "authorize"):
             backend.write_sector(BACKEND.TOP_OFFSET, bytes(BACKEND.SECTOR_SIZE))
         self.device.address = 7
+        self.volume_present = True  # Simulated remount before a new session.
         backend.verify_rom()
         backend.confirm_top_write([0])
-        volume_present[0] = False
-        with self.assertRaisesRegex(ValueError, "disappeared"):
+        self.volume_present = True  # Unexpected remount after consent.
+        with self.assertRaisesRegex(ValueError, "mount state changed"):
             backend.read_top()
         with self.assertRaisesRegex(ValueError, "authorize"):
             backend.write_sector(BACKEND.TOP_OFFSET, bytes(BACKEND.SECTOR_SIZE))
@@ -181,6 +190,8 @@ class PicotoolBackendTests(unittest.TestCase):
             first.write_sector(BACKEND.TOP_OFFSET + 15 * BACKEND.SECTOR_SIZE,
                                bytes([0xFF] * BACKEND.SECTOR_SIZE))
 
+        self.volume_present = True  # Fresh BOOTSEL mount for a new transaction.
+
         answers = []
 
         def fresh_consent(prompt):
@@ -207,6 +218,24 @@ class PicotoolBackendTests(unittest.TestCase):
             backend.read_sector(BACKEND.TOP_OFFSET)
         with self.assertRaisesRegex(ValueError, "authorize"):
             backend.write_sector(BACKEND.TOP_OFFSET, bytes(BACKEND.SECTOR_SIZE))
+
+    def test_unmount_failure_prevents_any_flash_write(self):
+        backup = bytes([0xFF] * BACKEND.TOP_SIZE)
+        backend = self.backend(unmount_volume=lambda _: False)
+        with self.assertRaises(SEQUENCE.RestoreFailure) as failure:
+            SEQUENCE.restore_top(backup, hashlib.sha256(backup).hexdigest(), backend)
+        self.assertFalse(failure.exception.writes_started)
+        self.assertFalse(any(command[1] == "load" for command in self.commands))
+        self.assertTrue(self.volume_present)
+
+    def test_noop_does_not_unmount_bootsel_volume(self):
+        self.flash = bytearray([0xFF] * BACKEND.TOP_SIZE)
+        backup = bytes(self.flash)
+        result = SEQUENCE.restore_top(backup, hashlib.sha256(backup).hexdigest(),
+                                      self.backend())
+        self.assertEqual(result["sectors_restored"], 0)
+        self.assertEqual(self.unmounts, 0)
+        self.assertTrue(self.volume_present)
 
 
 if __name__ == "__main__":
