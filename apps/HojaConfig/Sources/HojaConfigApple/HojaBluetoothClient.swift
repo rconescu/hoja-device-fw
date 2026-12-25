@@ -75,6 +75,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     private var profileReadTimer: Timer?
     private var profileReadBuffer: [HojaProfileInfo] = []
     private var profileSwitch: HojaProfileSwitch?
+    private var confirmedActiveProfile: UInt8?
     private var profileSnapshot: HojaProfileSnapshotTransaction?
     private var profileSnapshotTimer: Timer?
     private var profileSnapshotStarted: Date?
@@ -345,6 +346,8 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         let edit = try HojaHostSelectionEdit(selected: index, current: hostSelected,
                                             hosts: hosts)
         try send(HojaWrite.webPacket(edit.writeRequest()))
+        confirmedActiveProfile = nil
+        invalidateProfileBackups()
         hostSelectionEdit = edit
         requestedHostIndex = 0xFD // Busy sentinel until the 0xB2 acknowledgement.
         hostReadStatus = "Saving selected host; waiting for controller acknowledgement"
@@ -416,8 +419,8 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         }
         let transaction = try HojaProfileSwitch(target: index, current: profiles)
         profileSwitch = transaction
-        profileSnapshotData = nil
-        profileSnapshotStatus = nil
+        confirmedActiveProfile = nil
+        invalidateProfileBackups()
         requestedProfileIndex = .max // Distinguishes the deferred SWITCH reply from INFO.
         profiles = []
         profileReadStatus = "Switching profile and verifying two full reads"
@@ -434,6 +437,16 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         profileSwitch = nil
         profiles = []
         profileReadStatus = "Profile switch unverified; read profiles again"
+    }
+
+    private func invalidateProfileBackups() {
+        // A profile switch changes live HHL blocks and can save its previous
+        // profile record. Old exports must never be offered as current state.
+        backupData = nil
+        backupStatus = nil
+        lastRead = nil
+        profileSnapshotData = nil
+        profileSnapshotStatus = nil
     }
 
     // The extension is read-only. Binding to a twice-read active HHL archive
@@ -884,6 +897,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         profileReadTimer = nil
         profileReadBuffer = []
         profileSwitch = nil
+        confirmedActiveProfile = nil
         profiles = []
         profileReadStatus = nil
         profileSnapshotTimer?.invalidate()
@@ -1251,6 +1265,12 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                             try requestProfile(requestedProfileIndex + 1)
                         } else {
                             try HojaProfiles.validateSnapshot(profileReadBuffer)
+                            let activeIndex = profileReadBuffer[0].activeIndex
+                            if let previous = confirmedActiveProfile,
+                               previous != activeIndex {
+                                invalidateProfileBackups()
+                            }
+                            confirmedActiveProfile = activeIndex
                             if var transaction = profileSwitch {
                                 try transaction.acceptRead(profileReadBuffer)
                                 if transaction.phase == .complete {
