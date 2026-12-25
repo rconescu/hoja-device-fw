@@ -30,6 +30,7 @@ public struct HojaConfigView: View {
     @State private var confirmingRGBEdit = false
     @State private var rgbSelectedRule: UInt8 = 0
     @State private var confirmingRGBReplace = false
+    @State private var confirmingRGBConditionReplace = false
     @State private var confirmingRGBDelete = false
     @State private var selectedHostChoice = -1
     @State private var confirmingHostSelection = false
@@ -80,6 +81,14 @@ public struct HojaConfigView: View {
         ("Pairing", 32), ("Firmware update", 128), ("Radio fault", 256),
         ("Confirmed Switch 1", 512), ("Confirmed Switch 2", 1024),
     ]
+
+    private var rgbConditionReplaceAvailable: Bool {
+        guard rgbConditions.indices.contains(rgbCondition),
+              let selected = client.rgbRules.first(where: { $0.index == rgbSelectedRule }) else {
+            return false
+        }
+        return selected.rule.whenNone & rgbConditions[rgbCondition].1 == 0
+    }
 
     private func faceNames(_ mask: Int) -> String {
         let names = ["South", "East", "West", "North"]
@@ -459,6 +468,7 @@ public struct HojaConfigView: View {
                     } catch { readError = "RGB backup integrity check failed" }
                 }.disabled(client.rgbBackupData == nil)
                 Text("Player and notification LEDs keep manufacturer priority. Export a fresh private backup before each change.")
+                Text("Draft condition and profile for a new rule or selected-rule change")
                 Picker("Profile", selection: $rgbProfile) {
                     ForEach(0..<4, id: \.self) { index in
                         Text("Profile \(index + 1)").tag(index)
@@ -485,6 +495,11 @@ public struct HojaConfigView: View {
                                   !client.rgbRules.contains(where: { $0.index == rgbSelectedRule }) ||
                                   rgbHex.count != 6 || UInt32(rgbHex, radix: 16) == nil ||
                                   exportedRGBBackup == nil || exportedRGBBackup != client.rgbBackupData)
+                    Button("Change selected rule condition and profile") {
+                        confirmingRGBConditionReplace = true
+                    }
+                    .disabled(client.state != .ready || !rgbConditionReplaceAvailable ||
+                              exportedRGBBackup == nil || exportedRGBBackup != client.rgbBackupData)
                     Button("Delete selected rule", role: .destructive) { confirmingRGBDelete = true }
                         .disabled(client.state != .ready ||
                                   !client.rgbRules.contains(where: { $0.index == rgbSelectedRule }) ||
@@ -654,6 +669,27 @@ public struct HojaConfigView: View {
             }
         } message: {
             Text("Only the color changes. The rule's conditions, priority, LED group and profiles stay the same. The app checks the acknowledgement and two full readbacks.")
+        }
+        .confirmationDialog("Change the selected RGB rule's condition and profile?",
+                            isPresented: $confirmingRGBConditionReplace) {
+            Button("Write and verify condition and profile") {
+                guard let backup = exportedRGBBackup,
+                      rgbConditionReplaceAvailable,
+                      let item = client.rgbRules.first(where: { $0.index == rgbSelectedRule }) else {
+                    return
+                }
+                let old = item.rule
+                let changed = HojaRGBRule(whenAll: rgbConditions[rgbCondition].1,
+                    whenNone: old.whenNone, rgb: old.rgb, group: old.group,
+                    priority: old.priority, profileMask: UInt8(1 << rgbProfile))
+                do {
+                    try client.replaceRGBRule(index: item.index, with: changed,
+                                              exportedBackup: backup)
+                    readError = nil
+                } catch { readError = "RGB condition change could not start; read rules and check the private backup" }
+            }
+        } message: {
+            Text("This replaces the rule's required condition and profile choice. Its exclusion conditions, color, priority and LED group remain intact. The app checks the acknowledgement and two full readbacks.")
         }
         .confirmationDialog("Delete the selected RGB rule?",
                             isPresented: $confirmingRGBDelete) {

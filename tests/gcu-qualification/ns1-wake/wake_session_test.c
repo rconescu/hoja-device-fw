@@ -49,14 +49,23 @@ static void test_handoff(void)
     reply[13] = 0x34; reply[14] = 0x12;
     reply[15] = 0x56; reply[16] = 0x1a;
     reply[1] ^= 1;
-    assert(!ns1_wake_session_phase2(&s, reply, sizeof(reply), 200, 7));
+    assert(!ns1_wake_session_phase2(&s, reply, sizeof(reply), 200, 200000, 101, 7));
     assert(s.state == NS1_SESSION_WAKE_ACTIVE);
     reply[1] ^= 1;
-    assert(ns1_wake_session_phase2(&s, reply, sizeof(reply), 200, 7));
+    assert(ns1_wake_session_phase2(&s, reply, sizeof(reply), 200, 200000, 101, 7));
+    assert(!ns1_wake_session_phase2(&s, reply, sizeof(reply), 200, 199999, 100, 7));
+    reply[1] ^= 1;
+    assert(!ns1_wake_session_phase2(&s, reply, sizeof(reply), 204, 203750, 105, 7));
+    reply[1] ^= 1;
+    reply[13] = 0x35;
+    assert(ns1_wake_session_phase2(&s, reply, sizeof(reply), 204, 203750, 105, 7));
     uint8_t phase3[12] = {0};
-    ns1_phase2_s timing = {0};
-    assert(ns1_wake_session_phase3(&s, phase3, &timing, 201, 7));
-    assert(timing.lt_addr == 5 && memcmp(phase3, a.own_radio, 6) == 0);
+    ns1_phase3_timing_t timing = {0};
+    assert(ns1_wake_session_phase3(&s, phase3, &timing, 204, 204384, 7));
+    assert(timing.response.lt_addr == 5 && timing.response.remote_clock != 0 &&
+           timing.local_clock_at_rx == 105 && timing.rx_us == 203750 &&
+           timing.phase3_tx_us == 204384 &&
+           memcmp(phase3, a.own_radio, 6) == 0);
     ns1_wake_session_end(&s);
     assert(s.state == NS1_SESSION_STOP_REQUIRED);
     ns1_wake_session_radio_stopped(&s, true);
@@ -87,10 +96,29 @@ static void test_fail_closed(void)
     assert(ns1_wake_session_begin(&s, &a, 100, 500));
     uint8_t reply[17] = {5};
     memcpy(reply + 1, a.selected_host, 6);
-    assert(ns1_wake_session_phase2(&s, reply, sizeof(reply), 101, 7));
+    assert(ns1_wake_session_phase2(&s, reply, sizeof(reply), 101, 101000, 100, 7));
     uint8_t out[12] = {0};
-    ns1_phase2_s timing = {0};
-    assert(!ns1_wake_session_phase3(&s, out, &timing, 600, 7));
+    ns1_phase3_timing_t timing = {0};
+    assert(!ns1_wake_session_phase3(&s, out, &timing, 600, 600000, 7));
+    assert(s.state == NS1_SESSION_STOP_REQUIRED);
+
+    s = (ns1_wake_session_t){0};
+    assert(ns1_wake_session_begin(&s, &a, 100, 500));
+    assert(ns1_wake_session_phase2(&s, reply, sizeof(reply), 101, 101000, 100, 7));
+    assert(!ns1_wake_session_phase3(&s, out, &timing, 101, 101635, 7));
+    assert(s.state == NS1_SESSION_STOP_REQUIRED);
+
+    s = (ns1_wake_session_t){0};
+    assert(ns1_wake_session_begin(&s, &a, 100, 500));
+    assert(ns1_wake_session_phase2(&s, reply, sizeof(reply), 101,
+                                   UINT32_MAX - 100u, 100, 7));
+    assert(ns1_wake_session_phase3(&s, out, &timing, 101, 533, 7));
+    assert(timing.phase3_tx_us == 533);
+
+    s = (ns1_wake_session_t){0};
+    assert(ns1_wake_session_begin(&s, &a, 100, 500));
+    assert(ns1_wake_session_phase2(&s, reply, sizeof(reply), 101, 101000, 100, 7));
+    assert(!ns1_wake_session_phase2(&s, reply, sizeof(reply), 102, 102000, 101, 8));
     assert(s.state == NS1_SESSION_STOP_REQUIRED);
 }
 

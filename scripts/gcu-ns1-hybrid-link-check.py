@@ -11,6 +11,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tarfile
 
@@ -74,6 +75,25 @@ def stage(output: Path, mode: str) -> Path:
                      'BRIDGE_FW_VERSION, HLINK_PROTOCOL_VERSION);\n'
                      '    ESP_LOGI(TAG, "experimental host link probe %p", '
                      '(void *)gcu_hybrid_link_probe);')
+    elif mode == "controller-policy":
+        policy = ROOT / "tests/gcu-qualification/ns1-wake"
+        for name in ("wake_packets.c", "wake_packets.h", "wake_session.c",
+                     "wake_session.h"):
+            shutil.copy2(policy / name, source / "main" / name)
+        replace_once(source / "main/CMakeLists.txt", '        "link_i2c.c"',
+                     '        "link_i2c.c"\n'
+                     '        "wake_packets.c"\n'
+                     '        "wake_session.c"')
+        main = source / "main/main.c"
+        replace_once(main, '#include "link_i2c.h"',
+                     '#include "link_i2c.h"\n#include "wake_session.h"')
+        replace_once(main,
+                     '    ESP_LOGI(TAG, "HOJA HCI bridge 0x%04X, link protocol %u", '
+                     'BRIDGE_FW_VERSION, HLINK_PROTOCOL_VERSION);',
+                     '    ESP_LOGI(TAG, "HOJA HCI bridge 0x%04X, link protocol %u", '
+                     'BRIDGE_FW_VERSION, HLINK_PROTOCOL_VERSION);\n'
+                     '    ESP_LOGI(TAG, "source-only wake policy link %p", '
+                     '(void *)ns1_wake_session_phase3);')
     return source
 
 
@@ -81,7 +101,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path,
                         help="new direct child of .git/qualification")
-    parser.add_argument("--mode", choices=("host-link", "controller-only"),
+    parser.add_argument("--mode", choices=("host-link", "controller-only",
+                                           "controller-policy"),
                         default="host-link")
     args = parser.parse_args()
     output = args.output.resolve()
@@ -111,6 +132,7 @@ def main() -> None:
     image = build / "hoja_hci_bridge.bin"
     data = image.read_bytes()
     receipt = {"purpose": "link-size-only; never flash", "mode": args.mode,
+               "wake_backend": False,
                "bridge_revision": BRIDGE_REV,
                "idf": "v5.5.7", "library_revision": git(library, "rev-parse", "HEAD"),
                "image_sha256": hashlib.sha256(data).hexdigest(),

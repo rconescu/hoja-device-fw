@@ -24,7 +24,16 @@ typedef struct {
     uint32_t started_ms;
     uint32_t budget_ms;
     ns1_phase2_s phase2;
+    uint32_t phase2_rx_us;
+    uint32_t phase2_local_clock;
 } ns1_wake_session_t;
+
+typedef struct {
+    ns1_phase2_s response;
+    uint32_t local_clock_at_rx;
+    uint32_t rx_us;
+    uint32_t phase3_tx_us;
+} ns1_phase3_timing_t;
 
 typedef struct {
     bool confirmed_switch1;
@@ -42,9 +51,12 @@ bool ns1_wake_session_begin(ns1_wake_session_t *session,
 bool ns1_wake_session_expire(ns1_wake_session_t *session, uint32_t now_ms,
                              uint32_t current_selection_epoch);
 bool ns1_wake_session_phase2(ns1_wake_session_t *session, const uint8_t *packet,
-                             size_t size, uint32_t now_ms, uint32_t current_selection_epoch);
+                             size_t size, uint32_t now_ms, uint32_t rx_us,
+                             uint32_t local_clock_at_rx,
+                             uint32_t current_selection_epoch);
 bool ns1_wake_session_phase3(ns1_wake_session_t *session, uint8_t out[12],
-                             ns1_phase2_s *timing, uint32_t now_ms,
+                             ns1_phase3_timing_t *timing, uint32_t now_ms,
+                             uint32_t now_us,
                              uint32_t current_selection_epoch);
 void ns1_wake_session_end(ns1_wake_session_t *session);
 void ns1_wake_session_radio_stopped(ns1_wake_session_t *session, bool clean);
