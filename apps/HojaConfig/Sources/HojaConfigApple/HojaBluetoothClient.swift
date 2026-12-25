@@ -1,0 +1,225 @@
+import Combine
+import CoreBluetooth
+import Foundation
+import HojaConfigCore
+
+public enum HojaConnectionState: String {
+    case unavailable, idle, scanning, connecting, authenticating, pairing, ready
+}
+
+public struct HojaDiscoveredController: Identifiable {
+    public let id: UUID
+    public let name: String
+    public let rssi: Int
+}
+
+// A bundle with NSBluetoothAlwaysUsageDescription is required. The controller
+// must open its short-lived configuration beacon with Plus + Minus first.
+public final class HojaBluetoothClient: NSObject, ObservableObject {
+    @Published public private(set) var state: HojaConnectionState = .unavailable
+    @Published public private(set) var pairingCode: String?
+    @Published public private(set) var pairingProgress: String?
+    @Published public private(set) var lastError: String?
+    @Published public private(set) var lastRead: String?
+    @Published public private(set) var discovered: [HojaDiscoveredController] = []
+
+    private var central: CBCentralManager!
+    private var peripheral: CBPeripheral?
+    private var writes: CBCharacteristic?
+    private var notifies: CBCharacteristic?
+    private var session = HojaSession()
+    private var reader: HojaBlockReader?
+    private let tokens = HojaTokenStore()
+    private var keepalive: Timer?
+    private var scanTimer: Timer?
+    private var discoveredPeripherals: [UUID: CBPeripheral] = [:]
+
+    public override init() {
+        super.init()
+        central = CBCentralManager(delegate: self, queue: .main)
+    }
+
+    public func scan() {
+        guard central.state == .poweredOn, peripheral == nil else { return }
+        pairingCode = nil
+        pairingProgress = nil
+        lastError = nil
+        discovered = []
+        discoveredPeripherals = [:]
+        state = .scanning
+        central.scanForPeripherals(withServices: [CBUUID(nsuuid: HojaBLE.service)],
+                                   options: [CBCentralManagerScanOptionAllowDuplicatesKey: false])
+        scanTimer?.invalidate()
+        scanTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: false) { [weak self] _ in
+            self?.stopScan()
+        }
+    }
+
+    public func stopScan() {
+        central.stopScan()
+        scanTimer?.invalidate()
+        scanTimer = nil
+        if state == .scanning { state = .idle }
+    }
+
+    public func connect(to id: UUID) {
+        guard state == .scanning || state == .idle,
+              let found = discoveredPeripherals[id] else { return }
+        stopScan()
+        peripheral = found
+        found.delegate = self
+        state = .connecting
+        central.connect(found)
+    }
+
+    public func disconnect() {
+        stopScan()
+        if let peripheral { central.cancelPeripheralConnection(peripheral) }
+        reset()
+    }
+
+    // Read-only WebUSB command. Writes and firmware-update frames are deliberately
+    // absent until app-level backup, confirmation and readback are implemented.
+    public func read(_ block: HojaConfigBlock) throws {
+        guard state == .ready else { throw HojaProtocolError.authenticationRequired }
+        reader = HojaBlockReader(block: block)
+        lastRead = nil
+        do { try send(HojaWrite.webPacket(block.readRequest)) }
+        catch { reader = nil; throw error }
+    }
+
+    private func send(_ data: Data) throws {
+        guard let peripheral, let writes,
+              peripheral.state == .connected,
+              data.count <= peripheral.maximumWriteValueLength(for: .withResponse) else {
+            throw HojaProtocolError.invalidState
+        }
+        peripheral.writeValue(data, for: writes, type: .withResponse)
+    }
+
+    private func reset() {
+        keepalive?.invalidate()
+        keepalive = nil
+        peripheral = nil
+        writes = nil
+        notifies = nil
+        reader = nil
+        session.disconnect()
+        pairingCode = nil
+        pairingProgress = nil
+        state = central.state == .poweredOn ? .idle : .unavailable
+    }
+
+    private func fail(_ message: String) {
+        lastError = message
+        disconnect()
+    }
+}
+
+extension HojaBluetoothClient: CBCentralManagerDelegate {
+    public func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        if central.state != .poweredOn { disconnect() }
+        else if peripheral == nil { state = .idle }
+    }
+
+    public func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
+                               advertisementData: [String: Any], rssi RSSI: NSNumber) {
+        guard state == .scanning else { return }
+        discoveredPeripherals[peripheral.identifier] = peripheral
+        let item = HojaDiscoveredController(id: peripheral.identifier,
+                                            name: peripheral.name ?? "HOJA controller",
+                                            rssi: RSSI.intValue)
+        if let index = discovered.firstIndex(where: { $0.id == item.id }) {
+            discovered[index] = item
+        } else { discovered.append(item) }
+    }
+
+    public func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        peripheral.discoverServices([CBUUID(nsuuid: HojaBLE.service)])
+    }
+
+    public func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral,
+                               error: Error?) {
+        fail("Bluetooth connection failed")
+    }
+
+    public func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral,
+                               error: Error?) {
+        reset()
+    }
+}
+
+extension HojaBluetoothClient: CBPeripheralDelegate {
+    public func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
+        guard error == nil,
+              let service = peripheral.services?.first(where: { $0.uuid == CBUUID(nsuuid: HojaBLE.service) })
+        else { fail("Configuration service unavailable"); return }
+        peripheral.discoverCharacteristics([CBUUID(nsuuid: HojaBLE.appWrites),
+                                            CBUUID(nsuuid: HojaBLE.padNotifies)], for: service)
+    }
+
+    public func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService,
+                           error: Error?) {
+        guard error == nil else { fail("Configuration characteristics unavailable"); return }
+        writes = service.characteristics?.first(where: { $0.uuid == CBUUID(nsuuid: HojaBLE.appWrites) })
+        notifies = service.characteristics?.first(where: { $0.uuid == CBUUID(nsuuid: HojaBLE.padNotifies) })
+        guard writes?.properties.contains(.write) == true,
+              notifies?.properties.contains(.notify) == true,
+              let notifies else { fail("Unexpected configuration characteristic properties"); return }
+        peripheral.setNotifyValue(true, for: notifies)
+    }
+
+    public func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic,
+                           error: Error?) {
+        guard error == nil, characteristic.isNotifying else {
+            fail("Configuration notifications unavailable"); return
+        }
+        do {
+            let token = tokens.read(for: peripheral.identifier)
+            let frame = try session.begin(savedToken: token)
+            state = token == nil ? .pairing : .authenticating
+            try send(frame)
+            keepalive?.invalidate()
+            keepalive = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+                guard let self else { return }
+                do { try self.send(HojaWrite.keepAlive) }
+                catch { self.fail("Configuration keepalive failed") }
+            }
+        } catch { fail("Configuration session could not start") }
+    }
+
+    public func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic,
+                           error: Error?) {
+        guard error == nil, characteristic.uuid == CBUUID(nsuuid: HojaBLE.padNotifies),
+              let data = characteristic.value else { fail("Invalid configuration notification"); return }
+        do {
+            switch try session.receive(data) {
+            case .code(let code): pairingCode = code
+            case .codeProgress(let entered, let progress):
+                pairingProgress = "\(entered)/6 (state \(progress))"
+            case .ready(let newToken):
+                if let newToken, !tokens.save(newToken, for: peripheral.identifier) {
+                    fail("Could not save the configuration token in Keychain"); return
+                }
+                pairingCode = nil
+                state = .ready
+            case .packet(let packet):
+                if var active = reader {
+                    if let data = try active.accept(packet) {
+                        lastRead = "\(active.block) read: \(data.count) bytes"
+                        reader = nil
+                    } else { reader = active }
+                }
+            case .authenticationRejected:
+                tokens.remove(for: peripheral.identifier)
+                fail("Saved configuration token was rejected; reopen pairing mode")
+            case .input, .link, .updateInfo, .updateState: break
+            }
+        } catch { fail("Invalid configuration protocol frame") }
+    }
+
+    public func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic,
+                           error: Error?) {
+        if error != nil { fail("Configuration request was not acknowledged") }
+    }
+}
