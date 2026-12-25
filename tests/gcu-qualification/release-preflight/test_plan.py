@@ -27,10 +27,13 @@ class PlanTests(unittest.TestCase):
         return [step["stage"] for step in PLAN.transition_plan(self.manifest, source, target)["steps"]]
 
     def test_two_processor_order_and_recovery(self):
-        stages = self.stages("original", "candidate")
+        plan = PLAN.transition_plan(self.manifest, "original", "candidate")
+        stages = [step["stage"] for step in plan["steps"]]
         self.assertLess(stages.index("esp32-write"), stages.index("rp2040-write"))
-        self.assertIn("esp32-recovery", stages)
-        self.assertIn("rp2040-recovery", stages)
+        self.assertEqual([step["after"] for step in plan["on_failure"]],
+                         ["esp32-write", "rp2040-write"])
+        self.assertNotIn("esp32-recovery", stages)
+        self.assertNotIn("rp2040-recovery", stages)
         self.assertLess(stages.index("backup"), stages.index("esp32-write"))
 
     def test_rp_only_skips_radio_write(self):
@@ -41,6 +44,7 @@ class PlanTests(unittest.TestCase):
     def test_same_pair_has_no_write(self):
         plan = PLAN.transition_plan(self.manifest, "candidate", "candidate")
         self.assertFalse(plan["rp2040_write_required"] or plan["radio_write_required"])
+        self.assertEqual(plan["on_failure"], [])
         self.assertFalse(plan["automatic_execution_available"])
 
     def test_unknown_pair_is_rejected(self):

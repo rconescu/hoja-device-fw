@@ -34,7 +34,7 @@ python3 scripts/gcu-release-plan.py \
   --to-pair original-1752900969-a02c
 ```
 
-It compares exact image hashes, omits unchanged processor writes, and places backup and independent recovery verification before any requested write. The result expressly says `automatic_execution_available: false`; its write stages are instructions, not executable flash operations. This planner is not an installation package and makes no assertion about the attached device. The exact local manifest currently lists only the installed and original pairs.
+It compares exact image hashes, omits unchanged processor writes, and places backup and independent recovery verification before any requested write. Failure recovery is separated under `on_failure` so it is never mistaken for a normal installation step. The result expressly says `automatic_execution_available: false`; its write stages are instructions, not executable flash operations. This planner is not an installation package and makes no assertion about the attached device. The exact local manifest currently lists only the installed and original pairs.
 
 The complete future installer must make this fresh owner-only backup a required gate before the first write, then add a compatibility-aware execution state machine, explicit per-processor owner authorization, the qualified ESP32 ROM and RP2040 BOOTSEL transitions, post-write readbacks, and deterministic recovery instructions at every interrupted stage. It must refuse an enhancement pair until its exact image hashes, source revisions and recovery route have been added to the manifest and qualified. Offline checksum verification is an integrity check, not a cryptographic proof of who produced an image.
 

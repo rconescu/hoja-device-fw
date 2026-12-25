@@ -34,6 +34,7 @@ def transition_plan(manifest, source_name, target_name):
     new_rp, new_radio = image_hashes(target)
     radio_changed = old_radio != new_radio
     rp_changed = old_rp != new_rp
+    on_failure = []
     steps = [
         {"stage": "identify", "action": "Read hardware identity and both running versions; require the selected source pair"},
         {"stage": "backup", "action": "Make and verify a fresh private copy of all nine configuration blocks"},
@@ -43,14 +44,16 @@ def transition_plan(manifest, source_name, target_name):
         steps.extend([
             {"stage": "esp32-rom", "action": "Enter and identify the ESP32 ROM using the RAM-only RP2040 helper"},
             {"stage": "esp32-write", "action": "Owner-authorized write of the three pinned radio segments; verify flash readback"},
-            {"stage": "esp32-recovery", "action": "On failure, use the independent ROM route to restore the selected source radio image"},
         ])
+        on_failure.append({"after": "esp32-write",
+                           "action": "Stop. Use the independently verified ESP32 ROM path to restore the source radio image; then verify the source RP2040 and radio versions before retrying."})
     if rp_changed:
         steps.extend([
             {"stage": "rp2040-rom", "action": "Identify same-port RP2040 BOOTSEL ROM and RPI-RP2 volume"},
             {"stage": "rp2040-write", "action": "Owner-authorized copy of the pinned target UF2; confirm ROM detaches"},
-            {"stage": "rp2040-recovery", "action": "On failure, restore the selected source RP2040 UF2 via immutable BOOTSEL ROM"},
         ])
+        on_failure.append({"after": "rp2040-write",
+                           "action": "Stop. Restore the source RP2040 UF2 through immutable BOOTSEL ROM; if the radio was already changed, restore its source image through ESP32 ROM too, then verify the complete source pair."})
     steps.extend([
         {"stage": "versions", "action": "Read both running versions and require the exact target pair"},
         {"stage": "configuration", "action": "Read all nine blocks and compare with the fresh private backup"},
@@ -59,6 +62,7 @@ def transition_plan(manifest, source_name, target_name):
     return {"schema": 1, "hardware": manifest["hardware"], "from": source_name,
             "to": target_name, "radio_write_required": radio_changed,
             "rp2040_write_required": rp_changed, "steps": steps,
+            "on_failure": on_failure,
             "automatic_execution_available": False}
 
 
