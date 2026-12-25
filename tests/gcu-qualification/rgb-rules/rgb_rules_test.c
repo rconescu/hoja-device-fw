@@ -46,6 +46,15 @@ static void *read_active_rules(void *unused)
         uint32_t color = 0;
         if (rgb_rules_active_color(RGB_RULE_CONTEXT_CONNECTED, 0, 0, &color))
             assert(color == 0x123456u || color == 0xabcdefu);
+        rgb_rules_s snapshot;
+        if (rgb_rules_snapshot(&snapshot))
+        {
+            assert(snapshot.count == 1);
+            assert(rgb_rules_pick(&snapshot,
+                                  rgb_rules_live_context(RGB_RULE_CONTEXT_CONNECTED),
+                                  0, 0, &color));
+            assert(color == 0x123456u || color == 0xabcdefu);
+        }
         (void)rgb_rules_any_active();
     }
     return NULL;
