@@ -141,6 +141,10 @@ int main(void)
     assert(!rgb_rules_pick(&rules, RGB_RULE_CONTEXT_CHARGING, 1, 2, &rgb));
     assert(!rgb_rules_pick(&rules, RGB_RULE_CONTEXT_CHARGING, 0, 32, &rgb));
     assert(rgb_rules_active_color(RGB_RULE_CONTEXT_CHARGING, 0, 2, &rgb) && rgb == 0x405060);
+    rgb_rules_set_fault_active(true);
+    assert(rgb_rules_active_color(RGB_RULE_CONTEXT_CHARGING, 0, 2, &rgb) && rgb == 0x708090);
+    rgb_rules_set_fault_active(false);
+    assert(rgb_rules_active_color(RGB_RULE_CONTEXT_CHARGING, 0, 2, &rgb) && rgb == 0x405060);
     assert(!rgb_rules_active_color(0, 0, 3, &rgb));
     rgb_rules_set_pairing_active(true);
     assert(rgb_rules_active_color(0, 0, 3, &rgb) && rgb == 0x112233);
