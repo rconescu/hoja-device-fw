@@ -103,6 +103,27 @@ class NativeRestoreVirtualTests(unittest.TestCase):
             self.assertIn("0400ff00", [line for group in replies for line in group])
             self.assertEqual(read_block(ask(self.binary, flash, ["R 0103"])[0], 3), before)
 
+    def test_all_nine_manufacturer_blocks_roundtrip_and_persist(self):
+        # Run the real WebUSB/settings/profile handlers, including the 2 KiB
+        # input block, through virtual flash without changing calibrated data.
+        sizes = [64, 256, 1024, 256, 64, 32, 8, 64, 2048]
+        with tempfile.TemporaryDirectory() as temporary:
+            flash = Path(temporary) / "flash.bin"
+            reads = [f"R 01{block:02x}" for block in range(len(sizes))]
+            before = [read_block(group, block) for block, group in
+                      enumerate(ask(self.binary, flash, reads))]
+            self.assertEqual([len(value) for value in before], sizes)
+            writes = [packet for block, value in enumerate(before)
+                      for packet in write_packets(block, value)]
+            replies = ask(self.binary, flash, writes + reads + ["R 0400ffff"] + ["T"] * 16)
+            staged = replies[len(writes):len(writes) + len(reads)]
+            self.assertEqual([read_block(group, block) for block, group in
+                              enumerate(staged)], before)
+            self.assertIn("0400ff01", [line for group in replies for line in group])
+            after = [read_block(group, block) for block, group in
+                     enumerate(ask(self.binary, flash, reads))]
+            self.assertEqual(after, before)
+
 
 if __name__ == "__main__":
     unittest.main()
