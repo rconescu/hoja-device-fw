@@ -111,20 +111,11 @@ void cb_hoja_poweron_wake(void)
 
 #if defined(HOJA_GCU_R4K_HOST_MANUAL) && HOJA_GCU_R4K_HOST_MANUAL
     console_hosts_s hosts;
-    if (console_hosts_load(&hosts) && hosts.selected != CONSOLE_HOSTS_AUTO)
-    {
-        console_host_s attempt[CONSOLE_HOSTS_ATTEMPTS_MAX];
-        uint8_t count = console_hosts_plan_attempts(&hosts, gamepad_config->host_mac_switch,
-                                                     switchpair_config->link_key, attempt);
-        bool same_host = count == 1 &&
-                         memcmp(attempt[0].host_mac, host_mac, sizeof(host_mac)) == 0 &&
-                         attempt[0].console_type == CONSOLE_TYPE_SWITCH_2 &&
-                         attempt[0].wake == CONSOLE_WAKE_SWITCH_2 &&
-                         attempt[0].confirmation != CONSOLE_CONFIRM_NONE;
-        memset(attempt, 0, sizeof(attempt));
-        if (!same_host)
-            return; // Never wake the HHL host while routing gameplay elsewhere.
-    }
+    const console_hosts_s *saved = console_hosts_load(&hosts) ? &hosts : NULL;
+    if (!switchpair_config ||
+        !console_hosts_legacy_wake_allowed(saved, gamepad_config->host_mac_switch,
+                                           switchpair_config->link_key, NULL, NULL))
+        return; // Manual and confirmed automatic preferences share one guard.
 #endif
 
 #if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB

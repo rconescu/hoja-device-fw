@@ -12,10 +12,22 @@ static boot_info_s boot;
 static battery_status_s battery;
 static gamepadConfig_s gamepad;
 gamepadConfig_s *gamepad_config = &gamepad;
+static switchpairConfig_s switchpair;
+switchpairConfig_s *switchpair_config = &switchpair;
 static bool classic_bond, native_bond, pmic_valid, external_power;
+static bool wake_preference_allowed;
 static bool power_lost_after_sample, advertise_ok;
 static uint16_t mv;
 static unsigned wake_calls, samples, holds, releases, bus_hz;
+bool console_hosts_load(console_hosts_s *out)
+{ out->selected = 0xff; return true; }
+bool console_hosts_legacy_wake_allowed(const console_hosts_s *hosts,
+                                       const uint8_t legacy_mac[6], const uint8_t legacy_key[16],
+                                       const uint8_t active_mac[6], const uint8_t active_key[16])
+{
+    assert(hosts && hosts->selected == 0xff && !active_mac && !active_key);
+    return wake_preference_allowed && legacy_mac[0] == 3 && legacy_key[0] == 4;
+}
 #if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
 static unsigned mapper_inits, rgb_inits, rgb_ticks, pulses, clears;
 static uint32_t fake_time_us;
@@ -68,8 +80,11 @@ static void reset_case(void)
                          .transport = GAMEPAD_TRANSPORT_BLUETOOTH, .mode_chosen = true};
     battery = (battery_status_s){.connected = true};
     memset(gamepad.host_mac_switch, 3, sizeof(gamepad.host_mac_switch));
+    memset(switchpair.link_key, 4, sizeof(switchpair.link_key));
     gamepad_config = &gamepad;
+    switchpair_config = &switchpair;
     classic_bond = native_bond = pmic_valid = true;
+    wake_preference_allowed = true;
     advertise_ok = true; power_lost_after_sample = false;
     external_power = false;
     mv = 4200;
@@ -95,6 +110,12 @@ int main(void)
     reset_case(); native_bond = false; cb_hoja_poweron_wake(); assert(wake_calls == 0);
     reset_case(); gamepad.host_mac_switch[0] = 4; cb_hoja_poweron_wake(); assert(wake_calls == 0);
     reset_case(); gamepad_config = NULL; cb_hoja_poweron_wake(); assert(wake_calls == 0);
+#if defined(HOJA_GCU_R4K_HOST_MANUAL) && HOJA_GCU_R4K_HOST_MANUAL
+    reset_case(); wake_preference_allowed = false; cb_hoja_poweron_wake();
+    assert(wake_calls == 0 && samples == 0);
+    reset_case(); switchpair_config = NULL; cb_hoja_poweron_wake();
+    assert(wake_calls == 0 && samples == 0);
+#endif
     reset_case(); external_power = true; cb_hoja_poweron_wake(); assert(wake_calls == 0);
     reset_case(); pmic_valid = false; cb_hoja_poweron_wake(); assert(wake_calls == 0);
     reset_case(); mv = 3550; cb_hoja_poweron_wake(); assert(wake_calls == 0 && bus_hz == 400000);
