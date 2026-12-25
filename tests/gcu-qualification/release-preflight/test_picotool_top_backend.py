@@ -1,0 +1,159 @@
+"""Mock picotool and ROM topology around the source-only recovery adapter."""
+
+import hashlib
+import importlib.util
+from pathlib import Path
+from types import SimpleNamespace
+import tempfile
+import unittest
+
+
+SCRIPTS = Path(__file__).resolve().parents[3] / "scripts"
+
+
+def load(name, filename):
+    spec = importlib.util.spec_from_file_location(name, SCRIPTS / filename)
+    module = importlib.util.module_from_spec(spec)
+    import sys
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+BACKEND = load("gcu_picotool_backend", "gcu-picotool-top-backend.py")
+SEQUENCE = load("gcu_restore_sequence", "gcu-top-restore-sequence.py")
+
+
+class PicotoolBackendTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.tool = self.root / "picotool"
+        self.libusb = self.root / "libusb.dylib"
+        self.tool.write_bytes(b"pinned picotool")
+        self.libusb.write_bytes(b"pinned libusb")
+        self.flash = bytearray([0xFF] * BACKEND.TOP_SIZE)
+        self.flash[0] = 1
+        self.flash[-1] = 2
+        self.commands = []
+        self.device = SimpleNamespace(bus=3, address=7, port_numbers=(2, 4))
+        self.answer = "RESTORE GCU-R4K PRIVATE TOP"
+
+    def backend(self, **changes):
+        args = dict(runner=self.run_picotool,
+                    enumerate_rom=lambda _: [self.device],
+                    volume_check=lambda _: True, ask=lambda _: self.answer)
+        args.update(changes)
+        return BACKEND.PicotoolTopBackend(
+            self.tool, hashlib.sha256(self.tool.read_bytes()).hexdigest(),
+            self.libusb, hashlib.sha256(self.libusb.read_bytes()).hexdigest(),
+            3, (2, 4), **args)
+
+    def run_picotool(self, command, **kwargs):
+        self.commands.append(command)
+        self.assertEqual(command[-4:], ["--bus", "3", "--address", "7"])
+        if command[1] == "save":
+            start, end = int(command[3], 16), int(command[4], 16)
+            self.assertGreaterEqual(start, BACKEND.FLASH_BASE + BACKEND.TOP_OFFSET)
+            self.assertLessEqual(end, BACKEND.FLASH_BASE + BACKEND.TOP_OFFSET + BACKEND.TOP_SIZE)
+            at = start - BACKEND.FLASH_BASE - BACKEND.TOP_OFFSET
+            Path(command[5]).write_bytes(self.flash[at:at + end - start])
+        elif command[1] == "load":
+            offset = int(command[command.index("-o") + 1], 16)
+            at = offset - BACKEND.FLASH_BASE - BACKEND.TOP_OFFSET
+            payload = Path(command[4]).read_bytes()
+            self.assertEqual(len(payload), BACKEND.SECTOR_SIZE)
+            self.flash[at:at + len(payload)] = payload
+        else:
+            self.fail("Unexpected picotool operation")
+        return SimpleNamespace(returncode=0)
+
+    def test_bounded_recovery_with_exact_topology_and_final_readback(self):
+        backend = self.backend()
+        backup = bytes([0xFF] * BACKEND.TOP_SIZE)
+        result = SEQUENCE.restore_top(backup, hashlib.sha256(backup).hexdigest(), backend)
+        self.assertEqual(result["sectors_restored"], 2)
+        self.assertEqual(self.flash, backup)
+        writes = [command for command in self.commands if command[1] == "load"]
+        self.assertEqual([command[command.index("-o") + 1] for command in writes],
+                         ["0x100f0000", "0x100ff000"])
+        self.assertTrue(all("-u" in command and "-v" in command for command in writes))
+
+    def test_wrong_topology_or_denied_consent_never_loads(self):
+        backup = bytes([0xFF] * BACKEND.TOP_SIZE)
+        digest = hashlib.sha256(backup).hexdigest()
+        for backend in (self.backend(enumerate_rom=lambda _: []),
+                        self.backend(ask=lambda _: "NO")):
+            self.commands = []
+            with self.assertRaises(SEQUENCE.RestoreFailure):
+                SEQUENCE.restore_top(backup, digest, backend)
+            self.assertFalse(any(command[1] == "load" for command in self.commands))
+
+    def test_tool_hash_and_sector_bounds_fail_closed(self):
+        with self.assertRaisesRegex(ValueError, "integrity"):
+            BACKEND.PicotoolTopBackend(self.tool, "0" * 64, self.libusb,
+                                       hashlib.sha256(self.libusb.read_bytes()).hexdigest(),
+                                       3, (2, 4))
+        backend = self.backend()
+        backend.verify_rom()
+        with self.assertRaisesRegex(ValueError, "authorize"):
+            backend.write_sector(BACKEND.TOP_OFFSET, bytes(BACKEND.SECTOR_SIZE))
+        with self.assertRaisesRegex(ValueError, "exceeds"):
+            backend.write_sector(BACKEND.TOP_OFFSET - BACKEND.SECTOR_SIZE,
+                                 bytes(BACKEND.SECTOR_SIZE))
+        backend.confirm_top_write([0])
+        with self.assertRaisesRegex(ValueError, "authorize"):
+            backend.write_sector(BACKEND.TOP_OFFSET + BACKEND.SECTOR_SIZE,
+                                 bytes(BACKEND.SECTOR_SIZE))
+        self.assertEqual(self.commands, [])
+
+    def test_failed_write_revokes_rest_of_transaction(self):
+        def failed_write(command, **kwargs):
+            if command[1] == "load":
+                self.commands.append(command)
+                return SimpleNamespace(returncode=1)
+            return self.run_picotool(command, **kwargs)
+
+        backend = self.backend(runner=failed_write)
+        backend.verify_rom()
+        backend.confirm_top_write([0, 1])
+        with self.assertRaisesRegex(ValueError, "operation failed"):
+            backend.write_sector(BACKEND.TOP_OFFSET, bytes(BACKEND.SECTOR_SIZE))
+        with self.assertRaisesRegex(ValueError, "authorize"):
+            backend.write_sector(BACKEND.TOP_OFFSET + BACKEND.SECTOR_SIZE,
+                                 bytes(BACKEND.SECTOR_SIZE))
+        self.assertEqual(len([command for command in self.commands if command[1] == "load"]), 1)
+
+    def test_changed_rom_address_or_lost_volume_revokes_write(self):
+        volume_present = [True]
+        backend = self.backend(volume_check=lambda _: volume_present[0])
+        backend.verify_rom()
+        backend.confirm_top_write([0])
+        self.device.address = 8
+        with self.assertRaisesRegex(ValueError, "identity changed"):
+            backend.read_top()
+        with self.assertRaisesRegex(ValueError, "authorize"):
+            backend.write_sector(BACKEND.TOP_OFFSET, bytes(BACKEND.SECTOR_SIZE))
+        self.device.address = 7
+        backend.verify_rom()
+        backend.confirm_top_write([0])
+        volume_present[0] = False
+        with self.assertRaisesRegex(ValueError, "disappeared"):
+            backend.read_top()
+        with self.assertRaisesRegex(ValueError, "authorize"):
+            backend.write_sector(BACKEND.TOP_OFFSET, bytes(BACKEND.SECTOR_SIZE))
+        self.assertEqual(self.commands, [])
+
+    def test_utility_change_after_initial_verification_revokes_write(self):
+        backend = self.backend()
+        backend.verify_rom()
+        backend.confirm_top_write([0])
+        self.tool.write_bytes(b"changed utility")
+        with self.assertRaisesRegex(ValueError, "integrity"):
+            backend.write_sector(BACKEND.TOP_OFFSET, bytes(BACKEND.SECTOR_SIZE))
+        self.assertEqual(self.commands, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
