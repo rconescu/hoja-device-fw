@@ -1,0 +1,40 @@
+import Foundation
+import XCTest
+@testable import HojaConfigCore
+
+final class ConfigurationBlocksTests: XCTestCase {
+    func testEveryManufacturerBlockRoundTrips() throws {
+        for block in HojaConfigBlock.allCases {
+            let original = Data((0..<block.byteCount).map { UInt8($0 & 0xff) })
+            let writes = try HojaBlockWriter.packets(block: block, bytes: original)
+            XCTAssertEqual(writes.last, Data([0x02, block.rawValue, 0, 0xff]))
+            XCTAssertEqual(writes.count, (block.byteCount + 31) / 32 + 1)
+            var reader = HojaBlockReader(block: block)
+            for packet in writes.dropLast() {
+                var response = packet
+                response[0] = 0x01
+                XCTAssertNil(try reader.accept(response))
+            }
+            XCTAssertEqual(try reader.accept(Data([0x01, block.rawValue, 0, 0xff])), original)
+        }
+    }
+
+    func testTornAndConflictingReadsFailClosed() throws {
+        var reader = HojaBlockReader(block: .gamepad)
+        XCTAssertThrowsError(try reader.accept(Data([0x01, 0, 0, 0xff])))
+        let chunk = Data([0x01, 0, 32, 0]) + Data(repeating: 7, count: 32)
+        XCTAssertNil(try reader.accept(chunk))
+        XCTAssertNil(try reader.accept(chunk))
+        var conflict = chunk
+        conflict[4] = 8
+        XCTAssertThrowsError(try reader.accept(conflict))
+        XCTAssertThrowsError(try reader.accept(Data([0x01, 0, 33, 0]) + Data(repeating: 1, count: 33)))
+        XCTAssertThrowsError(try reader.accept(Data([0x01, 0, 1, 2, 9])))
+    }
+
+    func testWriteGuardAndSaveCommand() throws {
+        XCTAssertThrowsError(try HojaBlockWriter.packets(block: .imu, bytes: Data(repeating: 0, count: 31)))
+        XCTAssertEqual(HojaBlockWriter.saveAll, Data([0x04, 0, 0xff, 0xff]))
+        XCTAssertEqual(HojaConfigBlock.input.readRequest, Data([0x01, 8]))
+    }
+}
