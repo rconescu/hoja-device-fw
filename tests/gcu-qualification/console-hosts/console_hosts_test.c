@@ -113,6 +113,40 @@ int main(void)
            memcmp(attempts[0].host_mac, db.hosts[1].host_mac, 6) == 0);
     assert(console_hosts_plan_attempts(&db, NULL, NULL, NULL) == 0);
 
+    // The one native wake record belongs to the legacy pair. A secondary
+    // gameplay link or manual selection must not wake a different console.
+    assert(console_hosts_legacy_wake_allowed(NULL, db.hosts[0].host_mac,
+                                              db.hosts[0].link_key, NULL, NULL));
+    assert(console_hosts_legacy_wake_allowed(&db, db.hosts[0].host_mac,
+                                              db.hosts[0].link_key, NULL, NULL));
+    assert(console_hosts_legacy_wake_allowed(&db, db.hosts[0].host_mac,
+                                              db.hosts[0].link_key, db.hosts[0].host_mac,
+                                              db.hosts[0].link_key));
+    assert(!console_hosts_legacy_wake_allowed(&db, db.hosts[0].host_mac,
+                                               db.hosts[0].link_key, db.hosts[1].host_mac,
+                                               db.hosts[1].link_key));
+    assert(!console_hosts_legacy_wake_allowed(&db, db.hosts[0].host_mac,
+                                               db.hosts[0].link_key, db.hosts[0].host_mac,
+                                               changed_key));
+    assert(!console_hosts_legacy_wake_allowed(&db, db.hosts[0].host_mac,
+                                               db.hosts[0].link_key, db.hosts[0].host_mac,
+                                               NULL));
+    manual = db;
+    manual.selected = 1;
+    assert(!console_hosts_legacy_wake_allowed(&manual, db.hosts[0].host_mac,
+                                               db.hosts[0].link_key, NULL, NULL));
+    manual.selected = 0;
+    assert(console_hosts_legacy_wake_allowed(&manual, db.hosts[0].host_mac,
+                                              db.hosts[0].link_key, NULL, NULL));
+    manual.hosts[0].wake = CONSOLE_WAKE_NONE;
+    assert(!console_hosts_legacy_wake_allowed(&manual, db.hosts[0].host_mac,
+                                               db.hosts[0].link_key, NULL, NULL));
+    manual.hosts[0].wake = CONSOLE_WAKE_SWITCH_2;
+    assert(!console_hosts_legacy_wake_allowed(&manual, db.hosts[0].host_mac,
+                                               changed_key, NULL, NULL));
+    assert(!console_hosts_legacy_wake_allowed(&db, db.hosts[0].host_mac,
+                                               blank_key, NULL, NULL));
+
     // An exact secondary bond must not rewrite HHL's legacy pair on connect.
     assert(console_hosts_is_secondary_bond(&db, db.hosts[0].host_mac,
                                            db.hosts[1].host_mac, db.hosts[1].link_key));

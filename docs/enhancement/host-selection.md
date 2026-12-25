@@ -36,6 +36,23 @@ FLOSS currently sets a 5.12-second HCI page timeout and internally retries three
 
 The sweep runs only on explicit Switch-mode connection startup or resume after the configuration app releases the radio. Existing HOJA Auto mode retains its own cross-platform call sequence. A connected host becomes the sole reconnect target during the 30-second Switch link-loss grace, with its radio bond and saved key checked before reuse. The sweep never switches to another console during sleep. Exhausting all candidates leaves Classic discoverable as before; a manual override still tries only its chosen host. The wake advertisement, associated profile application and native Switch 1 wake are separate open tasks. No secondary host has been physically connected under this option.
 
+An opt-in native-standby path now also checks that the stored native Switch 2
+enrollment belongs to the current HHL Classic host. When multi-host manual
+selection is enabled, it checks the selected host and the last connected
+Classic address and radio bond key against that legacy pair. A different
+console, changed key or missing bond suppresses native standby rather than
+sending the Switch 2 wake advertisement to the wrong console. An automatic
+startup with no prior gameplay link may still use the legacy pair. The pure
+policy passed address/key, manual, automatic, missing and changed-bond cases
+under ASan/UBSan. A combined RP2040 target with native wake, host manual/auto,
+host profile and reconnect grace enabled linked twice in isolated build
+directories at source date `1798120026`, producing byte-identical UF2 files
+(447,180 B FLASH, 133,052 B RAM; UF2 SHA-256
+`94b47ccfaa7046c7eb7353cc3b2678574ab838e368735e6462b37d68f7e5d7a3`).
+This is source qualification only. It does not establish that native standby
+or secondary-host wake works on hardware. The installed `1798120004` image
+and its five-second power-on wake are unchanged.
+
 The separate `GCU_HOST_PROFILE=ON` source option associates the existing four HHL profiles with an exact saved Classic bond that has an explicitly confirmed console type. The connection callback only queues a profile; `profiles_task` applies it. A disconnect or newer connection invalidates an older request before application. Missing, changed-key, unconfirmed and non-Switch hosts return to the durable manual HHL profile rather than inheriting another host's automation. The option requires the exact-bond slot guard and is off by default. The pure bond matcher passed host tests, and a stateful virtual-flash harness passed queue, cancellation, replacement, invalid-profile, power-cut, failed-write and task-application tests. Automatic selection is volatile and does not rewrite the global active profile; a clean profile handoff writes no flash sector. Unsaved edits to the profile being left are still stored first. A 20,000-request two-thread queue stress passed ThreadSanitizer. The unchanged official HHL browser app passed all 21 virtual-controller checks with host-profile, RGB and turbo options enabled after the refinement. Two clean combined RP2040 target builds at source date `1798120022` produced byte-identical UF2 SHA-256 `422bf8a64ab480d9b86608632f1f064bfe3ec3c005c587aa16674d61ed77f2c2` (450,444 B flash, 133,456 B RAM). This is offline evidence; no secondary host has been physically paired under this option. Physical multi-host timing/current and console-specific profile behavior remain unverified.
 
 The project-local `run-floss-host-sweep.sh` links the exact FLOSS submodule into its deterministic radio simulator. It canceled an absent first host after its initial 5.12-second page timeout and called a different host without a stray failed callback. The complete 11-suite FLOSS non-performance test set passed. Two clean combined RP2040 builds with `GCU_HOST_AUTO=ON` and all current experimental options produced byte-identical UF2 files (SHA-256 `a2a6600962c2cc40fd095aeea1a057081e11e03854cda229974fa81accffe2ef`), using 444,524 / 978,944 flash bytes and 133,220 / 262,144 RAM bytes. These tests exercise FLOSS cancellation and target compilation; the whole RP2040 HAL callback schedule and actual ESP32 HCI bridge are not emulated. Physical multi-host, HHL and radio timing qualification remain required before this option can enter a deployment image.

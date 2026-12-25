@@ -24,6 +24,7 @@ class ReportSerializerTests(unittest.TestCase):
                 "-I", str(LIB / "include"),
                 "-I", str(LIB / "include/hal/rp2040"),
                 "-I", str(LIB / "external/SINPUT-LIB-HID/include"),
+                "-I", str(LIB / "external/NS-LIB-HID/include"),
                 str(LIB / f"src/cores/core_{name}.c"),
                 str(LIB / "src/input/face_automation_policy.c"),
                 str(LIB / "src/input/face_sequence.c"),
@@ -42,6 +43,12 @@ class ReportSerializerTests(unittest.TestCase):
 
     def test_gamecube_encoder(self):
         self.check_encoder("gamecube")
+
+    def test_switch_input_adapter(self):
+        self.check_encoder("switch")
+
+    def test_sinput_adapter(self):
+        self.check_encoder("sinput")
 
     def test_xinput_encoder(self):
         sdk = Path(os.environ.get("PICO_SDK_PATH", ROOT / ".git/research/pico-sdk-2.2.0"))
