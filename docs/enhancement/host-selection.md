@@ -22,6 +22,8 @@ The remaining live work is implementable offline, but it must be tested against 
 
 `GCU_HOST_CONTROL=ON` enables versioned command `0xB2` on the existing configuration transport. `SELECT` chooses an ID 5 slot or `0xFF` automatic; `CONFIRM` records an explicit owner choice of Switch 1 or Switch 2 and a matching or disabled wake strategy; `PROFILE` associates one of the four existing HHL profiles. A five-byte acknowledgement follows the deferred ID 5 write. Busy requests are rejected and failed writes retain the durable record. The command neither changes HHL's legacy pair nor changes the live reconnect or wake path.
 
+The native apps now expose only `SELECT`. A user must first read the saved host list, then explicitly confirm automatic or one listed slot. The client checks the returned operation/status and reads the host header twice, requiring the saved selection and unchanged host count. It does not infer console identity or expose `CONFIRM`/`PROFILE` writes; those require a private host-record recovery design. This app path passed a pure transaction test and Mac/iPhone compilation, but no physical BLE or multi-host trial. The installed firmware does not include the `0xB2` extension.
+
 The production-handler virtual controller verified queued acknowledgement, busy handling, selection, confirmation, profile association, rejected versions, failed-write retention and reboot persistence. The target firmware linked with this option (flash 439,204 / 978,944 bytes; RAM 133,020 / 262,144 bytes), and the official HHL app passed its 21 browser-to-virtual-controller checks. The Swift package contains a strict codec; its Apple UI remains read-only pending private backup and readback. Physical multi-console operation is untested.
 
 ## Manufacturer slot guard

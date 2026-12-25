@@ -16,6 +16,8 @@ public struct HojaConfigView: View {
     @State private var rgbCondition = 0
     @State private var rgbHex = "0080FF"
     @State private var confirmingRGBEdit = false
+    @State private var selectedHostChoice = -1
+    @State private var confirmingHostSelection = false
     @State private var turboBackupDocument: HojaTurboBackupDocument?
     @State private var exportingTurboBackup = false
     @State private var exportedTurboBackup: Data?
@@ -108,9 +110,26 @@ public struct HojaConfigView: View {
                     catch { readError = "Pairing status request could not be sent" }
                 }.disabled(client.state != .ready)
                 if let status = client.hostReadStatus { Text(status) }
+                if let selected = client.hostSelected {
+                    Text(selected == .max ? "Next connection: automatic" :
+                         "Next connection: slot \(selected + 1)")
+                }
                 ForEach(client.hosts, id: \.index) { host in
                     Text("Slot \(host.index + 1): \(host.consoleType == 2 ? "Switch 2" : host.consoleType == 1 ? "Switch 1" : "Unconfirmed"), profile \((host.profile ?? 0) + 1)")
                 }
+                Text("Selection applies on the next connection. It does not classify a console or enable a wake protocol.")
+                Picker("Next connection", selection: $selectedHostChoice) {
+                    Text("Automatic").tag(-1)
+                    ForEach(client.hosts, id: \.index) { host in
+                        Text("Slot \(host.index + 1): \(host.consoleType == 2 ? "Switch 2" : host.consoleType == 1 ? "Switch 1" : "Unconfirmed")")
+                            .tag(Int(host.index))
+                    }
+                }
+                Button("Save next-connection choice") { confirmingHostSelection = true }
+                    .disabled(client.state != .ready || client.hostSelected == nil ||
+                              client.hosts.isEmpty ||
+                              (selectedHostChoice >= 0 &&
+                               !client.hosts.contains(where: { Int($0.index) == selectedHostChoice })))
             }
             Section("Live diagnostics") {
                 Button("Read battery and updater status") {
@@ -277,11 +296,27 @@ public struct HojaConfigView: View {
         } message: {
             Text("This adds one persistent background rule for profile \(rgbProfile + 1). The app requires an acknowledgement and two full readbacks. Keep the exported private backup.")
         }
+        .confirmationDialog("Change the next console connection?",
+                            isPresented: $confirmingHostSelection) {
+            Button("Save and verify host choice") {
+                do {
+                    try client.selectHost(selectedHostChoice < 0 ? .max : UInt8(selectedHostChoice))
+                    readError = nil
+                } catch { readError = "Host choice could not be saved; read the host list again" }
+            }
+        } message: {
+            Text("This saves only the selected host slot. Pairing keys, confirmed console type, wake strategy and profile stay unchanged. The choice takes effect on the next connection.")
+        }
         .onChange(of: client.turboBackupData) { _, current in
             if exportedTurboBackup != current { exportedTurboBackup = nil }
         }
         .onChange(of: client.rgbBackupData) { _, current in
             if exportedRGBBackup != current { exportedRGBBackup = nil }
+        }
+        .onChange(of: client.hostSelected) { _, selected in
+            if let selected {
+                selectedHostChoice = selected == .max ? -1 : Int(selected)
+            }
         }
     }
 }

@@ -23,6 +23,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     @Published public private(set) var lastRead: String?
     @Published public private(set) var hosts: [HojaConsoleHostInfo] = []
     @Published public private(set) var hostReadStatus: String?
+    @Published public private(set) var hostSelected: UInt8?
     @Published public private(set) var profiles: [HojaProfileInfo] = []
     @Published public private(set) var profileReadStatus: String?
     @Published public private(set) var turboSettings: [HojaTurboSetting] = []
@@ -54,6 +55,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     private var backupBlocks: [HojaConfigBlock: Data] = [:]
     private var requestedHostIndex: UInt8?
     private var hostReadTimer: Timer?
+    private var hostSelectionEdit: HojaHostSelectionEdit?
     private var requestedProfileIndex: UInt8?
     private var profileReadTimer: Timer?
     private var turboReadTimer: Timer?
@@ -172,6 +174,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
             throw HojaProtocolError.invalidState
         }
         hosts = []
+        hostSelected = nil
         hostReadStatus = "Reading host metadata"
         try requestHost(HojaConsoleHosts.headerOnly)
     }
@@ -193,7 +196,31 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         hostReadTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in
             guard let self, self.requestedHostIndex != nil else { return }
             self.requestedHostIndex = nil
+            self.hostSelectionEdit = nil
+            self.hostSelected = nil
             self.hostReadStatus = "Host extension unavailable or timed out"
+        }
+    }
+
+    public func selectHost(_ index: UInt8) throws {
+        guard state == .ready, reader == nil, identityReader == nil,
+              backupIndex == nil, requestedHostIndex == nil,
+              requestedProfileIndex == nil, diagnosticTimer == nil,
+              turboReadTimer == nil, rgbReadTimer == nil,
+              hostSelectionEdit == nil else { throw HojaProtocolError.invalidState }
+        let edit = try HojaHostSelectionEdit(selected: index, current: hostSelected,
+                                            hosts: hosts)
+        try send(HojaWrite.webPacket(edit.writeRequest()))
+        hostSelectionEdit = edit
+        requestedHostIndex = 0xFD // Busy sentinel until the 0xB2 acknowledgement.
+        hostReadStatus = "Saving selected host; waiting for controller acknowledgement"
+        hostReadTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in
+            guard let self, self.hostSelectionEdit != nil else { return }
+            self.hostSelectionEdit = nil
+            self.requestedHostIndex = nil
+            self.hostReadTimer = nil
+            self.hostSelected = nil
+            self.hostReadStatus = "Host selection unverified; read host metadata again"
         }
     }
 
@@ -457,6 +484,8 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         backupData = nil
         backupStatus = nil
         requestedHostIndex = nil
+        hostSelectionEdit = nil
+        hostSelected = nil
         hostReadTimer?.invalidate()
         hostReadTimer = nil
         requestedProfileIndex = nil
@@ -732,7 +761,7 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                     break
                 }
                 if packet.first == HojaConsoleHosts.id,
-                   let requestedHostIndex {
+                   let requestedHostIndex, requestedHostIndex != 0xFD {
                     if requestedHostIndex == HojaConsoleHosts.captureStatus {
                         let status = try HojaHostCaptureStatus.decode(packet)
                         self.requestedHostIndex = nil
@@ -746,6 +775,25 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                     hostReadTimer?.invalidate()
                     hostReadTimer = nil
                     if requestedHostIndex == HojaConsoleHosts.headerOnly {
+                        if var edit = hostSelectionEdit {
+                            do {
+                                if let next = try edit.acceptHeader(packet) {
+                                    hostSelectionEdit = edit
+                                    try requestHost(next[2])
+                                    hostReadStatus = "Verifying selected host on controller"
+                                } else {
+                                    hostSelected = edit.selected
+                                    hostSelectionEdit = nil
+                                    hostReadStatus = "Host selection saved and verified twice"
+                                }
+                            } catch {
+                                hostSelectionEdit = nil
+                                hostSelected = nil
+                                hostReadStatus = "Host selection unverified; read host metadata again"
+                            }
+                            break
+                        }
+                        hostSelected = info.selected
                         hostReadStatus = info.available ? "\(info.count) saved hosts" : "No host database yet"
                         if info.available && info.count > 0 { try requestHost(0) }
                     } else {
@@ -753,6 +801,24 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                         if requestedHostIndex + 1 < info.count {
                             try requestHost(requestedHostIndex + 1)
                         }
+                    }
+                    break
+                }
+                if packet.first == HojaHostControl.id,
+                   var edit = hostSelectionEdit,
+                   edit.phase == .awaitingAck, requestedHostIndex == 0xFD {
+                    hostReadTimer?.invalidate()
+                    hostReadTimer = nil
+                    requestedHostIndex = nil
+                    do {
+                        let next = try edit.acceptAck(packet)
+                        hostSelectionEdit = edit
+                        try requestHost(next[2])
+                        hostReadStatus = "Verifying selected host on controller"
+                    } catch {
+                        hostSelectionEdit = nil
+                        hostSelected = nil
+                        hostReadStatus = "Host selection unverified; read host metadata again"
                     }
                     break
                 }

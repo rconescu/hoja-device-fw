@@ -23,4 +23,32 @@ final class HostControlTests: XCTestCase {
         XCTAssertThrowsError(try HojaHostControlResult.decode(Data([0xB2, 2, 1, 0, 0xFF]),
                                                                 operation: 1, index: .max))
     }
+
+    func testSelectionNeedsSavedHostAckAndTwoStableHeaders() throws {
+        let host = try HojaConsoleHostInfo.decode(Data([
+            0xB1, 1, 0, 1, 0xFF, 0, 1, 2, 3, 4, 5, 6, 2, 2, 0, 0, 1
+        ]), requestedIndex: 0)
+        XCTAssertThrowsError(try HojaHostSelectionEdit(selected: 0, current: nil,
+                                                        hosts: [host]))
+        XCTAssertThrowsError(try HojaHostSelectionEdit(selected: 0, current: 0,
+                                                        hosts: [host]))
+        XCTAssertThrowsError(try HojaHostSelectionEdit(selected: .max, current: 0,
+                                                        hosts: [host]))
+        var edit = try HojaHostSelectionEdit(selected: 0, current: .max,
+                                             hosts: [host])
+        XCTAssertEqual(try edit.writeRequest(), Data([0xB2, 1, 1, 0]))
+        XCTAssertThrowsError(try edit.acceptAck(Data([0xB2, 1, 1, 3, 0])))
+        XCTAssertEqual(try edit.acceptAck(Data([0xB2, 1, 1, 0, 0])),
+                       HojaConsoleHosts.request())
+        let header = Data([0xB1, 1, 0, 1, 0, 0xFF] + Array(repeating: 0, count: 11))
+        XCTAssertEqual(try edit.acceptHeader(header), HojaConsoleHosts.request())
+        XCTAssertNil(try edit.acceptHeader(header))
+        XCTAssertEqual(edit.phase, .complete)
+        XCTAssertThrowsError(try edit.acceptHeader(header))
+
+        edit = try HojaHostSelectionEdit(selected: 0, current: .max, hosts: [host])
+        _ = try edit.acceptAck(Data([0xB2, 1, 1, 0, 0]))
+        let wrong = Data([0xB1, 1, 0, 1, 0xFF, 0xFF] + Array(repeating: 0, count: 11))
+        XCTAssertThrowsError(try edit.acceptHeader(wrong))
+    }
 }
