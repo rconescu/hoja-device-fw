@@ -27,3 +27,9 @@ produced identical UF2 SHA-256
 The ELF uses 454,140 bytes of flash and 133,792 bytes of RAM. This qualifies
 the policy and engines offline, but does not exercise full controller report
 serialization or physical timing.
+
+A separate sanitizer-backed harness now exercises the production SNES,
+GameCube and XInput report generators after the optional engines. It verifies
+the serialized face fields and an unrelated button in each mode, including
+SNES's active-low format. See [report serializer tests](report-serializer-tests.md).
+The other report encoders and physical timing remain to be qualified.
