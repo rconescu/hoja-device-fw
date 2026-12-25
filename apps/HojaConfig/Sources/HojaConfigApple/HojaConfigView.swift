@@ -11,6 +11,8 @@ public struct HojaConfigView: View {
     @State private var exportingBackup = false
     @State private var rgbBackupDocument: HojaRGBBackupDocument?
     @State private var exportingRGBBackup = false
+    @State private var turboBackupDocument: HojaTurboBackupDocument?
+    @State private var exportingTurboBackup = false
 
     public init() {}
 
@@ -123,6 +125,7 @@ public struct HojaConfigView: View {
                 }
             }
             Section("Optional automation") {
+                Text("Read both firmware versions first. The app verifies turbo settings twice before offering a private backup.")
                 Button("Read turbo settings") {
                     do { try client.readTurboSettings(); readError = nil }
                     catch { readError = "Turbo settings request could not be sent" }
@@ -132,6 +135,13 @@ public struct HojaConfigView: View {
                     let setting = client.turboSettings[index]
                     Text("Profile \(index + 1): \(setting.faceMask == 0 ? "off" : "face mask \(setting.faceMask), \(setting.periodMs) ms")")
                 }
+                Button("Save private turbo settings backup") {
+                    guard let data = client.turboBackupData else { return }
+                    do {
+                        turboBackupDocument = try HojaTurboBackupDocument(contents: data)
+                        exportingTurboBackup = true
+                    } catch { readError = "Turbo backup integrity check failed" }
+                }.disabled(client.turboBackupData == nil)
             }
             Section("Custom RGB") {
                 Text("Read both firmware versions first. The app verifies the rules twice before offering a private backup.")
@@ -160,6 +170,10 @@ public struct HojaConfigView: View {
         .fileExporter(isPresented: $exportingRGBBackup, document: rgbBackupDocument,
                       contentType: .data, defaultFilename: "gcu-private-rgb.gcrb") { result in
             if case .failure = result { readError = "RGB backup was not saved" }
+        }
+        .fileExporter(isPresented: $exportingTurboBackup, document: turboBackupDocument,
+                      contentType: .data, defaultFilename: "gcu-private-turbo.gctb") { result in
+            if case .failure = result { readError = "Turbo backup was not saved" }
         }
     }
 }

@@ -27,6 +27,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     @Published public private(set) var profileReadStatus: String?
     @Published public private(set) var turboSettings: [HojaTurboSetting] = []
     @Published public private(set) var turboReadStatus: String?
+    @Published public private(set) var turboBackupData: Data?
     @Published public private(set) var rgbRules: [HojaRGBRuleReply] = []
     @Published public private(set) var rgbReadStatus: String?
     @Published public private(set) var rgbBackupData: Data?
@@ -56,6 +57,8 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     private var requestedProfileIndex: UInt8?
     private var profileReadTimer: Timer?
     private var turboReadTimer: Timer?
+    private var turboReadPass: UInt8 = 0
+    private var turboFirstSettings: [HojaTurboSetting] = []
     private var rgbReadTimer: Timer?
     private var rgbRequestedIndex: UInt8?
     private var rgbExpectedCount: UInt8 = 0
@@ -239,11 +242,22 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
               requestedProfileIndex == nil, diagnosticTimer == nil,
               turboReadTimer == nil, rgbReadTimer == nil else { throw HojaProtocolError.invalidState }
         turboSettings = []
+        turboFirstSettings = []
+        turboReadPass = 0
+        turboBackupData = nil
         turboReadStatus = "Reading optional turbo settings"
+        try requestTurbo()
+    }
+
+    private func requestTurbo() throws {
         try send(HojaWrite.webPacket(HojaTurbo.read()))
+        turboReadTimer?.invalidate()
         turboReadTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in
             guard let self, self.turboReadTimer != nil else { return }
             self.turboReadTimer = nil
+            self.turboSettings = []
+            self.turboFirstSettings = []
+            self.turboBackupData = nil
             self.turboReadStatus = "Turbo extension unavailable or timed out"
         }
     }
@@ -296,6 +310,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         }
         firmwarePair = nil
         rgbBackupData = nil
+        turboBackupData = nil
         identityDevice = nil
         identityStatus = "Reading RP2040 and radio firmware versions"
         try requestStatic(.device)
@@ -374,7 +389,10 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         turboReadTimer?.invalidate()
         turboReadTimer = nil
         turboSettings = []
+        turboFirstSettings = []
+        turboReadPass = 0
         turboReadStatus = nil
+        turboBackupData = nil
         rgbReadTimer?.invalidate()
         rgbReadTimer = nil
         rgbRequestedIndex = nil
@@ -544,9 +562,30 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                     turboReadTimer?.invalidate()
                     turboReadTimer = nil
                     do {
-                        turboSettings = try HojaTurboSnapshot.decode(packet).settings
-                        turboReadStatus = "Optional turbo settings read"
+                        let received = try HojaTurboSnapshot.decode(packet).settings
+                        if turboReadPass == 0 {
+                            turboFirstSettings = received
+                            turboReadPass = 1
+                            try requestTurbo()
+                        } else if received == turboFirstSettings {
+                            turboSettings = received
+                            turboFirstSettings = []
+                            turboReadStatus = "Verified optional turbo settings twice"
+                            if let pair = firmwarePair {
+                                turboBackupData = try HojaTurboBackup.encode(
+                                    rp2040: pair.rp2040, esp32: pair.esp32,
+                                    settings: received)
+                            }
+                        } else {
+                            turboSettings = []
+                            turboFirstSettings = []
+                            turboBackupData = nil
+                            turboReadStatus = "Turbo settings changed during read; retry"
+                        }
                     } catch {
+                        turboSettings = []
+                        turboFirstSettings = []
+                        turboBackupData = nil
                         turboReadStatus = "Unsupported turbo settings format"
                     }
                     break

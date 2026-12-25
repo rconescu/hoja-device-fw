@@ -34,4 +34,23 @@ final class TurboTests: XCTestCase {
         XCTAssertEqual(try HojaTurboResult.decode(Data([0xB3, 1, 1, 0, 2]), profile: 2).status, 0)
         XCTAssertThrowsError(try HojaTurboResult.decode(Data([0xB3, 1, 1, 0, 1]), profile: 2))
     }
+
+    func testSharedPrivateTurboBackupFormat() throws {
+        let off = HojaTurboSetting(faceMask: 0, dutyPercent: 0, periodMs: 0)
+        let enabled = HojaTurboSetting(faceMask: 2, dutyPercent: 50, periodMs: 100)
+        let settings = [off, off, enabled, off]
+        let encoded = try HojaTurboBackup.encode(rp2040: 1798120022, esp32: 0xB005,
+                                                 settings: settings)
+        let expected = "474354420156222d6b05b0b3010000000000000000000002326400000000002d7a16f0f6c696c9782d0eb660f7be281c613d979bdff0a47df87c4ca8e4064d"
+        XCTAssertEqual(encoded.map { String(format: "%02x", $0) }.joined(), expected)
+        let decoded = try HojaTurboBackup.decode(encoded)
+        XCTAssertEqual(decoded.rp2040, 1798120022)
+        XCTAssertEqual(decoded.esp32, 0xB005)
+        XCTAssertEqual(decoded.settings, settings)
+        var damaged = encoded
+        damaged[12] ^= 1
+        XCTAssertThrowsError(try HojaTurboBackup.decode(damaged))
+        XCTAssertThrowsError(try HojaTurboBackup.encode(rp2040: 1, esp32: 1,
+                                                       settings: [off, enabled]))
+    }
 }
