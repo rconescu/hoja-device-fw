@@ -22,6 +22,7 @@ SOURCES = (
     "gcu-config-snapshot.py",
     "gcu-update-sequence.py",
     "gcu-unified-installer.py",
+    "gcu-turbo-settings.py",
 )
 LAUNCHER = """#!/bin/zsh
 set -euo pipefail
@@ -36,6 +37,20 @@ cd "$here"
 shasum -a 256 -c SHA256SUMS
 exec "$python" -E -s -B "$here/tools/gcu-unified-installer.py" \\
   --package-root "$root" --manifest "$here/compatibility.json" "$@"
+"""
+TURBO_LAUNCHER = """#!/bin/zsh
+set -euo pipefail
+here=${0:A:h}
+root=${here:h}
+python="$root/GCU-R4K-Recovery/runtime/bin/python3.13"
+if [[ ! -x "$python" ]]; then
+  print -u2 'Bundled recovery Python is missing.'
+  exit 1
+fi
+cd "$here"
+shasum -a 256 -c SHA256SUMS
+exec "$python" -E -s -B "$here/tools/gcu-turbo-settings.py" \\
+  "$@" --kit "$root/GCU-R4K-Recovery"
 """
 
 
@@ -70,11 +85,15 @@ def main():
     launcher = OUTPUT / "Installer.command"
     launcher.write_text(LAUNCHER)
     launcher.chmod(0o755)
+    turbo_launcher = OUTPUT / "TurboSettings.command"
+    turbo_launcher.write_text(TURBO_LAUNCHER)
+    turbo_launcher.chmod(0o755)
     (OUTPUT / "SOURCE-REVISIONS.json").write_text(json.dumps({
         "schema": 1, "device_commit": source_revision, "library_commit": library_revision,
         "recovery_manifest_sha256": manifest["recovery"]["manifest_sha256"],
     }, indent=2) + "\n")
-    paths = ["compatibility.json", "Installer.command", "SOURCE-REVISIONS.json"] + \
+    paths = ["compatibility.json", "Installer.command", "TurboSettings.command",
+             "SOURCE-REVISIONS.json"] + \
             ["tools/" + name for name in SOURCES]
     checksums = []
     for relative in paths:
