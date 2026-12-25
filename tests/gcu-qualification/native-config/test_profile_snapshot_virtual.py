@@ -107,6 +107,18 @@ class ProfileSnapshotVirtualTests(unittest.TestCase):
             self.assertEqual(ask(self.binary, flash, ["R b60104ff", "R b60200ff",
                                                        "R b60100ff00"]), [[], [], []])
 
+    def test_interrupted_profile_write_retains_last_whole_record(self):
+        for programmed in (0, 64):
+            with self.subTest(programmed=programmed), tempfile.TemporaryDirectory() as temporary:
+                flash = Path(temporary) / "flash.bin"
+                before = snapshot(self.binary, flash, 2)
+                replies = ask(self.binary, flash, [f"F {programmed}",
+                                                   "R 07020200" + b"Torn profile".hex()]
+                              + ["T"] * 16)
+                self.assertFalse(any(packet.startswith("070201040002") for group in replies
+                                     for packet in group))
+                self.assertEqual(snapshot(self.binary, flash, 2), before)
+
 
 if __name__ == "__main__":
     unittest.main()
