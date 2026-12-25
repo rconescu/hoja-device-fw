@@ -62,6 +62,8 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     private var hostClassificationEdit: HojaHostClassificationEdit?
     private var requestedProfileIndex: UInt8?
     private var profileReadTimer: Timer?
+    private var profileReadBuffer: [HojaProfileInfo] = []
+    private var profileSwitch: HojaProfileSwitch?
     private var turboReadTimer: Timer?
     private var turboReadPass: UInt8 = 0
     private var turboFirstSettings: [HojaTurboSetting] = []
@@ -268,13 +270,47 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
 
     public func readProfiles() throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
-        guard reader == nil, identityReader == nil, requestedHostIndex == nil, requestedProfileIndex == nil,
-              diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil, faceSequenceTimer == nil else {
+        guard reader == nil, identityReader == nil, backupIndex == nil,
+              requestedHostIndex == nil, requestedProfileIndex == nil,
+              profileSwitch == nil, diagnosticTimer == nil, turboReadTimer == nil,
+              rgbReadTimer == nil, faceSequenceTimer == nil else {
             throw HojaProtocolError.invalidState
         }
         profiles = []
+        profileReadBuffer = []
         profileReadStatus = "Reading profiles"
-        try requestProfile(0)
+        do { try requestProfile(0) }
+        catch { profileReadStatus = "Profile request could not be sent"; throw error }
+    }
+
+    public func switchProfile(to index: UInt8) throws {
+        guard state == .ready else { throw HojaProtocolError.authenticationRequired }
+        guard reader == nil, identityReader == nil, backupIndex == nil,
+              requestedHostIndex == nil, requestedProfileIndex == nil,
+              profileSwitch == nil, diagnosticTimer == nil, turboReadTimer == nil,
+              rgbReadTimer == nil, faceSequenceTimer == nil,
+              turboEdit == nil, rgbEdit == nil, faceSequenceEdit == nil,
+              hostSelectionEdit == nil, hostClassificationEdit == nil else {
+            throw HojaProtocolError.invalidState
+        }
+        let transaction = try HojaProfileSwitch(target: index, current: profiles)
+        profileSwitch = transaction
+        requestedProfileIndex = .max // Distinguishes the deferred SWITCH reply from INFO.
+        profiles = []
+        profileReadStatus = "Switching profile and verifying two full reads"
+        do { try send(HojaWrite.webPacket(transaction.request)) }
+        catch { failProfileSwitch(); throw error }
+        armProfileTimer()
+    }
+
+    private func failProfileSwitch() {
+        profileReadTimer?.invalidate()
+        profileReadTimer = nil
+        requestedProfileIndex = nil
+        profileReadBuffer = []
+        profileSwitch = nil
+        profiles = []
+        profileReadStatus = "Profile switch unverified; read profiles again"
     }
 
     public func readDiagnostics() throws {
@@ -299,10 +335,17 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         requestedProfileIndex = index
         do { try send(HojaWrite.webPacket(HojaProfiles.infoRequest(index: index))) }
         catch { requestedProfileIndex = nil; throw error }
+        armProfileTimer()
+    }
+
+    private func armProfileTimer() {
         profileReadTimer?.invalidate()
-        profileReadTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in
+        profileReadTimer = Timer.scheduledTimer(withTimeInterval: 8, repeats: false) { [weak self] _ in
             guard let self, self.requestedProfileIndex != nil else { return }
+            if self.profileSwitch != nil { self.failProfileSwitch(); return }
             self.requestedProfileIndex = nil
+            self.profileReadBuffer = []
+            self.profiles = []
             self.profileReadStatus = "Profile read timed out"
         }
     }
@@ -659,6 +702,10 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         requestedProfileIndex = nil
         profileReadTimer?.invalidate()
         profileReadTimer = nil
+        profileReadBuffer = []
+        profileSwitch = nil
+        profiles = []
+        profileReadStatus = nil
         turboReadTimer?.invalidate()
         turboReadTimer = nil
         turboSettings = []
@@ -951,15 +998,49 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                 }
                 if packet.first == HojaProfiles.id,
                    let requestedProfileIndex {
-                    let info = try HojaProfileInfo.decode(packet, requestedIndex: requestedProfileIndex)
                     self.requestedProfileIndex = nil
                     profileReadTimer?.invalidate()
                     profileReadTimer = nil
-                    profiles.append(info)
-                    if requestedProfileIndex + 1 < UInt8(HojaProfiles.count) {
-                        try requestProfile(requestedProfileIndex + 1)
-                    } else {
-                        profileReadStatus = "Read \(profiles.count) profiles"
+                    do {
+                        if requestedProfileIndex == .max {
+                            guard var transaction = profileSwitch else {
+                                throw HojaProtocolError.invalidState
+                            }
+                            try transaction.acceptAck(packet)
+                            profileSwitch = transaction
+                            try requestProfile(0)
+                            break
+                        }
+                        let info = try HojaProfileInfo.decode(packet, requestedIndex: requestedProfileIndex)
+                        profileReadBuffer.append(info)
+                        if requestedProfileIndex + 1 < UInt8(HojaProfiles.count) {
+                            try requestProfile(requestedProfileIndex + 1)
+                        } else {
+                            try HojaProfiles.validateSnapshot(profileReadBuffer)
+                            if var transaction = profileSwitch {
+                                try transaction.acceptRead(profileReadBuffer)
+                                if transaction.phase == .complete {
+                                    profiles = profileReadBuffer
+                                    profileSwitch = nil
+                                    profileReadStatus = "Profile switched and verified twice"
+                                } else {
+                                    profileSwitch = transaction
+                                    profileReadBuffer = []
+                                    try requestProfile(0)
+                                }
+                            } else {
+                                profiles = profileReadBuffer
+                                profileReadStatus = "Read \(profiles.count) consistent profiles"
+                            }
+                            profileReadBuffer = []
+                        }
+                    } catch {
+                        if profileSwitch != nil { failProfileSwitch() }
+                        else {
+                            profileReadBuffer = []
+                            profiles = []
+                            profileReadStatus = "Profile read incomplete or changed; retry"
+                        }
                     }
                     break
                 }

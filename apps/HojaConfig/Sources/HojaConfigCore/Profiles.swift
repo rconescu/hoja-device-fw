@@ -11,6 +11,66 @@ public enum HojaProfiles {
         guard index < count else { throw HojaProtocolError.invalidLength }
         return Data([id, 0, index])
     }
+
+    public static func switchRequest(index: UInt8) throws -> Data {
+        guard index < count else { throw HojaProtocolError.invalidLength }
+        return Data([id, 1, index])
+    }
+
+    // INFO is one profile per packet. Never present a partial or mixed-epoch
+    // snapshot as a coherent list if the active profile changes during reads.
+    public static func validateSnapshot(_ profiles: [HojaProfileInfo]) throws {
+        guard profiles.count == count, let first = profiles.first,
+              first.activeIndex < count else { throw HojaProtocolError.invalidState }
+        for (index, profile) in profiles.enumerated() {
+            guard profile.index == UInt8(index), profile.activeIndex == first.activeIndex else {
+                throw HojaProtocolError.invalidState
+            }
+        }
+    }
+}
+
+// Manufacturer SWITCH persists the profile left, applies the target, and then
+// replies. Read every INFO record twice before claiming the new active profile.
+public struct HojaProfileSwitch {
+    public enum Phase { case awaitingAck, firstRead, secondRead, complete }
+    public private(set) var phase: Phase = .awaitingAck
+    public let target: UInt8
+    private var firstRead: [HojaProfileInfo]?
+
+    public init(target: UInt8, current: [HojaProfileInfo]) throws {
+        try HojaProfiles.validateSnapshot(current)
+        guard target < HojaProfiles.count, target != current[0].activeIndex else {
+            throw HojaProtocolError.invalidState
+        }
+        self.target = target
+    }
+
+    public var request: Data { Data([HojaProfiles.id, 1, target]) }
+
+    public mutating func acceptAck(_ packet: Data) throws {
+        guard phase == .awaitingAck, packet.count == 30,
+              packet.prefix(6) == Data([HojaProfiles.id, 1, 1,
+                                        UInt8(HojaProfiles.count), target, target]) else {
+            throw HojaProtocolError.invalidState
+        }
+        phase = .firstRead
+    }
+
+    public mutating func acceptRead(_ profiles: [HojaProfileInfo]) throws {
+        try HojaProfiles.validateSnapshot(profiles)
+        guard profiles[0].activeIndex == target else { throw HojaProtocolError.invalidState }
+        switch phase {
+        case .firstRead:
+            firstRead = profiles
+            phase = .secondRead
+        case .secondRead:
+            guard profiles == firstRead else { throw HojaProtocolError.invalidState }
+            phase = .complete
+        default:
+            throw HojaProtocolError.invalidState
+        }
+    }
 }
 
 public struct HojaProfileInfo: Equatable, Sendable {

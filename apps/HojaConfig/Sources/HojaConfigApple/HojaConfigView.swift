@@ -27,6 +27,8 @@ public struct HojaConfigView: View {
     @State private var classificationSlot = 0
     @State private var classificationType = 0
     @State private var confirmingHostClassification = false
+    @State private var selectedProfile = 0
+    @State private var confirmingProfileSwitch = false
     @State private var turboBackupDocument: HojaTurboBackupDocument?
     @State private var exportingTurboBackup = false
     @State private var exportedTurboBackup: Data?
@@ -199,6 +201,16 @@ public struct HojaConfigView: View {
                 ForEach(client.profiles, id: \.index) { profile in
                     Text("\(profile.name)\(profile.index == profile.activeIndex ? " (active)" : "")")
                 }
+                Picker("Activate profile", selection: $selectedProfile) {
+                    ForEach(client.profiles, id: \.index) { profile in
+                        Text(profile.name).tag(Int(profile.index))
+                    }
+                }
+                Button("Switch profile") { confirmingProfileSwitch = true }
+                    .disabled(client.state != .ready || client.profiles.count != HojaProfiles.count ||
+                              !client.profiles.contains(where: { Int($0.index) == selectedProfile &&
+                                                               $0.activeIndex != $0.index }))
+                Text("Uses the manufacturer's profile command. The app verifies the active profile with two complete reads after the controller saves the change.")
             }
             Section("Optional automation") {
                 Text("Read both firmware versions first. The app verifies turbo settings twice before offering a private backup.")
@@ -445,6 +457,15 @@ public struct HojaConfigView: View {
             }
         } message: {
             Text("This saves only the selected host slot. Pairing keys, confirmed console type, wake strategy and profile stay unchanged. The choice takes effect on the next connection.")
+        }
+        .confirmationDialog("Activate profile \(selectedProfile + 1)?",
+                            isPresented: $confirmingProfileSwitch) {
+            Button("Switch and verify profile") {
+                do { try client.switchProfile(to: UInt8(selectedProfile)); readError = nil }
+                catch { readError = "Profile switch could not start; read profiles again" }
+            }
+        } message: {
+            Text("The manufacturer firmware saves the current profile before switching. This app requires a successful controller acknowledgement and two matching complete profile reads.")
         }
         .confirmationDialog("Confirm this saved console?",
                             isPresented: $confirmingHostClassification) {
