@@ -29,6 +29,9 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     @Published public private(set) var turboSettings: [HojaTurboSetting] = []
     @Published public private(set) var turboReadStatus: String?
     @Published public private(set) var turboBackupData: Data?
+    @Published public private(set) var faceSequences: [HojaFaceSequenceReply] = []
+    @Published public private(set) var faceSequenceStatus: String?
+    @Published public private(set) var faceSequenceBackupData: Data?
     @Published public private(set) var rgbRules: [HojaRGBRuleReply] = []
     @Published public private(set) var rgbReadStatus: String?
     @Published public private(set) var rgbBackupData: Data?
@@ -62,6 +65,11 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     private var turboReadPass: UInt8 = 0
     private var turboFirstSettings: [HojaTurboSetting] = []
     private var turboEdit: HojaTurboEdit?
+    private var faceSequenceTimer: Timer?
+    private var faceSequenceRequested: UInt8?
+    private var faceSequencePass: UInt8 = 0
+    private var faceSequenceFirst: [HojaFaceSequenceReply] = []
+    private var faceSequenceEdit: HojaFaceSequenceEdit?
     private var rgbReadTimer: Timer?
     private var rgbRequestedIndex: UInt8?
     private var rgbExpectedCount: UInt8 = 0
@@ -124,7 +132,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
         guard reader == nil, identityReader == nil, backupIndex == nil,
               requestedHostIndex == nil, requestedProfileIndex == nil,
-              diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil else {
+              diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil, faceSequenceTimer == nil else {
             throw HojaProtocolError.invalidState
         }
         try requestBlock(block)
@@ -136,7 +144,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
         guard reader == nil, identityReader == nil, backupIndex == nil,
               requestedHostIndex == nil, requestedProfileIndex == nil,
-              diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil else {
+              diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil, faceSequenceTimer == nil else {
             throw HojaProtocolError.invalidState
         }
         backupData = nil
@@ -170,7 +178,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     public func readHosts() throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
         guard reader == nil, identityReader == nil, requestedHostIndex == nil, requestedProfileIndex == nil,
-              diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil else {
+              diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil, faceSequenceTimer == nil else {
             throw HojaProtocolError.invalidState
         }
         hosts = []
@@ -182,7 +190,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     public func readHostCaptureStatus() throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
         guard reader == nil, identityReader == nil, requestedHostIndex == nil, requestedProfileIndex == nil,
-              diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil else {
+              diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil, faceSequenceTimer == nil else {
             throw HojaProtocolError.invalidState
         }
         try requestHost(HojaConsoleHosts.captureStatus)
@@ -206,7 +214,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         guard state == .ready, reader == nil, identityReader == nil,
               backupIndex == nil, requestedHostIndex == nil,
               requestedProfileIndex == nil, diagnosticTimer == nil,
-              turboReadTimer == nil, rgbReadTimer == nil,
+              turboReadTimer == nil, rgbReadTimer == nil, faceSequenceTimer == nil,
               hostSelectionEdit == nil else { throw HojaProtocolError.invalidState }
         let edit = try HojaHostSelectionEdit(selected: index, current: hostSelected,
                                             hosts: hosts)
@@ -227,7 +235,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     public func readProfiles() throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
         guard reader == nil, identityReader == nil, requestedHostIndex == nil, requestedProfileIndex == nil,
-              diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil else {
+              diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil, faceSequenceTimer == nil else {
             throw HojaProtocolError.invalidState
         }
         profiles = []
@@ -239,7 +247,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
         guard reader == nil, identityReader == nil, backupIndex == nil, requestedHostIndex == nil,
               requestedProfileIndex == nil, diagnosticTimer == nil,
-              turboReadTimer == nil, rgbReadTimer == nil else {
+              turboReadTimer == nil, rgbReadTimer == nil, faceSequenceTimer == nil else {
             throw HojaProtocolError.invalidState
         }
         updateInfo = nil
@@ -269,7 +277,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
         guard reader == nil, identityReader == nil, backupIndex == nil, requestedHostIndex == nil,
               requestedProfileIndex == nil, diagnosticTimer == nil,
-              turboReadTimer == nil, rgbReadTimer == nil else { throw HojaProtocolError.invalidState }
+              turboReadTimer == nil, rgbReadTimer == nil, faceSequenceTimer == nil else { throw HojaProtocolError.invalidState }
         turboSettings = []
         turboFirstSettings = []
         turboReadPass = 0
@@ -300,7 +308,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
               exportedBackup == turboBackupData,
               reader == nil, identityReader == nil, backupIndex == nil,
               requestedHostIndex == nil, requestedProfileIndex == nil,
-              diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil,
+              diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil, faceSequenceTimer == nil,
               turboEdit == nil else { throw HojaProtocolError.invalidState }
         let edit = try HojaTurboEdit(profile: profile, setting: setting,
                                      current: turboSettings, backup: exportedBackup,
@@ -323,11 +331,127 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         }
     }
 
+    public func readFaceSequences() throws {
+        guard state == .ready else { throw HojaProtocolError.authenticationRequired }
+        guard reader == nil, identityReader == nil, backupIndex == nil,
+              requestedHostIndex == nil, requestedProfileIndex == nil,
+              diagnosticTimer == nil, turboReadTimer == nil,
+              rgbReadTimer == nil, faceSequenceTimer == nil,
+              faceSequenceEdit == nil else {
+            throw HojaProtocolError.invalidState
+        }
+        faceSequences = []
+        faceSequenceFirst = []
+        faceSequencePass = 0
+        faceSequenceBackupData = nil
+        faceSequenceStatus = "Reading optional face sequences"
+        try requestFaceSequence(0)
+    }
+
+    private func requestFaceSequence(_ profile: UInt8) throws {
+        let command = try HojaFaceSequence.read(profile: profile)
+        try send(HojaWrite.webPacket(command))
+        faceSequenceRequested = profile
+        faceSequenceTimer?.invalidate()
+        faceSequenceTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in
+            guard let self, self.faceSequenceRequested != nil else { return }
+            self.faceSequenceTimer = nil
+            self.faceSequenceRequested = nil
+            self.faceSequenceFirst = []
+            self.faceSequences = []
+            self.faceSequenceBackupData = nil
+            self.faceSequenceStatus = "Face sequence extension unavailable or timed out"
+        }
+    }
+
+    public func updateFaceSequence(profile: UInt8, value: HojaFaceSequenceValue,
+                                   exportedBackup: Data) throws {
+        guard state == .ready, let pair = firmwarePair,
+              exportedBackup == faceSequenceBackupData,
+              reader == nil, identityReader == nil, backupIndex == nil,
+              requestedHostIndex == nil, requestedProfileIndex == nil,
+              diagnosticTimer == nil, turboReadTimer == nil,
+              rgbReadTimer == nil, faceSequenceTimer == nil,
+              faceSequenceEdit == nil else { throw HojaProtocolError.invalidState }
+        let edit = try HojaFaceSequenceEdit(profile: profile, value: value,
+                                            current: faceSequences, backup: exportedBackup,
+                                            rp2040: pair.rp2040, esp32: pair.esp32)
+        try send(HojaWrite.webPacket(edit.writeRequest()))
+        faceSequenceEdit = edit
+        faceSequenceStatus = "Saving face sequence; waiting for acknowledgement"
+        armFaceSequenceEditTimer()
+    }
+
+    private func armFaceSequenceEditTimer() {
+        faceSequenceTimer?.invalidate()
+        faceSequenceTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in
+            guard let self, self.faceSequenceEdit != nil else { return }
+            self.faceSequenceTimer = nil
+            self.faceSequenceEdit = nil
+            self.faceSequences = []
+            self.faceSequenceBackupData = nil
+            self.faceSequenceStatus = "Face sequence edit unverified; read again before retrying"
+        }
+    }
+
+    private func acceptFaceSequenceEdit(_ packet: Data) throws {
+        guard var edit = faceSequenceEdit else { throw HojaProtocolError.invalidState }
+        faceSequenceTimer?.invalidate()
+        faceSequenceTimer = nil
+        let next = try edit.phase == .awaitingAck ?
+            edit.acceptAck(packet) : edit.acceptRead(packet)
+        if edit.phase == .complete {
+            faceSequences[Int(edit.profile)] = HojaFaceSequenceReply(
+                profile: edit.profile, value: edit.expected)
+            faceSequenceEdit = nil
+            faceSequenceStatus = "Face sequence saved and verified twice"
+            if let pair = firmwarePair {
+                faceSequenceBackupData = try HojaFaceSequenceBackup.encode(
+                    rp2040: pair.rp2040, esp32: pair.esp32, replies: faceSequences)
+            }
+        } else {
+            faceSequenceEdit = edit
+            guard let next else { throw HojaProtocolError.invalidState }
+            try send(HojaWrite.webPacket(next))
+            faceSequenceStatus = "Verifying face sequence on controller"
+            armFaceSequenceEditTimer()
+        }
+    }
+
+    private func acceptFaceSequence(_ packet: Data) throws {
+        guard let profile = faceSequenceRequested else { throw HojaProtocolError.invalidState }
+        let reply = try HojaFaceSequenceReply.decode(packet, profile: profile)
+        faceSequenceTimer?.invalidate()
+        faceSequenceTimer = nil
+        faceSequenceRequested = nil
+        faceSequences.append(reply)
+        if profile < 3 {
+            try requestFaceSequence(profile + 1)
+        } else if faceSequencePass == 0 {
+            faceSequenceFirst = faceSequences
+            faceSequences = []
+            faceSequencePass = 1
+            try requestFaceSequence(0)
+        } else if faceSequences == faceSequenceFirst {
+            faceSequenceFirst = []
+            faceSequenceStatus = "Verified four optional face sequences twice"
+            if let pair = firmwarePair {
+                faceSequenceBackupData = try HojaFaceSequenceBackup.encode(
+                    rp2040: pair.rp2040, esp32: pair.esp32, replies: faceSequences)
+            }
+        } else {
+            faceSequences = []
+            faceSequenceFirst = []
+            faceSequenceBackupData = nil
+            faceSequenceStatus = "Face sequences changed during read; retry"
+        }
+    }
+
     public func readRGBRules() throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
         guard reader == nil, identityReader == nil, backupIndex == nil, requestedHostIndex == nil,
               requestedProfileIndex == nil, diagnosticTimer == nil,
-              turboReadTimer == nil, rgbReadTimer == nil else {
+              turboReadTimer == nil, rgbReadTimer == nil, faceSequenceTimer == nil else {
             throw HojaProtocolError.invalidState
         }
         rgbRules = []
@@ -343,7 +467,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
               exportedBackup == rgbBackupData,
               reader == nil, identityReader == nil, backupIndex == nil,
               requestedHostIndex == nil, requestedProfileIndex == nil,
-              diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil,
+              diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil, faceSequenceTimer == nil,
               rgbEdit == nil else { throw HojaProtocolError.invalidState }
         let edit = try HojaRGBEdit(appending: rule, current: rgbRules.map(\.rule),
                                    backup: exportedBackup, rp2040: pair.rp2040,
@@ -407,12 +531,21 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
         guard reader == nil, identityReader == nil, backupIndex == nil,
               requestedHostIndex == nil, requestedProfileIndex == nil,
-              diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil else {
+              diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil, faceSequenceTimer == nil else {
             throw HojaProtocolError.invalidState
         }
         firmwarePair = nil
         rgbBackupData = nil
         turboBackupData = nil
+        faceSequenceTimer?.invalidate()
+        faceSequenceTimer = nil
+        faceSequenceRequested = nil
+        faceSequencePass = 0
+        faceSequenceFirst = []
+        faceSequences = []
+        faceSequenceStatus = nil
+        faceSequenceBackupData = nil
+        faceSequenceEdit = nil
         identityDevice = nil
         identityStatus = "Reading RP2040 and radio firmware versions"
         try requestStatic(.device)
@@ -499,6 +632,14 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         turboEdit = nil
         turboReadStatus = nil
         turboBackupData = nil
+        faceSequenceTimer?.invalidate()
+        faceSequenceTimer = nil
+        faceSequenceRequested = nil
+        faceSequencePass = 0
+        faceSequenceFirst = []
+        faceSequences = []
+        faceSequenceStatus = nil
+        faceSequenceBackupData = nil
         rgbReadTimer?.invalidate()
         rgbReadTimer = nil
         rgbRequestedIndex = nil
@@ -614,6 +755,33 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                 pairingCode = nil
                 state = .ready
             case .packet(let packet):
+                if packet.first == HojaFaceSequence.id,
+                   faceSequenceEdit != nil, faceSequenceTimer != nil {
+                    do { try acceptFaceSequenceEdit(packet) }
+                    catch {
+                        faceSequenceTimer?.invalidate()
+                        faceSequenceTimer = nil
+                        faceSequenceEdit = nil
+                        faceSequences = []
+                        faceSequenceBackupData = nil
+                        faceSequenceStatus = "Face sequence edit unverified; read again before retrying"
+                    }
+                    break
+                }
+                if packet.first == HojaFaceSequence.id,
+                   faceSequenceRequested != nil {
+                    do { try acceptFaceSequence(packet) }
+                    catch {
+                        faceSequenceTimer?.invalidate()
+                        faceSequenceTimer = nil
+                        faceSequenceRequested = nil
+                        faceSequenceFirst = []
+                        faceSequences = []
+                        faceSequenceBackupData = nil
+                        faceSequenceStatus = "Unsupported face sequence format; retry read"
+                    }
+                    break
+                }
                 if packet.first == 0x03, var active = identityReader {
                     if let data = try active.accept(packet) {
                         identityReader = nil

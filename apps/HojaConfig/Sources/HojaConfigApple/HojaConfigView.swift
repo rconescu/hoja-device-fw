@@ -26,6 +26,19 @@ public struct HojaConfigView: View {
     @State private var turboDuty = 50
     @State private var turboPeriod = 100
     @State private var confirmingTurboEdit = false
+    @State private var faceSequenceBackupDocument: HojaFaceSequenceBackupDocument?
+    @State private var exportingFaceSequenceBackup = false
+    @State private var exportedFaceSequenceBackup: Data?
+    @State private var sequenceProfile = 1
+    @State private var loadedSequenceProfile: Int?
+    @State private var sequenceEnabled = false
+    @State private var sequenceTrigger = 3
+    @State private var sequenceFirstMask = 1
+    @State private var sequenceFirstDuration = 100
+    @State private var sequenceSecondEnabled = false
+    @State private var sequenceSecondMask = 0
+    @State private var sequenceSecondDuration = 100
+    @State private var confirmingSequenceEdit = false
 
     public init() {}
 
@@ -35,6 +48,12 @@ public struct HojaConfigView: View {
         ("Pairing", 32), ("Firmware update", 128),
         ("Confirmed Switch 1", 512), ("Confirmed Switch 2", 1024),
     ]
+
+    private func faceNames(_ mask: Int) -> String {
+        let names = ["South", "East", "West", "North"]
+        let selected = names.indices.filter { mask & (1 << $0) != 0 }.map { names[$0] }
+        return selected.isEmpty ? "None" : selected.joined(separator: " + ")
+    }
 
     public var body: some View {
         Form {
@@ -210,6 +229,73 @@ public struct HojaConfigView: View {
                            exportedTurboBackup == nil ||
                            exportedTurboBackup != client.turboBackupData)
             }
+            Section("Optional face sequences") {
+                Text("Read both firmware versions first. The app reads every profile twice. Profile 1 always disables sequences.")
+                Button("Read face sequences") {
+                    do { try client.readFaceSequences(); readError = nil }
+                    catch { readError = "Face sequence request could not be sent" }
+                }.disabled(client.state != .ready)
+                if let status = client.faceSequenceStatus { Text(status) }
+                ForEach(client.faceSequences, id: \.profile) { reply in
+                    Text("Profile \(reply.profile + 1): \(reply.value.steps.isEmpty ? "off" : "trigger \(reply.value.triggerMask), \(reply.value.steps.count) steps")")
+                }
+                Button("Save private face sequence backup") {
+                    guard let data = client.faceSequenceBackupData else { return }
+                    do {
+                        faceSequenceBackupDocument = try HojaFaceSequenceBackupDocument(contents: data)
+                        exportingFaceSequenceBackup = true
+                    } catch { readError = "Face sequence backup integrity check failed" }
+                }.disabled(client.faceSequenceBackupData == nil)
+                Picker("Edit profile", selection: $sequenceProfile) {
+                    ForEach(1..<4, id: \.self) { index in
+                        Text("Profile \(index + 1)").tag(index)
+                    }
+                }
+                Button("Load this profile into the editor") {
+                    guard client.faceSequences.count == 4 else { return }
+                    let value = client.faceSequences[sequenceProfile].value
+                    loadedSequenceProfile = sequenceProfile
+                    sequenceEnabled = !value.steps.isEmpty
+                    sequenceTrigger = value.steps.isEmpty ? 3 : Int(value.triggerMask)
+                    sequenceFirstMask = Int(value.steps.first?.faceMask ?? 1)
+                    sequenceFirstDuration = Int(value.steps.first?.durationMs ?? 100)
+                    sequenceSecondEnabled = value.steps.count > 1
+                    sequenceSecondMask = Int(value.steps.dropFirst().first?.faceMask ?? 0)
+                    sequenceSecondDuration = Int(value.steps.dropFirst().first?.durationMs ?? 100)
+                }.disabled(client.faceSequences.count != 4)
+                Toggle("Enable sequence", isOn: $sequenceEnabled)
+                if sequenceEnabled {
+                    Picker("Hold two face positions", selection: $sequenceTrigger) {
+                        ForEach([3, 5, 6, 9, 10, 12], id: \.self) { mask in
+                            Text(faceNames(mask)).tag(mask)
+                        }
+                    }
+                    Picker("First output", selection: $sequenceFirstMask) {
+                        ForEach(0..<16, id: \.self) { mask in
+                            Text(faceNames(mask)).tag(mask)
+                        }
+                    }
+                    Stepper("First duration: \(sequenceFirstDuration) ms",
+                            value: $sequenceFirstDuration, in: 20...500)
+                    Toggle("Second step", isOn: $sequenceSecondEnabled)
+                    if sequenceSecondEnabled {
+                        Picker("Second output", selection: $sequenceSecondMask) {
+                            ForEach(0..<16, id: \.self) { mask in
+                                Text(faceNames(mask)).tag(mask)
+                            }
+                        }
+                        Stepper("Second duration: \(sequenceSecondDuration) ms",
+                                value: $sequenceSecondDuration, in: 20...500)
+                    }
+                }
+                Button("Save face sequence to controller") {
+                    confirmingSequenceEdit = true
+                }.disabled(client.state != .ready || client.faceSequences.count != 4 ||
+                           loadedSequenceProfile != sequenceProfile ||
+                           exportedFaceSequenceBackup == nil ||
+                           exportedFaceSequenceBackup != client.faceSequenceBackupData)
+                Text("Profile 1 remains free of automation. A saved edit requires an exported private backup, acknowledgement and two matching readbacks.")
+            }
             Section("Custom RGB") {
                 Text("Read both firmware versions first. The app verifies the rules twice before offering a private backup.")
                 Button("Read RGB rules") {
@@ -264,6 +350,39 @@ public struct HojaConfigView: View {
             case .failure: readError = "Turbo backup was not saved"
             }
         }
+        .fileExporter(isPresented: $exportingFaceSequenceBackup,
+                      document: faceSequenceBackupDocument, contentType: .data,
+                      defaultFilename: "gcu-private-sequences.gcsq") { result in
+            switch result {
+            case .success: exportedFaceSequenceBackup = faceSequenceBackupDocument?.contents
+            case .failure: readError = "Face sequence backup was not saved"
+            }
+        }
+        .confirmationDialog("Write profile \(sequenceProfile + 1) face sequence?",
+                            isPresented: $confirmingSequenceEdit) {
+            Button("Write and verify face sequence") {
+                guard let backup = exportedFaceSequenceBackup else { return }
+                var steps: [HojaFaceSequenceStep] = []
+                if sequenceEnabled {
+                    steps.append(.init(faceMask: UInt8(sequenceFirstMask),
+                                       durationMs: UInt16(sequenceFirstDuration)))
+                    if sequenceSecondEnabled {
+                        steps.append(.init(faceMask: UInt8(sequenceSecondMask),
+                                           durationMs: UInt16(sequenceSecondDuration)))
+                    }
+                }
+                let value = HojaFaceSequenceValue(
+                    triggerMask: sequenceEnabled ? UInt8(sequenceTrigger) : 0,
+                    steps: steps)
+                do {
+                    try client.updateFaceSequence(profile: UInt8(sequenceProfile),
+                                                  value: value, exportedBackup: backup)
+                    readError = nil
+                } catch { readError = "Face sequence edit could not start; read again and check the private backup" }
+            }
+        } message: {
+            Text("This changes persistent settings. Keep the exported private backup. Success requires two matching readbacks; a timeout needs a fresh read before retrying.")
+        }
         .confirmationDialog("Write profile \(turboProfile + 1) turbo settings?",
                             isPresented: $confirmingTurboEdit) {
             Button("Write and verify turbo setting") {
@@ -312,6 +431,12 @@ public struct HojaConfigView: View {
         }
         .onChange(of: client.rgbBackupData) { _, current in
             if exportedRGBBackup != current { exportedRGBBackup = nil }
+        }
+        .onChange(of: client.faceSequenceBackupData) { _, current in
+            if exportedFaceSequenceBackup != current {
+                exportedFaceSequenceBackup = nil
+                loadedSequenceProfile = nil
+            }
         }
         .onChange(of: client.hostSelected) { _, selected in
             if let selected {
