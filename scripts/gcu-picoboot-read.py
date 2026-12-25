@@ -86,10 +86,14 @@ def save_private(output: Path, pool: bytes, checkout: Path) -> str:
     descriptor = os.open(output, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     try:
         with os.fdopen(descriptor, "wb") as file:
-            file.write(pool)
+            if file.write(pool) != len(pool):
+                raise OSError("Private top-area backup was not fully written")
             file.flush()
             os.fsync(file.fileno())
-        return hashlib.sha256(pool).hexdigest()
+        digest = hashlib.sha256(pool).hexdigest()
+        if hashlib.sha256(output.read_bytes()).hexdigest() != digest:
+            raise OSError("Private top-area backup failed disk readback")
+        return digest
     except BaseException:
         output.unlink(missing_ok=True)
         raise
