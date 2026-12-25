@@ -35,6 +35,8 @@ public struct HojaConfigView: View {
     @State private var confirmingHostClassification = false
     @State private var selectedProfile = 0
     @State private var confirmingProfileSwitch = false
+    @State private var profileBackupDocument: HojaProfileBackupDocument?
+    @State private var exportingProfileBackup = false
     @State private var turboBackupDocument: HojaTurboBackupDocument?
     @State private var exportingTurboBackup = false
     @State private var exportedTurboBackup: Data?
@@ -227,6 +229,19 @@ public struct HojaConfigView: View {
                               !client.profiles.contains(where: { Int($0.index) == selectedProfile &&
                                                                $0.activeIndex != $0.index }))
                 Text("Uses the manufacturer's profile command. The app verifies the active profile with two complete reads after the controller saves the change.")
+                Button("Read four saved profile records") {
+                    do { try client.readSavedProfileBackup(); readError = nil }
+                    catch { readError = "Saved-profile read could not start; read firmware and active settings first" }
+                }.disabled(client.state != .ready || client.backupData == nil)
+                if let status = client.profileSnapshotStatus { Text(status) }
+                Button("Save private profile backup") {
+                    guard let data = client.profileSnapshotData else { return }
+                    do {
+                        profileBackupDocument = try HojaProfileBackupDocument(contents: data)
+                        exportingProfileBackup = true
+                    } catch { readError = "Saved-profile backup failed integrity check" }
+                }.disabled(client.profileSnapshotData == nil)
+                Text("Requires an active-settings backup for device binding and the optional read-only profile snapshot command. The installed firmware does not expose this extension. This export cannot restore profiles by itself; keep the independent recovery kit.")
             }
             Section("Optional automation") {
                 Text("Read both firmware versions first. The app verifies turbo settings twice before offering a private backup.")
@@ -391,6 +406,10 @@ public struct HojaConfigView: View {
             case .success: exportedBackup = backupDocument?.contents
             case .failure: readError = "Backup was not saved"
             }
+        }
+        .fileExporter(isPresented: $exportingProfileBackup, document: profileBackupDocument,
+                      contentType: .data, defaultFilename: "gcu-private-profiles.hjpf") { result in
+            if case .failure = result { readError = "Profile backup was not saved" }
         }
         .fileImporter(isPresented: $importingRestore, allowedContentTypes: [.data],
                       allowsMultipleSelection: false) { result in

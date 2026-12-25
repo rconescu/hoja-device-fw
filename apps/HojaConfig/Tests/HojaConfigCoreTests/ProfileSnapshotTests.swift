@@ -1,0 +1,62 @@
+import Foundation
+import XCTest
+@testable import HojaConfigCore
+
+final class ProfileSnapshotTests: XCTestCase {
+    private func header(_ profile: UInt8 = 0) -> Data {
+        Data([0xB6, 1, profile, 0xFF, 0, 65, 0, 0xD8, 0x6F, 0xC0, 0x40])
+    }
+
+    private func chunk(_ profile: UInt8, _ part: UInt8, _ bytes: Data) -> Data {
+        Data([0xB6, 1, profile, part, 0, UInt8(bytes.count), 0xD8, 0x6F, 0xC0, 0x40]) + bytes
+    }
+
+    func testCompleteSnapshotAndCRC() throws {
+        let content = Data(0...64)
+        var reader = try HojaProfileSnapshotReader(profile: 0)
+        XCTAssertEqual(reader.request, Data([0xB6, 1, 0, 0xFF]))
+        XCTAssertNil(try reader.accept(header()))
+        XCTAssertEqual(reader.request, Data([0xB6, 1, 0, 0]))
+        XCTAssertNil(try reader.accept(chunk(0, 0, Data(content[0..<32]))))
+        XCTAssertNil(try reader.accept(chunk(0, 1, Data(content[32..<64]))))
+        XCTAssertEqual(try reader.accept(chunk(0, 2, Data(content[64..<65]))), content)
+        XCTAssertNil(reader.request)
+        XCTAssertThrowsError(try reader.accept(chunk(0, 2, Data(content[64..<65]))))
+    }
+
+    func testMismatchAndTornProfileFailClosed() throws {
+        XCTAssertThrowsError(try HojaProfileSnapshotReader(profile: 4))
+        var reader = try HojaProfileSnapshotReader(profile: 1)
+        XCTAssertThrowsError(try reader.accept(header()))
+        XCTAssertNil(try reader.accept(header(1)))
+        XCTAssertThrowsError(try reader.accept(chunk(1, 1, Data(repeating: 0, count: 32))))
+        XCTAssertThrowsError(try reader.accept(chunk(1, 0, Data(repeating: 0, count: 31))))
+        XCTAssertNil(try reader.accept(chunk(1, 0, Data(repeating: 0, count: 32))))
+        XCTAssertNil(try reader.accept(chunk(1, 1, Data(repeating: 0, count: 32))))
+        XCTAssertThrowsError(try reader.accept(chunk(1, 2, Data([0]))))
+    }
+
+    func testPrivateArchiveBindsDeviceAndRequiresTwoReads() throws {
+        let pair = HojaFirmwarePair(rp2040: 1798120004, esp32: 0xB005)
+        var blocks = Dictionary(uniqueKeysWithValues: HojaConfigBlock.allCases.map {
+            ($0, Data(repeating: $0.rawValue, count: $0.byteCount))
+        })
+        blocks[.gamepad]!.replaceSubrange(2..<8, with: Data([2, 3, 4, 5, 6, 7]))
+        let bound = try HojaBoundConfigurationBackup(firmware: pair, blocks: blocks)
+        let records = (0..<4).map { Data(repeating: UInt8($0), count: 65) }
+        let archive = try HojaPrivateProfilesBackup.capture(first: records, second: records,
+                                                             boundSettings: bound)
+        let parsed = try HojaPrivateProfilesBackup.decode(archive)
+        XCTAssertEqual(parsed.firmware, pair)
+        XCTAssertEqual(parsed.deviceMAC, bound.deviceMAC)
+        XCTAssertEqual(parsed.records, records)
+        var changed = records
+        changed[2][1] ^= 1
+        XCTAssertThrowsError(try HojaPrivateProfilesBackup.capture(
+            first: records, second: changed, boundSettings: bound))
+        var corrupt = archive
+        corrupt[40] ^= 1
+        XCTAssertThrowsError(try HojaPrivateProfilesBackup.decode(corrupt))
+        XCTAssertThrowsError(try HojaPrivateProfilesBackup.decode(archive.dropLast()))
+    }
+}
