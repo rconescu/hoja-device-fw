@@ -1,8 +1,8 @@
 import HojaConfigCore
 import SwiftUI
 
-// Initial read-only interface shared by macOS and iOS app bundles. It never
-// displays token bytes, pairing keys or raw HHL configuration blocks.
+// Shared interface. Optional turbo editing requires an exported private backup,
+// explicit confirmation and two controller readbacks. No firmware write path.
 public struct HojaConfigView: View {
     @StateObject private var client = HojaBluetoothClient()
     @State private var selectedBlock: HojaConfigBlock = .gamepad
@@ -13,6 +13,12 @@ public struct HojaConfigView: View {
     @State private var exportingRGBBackup = false
     @State private var turboBackupDocument: HojaTurboBackupDocument?
     @State private var exportingTurboBackup = false
+    @State private var exportedTurboBackup: Data?
+    @State private var turboProfile = 1
+    @State private var turboMask = 0
+    @State private var turboDuty = 50
+    @State private var turboPeriod = 100
+    @State private var confirmingTurboEdit = false
 
     public init() {}
 
@@ -142,6 +148,36 @@ public struct HojaConfigView: View {
                         exportingTurboBackup = true
                     } catch { readError = "Turbo backup integrity check failed" }
                 }.disabled(client.turboBackupData == nil)
+                Picker("Edit profile", selection: $turboProfile) {
+                    ForEach(1..<4, id: \.self) { index in
+                        Text("Profile \(index + 1)").tag(index)
+                    }
+                }
+                Button("Load this profile into the editor") {
+                    guard client.turboSettings.count == 4 else { return }
+                    let value = client.turboSettings[turboProfile]
+                    turboMask = Int(value.faceMask)
+                    turboDuty = value.faceMask == 0 ? 50 : Int(value.dutyPercent)
+                    turboPeriod = value.faceMask == 0 ? 100 : Int(value.periodMs)
+                }.disabled(client.turboSettings.count != 4)
+                Text("Turbo acts on mapped face positions: south, east, west and north. Profile 1 always disables automation.")
+                ForEach(0..<4, id: \.self) { bit in
+                    Toggle(["South", "East", "West", "North"][bit],
+                           isOn: Binding(get: { turboMask & (1 << bit) != 0 },
+                                         set: { enabled in
+                                             if enabled { turboMask |= 1 << bit }
+                                             else { turboMask &= ~(1 << bit) }
+                                         }))
+                }
+                if turboMask != 0 {
+                    Stepper("Period: \(turboPeriod) ms", value: $turboPeriod, in: 40...250)
+                    Stepper("On time: \(turboDuty)%", value: $turboDuty, in: 25...75)
+                }
+                Button("Save turbo setting to controller") {
+                    confirmingTurboEdit = true
+                }.disabled(client.state != .ready || client.turboSettings.count != 4 ||
+                           exportedTurboBackup == nil ||
+                           exportedTurboBackup != client.turboBackupData)
             }
             Section("Custom RGB") {
                 Text("Read both firmware versions first. The app verifies the rules twice before offering a private backup.")
@@ -173,7 +209,29 @@ public struct HojaConfigView: View {
         }
         .fileExporter(isPresented: $exportingTurboBackup, document: turboBackupDocument,
                       contentType: .data, defaultFilename: "gcu-private-turbo.gctb") { result in
-            if case .failure = result { readError = "Turbo backup was not saved" }
+            switch result {
+            case .success: exportedTurboBackup = turboBackupDocument?.contents
+            case .failure: readError = "Turbo backup was not saved"
+            }
+        }
+        .confirmationDialog("Write profile \(turboProfile + 1) turbo settings?",
+                            isPresented: $confirmingTurboEdit) {
+            Button("Write and verify turbo setting") {
+                guard let backup = exportedTurboBackup else { return }
+                let value = HojaTurboSetting(faceMask: UInt8(turboMask),
+                    dutyPercent: turboMask == 0 ? 0 : UInt8(turboDuty),
+                    periodMs: turboMask == 0 ? 0 : UInt16(turboPeriod))
+                do {
+                    try client.updateTurboSetting(profile: UInt8(turboProfile),
+                                                  setting: value, exportedBackup: backup)
+                    readError = nil
+                } catch { readError = "Turbo edit could not start; read settings and check the private backup" }
+            }
+        } message: {
+            Text("This changes controller settings. Keep the exported private backup. Success requires two matching readbacks; a timeout needs a fresh read before retrying.")
+        }
+        .onChange(of: client.turboBackupData) { _, current in
+            if exportedTurboBackup != current { exportedTurboBackup = nil }
         }
     }
 }

@@ -53,4 +53,34 @@ final class TurboTests: XCTestCase {
         XCTAssertThrowsError(try HojaTurboBackup.encode(rp2040: 1, esp32: 1,
                                                        settings: [off, enabled]))
     }
+
+    func testGuardedEditRequiresBackupAckAndTwoMatchingReadbacks() throws {
+        let off = HojaTurboSetting(faceMask: 0, dutyPercent: 0, periodMs: 0)
+        let on = HojaTurboSetting(faceMask: 2, dutyPercent: 50, periodMs: 100)
+        let original = [off, off, off, off]
+        let backup = try HojaTurboBackup.encode(rp2040: 1798120022, esp32: 0xB005,
+                                                settings: original)
+        XCTAssertThrowsError(try HojaTurboEdit(profile: 2, setting: on, current: original,
+                                                backup: backup, rp2040: 1798120023,
+                                                esp32: 0xB005))
+        XCTAssertThrowsError(try HojaTurboEdit(profile: 0, setting: on, current: original,
+                                                backup: backup, rp2040: 1798120022,
+                                                esp32: 0xB005))
+        var edit = try HojaTurboEdit(profile: 2, setting: on, current: original,
+                                     backup: backup, rp2040: 1798120022, esp32: 0xB005)
+        XCTAssertEqual(try edit.writeRequest(), try HojaTurbo.set(profile: 2, setting: on))
+        XCTAssertThrowsError(try edit.acceptAck(Data([0xB3, 1, 1, 1, 2])))
+        XCTAssertEqual(try edit.acceptAck(Data([0xB3, 1, 1, 0, 2])), HojaTurbo.read())
+        let expected = try HojaTurboSnapshot.encode([off, off, on, off])
+        XCTAssertEqual(try edit.acceptRead(expected), HojaTurbo.read())
+        XCTAssertNil(try edit.acceptRead(expected))
+        XCTAssertEqual(edit.phase, .complete)
+        XCTAssertThrowsError(try edit.acceptRead(expected))
+
+        edit = try HojaTurboEdit(profile: 2, setting: on, current: original,
+                                 backup: backup, rp2040: 1798120022, esp32: 0xB005)
+        _ = try edit.acceptAck(Data([0xB3, 1, 1, 0, 2]))
+        _ = try edit.acceptRead(expected)
+        XCTAssertThrowsError(try edit.acceptRead(try HojaTurboSnapshot.encode(original)))
+    }
 }

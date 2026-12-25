@@ -59,6 +59,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     private var turboReadTimer: Timer?
     private var turboReadPass: UInt8 = 0
     private var turboFirstSettings: [HojaTurboSetting] = []
+    private var turboEdit: HojaTurboEdit?
     private var rgbReadTimer: Timer?
     private var rgbRequestedIndex: UInt8?
     private var rgbExpectedCount: UInt8 = 0
@@ -114,8 +115,8 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         reset()
     }
 
-    // Read-only WebUSB command. Writes and firmware-update frames are deliberately
-    // absent until app-level backup, confirmation and readback are implemented.
+    // Manufacturer settings and firmware-update writes remain unavailable.
+    // The optional turbo extension has its own guarded edit transaction.
     public func read(_ block: HojaConfigBlock) throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
         guard reader == nil, identityReader == nil, backupIndex == nil,
@@ -262,6 +263,38 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         }
     }
 
+    // A persistent settings write is available only after a matching private
+    // backup has been exported by the UI. The extension ACK is followed by two
+    // complete reads; an uncertain result clears the in-memory setting view.
+    public func updateTurboSetting(profile: UInt8, setting: HojaTurboSetting,
+                                   exportedBackup: Data) throws {
+        guard state == .ready, let pair = firmwarePair,
+              exportedBackup == turboBackupData,
+              reader == nil, identityReader == nil, backupIndex == nil,
+              requestedHostIndex == nil, requestedProfileIndex == nil,
+              diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil,
+              turboEdit == nil else { throw HojaProtocolError.invalidState }
+        let edit = try HojaTurboEdit(profile: profile, setting: setting,
+                                     current: turboSettings, backup: exportedBackup,
+                                     rp2040: pair.rp2040, esp32: pair.esp32)
+        try send(HojaWrite.webPacket(edit.writeRequest()))
+        turboEdit = edit
+        turboReadStatus = "Saving turbo setting; waiting for controller acknowledgement"
+        armTurboEditTimer()
+    }
+
+    private func armTurboEditTimer() {
+        turboReadTimer?.invalidate()
+        turboReadTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in
+            guard let self, self.turboEdit != nil else { return }
+            self.turboReadTimer = nil
+            self.turboEdit = nil
+            self.turboSettings = []
+            self.turboBackupData = nil
+            self.turboReadStatus = "Turbo edit unverified; read settings again before retrying"
+        }
+    }
+
     public func readRGBRules() throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
         guard reader == nil, identityReader == nil, backupIndex == nil, requestedHostIndex == nil,
@@ -391,6 +424,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         turboSettings = []
         turboFirstSettings = []
         turboReadPass = 0
+        turboEdit = nil
         turboReadStatus = nil
         turboBackupData = nil
         rgbReadTimer?.invalidate()
@@ -555,6 +589,37 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                         rgbFirstRules = []
                         rgbBackupData = nil
                         rgbReadStatus = "Unsupported RGB rule format"
+                    }
+                    break
+                }
+                if packet.first == HojaTurbo.id, var edit = turboEdit,
+                   turboReadTimer != nil {
+                    turboReadTimer?.invalidate()
+                    turboReadTimer = nil
+                    do {
+                        let next = try edit.phase == .awaitingAck ?
+                            edit.acceptAck(packet) : edit.acceptRead(packet)
+                        if edit.phase == .complete {
+                            turboSettings = edit.expected
+                            turboReadStatus = "Turbo setting saved and verified twice"
+                            if let pair = firmwarePair {
+                                turboBackupData = try HojaTurboBackup.encode(
+                                    rp2040: pair.rp2040, esp32: pair.esp32,
+                                    settings: edit.expected)
+                            }
+                            turboEdit = nil
+                        } else {
+                            turboEdit = edit
+                            guard let next else { throw HojaProtocolError.invalidState }
+                            try send(HojaWrite.webPacket(next))
+                            turboReadStatus = "Verifying turbo setting on controller"
+                            armTurboEditTimer()
+                        }
+                    } catch {
+                        turboEdit = nil
+                        turboSettings = []
+                        turboBackupData = nil
+                        turboReadStatus = "Turbo edit unverified; read settings again before retrying"
                     }
                     break
                 }

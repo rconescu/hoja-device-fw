@@ -122,3 +122,62 @@ public struct HojaTurboResult: Equatable, Sendable {
         return Self(status: packet[3], profile: profile)
     }
 }
+
+// One bounded settings edit. The caller must retain the exported private
+// backup and provide the exact twice-read snapshot before starting. An ACK
+// alone never establishes success: two matching readbacks are required.
+public struct HojaTurboEdit {
+    public enum Phase: Equatable { case awaitingAck, firstRead, secondRead, complete }
+
+    public private(set) var phase: Phase = .awaitingAck
+    public let profile: UInt8
+    public let expected: [HojaTurboSetting]
+    private var firstRead: [HojaTurboSetting]?
+
+    public init(profile: UInt8, setting: HojaTurboSetting,
+                current: [HojaTurboSetting], backup: Data,
+                rp2040: UInt32, esp32: UInt16) throws {
+        let saved = try HojaTurboBackup.decode(backup)
+        guard profile < 4, saved.rp2040 == rp2040, saved.esp32 == esp32,
+              saved.settings == current, current.count == 4,
+              setting.isValid(for: profile) else { throw HojaProtocolError.invalidState }
+        self.profile = profile
+        var target = current
+        target[Int(profile)] = setting
+        guard target != current else { throw HojaProtocolError.invalidState }
+        expected = target
+    }
+
+    public func writeRequest() throws -> Data {
+        guard phase == .awaitingAck else { throw HojaProtocolError.invalidState }
+        return try HojaTurbo.set(profile: profile, setting: expected[Int(profile)])
+    }
+
+    public mutating func acceptAck(_ packet: Data) throws -> Data {
+        guard phase == .awaitingAck,
+              try HojaTurboResult.decode(packet, profile: profile).status == 0 else {
+            throw HojaProtocolError.invalidState
+        }
+        phase = .firstRead
+        return HojaTurbo.read()
+    }
+
+    public mutating func acceptRead(_ packet: Data) throws -> Data? {
+        let received = try HojaTurboSnapshot.decode(packet).settings
+        switch phase {
+        case .firstRead:
+            firstRead = received
+            phase = .secondRead
+            return HojaTurbo.read()
+        case .secondRead:
+            guard received == firstRead, received == expected else {
+                throw HojaProtocolError.invalidState
+            }
+            firstRead = nil
+            phase = .complete
+            return nil
+        default:
+            throw HojaProtocolError.invalidState
+        }
+    }
+}
