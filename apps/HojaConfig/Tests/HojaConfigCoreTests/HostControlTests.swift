@@ -137,4 +137,31 @@ final class HostControlTests: XCTestCase {
         let wrongType = Data([0xB1, 1, 0, 1, 0xFF, 0, 1, 2, 3, 4, 5, 6, 1, 0, 2, 1, 2])
         XCTAssertThrowsError(try edit.acceptRow(wrongType))
     }
+
+    func testGuardedAutomaticPriorityKeepsOtherHostFields() throws {
+        let original = try HojaConsoleHostInfo.decode(Data([
+            0xB1, 1, 0, 1, 0xFF, 0, 1, 2, 3, 4, 5, 6, 2, 2, 1, 0, 2
+        ]), requestedIndex: 0)
+        XCTAssertThrowsError(try HojaHostControl.priority(index: 0, priority: 4,
+                                                            address: Data([1, 2, 3, 4, 5, 6])))
+        XCTAssertThrowsError(try HojaHostPriorityEdit(index: 0, priority: 0,
+                                                       selected: .max, hosts: [original]))
+        var edit = try HojaHostPriorityEdit(index: 0, priority: 2,
+                                             selected: .max, hosts: [original])
+        XCTAssertEqual(try edit.writeRequest(), Data([0xB2, 1, 5, 0, 2, 1, 2, 3, 4, 5, 6]))
+        XCTAssertThrowsError(try edit.acceptAck(Data([0xB2, 1, 5, 5, 0])))
+        XCTAssertEqual(try edit.acceptAck(Data([0xB2, 1, 5, 0, 0])),
+                       HojaConsoleHosts.request(index: 0))
+        let changed = Data([0xB1, 1, 0, 1, 0xFF, 0, 1, 2, 3, 4, 5, 6, 2, 2, 1, 2, 2])
+        XCTAssertEqual(try edit.acceptRow(changed), HojaConsoleHosts.request(index: 0))
+        XCTAssertNil(try edit.acceptRow(changed))
+        XCTAssertEqual(edit.phase, .complete)
+        XCTAssertThrowsError(try edit.acceptRow(changed))
+
+        edit = try HojaHostPriorityEdit(index: 0, priority: 2,
+                                        selected: .max, hosts: [original])
+        _ = try edit.acceptAck(Data([0xB2, 1, 5, 0, 0]))
+        let wrongAddress = Data([0xB1, 1, 0, 1, 0xFF, 0, 9, 2, 3, 4, 5, 6, 2, 2, 1, 2, 2])
+        XCTAssertThrowsError(try edit.acceptRow(wrongAddress))
+    }
 }

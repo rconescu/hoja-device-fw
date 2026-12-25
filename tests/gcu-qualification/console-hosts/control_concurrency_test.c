@@ -134,6 +134,24 @@ int main(void)
     console_hosts_control_task();
     assert(atomic_load(&last_status) == 0 && console_hosts_load(&result) &&
            result.hosts[0].profile == 2);
+    const uint8_t wrong_priority[] = {0xB2, 1, CONSOLE_HOSTS_CONTROL_PRIORITY, 0, 3,
+                                      9, 2, 3, 4, 5, 6};
+    console_hosts_control_command(wrong_priority, sizeof(wrong_priority));
+    console_hosts_control_task();
+    assert(atomic_load(&last_status) == 5 && console_hosts_load(&result) &&
+           result.hosts[0].priority == 0);
+    const uint8_t invalid_priority[] = {0xB2, 1, CONSOLE_HOSTS_CONTROL_PRIORITY, 0, 4,
+                                        1, 2, 3, 4, 5, 6};
+    console_hosts_control_command(invalid_priority, sizeof(invalid_priority));
+    console_hosts_control_task();
+    assert(atomic_load(&last_status) == 1 && console_hosts_load(&result) &&
+           result.hosts[0].priority == 0);
+    const uint8_t priority[] = {0xB2, 1, CONSOLE_HOSTS_CONTROL_PRIORITY, 0, 3,
+                                1, 2, 3, 4, 5, 6};
+    console_hosts_control_command(priority, sizeof(priority));
+    console_hosts_control_task();
+    assert(atomic_load(&last_status) == 0 && console_hosts_load(&result) &&
+           result.hosts[0].priority == 3);
     const uint8_t wrong_host[] = {0xB2, 1, CONSOLE_HOSTS_CONTROL_CLEAR_CONFIRM, 0,
                                   9, 2, 3, 4, 5, 6};
     console_hosts_control_command(wrong_host, sizeof(wrong_host));

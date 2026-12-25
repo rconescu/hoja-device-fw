@@ -22,6 +22,8 @@ The optional host extension now has a read-only capture-status request (`0xB1`, 
 
 The shared Swift package encodes optional `0xB2` host controls and checks their acknowledgements. The Apple apps expose owner-confirmed selection and owner-provided console classification. Classification includes the expected saved host address so a changed slot is rejected by firmware before write. Clearing classification preserves the bond and leaves wake disabled. The production command is disabled by default; its durability and failure paths passed stateful virtual-controller tests. Physical BLE exchange and live selection remain open.
 
+The apps also expose an address-guarded automatic retry priority for each saved host. The editor accepts `0`–`3`, requires a current complete host list, an operation-5 acknowledgement and two matching row reads, and clears the list on an uncertain result. The HHL legacy host is always first; this edit orders only other saved hosts on the next connection. Shared Swift host tests, both release app builds and production-handler virtual persistence/failure cases pass. No physical app exchange or multi-console timing trial has run.
+
 ## Private configuration backup
 
 The opt-in [saved-profile snapshot](native-profile-snapshot.md) command reads all four durable HHL profile records without switching the active profile. The native apps can verify them twice and export a device-bound private `.hjpf` archive on a future firmware that enables `0xB6`. A separate source-only [inactive-profile restore](native-profile-restore.md) uses `0xB7` to stage and verify one inactive record. The installed firmware lacks both extensions, and the independent private ROM top-area backup remains required for full recovery.

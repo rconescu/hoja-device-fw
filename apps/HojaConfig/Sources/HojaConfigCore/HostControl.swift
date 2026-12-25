@@ -39,6 +39,76 @@ public enum HojaHostControl {
         guard index < 4, address.count == 6 else { throw HojaProtocolError.invalidLength }
         return Data([id, version, 4, index]) + address
     }
+
+    public static func priority(index: UInt8, priority: UInt8, address: Data) throws -> Data {
+        guard index < 4, priority < 4, address.count == 6 else {
+            throw HojaProtocolError.invalidLength
+        }
+        return Data([id, version, 5, index, priority]) + address
+    }
+}
+
+// Automatic selection always tries HHL's legacy host first. This changes the
+// order of the other saved hosts on the next connection, with no pairing edit.
+public struct HojaHostPriorityEdit {
+    public enum Phase { case awaitingAck, firstRow, secondRow, complete }
+    public private(set) var phase: Phase = .awaitingAck
+    public let index: UInt8
+    public let priority: UInt8
+    private let original: HojaConsoleHostInfo
+
+    public init(index: UInt8, priority: UInt8, selected: UInt8?,
+                hosts: [HojaConsoleHostInfo]) throws {
+        guard let selected, priority < 4, Int(index) < hosts.count, hosts.count <= 4,
+              hosts.enumerated().allSatisfy({ $0.offset == $0.element.index &&
+                  $0.element.available && $0.element.count == UInt8(hosts.count) &&
+                  $0.element.selected == selected }),
+              hosts[Int(index)].address?.count == 6,
+              hosts[Int(index)].priority != priority else {
+            throw HojaProtocolError.invalidState
+        }
+        self.index = index
+        self.priority = priority
+        original = hosts[Int(index)]
+    }
+
+    public func writeRequest() throws -> Data {
+        guard phase == .awaitingAck, let address = original.address else {
+            throw HojaProtocolError.invalidState
+        }
+        return try HojaHostControl.priority(index: index, priority: priority,
+                                            address: address)
+    }
+
+    public mutating func acceptAck(_ packet: Data) throws -> Data {
+        guard phase == .awaitingAck,
+              try HojaHostControlResult.decode(packet, operation: 5, index: index).status == 0 else {
+            throw HojaProtocolError.invalidState
+        }
+        phase = .firstRow
+        return HojaConsoleHosts.request(index: index)
+    }
+
+    public mutating func acceptRow(_ packet: Data) throws -> Data? {
+        let row = try HojaConsoleHostInfo.decode(packet, requestedIndex: index)
+        guard row.available, row.address == original.address,
+              row.count == original.count, row.selected == original.selected,
+              row.index == original.index, row.consoleType == original.consoleType,
+              row.wake == original.wake, row.profile == original.profile,
+              row.confirmation == original.confirmation, row.priority == priority else {
+            throw HojaProtocolError.invalidState
+        }
+        switch phase {
+        case .firstRow:
+            phase = .secondRow
+            return HojaConsoleHosts.request(index: index)
+        case .secondRow:
+            phase = .complete
+            return nil
+        default:
+            throw HojaProtocolError.invalidState
+        }
+    }
 }
 
 // Associates an existing HHL profile with one exact saved bond. This changes

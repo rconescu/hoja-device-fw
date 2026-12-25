@@ -37,6 +37,9 @@ public struct HojaConfigView: View {
     @State private var hostProfileSlot = 0
     @State private var hostProfileChoice = 0
     @State private var confirmingHostProfile = false
+    @State private var hostPrioritySlot = 0
+    @State private var hostPriorityChoice = 0
+    @State private var confirmingHostPriority = false
     @State private var selectedProfile = 0
     @State private var confirmingProfileSwitch = false
     @State private var profileBackupDocument: HojaProfileBackupDocument?
@@ -170,7 +173,7 @@ public struct HojaConfigView: View {
                          "Next connection: slot \(selected + 1)")
                 }
                 ForEach(client.hosts, id: \.index) { host in
-                    Text("Slot \(host.index + 1): \(host.consoleType == 2 ? "Switch 2" : host.consoleType == 1 ? "Switch 1" : "Unconfirmed"), profile \((host.profile ?? 0) + 1), wake \(host.wake == 2 ? "Switch 2" : host.wake == 1 ? "Switch 1 setting (unavailable)" : "off")")
+                    Text("Slot \(host.index + 1): \(host.consoleType == 2 ? "Switch 2" : host.consoleType == 1 ? "Switch 1" : "Unconfirmed"), profile \((host.profile ?? 0) + 1), priority \(host.priority ?? 0), wake \(host.wake == 2 ? "Switch 2" : host.wake == 1 ? "Switch 1 setting (unavailable)" : "off")")
                 }
                 Text("Selection applies on the next connection. It does not classify a console or enable a wake protocol.")
                 Picker("Next connection", selection: $selectedHostChoice) {
@@ -225,6 +228,22 @@ public struct HojaConfigView: View {
                               !client.hosts.contains(where: { Int($0.index) == hostProfileSlot &&
                                                                $0.profile != UInt8(hostProfileChoice) }))
                 Text("Read both the saved host list and HHL profiles first. Association changes which existing profile is selected after a confirmed host connects; it does not switch the current profile. The firmware checks the saved host address before writing.")
+                Picker("Automatic-order slot", selection: $hostPrioritySlot) {
+                    ForEach(client.hosts, id: \.index) { host in
+                        Text("Slot \(host.index + 1)").tag(Int(host.index))
+                    }
+                }
+                Picker("Automatic-order priority", selection: $hostPriorityChoice) {
+                    ForEach(0..<4, id: \.self) { priority in
+                        Text("\(priority)\(priority == 0 ? " (earliest)" : "")").tag(priority)
+                    }
+                }
+                Button("Save automatic-order priority") { confirmingHostPriority = true }
+                    .disabled(client.state != .ready || client.firmwarePair == nil ||
+                              client.hostSelected == nil ||
+                              !client.hosts.contains(where: { Int($0.index) == hostPrioritySlot &&
+                                                               $0.priority != UInt8(hostPriorityChoice) }))
+                Text("Automatic selection still tries the HHL legacy host first. These priorities order the other saved hosts; equal values use slot order. The choice applies on the next connection.")
             }
             Section("Live diagnostics") {
                 Button("Read battery and updater status") {
@@ -670,6 +689,18 @@ public struct HojaConfigView: View {
             }
         } message: {
             Text("This changes one saved host's profile choice for future automatic handoff. It preserves the bond, console type and wake strategy. Success requires an acknowledgement and two matching host readbacks.")
+        }
+        .confirmationDialog("Change automatic host order?",
+                            isPresented: $confirmingHostPriority) {
+            Button("Save and verify host priority") {
+                do {
+                    try client.setHostPriority(UInt8(hostPrioritySlot),
+                                               priority: UInt8(hostPriorityChoice))
+                    readError = nil
+                } catch { readError = "Host priority could not be saved; read hosts again" }
+            }
+        } message: {
+            Text("This changes only the selected host's automatic retry order. The pairing key, console type, wake strategy and HHL legacy host remain unchanged. The app checks the address, acknowledgement and two readbacks.")
         }
         .onChange(of: client.turboBackupData) { _, current in
             if exportedTurboBackup != current { exportedTurboBackup = nil }

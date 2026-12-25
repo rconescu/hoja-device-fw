@@ -74,8 +74,21 @@ def check(binary: pathlib.Path) -> None:
         assert profile_replies[2][0][12:17] == bytes([0, 0, 3, 0, 0])
         assert profile_replies[4] == [bytes([0xB2, 1, 3, 0, 0])]
         assert profile_replies[5][0][12:17] == bytes([0, 0, 1, 0, 0])
+        priority = (bytes([0xB2, 1, 5, 0, 2]) + address).hex()
+        wrong_priority = (bytes([0xB2, 1, 5, 0, 2, address[0] ^ 0xFF]) + address[1:]).hex()
+        before = profile_replies[5][0]
+        rejected_priority = run(binary, flash, ["R " + wrong_priority, "T", "R b10100",
+                                                 "F 1", "R " + priority, "T", "R b10100"])
+        assert rejected_priority[1] == [bytes([0xB2, 1, 5, 5, 0])]
+        assert rejected_priority[2][0] == before
+        assert rejected_priority[5] == [bytes([0xB2, 1, 5, 3, 0])]
+        assert rejected_priority[6][0] == before
+        saved_priority = run(binary, flash, ["R " + priority, "T", "R b10100"])
+        assert saved_priority[1] == [bytes([0xB2, 1, 5, 0, 0])]
+        assert saved_priority[2][0][12:17] == bytes([0, 0, 1, 2, 0])
+        assert run(binary, flash, ["R b10100"])[0][0] == saved_priority[2][0]
 
-    print("PASS queued host controls, guarded profile association, failure retention and reboot")
+    print("PASS queued host controls, guarded profile/priority, failure retention and reboot")
 
 
 if __name__ == "__main__":
