@@ -44,6 +44,8 @@ class HostPoolTests(unittest.TestCase):
                                   "manual_selection": False})
         self.assertNotIn("address", str(result))
         self.assertNotIn("key", str(result))
+        full_top = pool + bytes([0xA5] * 0x4000)
+        self.assertEqual(INSPECT.inspect_pool(full_top), result)
 
     def test_newest_crc_whole_but_invalid_payload_blocks_old_record(self):
         pool = bytearray([0xFF] * INSPECT.POOL_SIZE)

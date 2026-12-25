@@ -129,7 +129,7 @@ def main():
     sequence_launcher = output / "SequenceSettings.command"
     sequence_launcher.write_text(SEQUENCE_LAUNCHER)
     sequence_launcher.chmod(0o755)
-    pool_launcher = output / "HostPoolBackup.command"
+    pool_launcher = output / "PrivateTopBackup.command"
     pool_launcher.write_text(HOST_POOL_LAUNCHER)
     pool_launcher.chmod(0o755)
     (output / "SOURCE-REVISIONS.json").write_text(json.dumps({
@@ -137,7 +137,7 @@ def main():
         "recovery_manifest_sha256": manifest["recovery"]["manifest_sha256"],
     }, indent=2) + "\n")
     paths = ["compatibility.json", "Installer.command", "TurboSettings.command", "RGBSettings.command",
-             "SequenceSettings.command", "HostPoolBackup.command",
+             "SequenceSettings.command", "PrivateTopBackup.command",
              "SOURCE-REVISIONS.json"] + \
             ["tools/" + name for name in SOURCES]
     checksums = []

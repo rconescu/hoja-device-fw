@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read the private RP2040 record pool through immutable BOOTSEL PICOBOOT.
+"""Read the private RP2040 top flash area through immutable BOOTSEL PICOBOOT.
 
 Only command 0x84 (READ) is sent. No flash erase, write, reboot, executable
 upload or pairing operation exists in this tool. ROM access still requires
@@ -14,19 +14,19 @@ import struct
 
 
 FLASH_BASE = 0x10000000
-POOL_OFFSET = 0xF0000
-POOL_SIZE = 0xC000
+TOP_OFFSET = 0xF0000
+TOP_SIZE = 0x10000
 SECTOR_SIZE = 4096
 MAGIC = 0x431FD10B
 READ = 0x84
 
 
-def read_pool(link) -> bytes:
+def read_top(link) -> bytes:
     """Receive bounded PICOBOOT reads through an injected bulk link."""
     result = bytearray()
-    for offset in range(POOL_OFFSET, POOL_OFFSET + POOL_SIZE, SECTOR_SIZE):
+    for offset in range(TOP_OFFSET, TOP_OFFSET + TOP_SIZE, SECTOR_SIZE):
         address = FLASH_BASE + offset
-        command = struct.pack("<IIBBHI", MAGIC, (offset - POOL_OFFSET) // SECTOR_SIZE + 1,
+        command = struct.pack("<IIBBHI", MAGIC, (offset - TOP_OFFSET) // SECTOR_SIZE + 1,
                               READ, 8, 0, SECTOR_SIZE)
         link.write(command + struct.pack("<II", address, SECTOR_SIZE) + bytes(8))
         block = bytearray()
@@ -80,7 +80,7 @@ def save_private(output: Path, pool: bytes, checkout: Path) -> str:
     allowed_local = checkout / "GCU-R4K-Local"
     if resolved.is_relative_to(checkout) and not resolved.is_relative_to(allowed_local):
         raise ValueError("Private pool dump must stay outside public source directories")
-    if len(pool) != POOL_SIZE or output.is_symlink() or not output.parent.is_dir() or \
+    if len(pool) != TOP_SIZE or output.is_symlink() or not output.parent.is_dir() or \
             output.parent.is_symlink():
         raise ValueError("Choose a new file in an existing private directory")
     descriptor = os.open(output, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
@@ -125,14 +125,14 @@ def main() -> None:
         raise ValueError("BOOTSEL ROM topology differs from the known GCU-R4K Mac port")
     link = UsbBulkLink(matches[0])
     try:
-        first = read_pool(link)
-        second = read_pool(link)
+        first = read_top(link)
+        second = read_top(link)
     finally:
         link.close()
     if first != second:
         raise ValueError("Record pool changed between read-only ROM passes")
     checksum = save_private(args.output, first, Path(__file__).resolve().parent.parent)
-    print(f"Saved 48 KiB private RP2040 record pool; SHA-256 {checksum}. Exit BOOTSEL normally.")
+    print(f"Saved 64 KiB private RP2040 top flash area; SHA-256 {checksum}. Exit BOOTSEL normally.")
 
 
 if __name__ == "__main__":

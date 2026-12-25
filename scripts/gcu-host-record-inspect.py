@@ -23,8 +23,10 @@ HOST_LENGTH = 120
 
 
 def inspect_pool(pool: bytes) -> dict:
+    if len(pool) == 0x10000:
+        pool = pool[:POOL_SIZE]  # The final four sectors hold other private settings and bonds.
     if len(pool) != POOL_SIZE:
-        raise ValueError("Expected exactly 48 KiB of private record-pool data")
+        raise ValueError("Expected a 48 KiB pool or the full 64 KiB private top area")
     latest = None
     for sector in range(POOL_SIZE // SECTOR_SIZE):
         part = pool[sector * SECTOR_SIZE:(sector + 1) * SECTOR_SIZE]
@@ -66,7 +68,7 @@ def inspect_pool(pool: bytes) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pool_dump", type=Path,
-                        help="Private raw bytes from flash offset 0xF0000, length 0xC000")
+                        help="Private raw bytes from flash offset 0xF0000, length 0xC000 or 0x10000")
     args = parser.parse_args()
     print(json.dumps(inspect_pool(args.pool_dump.read_bytes()), sort_keys=True))
 
