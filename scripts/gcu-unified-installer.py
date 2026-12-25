@@ -30,8 +30,20 @@ def pair_for(manifest, name):
 
 def radio_write_command(base, segments, root, preflight):
     """Use the verified recovery kit's esptool invocation and pinned manifest images."""
+    if base.count("write_flash") != 1:
+        raise ValueError("Recovery kit radio command has no unique write_flash operation")
     marker = base.index("write_flash")
-    command = base[:marker + 1] + base[marker + 1:-6]
+    expected_options = ["--no-compress", "--flash_mode", "keep",
+                        "--flash_freq", "keep", "--flash_size", "keep"]
+    expected_offsets = [0x1000, 0x8000, 0x10000]
+    tail = base[marker + 1:]
+    if len(tail) != len(expected_options) + 2 * len(expected_offsets) or \
+            tail[:len(expected_options)] != expected_options or \
+            tail[len(expected_options)::2] != [hex(offset) for offset in expected_offsets] or \
+            len(segments) != len(expected_offsets) or \
+            [segment["offset"] for segment in segments] != expected_offsets:
+        raise ValueError("Recovery kit radio command or target flash layout changed")
+    command = base[:marker + 1] + expected_options
     for segment in segments:
         image = preflight.verified_file(root, segment["image"])
         command.extend((hex(segment["offset"]), str(image)))

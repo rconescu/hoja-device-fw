@@ -29,6 +29,34 @@ SEQUENCE = load("gcu_sequence", ROOT / "scripts/gcu-sequence-settings.py")
 
 
 class InstallerTests(unittest.TestCase):
+    def test_radio_command_rejects_changed_recovery_kit_layout(self):
+        base = ["esptool", "--chip", "esp32", "write_flash", "--no-compress",
+                "--flash_mode", "keep", "--flash_freq", "keep", "--flash_size", "keep",
+                "0x1000", "old-boot", "0x8000", "old-partitions",
+                "0x10000", "old-app"]
+        segments = [{"offset": offset, "image": {"path": name}}
+                    for offset, name in ((0x1000, "boot"), (0x8000, "partitions"),
+                                         (0x10000, "app"))]
+        preflight = SimpleNamespace(verified_file=Mock())
+        changed = [
+            base[:-1],
+            base + ["--erase-all"],
+            base[:base.index("--flash_mode") + 1] + ["qio"] +
+                base[base.index("--flash_mode") + 2:],
+            base[:base.index("0x8000")] + ["0x9000"] +
+                base[base.index("0x8000") + 1:],
+            base + ["write_flash"],
+        ]
+        for command in changed:
+            with self.subTest(command=command):
+                with self.assertRaises(ValueError):
+                    INSTALLER.radio_write_command(command, segments, ROOT, preflight)
+        wrong_segments = [dict(segment) for segment in segments]
+        wrong_segments[1]["offset"] = 0x9000
+        with self.assertRaisesRegex(ValueError, "layout changed"):
+            INSTALLER.radio_write_command(base, wrong_segments, ROOT, preflight)
+        preflight.verified_file.assert_not_called()
+
     def test_optional_reader_rejects_other_usb_port(self):
         backend = object.__new__(INSTALLER.PhysicalBackend)
         backend.topology = (1, (2,))
