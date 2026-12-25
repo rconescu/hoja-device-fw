@@ -20,6 +20,36 @@ static uint8_t response[64];
 static uint16_t response_len;
 static pthread_mutex_t response_lock = PTHREAD_MUTEX_INITIALIZER;
 static atomic_bool producer_done;
+static atomic_bool rule_writer_done;
+
+static void *replace_active_rules(void *unused)
+{
+    (void)unused;
+    rgb_rules_s rules = {.count = 1};
+    rules.rules[0] = (rgb_rule_s){.when_all = RGB_RULE_CONTEXT_CONNECTED,
+                                  .group = RGB_RULE_ALL_GROUPS,
+                                  .profile_mask = 1};
+    for (unsigned i = 0; i < 20000; ++i)
+    {
+        rules.rules[0].rgb = (i & 1u) ? 0x123456u : 0xabcdefu;
+        assert(rgb_rules_save(&rules));
+    }
+    atomic_store_explicit(&rule_writer_done, true, memory_order_release);
+    return NULL;
+}
+
+static void *read_active_rules(void *unused)
+{
+    (void)unused;
+    while (!atomic_load_explicit(&rule_writer_done, memory_order_acquire))
+    {
+        uint32_t color = 0;
+        if (rgb_rules_active_color(RGB_RULE_CONTEXT_CONNECTED, 0, 0, &color))
+            assert(color == 0x123456u || color == 0xabcdefu);
+        (void)rgb_rules_any_active();
+    }
+    return NULL;
+}
 
 const webusb_sink_s *webusb_get_sink(void) { return NULL; }
 void webusb_send_bulk(const uint8_t *data, uint16_t size)
@@ -223,6 +253,15 @@ int main(void)
     stored[4] = 1;
     --stored_len;
     assert(!rgb_rules_load(&unchanged) && unchanged.count == 99);
+    stored_len = 0;
+    rgb_rules_init();
+    pthread_t rule_writer, rule_reader;
+    assert(pthread_create(&rule_writer, NULL, replace_active_rules, NULL) == 0);
+    assert(pthread_create(&rule_reader, NULL, read_active_rules, NULL) == 0);
+    assert(pthread_join(rule_writer, NULL) == 0);
+    assert(pthread_join(rule_reader, NULL) == 0);
+    assert(rgb_rules_active_color(RGB_RULE_CONTEXT_CONNECTED, 0, 0, &rgb));
+    assert(rgb == 0x123456u || rgb == 0xabcdefu);
     puts("PASS versioned RGB rule persistence and selection");
     return 0;
 }
