@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+floss="$root/library/HOJA-LIB-RP2040/external/floss"
+build="${GCU_FLOSS_TEST_BUILD:-$root/.git/qualification/floss-host-sweep}"
+cmake -S "$floss" -B "$build" -DFLOSS_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug
+cmake --build "$build" --target floss floss_sim floss_h4 --parallel 4
+cc -std=c11 -Wall -Wextra -Werror -I"$floss/tests" -I"$floss/include" \
+    -I"$floss/src" -I"$floss/transport/sim" \
+    "$root/tests/gcu-qualification/floss-host-sweep.c" \
+    "$floss/tests/floss_test.c" "$floss/tests/test_hal.c" "$floss/tests/test_common.c" \
+    "$build/libfloss_sim.a" "$build/libfloss_h4.a" "$build/libfloss.a" \
+    -o "$build/gcu-host-sweep"
+FLOSS_TEST_QUIET=1 "$build/gcu-host-sweep"
