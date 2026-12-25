@@ -116,6 +116,9 @@ class SequenceTests(unittest.TestCase):
         SEQUENCE.run_transition(plan, backend)
         self.assertLess(backend.calls.index("optional-backup"), backend.calls.index("recovery"))
         self.assertLess(backend.calls.index("optional-unchanged"), backend.calls.index("write:esp32"))
+        manifest["pairs"][0]["optional_records"] = ["rgb-v2", "turbo-v1", "sequence-v1"]
+        v2_plan = PLAN.transition_plan(manifest, "source", "target")
+        SEQUENCE.run_transition(v2_plan, FakeBackend())
         for failure in ("optional-backup", "optional-unchanged"):
             backend = FakeBackend(fail=failure)
             with self.assertRaises(SEQUENCE.TransitionFailure):

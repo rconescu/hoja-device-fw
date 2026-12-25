@@ -16,8 +16,9 @@ def rule(color):
 
 
 class FakeUSB:
-    def __init__(self, rules):
+    def __init__(self, rules, threshold=20):
         self.rules = list(rules)
+        self.threshold = threshold
         self.reply = b""
         self.writes = 0
         self.reject_after = None
@@ -30,6 +31,14 @@ class FakeUSB:
         elif op == 1 and len(packet) == 4:
             index = packet[3]
             self.reply = bytes((0xB4, 1, 1, 0, index)) + self.rules[index]
+        elif op == 5 and len(packet) == 3:
+            self.reply = bytes((0xB4, 1, 5, 0, self.threshold))
+        elif op == 6 and len(packet) == 4:
+            self.writes += 1
+            rejected = self.reject_after is not None and self.writes > self.reject_after
+            if not rejected:
+                self.threshold = packet[3]
+            self.reply = bytes((0xB4, 1, 6, 3 if rejected else 0, packet[3]))
         elif op in (2, 3):
             self.writes += 1
             index = packet[3]
@@ -53,6 +62,27 @@ class FakeUSB:
 
 
 class RGBSettingsTests(unittest.TestCase):
+    def test_v2_threshold_backup_restore_and_legacy_import(self):
+        rules = (rule(0x123456),)
+        expected = (35, rules)
+        backup = RGB.make_backup_v2(1798120021, 0xB005, expected)
+        self.assertEqual(RGB.verify_backup_v2(backup), (1798120021, 0xB005, expected))
+        self.assertEqual(RGB.verify_any_backup(RGB.make_backup(1798120021, 0xB005, rules)),
+                         (1798120021, 0xB005, (20, rules)))
+        usb = FakeUSB(rules, 20)
+        self.assertEqual(RGB.restore_settings(usb, expected), 1)
+        self.assertEqual(RGB.restore_settings(usb, expected), 0)
+        self.assertEqual(RGB.read_settings_consistent(usb), expected)
+        damaged = backup[:-1] + bytes((backup[-1] ^ 1,))
+        with self.assertRaisesRegex(ValueError, "integrity"):
+            RGB.verify_backup_v2(damaged)
+        with self.assertRaisesRegex(ValueError, "threshold"):
+            RGB.make_backup_v2(1798120021, 0xB005, (4, rules))
+        usb.reject_after = usb.writes
+        with self.assertRaisesRegex(ValueError, "failed"):
+            RGB.restore_settings(usb, (40, rules))
+        self.assertEqual(usb.threshold, 35)
+
     def test_backup_validation_and_private_file(self):
         rules = (rule(0x123456), rule(0xABCDEF))
         backup = RGB.make_backup(1798120021, 0xB005, rules)

@@ -19,6 +19,16 @@ public enum HojaRGBRules {
         return Data([id, version, 3, index])
     }
     public static func clear() -> Data { Data([id, version, 4]) }
+    public static func thresholdRequest() -> Data { Data([id, version, 5]) }
+    public static func setThreshold(_ percent: UInt8) throws -> Data {
+        guard (5...50).contains(percent) else { throw HojaProtocolError.invalidLength }
+        return Data([id, version, 6, percent])
+    }
+    public static func thresholdReply(_ packet: Data) throws -> UInt8 {
+        guard packet.count == 5, packet.prefix(4) == Data([id, version, 5, 0]),
+              (5...50).contains(packet[4]) else { throw HojaProtocolError.invalidLength }
+        return packet[4]
+    }
 }
 
 public struct HojaRGBRule: Equatable, Sendable {
@@ -115,10 +125,14 @@ public struct HojaRGBCommandResult: Equatable, Sendable {
 // caller must obtain both firmware versions from the same authenticated device
 // session before offering export or restore.
 public enum HojaRGBBackup {
-    private static let magic = Data([0x47, 0x43, 0x52, 0x42, 1])
+    private static let magic = Data([0x47, 0x43, 0x52, 0x42, 2])
+    private static let legacyMagic = Data([0x47, 0x43, 0x52, 0x42, 1])
 
-    public static func encode(rp2040: UInt32, esp32: UInt16, rules: [HojaRGBRule]) throws -> Data {
-        guard rules.count <= HojaRGBRules.maximum else { throw HojaProtocolError.invalidLength }
+    public static func encode(rp2040: UInt32, esp32: UInt16, rules: [HojaRGBRule],
+                              threshold: UInt8 = 20) throws -> Data {
+        guard rules.count <= HojaRGBRules.maximum, (5...50).contains(threshold) else {
+            throw HojaProtocolError.invalidLength
+        }
         var body = magic
         for shift in stride(from: 0, through: 24, by: 8) {
             body.append(UInt8(truncatingIfNeeded: rp2040 >> shift))
@@ -126,14 +140,16 @@ public enum HojaRGBBackup {
         body.append(UInt8(truncatingIfNeeded: esp32))
         body.append(UInt8(truncatingIfNeeded: esp32 >> 8))
         body.append(UInt8(rules.count))
+        body.append(threshold)
         for rule in rules { body.append(try rule.wireData()) }
         return body + Data(SHA256.hash(data: body))
     }
 
-    public static func decode(_ data: Data) throws -> (rp2040: UInt32, esp32: UInt16, rules: [HojaRGBRule]) {
-        guard data.count >= 44, data.prefix(5) == magic,
+    public static func decode(_ data: Data) throws -> (rp2040: UInt32, esp32: UInt16, rules: [HojaRGBRule], threshold: UInt8) {
+        let legacy = data.prefix(5) == legacyMagic
+        guard data.count >= (legacy ? 44 : 45), (legacy || data.prefix(5) == magic),
               Int(data[11]) <= HojaRGBRules.maximum,
-              data.count == 44 + Int(data[11]) * 16 else {
+              data.count == (legacy ? 44 : 45) + Int(data[11]) * 16 else {
             throw HojaProtocolError.invalidLength
         }
         let body = data.dropLast(32)
@@ -143,12 +159,14 @@ public enum HojaRGBBackup {
         let rp = UInt32(data[5]) | UInt32(data[6]) << 8 |
                  UInt32(data[7]) << 16 | UInt32(data[8]) << 24
         let radio = UInt16(data[9]) | UInt16(data[10]) << 8
+        let threshold: UInt8 = legacy ? 20 : data[12]
+        guard (5...50).contains(threshold) else { throw HojaProtocolError.invalidLength }
         var rules: [HojaRGBRule] = []
         for index in 0..<Int(data[11]) {
-            let start = 12 + index * 16
+            let start = (legacy ? 12 : 13) + index * 16
             rules.append(try HojaRGBRule.fromWire(Data(data[start..<(start + 16)])))
         }
-        return (rp, radio, rules)
+        return (rp, radio, rules, threshold)
     }
 }
 
@@ -161,28 +179,35 @@ public struct HojaRGBEdit {
     public let index: UInt8
     public let expected: [HojaRGBRule]
     public let operation: UInt8
+    public let threshold: UInt8
 
     private static func checkBackup(_ backup: Data, current: [HojaRGBRule],
-                                    rp2040: UInt32, esp32: UInt16) throws {
+                                    rp2040: UInt32, esp32: UInt16,
+                                    threshold: UInt8) throws {
         let saved = try HojaRGBBackup.decode(backup)
         guard saved.rp2040 == rp2040, saved.esp32 == esp32,
-              saved.rules == current else { throw HojaProtocolError.invalidState }
+              saved.rules == current, saved.threshold == threshold else {
+            throw HojaProtocolError.invalidState
+        }
     }
 
     public init(appending rule: HojaRGBRule, current: [HojaRGBRule], backup: Data,
-                rp2040: UInt32, esp32: UInt16) throws {
-        try Self.checkBackup(backup, current: current, rp2040: rp2040, esp32: esp32)
+                rp2040: UInt32, esp32: UInt16, threshold: UInt8 = 20) throws {
+        try Self.checkBackup(backup, current: current, rp2040: rp2040,
+                             esp32: esp32, threshold: threshold)
         guard current.count < HojaRGBRules.maximum,
               rule.isValid else { throw HojaProtocolError.invalidState }
         index = UInt8(current.count)
         expected = current + [rule]
         operation = 2
+        self.threshold = threshold
     }
 
     public init(replacing index: UInt8, with rule: HojaRGBRule,
                 current: [HojaRGBRule], backup: Data,
-                rp2040: UInt32, esp32: UInt16) throws {
-        try Self.checkBackup(backup, current: current, rp2040: rp2040, esp32: esp32)
+                rp2040: UInt32, esp32: UInt16, threshold: UInt8 = 20) throws {
+        try Self.checkBackup(backup, current: current, rp2040: rp2040,
+                             esp32: esp32, threshold: threshold)
         guard Int(index) < current.count, rule.isValid else {
             throw HojaProtocolError.invalidState
         }
@@ -191,17 +216,20 @@ public struct HojaRGBEdit {
         changed[Int(index)] = rule
         expected = changed
         operation = 2
+        self.threshold = threshold
     }
 
     public init(deleting index: UInt8, current: [HojaRGBRule], backup: Data,
-                rp2040: UInt32, esp32: UInt16) throws {
-        try Self.checkBackup(backup, current: current, rp2040: rp2040, esp32: esp32)
+                rp2040: UInt32, esp32: UInt16, threshold: UInt8 = 20) throws {
+        try Self.checkBackup(backup, current: current, rp2040: rp2040,
+                             esp32: esp32, threshold: threshold)
         guard Int(index) < current.count else { throw HojaProtocolError.invalidState }
         self.index = index
         var changed = current
         changed.remove(at: Int(index))
         expected = changed
         operation = 3
+        self.threshold = threshold
     }
 
     public func writeRequest() throws -> Data {
@@ -218,8 +246,11 @@ public struct HojaRGBEdit {
     }
 
     public mutating func acceptReadback(first: [HojaRGBRule],
-                                        second: [HojaRGBRule]) throws {
-        guard phase == .awaitingReadback, first == second, second == expected else {
+                                        second: [HojaRGBRule],
+                                        firstThreshold: UInt8 = 20,
+                                        secondThreshold: UInt8 = 20) throws {
+        guard phase == .awaitingReadback, first == second, second == expected,
+              firstThreshold == threshold, secondThreshold == threshold else {
             throw HojaProtocolError.invalidState
         }
         phase = .complete

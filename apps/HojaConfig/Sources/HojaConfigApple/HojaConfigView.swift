@@ -32,6 +32,8 @@ public struct HojaConfigView: View {
     @State private var confirmingRGBReplace = false
     @State private var confirmingRGBConditionReplace = false
     @State private var rgbPriority = 0
+    @State private var rgbLowBatteryThreshold = 20
+    @State private var confirmingRGBThreshold = false
     @State private var confirmingRGBPriorityReplace = false
     @State private var confirmingRGBDelete = false
     @State private var selectedHostChoice = -1
@@ -459,6 +461,16 @@ public struct HojaConfigView: View {
                     catch { readError = "RGB rule request could not be sent" }
                 }.disabled(client.state != .ready)
                 if let status = client.rgbReadStatus { Text(status) }
+                if let threshold = client.rgbThreshold {
+                    Text("Low-battery lighting starts at \(threshold)%")
+                    Stepper("Draft low-battery lighting: \(rgbLowBatteryThreshold)%",
+                            value: $rgbLowBatteryThreshold, in: 5...50)
+                    Button("Change lighting threshold") { confirmingRGBThreshold = true }
+                        .disabled(exportedRGBBackup == nil ||
+                                  exportedRGBBackup != client.rgbBackupData ||
+                                  rgbLowBatteryThreshold == Int(threshold))
+                    Text("This controls RGB rules only; battery shutdown and protection are unchanged.")
+                }
                 ForEach(client.rgbRules, id: \.index) { item in
                     Text("Rule \(item.index + 1): #\(String(format: "%06X", item.rule.rgb)), priority \(item.rule.priority), profiles \(item.rule.profileMask)")
                 }
@@ -644,6 +656,19 @@ public struct HojaConfigView: View {
         } message: {
             Text("This changes controller settings. Keep the exported private backup. Success requires two matching readbacks; a timeout needs a fresh read before retrying.")
         }
+        .confirmationDialog("Change low-battery RGB lighting threshold?",
+                            isPresented: $confirmingRGBThreshold) {
+            Button("Save and verify lighting threshold") {
+                guard let backup = exportedRGBBackup else { return }
+                do {
+                    try client.setRGBThreshold(UInt8(rgbLowBatteryThreshold),
+                                               exportedBackup: backup)
+                    readError = nil
+                } catch { readError = "RGB threshold edit could not start; read again and export a fresh backup" }
+            }
+        } message: {
+            Text("This writes the optional RGB setting only. Keep the exported private backup. Two matching readbacks are required.")
+        }
         .confirmationDialog("Append a background RGB rule?",
                             isPresented: $confirmingRGBEdit) {
             Button("Write and verify RGB rule") {
@@ -823,6 +848,9 @@ public struct HojaConfigView: View {
         }
         .onChange(of: client.rgbBackupData) { _, current in
             if exportedRGBBackup != current { exportedRGBBackup = nil }
+        }
+        .onChange(of: client.rgbThreshold) { _, current in
+            if let current { rgbLowBatteryThreshold = Int(current) }
         }
         .onChange(of: client.faceSequenceBackupData) { _, current in
             if exportedFaceSequenceBackup != current {

@@ -46,8 +46,9 @@ def run_transition(plan, backend):
     target_optional = plan.get("target_optional_records", [])
     if "hosts-v1" in optional or "hosts-v1" in target_optional:
         raise ValueError("Host database backup/restore is not qualified; no firmware transition is allowed")
-    if not isinstance(optional, list) or optional != [name for name in ("rgb-v1", "turbo-v1", "sequence-v1")
-                                                      if name in optional]:
+    if not isinstance(optional, list) or optional != [name for name in ("rgb-v1", "rgb-v2", "turbo-v1", "sequence-v1")
+                                                      if name in optional] or \
+            ("rgb-v1" in optional and "rgb-v2" in optional):
         raise ValueError("Invalid optional-record plan")
     stages = [entry["stage"] for entry in plan["steps"]]
     expected = ["identify", "backup", "recovery"]

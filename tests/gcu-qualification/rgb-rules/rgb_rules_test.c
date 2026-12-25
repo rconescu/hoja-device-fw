@@ -177,6 +177,20 @@ int main(void)
     assert(!rgb_rules_active_color(0, 0, 3, &rgb));
     rgb_rules_s loaded = {0};
     assert(rgb_rules_load(&loaded) && loaded.count == 6);
+    assert(rgb_rules_low_battery_percent(NULL) == 20 &&
+           rgb_rules_low_battery_percent(&loaded) == 20);
+    assert(stored[4] == 2 && stored[7] == 20);
+    // A version-one optional record migrates without changing rule bytes.
+    stored[4] = 1;
+    stored[7] = 0;
+    assert(rgb_rules_load(&loaded) && loaded.count == 6 &&
+           loaded.low_battery_percent == 20);
+    assert(rgb_rules_save(&loaded) && stored[4] == 2 && stored[7] == 20);
+    loaded.low_battery_percent = 4;
+    assert(!rgb_rules_save(&loaded));
+    loaded.low_battery_percent = 51;
+    assert(!rgb_rules_save(&loaded));
+    loaded.low_battery_percent = 20;
 
     rules.rules[0].when_none = RGB_RULE_CONTEXT_CONNECTED;
     assert(!rgb_rules_save(&rules));
@@ -211,6 +225,32 @@ int main(void)
     assert(response[3] == 2); // Busy request cannot replace queued rule.
     assert(rgb_rules_config_task() && response[3] == 0 && writes == before + 1);
     assert(rgb_rules_load(&loaded) && loaded.rules[0].priority == 5);
+    uint8_t threshold_read[] = {RGB_RULES_CONFIG_ID, 1,
+                                RGB_RULES_CONFIG_THRESHOLD_READ};
+    rgb_rules_config_command(threshold_read, sizeof(threshold_read));
+    assert(rgb_rules_config_task() && response_len == 5 && response[3] == 0 &&
+           response[4] == 20);
+    uint8_t threshold_set[] = {RGB_RULES_CONFIG_ID, 1,
+                               RGB_RULES_CONFIG_THRESHOLD_SET, 4};
+    before = writes;
+    rgb_rules_config_command(threshold_set, sizeof(threshold_set));
+    assert(response[3] == 1 && writes == before);
+    threshold_set[3] = 35;
+    rgb_rules_config_command(threshold_set, sizeof(threshold_set));
+    assert(rgb_rules_config_task() && response[3] == 0 && response[4] == 35 &&
+           writes == before + 1);
+    assert(rgb_rules_load(&loaded) && loaded.low_battery_percent == 35);
+    rgb_rules_config_command(threshold_read, sizeof(threshold_read));
+    assert(rgb_rules_config_task() && response[4] == 35);
+    before = writes;
+    rgb_rules_config_command(threshold_set, sizeof(threshold_set));
+    assert(rgb_rules_config_task() && writes == before); // No unchanged flash write.
+    threshold_set[3] = 40;
+    fail_write = true;
+    rgb_rules_config_command(threshold_set, sizeof(threshold_set));
+    assert(rgb_rules_config_task() && response[3] == 3);
+    fail_write = false;
+    assert(rgb_rules_load(&loaded) && loaded.low_battery_percent == 35);
     put[17] = 6;
     fail_write = true;
     rgb_rules_config_command(put, sizeof(put));
@@ -223,7 +263,8 @@ int main(void)
     assert(response[3] == 3 && !rgb_rules_config_task());
     rgb_rules_config_command(clear, sizeof(clear));
     assert(rgb_rules_config_task() && response[3] == 0);
-    assert(rgb_rules_load(&loaded) && loaded.count == 0);
+    assert(rgb_rules_load(&loaded) && loaded.count == 0 &&
+           loaded.low_battery_percent == 35); // CLEAR preserves the lighting threshold.
     assert(!rgb_rules_any_active());
     put[18] = 0; // A rule with no profile is rejected before a write.
     before = writes;
@@ -248,7 +289,7 @@ int main(void)
     assert(rgb_rules_load(&loaded) && loaded.count == RGB_RULES_MAX - 1u &&
            loaded.rules[0].priority == 1);
 
-    stored[4] = 2; // Future version: preserve bytes, disable rules on init.
+    stored[4] = 3; // Future version: preserve bytes, disable rules on init.
     assert(!rgb_rules_load(&unchanged) && unchanged.count == 99);
     rgb_rules_init();
     assert(!rgb_rules_any_active());

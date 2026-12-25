@@ -45,7 +45,10 @@ class PreflightTests(unittest.TestCase):
         self.verify(pair)
         pair["optional_records"] = ["hosts-v1", "rgb-v1", "turbo-v1", "sequence-v1"]
         self.verify(pair)
+        pair["optional_records"] = ["rgb-v2", "turbo-v1", "sequence-v1"]
+        self.verify(pair)
         for invalid in (["turbo-v1", "rgb-v1"], ["rgb-v1", "rgb-v1"],
+                        ["rgb-v1", "rgb-v2"],
                         ["sequence-v1", "turbo-v1"], ["rgb-v1", "hosts-v1"],
                         ["future-v2"], "rgb-v1"):
             pair["optional_records"] = invalid

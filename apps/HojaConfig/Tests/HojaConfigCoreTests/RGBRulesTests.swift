@@ -34,6 +34,11 @@ final class RGBRulesTests: XCTestCase {
         XCTAssertEqual(try HojaRGBRules.put(index: 0, rule: rule).count, 20)
         XCTAssertEqual(try HojaRGBRules.delete(index: 0), Data([0xB4, 1, 3, 0]))
         XCTAssertEqual(HojaRGBRules.clear(), Data([0xB4, 1, 4]))
+        XCTAssertEqual(HojaRGBRules.thresholdRequest(), Data([0xB4, 1, 5]))
+        XCTAssertEqual(try HojaRGBRules.setThreshold(35), Data([0xB4, 1, 6, 35]))
+        XCTAssertEqual(try HojaRGBRules.thresholdReply(Data([0xB4, 1, 5, 0, 35])), 35)
+        XCTAssertThrowsError(try HojaRGBRules.setThreshold(4))
+        XCTAssertThrowsError(try HojaRGBRules.thresholdReply(Data([0xB4, 1, 5, 0, 51])))
         XCTAssertThrowsError(try HojaRGBRules.put(index: 12, rule: rule))
         XCTAssertThrowsError(try HojaRGBRules.put(index: 0, rule:
             HojaRGBRule(whenAll: 0x8000, whenNone: 0, rgb: 0,
@@ -46,12 +51,26 @@ final class RGBRulesTests: XCTestCase {
         let backup = try HojaRGBBackup.encode(rp2040: 1798120022, esp32: 0xB005,
                                               rules: [rule])
         // Fixture from the independent Python owner-local RGB helper.
-        let expected = "474352420156222d6b05b001010000000000000030201000ff050100433f23dfe6e4660f464e6085baba35cde9df1764d3fb72135a929f276c6ca734"
+        let expected = "474352420256222d6b05b00114010000000000000030201000ff050100e8a51f8a4725a54bcca841884464cb13f77bda5b336fe943b27ff68afc80db91"
         XCTAssertEqual(backup.map { String(format: "%02x", $0) }.joined(), expected)
         let decoded = try HojaRGBBackup.decode(backup)
         XCTAssertEqual(decoded.rp2040, 1798120022)
         XCTAssertEqual(decoded.esp32, 0xB005)
         XCTAssertEqual(decoded.rules, [rule])
+        XCTAssertEqual(decoded.threshold, 20)
+        let higher = try HojaRGBBackup.encode(rp2040: 1798120022, esp32: 0xB005,
+                                               rules: [rule], threshold: 35)
+        XCTAssertEqual(try HojaRGBBackup.decode(higher).threshold, 35)
+        XCTAssertThrowsError(try HojaRGBBackup.encode(rp2040: 1798120022,
+                                                      esp32: 0xB005, rules: [rule],
+                                                      threshold: 51))
+        let legacyHex = "474352420156222d6b05b001010000000000000030201000ff050100433f23dfe6e4660f464e6085baba35cde9df1764d3fb72135a929f276c6ca734"
+        let legacy = Data(stride(from: 0, to: legacyHex.count, by: 2).map {
+            let start = legacyHex.index(legacyHex.startIndex, offsetBy: $0)
+            let end = legacyHex.index(start, offsetBy: 2)
+            return UInt8(legacyHex[start..<end], radix: 16)!
+        })
+        XCTAssertEqual(try HojaRGBBackup.decode(legacy).threshold, 20)
         var damaged = backup
         damaged[15] ^= 1
         XCTAssertThrowsError(try HojaRGBBackup.decode(damaged))
@@ -64,6 +83,9 @@ final class RGBRulesTests: XCTestCase {
         let backup = try HojaRGBBackup.encode(rp2040: 1798120022, esp32: 0xB005,
                                               rules: [])
         XCTAssertThrowsError(try HojaRGBEdit(appending: rule, current: [], backup: backup,
+                                              rp2040: 1798120022, esp32: 0xB005,
+                                              threshold: 35))
+        XCTAssertThrowsError(try HojaRGBEdit(appending: rule, current: [], backup: backup,
                                               rp2040: 1798120023, esp32: 0xB005))
         XCTAssertThrowsError(try HojaRGBEdit(appending: rule, current: [rule], backup: backup,
                                               rp2040: 1798120022, esp32: 0xB005))
@@ -73,6 +95,8 @@ final class RGBRulesTests: XCTestCase {
         XCTAssertThrowsError(try edit.acceptAck(Data([0xB4, 1, 2, 3, 0])))
         try edit.acceptAck(Data([0xB4, 1, 2, 0, 0]))
         XCTAssertThrowsError(try edit.acceptReadback(first: [rule], second: []))
+        XCTAssertThrowsError(try edit.acceptReadback(first: [rule], second: [rule],
+                                                     firstThreshold: 35, secondThreshold: 35))
         try edit.acceptReadback(first: [rule], second: [rule])
         XCTAssertEqual(edit.phase, .complete)
         XCTAssertThrowsError(try edit.acceptReadback(first: [rule], second: [rule]))

@@ -104,7 +104,7 @@ class PhysicalBackend:
 
     def _read_optional_record(self, name):
         from calibration import StockUSB
-        helpers = {"rgb-v1": "gcu-rgb-settings.py",
+        helpers = {"rgb-v1": "gcu-rgb-settings.py", "rgb-v2": "gcu-rgb-settings.py",
                    "turbo-v1": "gcu-turbo-settings.py",
                    "sequence-v1": "gcu-sequence-settings.py"}
         if name not in helpers:
@@ -113,19 +113,22 @@ class PhysicalBackend:
         with StockUSB(("GCU 1",)) as pad:
             if (pad.device.bus, pad.device.port_numbers) != self.topology:
                 raise ValueError("Optional settings reader found a different USB device or port")
-            value = helper.read_consistent(pad)
+            value = helper.read_settings_consistent(pad) if name == "rgb-v2" else \
+                helper.read_consistent(pad)
         return helper, value
 
     def save_optional_records(self, backup, source, names):
         # Fail before either processor write if any declared extension is absent.
         for name in names:
             helper, value = self._read_optional_record(name)
-            data = helper.make_backup(source["rp2040"], source["esp32"], value)
-            paths = {"rgb-v1": "rgb.gcrb", "turbo-v1": "turbo.gctb",
+            data = (helper.make_backup_v2 if name == "rgb-v2" else helper.make_backup)(
+                source["rp2040"], source["esp32"], value)
+            paths = {"rgb-v1": "rgb.gcrb", "rgb-v2": "rgb.gcrb", "turbo-v1": "turbo.gctb",
                      "sequence-v1": "sequence.gcsq"}
             path = backup / paths[name]
             helper.write_private(path, data)
-            if helper.verify_backup(path.read_bytes()) != (source["rp2040"],
+            verify = helper.verify_backup_v2 if name == "rgb-v2" else helper.verify_backup
+            if verify(path.read_bytes()) != (source["rp2040"],
                                                                   source["esp32"], value):
                 raise ValueError(f"Optional {name} backup failed readback")
             self.optional_backups[name] = value

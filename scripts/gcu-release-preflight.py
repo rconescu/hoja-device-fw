@@ -121,8 +121,9 @@ def verify_pair(root, pair, uf2_span):
     if "optional_records" in pair:
         records = pair["optional_records"]
         require(isinstance(records, list) and
-                records == [name for name in ("hosts-v1", "rgb-v1", "turbo-v1", "sequence-v1")
-                            if name in records],
+                records == [name for name in ("hosts-v1", "rgb-v1", "rgb-v2", "turbo-v1", "sequence-v1")
+                            if name in records] and
+                not ("rgb-v1" in records and "rgb-v2" in records),
                 "Invalid or duplicate optional record declaration")
     rp = pair["rp2040"]
     radio = pair["esp32"]

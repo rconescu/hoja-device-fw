@@ -149,7 +149,8 @@ class InstallerTests(unittest.TestCase):
         sequence = tuple(bytes((0xB5, 1, 0, 0, profile)) + bytes(36)
                          for profile in range(4))
         backend._read_optional_record = Mock(side_effect=lambda name:
-            {"rgb-v1": (RGB, ()), "turbo-v1": (TURBO, turbo),
+            {"rgb-v1": (RGB, ()), "rgb-v2": (RGB, (35, ())),
+             "turbo-v1": (TURBO, turbo),
              "sequence-v1": (SEQUENCE, sequence)}[name])
         with tempfile.TemporaryDirectory() as directory:
             folder = Path(directory)
@@ -163,6 +164,11 @@ class InstallerTests(unittest.TestCase):
             self.assertEqual(SEQUENCE.verify_backup((folder / "sequence.gcsq").read_bytes()),
                              (source["rp2040"], source["esp32"], sequence))
             backend.require_optional_records_unchanged(names)
+            second = folder / "v2"
+            second.mkdir()
+            backend.save_optional_records(second, source, ["rgb-v2"])
+            self.assertEqual(RGB.verify_backup_v2((second / "rgb.gcrb").read_bytes()),
+                             (source["rp2040"], source["esp32"], (35, ())))
             backend._read_optional_record = Mock(return_value=(TURBO,
                 turbo[:12] + bytes((2, 50, 100, 0)) + turbo[16:]))
             with self.assertRaisesRegex(ValueError, "changed"):
