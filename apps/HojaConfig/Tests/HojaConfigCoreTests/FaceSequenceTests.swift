@@ -31,6 +31,21 @@ final class FaceSequenceTests: XCTestCase {
             .encode(profile: 2))
     }
 
+    func testEightStepSequenceRoundTripAndBounds() throws {
+        let steps = (0..<8).map { index in
+            HojaFaceSequenceStep(faceMask: UInt8(1 << (index % 4)), durationMs: 250)
+        }
+        let full = HojaFaceSequenceValue(triggerMask: 3, steps: steps)
+        let bytes = try full.encode(profile: 1)
+        XCTAssertEqual(bytes.count, 36)
+        XCTAssertEqual(try HojaFaceSequenceValue.decode(bytes, profile: 1), full)
+        XCTAssertThrowsError(try HojaFaceSequenceValue(triggerMask: 3,
+            steps: steps + [.init(faceMask: 1, durationMs: 20)]).encode(profile: 1))
+        XCTAssertThrowsError(try HojaFaceSequenceValue(triggerMask: 3,
+            steps: Array(repeating: .init(faceMask: 1, durationMs: 251), count: 8))
+            .encode(profile: 1))
+    }
+
     func testIndependentBackupFormatAndIntegrity() throws {
         let replies = (0..<4).map { index in
             HojaFaceSequenceReply(profile: UInt8(index), value: index == 2 ? on : off)

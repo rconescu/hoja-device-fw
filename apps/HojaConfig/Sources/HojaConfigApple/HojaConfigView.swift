@@ -1,6 +1,12 @@
 import HojaConfigCore
 import SwiftUI
 
+private struct HojaSequenceDraftStep: Identifiable {
+    let id = UUID()
+    var faceMask: Int
+    var durationMs: Int
+}
+
 // Shared interface. Optional turbo editing requires an exported private backup,
 // explicit confirmation and two controller readbacks. No firmware write path.
 public struct HojaConfigView: View {
@@ -36,11 +42,7 @@ public struct HojaConfigView: View {
     @State private var loadedSequenceProfile: Int?
     @State private var sequenceEnabled = false
     @State private var sequenceTrigger = 3
-    @State private var sequenceFirstMask = 1
-    @State private var sequenceFirstDuration = 100
-    @State private var sequenceSecondEnabled = false
-    @State private var sequenceSecondMask = 0
-    @State private var sequenceSecondDuration = 100
+    @State private var sequenceSteps = [HojaSequenceDraftStep(faceMask: 1, durationMs: 100)]
     @State private var confirmingSequenceEdit = false
 
     public init() {}
@@ -275,11 +277,10 @@ public struct HojaConfigView: View {
                     loadedSequenceProfile = sequenceProfile
                     sequenceEnabled = !value.steps.isEmpty
                     sequenceTrigger = value.steps.isEmpty ? 3 : Int(value.triggerMask)
-                    sequenceFirstMask = Int(value.steps.first?.faceMask ?? 1)
-                    sequenceFirstDuration = Int(value.steps.first?.durationMs ?? 100)
-                    sequenceSecondEnabled = value.steps.count > 1
-                    sequenceSecondMask = Int(value.steps.dropFirst().first?.faceMask ?? 0)
-                    sequenceSecondDuration = Int(value.steps.dropFirst().first?.durationMs ?? 100)
+                    sequenceSteps = value.steps.isEmpty ?
+                        [HojaSequenceDraftStep(faceMask: 1, durationMs: 100)] :
+                        value.steps.map { HojaSequenceDraftStep(faceMask: Int($0.faceMask),
+                                                                 durationMs: Int($0.durationMs)) }
                 }.disabled(client.faceSequences.count != 4)
                 Toggle("Enable sequence", isOn: $sequenceEnabled)
                 if sequenceEnabled {
@@ -288,30 +289,36 @@ public struct HojaConfigView: View {
                             Text(faceNames(mask)).tag(mask)
                         }
                     }
-                    Picker("First output", selection: $sequenceFirstMask) {
-                        ForEach(0..<16, id: \.self) { mask in
-                            Text(faceNames(mask)).tag(mask)
-                        }
-                    }
-                    Stepper("First duration: \(sequenceFirstDuration) ms",
-                            value: $sequenceFirstDuration, in: 20...500)
-                    Toggle("Second step", isOn: $sequenceSecondEnabled)
-                    if sequenceSecondEnabled {
-                        Picker("Second output", selection: $sequenceSecondMask) {
+                    ForEach($sequenceSteps) { $step in
+                        let number = (sequenceSteps.firstIndex { $0.id == step.id } ?? 0) + 1
+                        Picker("Step \(number) output", selection: $step.faceMask) {
                             ForEach(0..<16, id: \.self) { mask in
                                 Text(faceNames(mask)).tag(mask)
                             }
                         }
-                        Stepper("Second duration: \(sequenceSecondDuration) ms",
-                                value: $sequenceSecondDuration, in: 20...500)
+                        Stepper("Step \(number) duration: \(step.durationMs) ms",
+                                value: $step.durationMs, in: 20...500)
+                        if sequenceSteps.count > 1 {
+                            Button("Remove step \(number)") {
+                                sequenceSteps.removeAll { $0.id == step.id }
+                            }
+                        }
                     }
+                    Button("Add step") {
+                        sequenceSteps.append(HojaSequenceDraftStep(faceMask: 0, durationMs: 100))
+                    }
+                    .disabled(sequenceSteps.count >= HojaFaceSequence.maximumSteps)
+                    Text("Total: \(sequenceSteps.reduce(0) { $0 + $1.durationMs }) / 2000 ms")
                 }
                 Button("Save face sequence to controller") {
                     confirmingSequenceEdit = true
                 }.disabled(client.state != .ready || client.faceSequences.count != 4 ||
                            loadedSequenceProfile != sequenceProfile ||
                            exportedFaceSequenceBackup == nil ||
-                           exportedFaceSequenceBackup != client.faceSequenceBackupData)
+                           exportedFaceSequenceBackup != client.faceSequenceBackupData ||
+                           (sequenceEnabled && (sequenceSteps.isEmpty ||
+                            sequenceSteps.count > HojaFaceSequence.maximumSteps ||
+                            sequenceSteps.reduce(0) { $0 + $1.durationMs } > 2000)))
                 Text("Profile 1 remains free of automation. A saved edit requires an exported private backup, acknowledgement and two matching readbacks.")
             }
             Section("Custom RGB") {
@@ -380,15 +387,10 @@ public struct HojaConfigView: View {
                             isPresented: $confirmingSequenceEdit) {
             Button("Write and verify face sequence") {
                 guard let backup = exportedFaceSequenceBackup else { return }
-                var steps: [HojaFaceSequenceStep] = []
-                if sequenceEnabled {
-                    steps.append(.init(faceMask: UInt8(sequenceFirstMask),
-                                       durationMs: UInt16(sequenceFirstDuration)))
-                    if sequenceSecondEnabled {
-                        steps.append(.init(faceMask: UInt8(sequenceSecondMask),
-                                           durationMs: UInt16(sequenceSecondDuration)))
-                    }
-                }
+                let steps = sequenceEnabled ? sequenceSteps.map {
+                    HojaFaceSequenceStep(faceMask: UInt8($0.faceMask),
+                                         durationMs: UInt16($0.durationMs))
+                } : []
                 let value = HojaFaceSequenceValue(
                     triggerMask: sequenceEnabled ? UInt8(sequenceTrigger) : 0,
                     steps: steps)
