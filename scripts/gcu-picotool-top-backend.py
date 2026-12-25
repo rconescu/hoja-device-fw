@@ -15,6 +15,8 @@ FLASH_BASE = 0x10000000
 TOP_OFFSET = 0xF0000
 TOP_SIZE = 0x10000
 SECTOR_SIZE = 4096
+ROM_COMMAND_TIMEOUT_SECONDS = 90
+UNMOUNT_TIMEOUT_SECONDS = 15
 
 
 def _checked_tool(path, expected_sha256):
@@ -41,9 +43,13 @@ def _check_volume(volume):
 
 
 def _unmount_volume(volume):
-    result = subprocess.run(["/usr/sbin/diskutil", "unmount", str(volume)],
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    return result.returncode == 0
+    try:
+        result = subprocess.run(["/usr/sbin/diskutil", "unmount", str(volume)],
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                timeout=UNMOUNT_TIMEOUT_SECONDS)
+        return result.returncode == 0
+    except subprocess.TimeoutExpired:
+        return False
 
 
 class PicotoolTopBackend:
@@ -99,7 +105,8 @@ class PicotoolTopBackend:
                 raise ValueError("BOOTSEL ROM USB identity changed during private recovery")
             result = self.runner([str(self.picotool), *arguments,
                                   "--bus", str(self.bus), "--address", str(self.address)],
-                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                 timeout=ROM_COMMAND_TIMEOUT_SECONDS)
             if result.returncode:
                 raise ValueError("Pinned picotool ROM operation failed; keep BOOTSEL available")
         except BaseException:

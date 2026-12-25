@@ -144,6 +144,20 @@ public struct HojaPrivateProfilesBackup: Equatable, Sendable {
         return try Self(firmware: .init(rp2040: rp, esp32: radio),
                         deviceMAC: Data(data[15..<21]), records: records)
     }
+
+    // Compare two independently verified exports from the same controller and
+    // firmware pair. This never stages writes to the profile record store.
+    public static func changedProfiles(imported: Data, current: Data) throws -> [UInt8] {
+        let saved = try decode(imported)
+        let live = try decode(current)
+        guard saved.firmware == live.firmware,
+              saved.deviceMAC == live.deviceMAC else {
+            throw HojaProtocolError.invalidState
+        }
+        return (0..<HojaProfiles.count).compactMap { index in
+            saved.records[index] == live.records[index] ? nil : UInt8(index)
+        }
+    }
 }
 
 // Owns the eight-record, two-pass read. The second pass is compared as it

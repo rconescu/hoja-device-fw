@@ -3,6 +3,7 @@
 import hashlib
 import importlib.util
 from pathlib import Path
+import subprocess
 from types import SimpleNamespace
 import tempfile
 import unittest
@@ -60,6 +61,7 @@ class PicotoolBackendTests(unittest.TestCase):
 
     def run_picotool(self, command, **kwargs):
         self.commands.append(command)
+        self.assertEqual(kwargs["timeout"], BACKEND.ROM_COMMAND_TIMEOUT_SECONDS)
         self.assertEqual(command[-4:], ["--bus", "3", "--address", "7"])
         if command[1] == "save":
             start, end = int(command[3], 16), int(command[4], 16)
@@ -132,6 +134,24 @@ class PicotoolBackendTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "authorize"):
             backend.write_sector(BACKEND.TOP_OFFSET + BACKEND.SECTOR_SIZE,
                                  bytes(BACKEND.SECTOR_SIZE))
+        self.assertEqual(len([command for command in self.commands if command[1] == "load"]), 1)
+
+    def test_timed_out_write_revokes_remaining_sectors(self):
+        def hung_write(command, **kwargs):
+            if command[1] == "load":
+                self.commands.append(command)
+                raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+            return self.run_picotool(command, **kwargs)
+
+        backend = self.backend(runner=hung_write)
+        backup = bytes([0xFF] * BACKEND.TOP_SIZE)
+        with self.assertRaises(SEQUENCE.RestoreFailure) as failure:
+            SEQUENCE.restore_top(backup, hashlib.sha256(backup).hexdigest(), backend)
+        self.assertEqual(failure.exception.stage, "sector-0")
+        self.assertTrue(failure.exception.writes_started)
+        with self.assertRaisesRegex(ValueError, "authorize"):
+            backend.write_sector(BACKEND.TOP_OFFSET + 15 * BACKEND.SECTOR_SIZE,
+                                 bytes([0xFF] * BACKEND.SECTOR_SIZE))
         self.assertEqual(len([command for command in self.commands if command[1] == "load"]), 1)
 
     def test_changed_rom_address_or_lost_volume_revokes_write(self):

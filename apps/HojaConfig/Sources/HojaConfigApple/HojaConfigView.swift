@@ -38,6 +38,8 @@ public struct HojaConfigView: View {
     @State private var confirmingProfileSwitch = false
     @State private var profileBackupDocument: HojaProfileBackupDocument?
     @State private var exportingProfileBackup = false
+    @State private var importingProfileCompare = false
+    @State private var profileComparison: String?
     @State private var turboBackupDocument: HojaTurboBackupDocument?
     @State private var exportingTurboBackup = false
     @State private var exportedTurboBackup: Data?
@@ -240,6 +242,7 @@ public struct HojaConfigView: View {
                                                                $0.activeIndex != $0.index }))
                 Text("Uses the manufacturer's profile command. The app verifies the active profile with two complete reads after the controller saves the change.")
                 Button("Read four saved profile records") {
+                    profileComparison = nil
                     do { try client.readSavedProfileBackup(); readError = nil }
                     catch { readError = "Saved-profile read could not start; read firmware and active settings first" }
                 }.disabled(client.state != .ready || client.backupData == nil)
@@ -251,6 +254,11 @@ public struct HojaConfigView: View {
                         exportingProfileBackup = true
                     } catch { readError = "Saved-profile backup failed integrity check" }
                 }.disabled(client.profileSnapshotData == nil)
+                Button("Compare saved profile backup") { importingProfileCompare = true }
+                    .disabled(client.profileSnapshotData == nil)
+                if client.profileSnapshotData != nil, let profileComparison {
+                    Text(profileComparison)
+                }
                 Text("Requires an active-settings backup for device binding and the optional read-only profile snapshot command. The installed firmware does not expose this extension. This export cannot restore profiles by itself; keep the independent recovery kit.")
             }
             Section("Optional automation") {
@@ -420,6 +428,27 @@ public struct HojaConfigView: View {
         .fileExporter(isPresented: $exportingProfileBackup, document: profileBackupDocument,
                       contentType: .data, defaultFilename: "gcu-private-profiles.hjpf") { result in
             if case .failure = result { readError = "Profile backup was not saved" }
+        }
+        .fileImporter(isPresented: $importingProfileCompare, allowedContentTypes: [.data],
+                      allowsMultipleSelection: false) { result in
+            do {
+                guard let url = try result.get().first,
+                      let current = client.profileSnapshotData else {
+                    throw HojaProtocolError.invalidState
+                }
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                guard let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+                      size >= 161, size <= 16_445 else {
+                    throw HojaProtocolError.invalidLength
+                }
+                let changed = try HojaPrivateProfilesBackup.changedProfiles(
+                    imported: Data(contentsOf: url), current: current)
+                profileComparison = changed.isEmpty ? "All four saved profiles match this snapshot" :
+                    "Different saved profiles: \(changed.map { String(Int($0) + 1) }.joined(separator: ", "))"
+            } catch {
+                profileComparison = "Comparison failed: invalid archive, controller or firmware pair"
+            }
         }
         .fileImporter(isPresented: $importingRestore, allowedContentTypes: [.data],
                       allowsMultipleSelection: false) { result in

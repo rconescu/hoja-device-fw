@@ -58,6 +58,24 @@ final class ProfileSnapshotTests: XCTestCase {
         corrupt[40] ^= 1
         XCTAssertThrowsError(try HojaPrivateProfilesBackup.decode(corrupt))
         XCTAssertThrowsError(try HojaPrivateProfilesBackup.decode(archive.dropLast()))
+
+        XCTAssertEqual(try HojaPrivateProfilesBackup.changedProfiles(
+            imported: archive, current: archive), [])
+        let updated = try HojaPrivateProfilesBackup(
+            firmware: pair, deviceMAC: bound.deviceMAC, records: changed).encode()
+        XCTAssertEqual(try HojaPrivateProfilesBackup.changedProfiles(
+            imported: archive, current: updated), [2])
+        let otherDevice = try HojaPrivateProfilesBackup(
+            firmware: pair, deviceMAC: Data([9, 8, 7, 6, 5, 4]), records: records).encode()
+        XCTAssertThrowsError(try HojaPrivateProfilesBackup.changedProfiles(
+            imported: otherDevice, current: archive))
+        let otherFirmware = try HojaPrivateProfilesBackup(
+            firmware: .init(rp2040: pair.rp2040 + 1, esp32: pair.esp32),
+            deviceMAC: bound.deviceMAC, records: records).encode()
+        XCTAssertThrowsError(try HojaPrivateProfilesBackup.changedProfiles(
+            imported: otherFirmware, current: archive))
+        XCTAssertThrowsError(try HojaPrivateProfilesBackup.changedProfiles(
+            imported: corrupt, current: archive))
     }
 
     func testEightRecordTransactionRejectsChangedSecondPass() throws {
