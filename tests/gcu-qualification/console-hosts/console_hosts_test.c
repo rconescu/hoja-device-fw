@@ -113,6 +113,20 @@ int main(void)
            memcmp(attempts[0].host_mac, db.hosts[1].host_mac, 6) == 0);
     assert(console_hosts_plan_attempts(&db, NULL, NULL, NULL) == 0);
 
+    // An exact secondary bond must not rewrite HHL's legacy pair on connect.
+    assert(console_hosts_is_secondary_bond(&db, db.hosts[0].host_mac,
+                                           db.hosts[1].host_mac, db.hosts[1].link_key));
+    assert(!console_hosts_is_secondary_bond(&db, db.hosts[0].host_mac,
+                                            db.hosts[0].host_mac, db.hosts[0].link_key));
+    assert(!console_hosts_is_secondary_bond(&db, db.hosts[0].host_mac,
+                                            db.hosts[1].host_mac, changed_key));
+    assert(!console_hosts_is_secondary_bond(&db, db.hosts[0].host_mac,
+                                            db.hosts[1].host_mac, NULL));
+    console_hosts_s damaged = db;
+    memset(damaged.hosts[1].link_key, 0, sizeof(damaged.hosts[1].link_key));
+    assert(!console_hosts_is_secondary_bond(&damaged, db.hosts[0].host_mac,
+                                            db.hosts[1].host_mac, db.hosts[1].link_key));
+
     const bool both[CONSOLE_HOSTS_MAX] = {true, true};
     const bool first_only[CONSOLE_HOSTS_MAX] = {true};
     assert(console_hosts_pick(&loaded, both) == 1);
