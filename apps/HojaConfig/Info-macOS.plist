@@ -5,7 +5,7 @@
   <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundleDisplayName</key><string>HOJA Configuration</string>
   <key>CFBundleExecutable</key><string>HojaConfigMac</string>
-  <key>CFBundleIdentifier</key><string>com.hoja.gcultimate.config.macos</string>
+  <key>CFBundleIdentifier</key><string>com.rconescu.gcuconfig.macos</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundleName</key><string>HojaConfigMac</string>
   <key>CFBundlePackageType</key><string>APPL</string>
