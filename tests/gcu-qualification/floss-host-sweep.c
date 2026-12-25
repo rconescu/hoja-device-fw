@@ -22,10 +22,9 @@ static bool ready(void *unused)
     return floss_hci_ready();
 }
 
-TEST(cancel_first_page_before_calling_second_host)
+static void start(floss_transport_t *transport)
 {
     failures = 0;
-    floss_transport_t *transport = floss_tc_sim_init(NULL);
     floss_tc_hid_config(&config, 0);
     config.auto_reconnect = false;
     floss_init_t init = {.transport = transport, .chipset = NULL};
@@ -34,6 +33,11 @@ TEST(cancel_first_page_before_calling_second_host)
     ASSERT_EQ(floss_start(), FLOSS_OK);
     ASSERT_TRUE(floss_sim_pump_until(ready, NULL, 5000));
     floss_sim_pump(20);
+}
+
+TEST(cancel_first_page_before_calling_second_host)
+{
+    start(floss_tc_sim_init(NULL));
 
     floss_addr_t first = floss_tc_host;
     floss_addr_t second = floss_tc_host;
@@ -64,8 +68,37 @@ TEST(cancel_first_page_before_calling_second_host)
     floss_tc_assert_sim_clean();
 }
 
+TEST(cancel_absent_host_then_connect_saved_host)
+{
+    start(floss_tc_sim_init(NULL));
+    floss_sim_chan_t *control, *interrupt;
+    (void)floss_tc_hid_session(&control, &interrupt);
+    ASSERT_TRUE(floss_hid_connected());
+    ASSERT_EQ(floss_hid_disconnect(), FLOSS_OK);
+    floss_sim_pump_us(2000000);
+    ASSERT_EQ(floss_hid_state(), FLOSS_HID_STATE_IDLE);
+
+    floss_addr_t absent = floss_tc_host;
+    absent.b[0] ^= 0x10;
+    floss_sim_peer_add(&absent, FLOSS_TC_HOST_COD);
+    floss_sim_peer_set_present(&absent, false);
+    ASSERT_EQ(floss_hid_connect(&absent), FLOSS_OK);
+    floss_sim_pump_us(7000000);
+    ASSERT_EQ(floss_hid_disconnect(), FLOSS_OK);
+    floss_sim_pump_us(250000);
+
+    ASSERT_EQ(floss_hid_connect(&floss_tc_host), FLOSS_OK);
+    ASSERT_TRUE(floss_tc_wait_hid_connected(5000));
+    const floss_sim_link_t *link = floss_sim_link_by_addr(&floss_tc_host);
+    ASSERT_NOT_NULL(link);
+    ASSERT_TRUE(link->stack_initiated);
+    ASSERT_EQ(failures, 0);
+    floss_tc_assert_sim_clean();
+}
+
 static const floss_test_case_t tests[] = {
     TEST_CASE(cancel_first_page_before_calling_second_host),
+    TEST_CASE(cancel_absent_host_then_connect_saved_host),
 };
 
 FLOSS_TEST_MAIN("gcu_host_sweep", tests)

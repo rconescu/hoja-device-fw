@@ -126,6 +126,27 @@ int main(void)
     memset(damaged.hosts[1].link_key, 0, sizeof(damaged.hosts[1].link_key));
     assert(!console_hosts_is_secondary_bond(&damaged, db.hosts[0].host_mac,
                                             db.hosts[1].host_mac, db.hosts[1].link_key));
+    assert(console_hosts_confirmed_type_for_bond(&db, db.hosts[0].host_mac,
+                                                  db.hosts[0].link_key, db.hosts[0].host_mac,
+                                                  db.hosts[0].link_key) == CONSOLE_TYPE_SWITCH_2);
+    assert(console_hosts_confirmed_type_for_bond(&db, db.hosts[0].host_mac,
+                                                  db.hosts[0].link_key, db.hosts[1].host_mac,
+                                                  db.hosts[1].link_key) == CONSOLE_TYPE_SWITCH_1);
+    assert(console_hosts_confirmed_type_for_bond(&db, db.hosts[0].host_mac,
+                                                  changed_key, db.hosts[0].host_mac,
+                                                  db.hosts[0].link_key) == CONSOLE_TYPE_UNKNOWN);
+    assert(console_hosts_confirmed_type_for_bond(&db, db.hosts[0].host_mac,
+                                                  db.hosts[0].link_key, db.hosts[1].host_mac,
+                                                  changed_key) == CONSOLE_TYPE_UNKNOWN);
+    assert(console_hosts_confirmed_type_for_bond(&damaged, db.hosts[0].host_mac,
+                                                  db.hosts[0].link_key, db.hosts[1].host_mac,
+                                                  db.hosts[1].link_key) == CONSOLE_TYPE_UNKNOWN);
+    console_hosts_s unconfirmed = db;
+    unconfirmed.hosts[1].console_type = CONSOLE_TYPE_UNKNOWN;
+    unconfirmed.hosts[1].confirmation = CONSOLE_CONFIRM_NONE;
+    assert(console_hosts_confirmed_type_for_bond(&unconfirmed, db.hosts[0].host_mac,
+                                                  db.hosts[0].link_key, db.hosts[1].host_mac,
+                                                  db.hosts[1].link_key) == CONSOLE_TYPE_UNKNOWN);
 
     const bool both[CONSOLE_HOSTS_MAX] = {true, true};
     const bool first_only[CONSOLE_HOSTS_MAX] = {true};
