@@ -32,6 +32,14 @@ def snapshot_manifest(blocks, version, radio, sizes):
             "sha256": [hashlib.sha256(block).hexdigest() for block in blocks]}
 
 
+def private_destination_allowed(destination, package_root, checkout_root):
+    destination = Path(destination).resolve()
+    package_root = Path(package_root).resolve()
+    checkout_root = Path(checkout_root).resolve()
+    return (not destination.is_relative_to(checkout_root) or
+            (package_root != checkout_root and destination.is_relative_to(package_root)))
+
+
 def write_private_snapshot(destination, blocks, version, radio, sizes):
     manifest = snapshot_manifest(blocks, version, radio, sizes)
     destination = Path(destination)
@@ -103,6 +111,8 @@ def main():
                       "Manifest is missing or is a symlink")
     manifest = json.loads(args.manifest.read_text())
     preflight.verify_manifest(root, manifest)
+    preflight.require(private_destination_allowed(args.output, root, Path(__file__).resolve().parent.parent),
+                      "Private snapshots inside this checkout must stay under the owner-local package")
     version, radio, blocks = preflight.read_device_snapshot(root, manifest, args.source_pair)
     output = write_private_snapshot(args.output, blocks, version, radio, preflight.CONFIG_SIZES)
     print(f"Read-only GCU snapshot verified: {output} (nine private blocks). "

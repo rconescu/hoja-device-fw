@@ -56,6 +56,16 @@ class SnapshotTests(unittest.TestCase):
         self.assertFalse(output.exists())
         self.assertEqual(list(self.parent.iterdir()), [])
 
+    def test_private_output_policy_rejects_public_checkout(self):
+        checkout = self.parent / "checkout"
+        package = checkout / "GCU-R4K-Local"
+        checkout.mkdir()
+        package.mkdir()
+        self.assertFalse(SNAPSHOT.private_destination_allowed(checkout / "backup", package, checkout))
+        self.assertTrue(SNAPSHOT.private_destination_allowed(package / "backup", package, checkout))
+        self.assertTrue(SNAPSHOT.private_destination_allowed(self.parent / "external", package, checkout))
+        self.assertFalse(SNAPSHOT.private_destination_allowed(checkout / "backup", checkout, checkout))
+
 
 class DeviceReadTests(unittest.TestCase):
     def test_stock_and_bridge_metadata_layouts(self):
