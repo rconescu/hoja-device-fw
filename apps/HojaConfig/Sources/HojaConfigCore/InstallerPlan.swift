@@ -1,0 +1,47 @@
+import Foundation
+
+// Pair names are only UI choices. The bundled Python installer remains the
+// authority for image, recovery-kit and compatibility verification.
+public struct HojaInstallerPlan: Equatable, Sendable {
+    public let source: String
+    public let target: String
+
+    public init(source: String, target: String, available: [String]) throws {
+        guard available.contains(source), available.contains(target),
+              Self.validName(source), Self.validName(target) else {
+            throw HojaProtocolError.invalidState
+        }
+        self.source = source
+        self.target = target
+    }
+
+    public var arguments: [String] {
+        ["--from-pair", source, "--to-pair", target]
+    }
+
+    public static func availablePairs(in data: Data) throws -> [String] {
+        guard data.count <= 256 * 1024,
+              let manifest = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              manifest["hardware"] as? String == "GCU-R4K",
+              let pairs = manifest["pairs"] as? [[String: Any]],
+              !pairs.isEmpty, pairs.count <= 16 else {
+            throw HojaProtocolError.invalidLength
+        }
+        let names = pairs.compactMap { $0["name"] as? String }
+        guard names.count == pairs.count, Set(names).count == names.count,
+              names.allSatisfy(validName) else {
+            throw HojaProtocolError.invalidState
+        }
+        return names
+    }
+
+    private static func validName(_ name: String) -> Bool {
+        guard let first = name.utf8.first, name.utf8.count <= 64,
+              (first >= 65 && first <= 90) || (first >= 97 && first <= 122) ||
+              (first >= 48 && first <= 57) else { return false }
+        return name.utf8.allSatisfy {
+            ($0 >= 65 && $0 <= 90) || ($0 >= 97 && $0 <= 122) ||
+            ($0 >= 48 && $0 <= 57) || $0 == 45
+        }
+    }
+}

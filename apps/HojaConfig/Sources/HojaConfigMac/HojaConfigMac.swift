@@ -5,7 +5,10 @@ import SwiftUI
 struct HojaConfigMac: App {
     var body: some Scene {
         WindowGroup("HOJA Configuration") {
-            HojaConfigView()
+            TabView {
+                HojaConfigView().tabItem { Text("Controller") }
+                HojaInstallerPlanView().tabItem { Text("Firmware plan") }
+            }
         }
     }
 }
