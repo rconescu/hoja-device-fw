@@ -89,6 +89,15 @@ int main(void)
     assert(memcmp(attempts[0].host_mac, db.hosts[0].host_mac, 6) == 0 &&
            attempts[0].console_type == CONSOLE_TYPE_SWITCH_2 &&
            memcmp(attempts[1].host_mac, db.hosts[1].host_mac, 6) == 0);
+    console_hosts_s prioritized = db;
+    prioritized.count = 3;
+    prioritized.hosts[1].priority = 3;
+    prioritized.hosts[2] = host(6, 7, CONSOLE_TYPE_SWITCH_1, CONSOLE_WAKE_NONE, 2, 0);
+    assert(console_hosts_plan_attempts(&prioritized, db.hosts[0].host_mac,
+                                       db.hosts[0].link_key, attempts) == 3);
+    assert(memcmp(attempts[0].host_mac, db.hosts[0].host_mac, 6) == 0);
+    assert(memcmp(attempts[1].host_mac, prioritized.hosts[2].host_mac, 6) == 0);
+    assert(memcmp(attempts[2].host_mac, prioritized.hosts[1].host_mac, 6) == 0);
     uint8_t changed_key[16];
     memset(changed_key, 7, sizeof(changed_key));
     assert(console_hosts_plan_attempts(&db, db.hosts[0].host_mac, changed_key, attempts) == 2);
