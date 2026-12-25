@@ -18,6 +18,9 @@ public struct HojaConfigView: View {
     @State private var confirmingRGBEdit = false
     @State private var selectedHostChoice = -1
     @State private var confirmingHostSelection = false
+    @State private var classificationSlot = 0
+    @State private var classificationType = 0
+    @State private var confirmingHostClassification = false
     @State private var turboBackupDocument: HojaTurboBackupDocument?
     @State private var exportingTurboBackup = false
     @State private var exportedTurboBackup: Data?
@@ -149,6 +152,21 @@ public struct HojaConfigView: View {
                               client.hosts.isEmpty ||
                               (selectedHostChoice >= 0 &&
                                !client.hosts.contains(where: { Int($0.index) == selectedHostChoice })))
+                Picker("Console to identify", selection: $classificationSlot) {
+                    ForEach(client.hosts, id: \.index) { host in
+                        Text("Slot \(host.index + 1)").tag(Int(host.index))
+                    }
+                }
+                Picker("Confirmed console type", selection: $classificationType) {
+                    Text("Unconfirmed").tag(0)
+                    Text("Switch 1").tag(1)
+                    Text("Switch 2").tag(2)
+                }
+                Button("Save console type") { confirmingHostClassification = true }
+                    .disabled(client.state != .ready || client.firmwarePair == nil ||
+                              client.hostSelected == nil ||
+                              !client.hosts.contains(where: { Int($0.index) == classificationSlot }))
+                Text("Identify the saved console yourself. This does not enable wake; the address and saved record are checked before the change is accepted.")
             }
             Section("Live diagnostics") {
                 Button("Read battery and updater status") {
@@ -425,6 +443,18 @@ public struct HojaConfigView: View {
             }
         } message: {
             Text("This saves only the selected host slot. Pairing keys, confirmed console type, wake strategy and profile stay unchanged. The choice takes effect on the next connection.")
+        }
+        .confirmationDialog("Confirm this saved console?",
+                            isPresented: $confirmingHostClassification) {
+            Button("Save and verify console type") {
+                do {
+                    try client.classifyHost(UInt8(classificationSlot),
+                                            consoleType: UInt8(classificationType))
+                    readError = nil
+                } catch { readError = "Console type could not be saved; read the host list again" }
+            }
+        } message: {
+            Text("Only choose a type after identifying this saved console. Clearing returns it to unconfirmed without deleting its bond. Wake stays disabled. The app requires an acknowledgement and two matching controller readbacks.")
         }
         .onChange(of: client.turboBackupData) { _, current in
             if exportedTurboBackup != current { exportedTurboBackup = nil }

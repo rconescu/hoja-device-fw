@@ -87,5 +87,46 @@ int main(void)
     assert(atomic_load(&successes) > 0 && atomic_load(&failures) == 0);
     console_hosts_s result;
     assert(console_hosts_load(&result) && result.count == 1);
+
+    const uint8_t confirm[] = {0xB2, 1, CONSOLE_HOSTS_CONTROL_CONFIRM, 0, 2, 2,
+                               1, 2, 3, 4, 5, 6};
+    const uint8_t wrong_confirm[] = {0xB2, 1, CONSOLE_HOSTS_CONTROL_CONFIRM, 0, 1, 0,
+                                     9, 2, 3, 4, 5, 6};
+    const uint8_t prior_type = result.hosts[0].console_type;
+    const uint8_t prior_wake = result.hosts[0].wake;
+    console_hosts_control_command(wrong_confirm, sizeof(wrong_confirm));
+    console_hosts_control_task();
+    assert(console_hosts_load(&result) &&
+           result.hosts[0].console_type == prior_type &&
+           result.hosts[0].wake == prior_wake);
+    console_hosts_control_command(confirm, sizeof(confirm));
+    console_hosts_control_task();
+    assert(console_hosts_load(&result) &&
+           result.hosts[0].console_type == CONSOLE_TYPE_SWITCH_2 &&
+           result.hosts[0].wake == CONSOLE_WAKE_SWITCH_2);
+    const uint8_t wrong_host[] = {0xB2, 1, CONSOLE_HOSTS_CONTROL_CLEAR_CONFIRM, 0,
+                                  9, 2, 3, 4, 5, 6};
+    console_hosts_control_command(wrong_host, sizeof(wrong_host));
+    console_hosts_control_task();
+    assert(console_hosts_load(&result) &&
+           result.hosts[0].console_type == CONSOLE_TYPE_SWITCH_2);
+    const uint8_t clear[] = {0xB2, 1, CONSOLE_HOSTS_CONTROL_CLEAR_CONFIRM, 0,
+                             1, 2, 3, 4, 5, 6};
+    console_hosts_control_command(clear, sizeof(clear));
+    console_hosts_control_task();
+    assert(console_hosts_load(&result) &&
+           result.hosts[0].console_type == CONSOLE_TYPE_UNKNOWN &&
+           result.hosts[0].confirmation == CONSOLE_CONFIRM_NONE &&
+           result.hosts[0].wake == CONSOLE_WAKE_NONE &&
+           result.hosts[0].profile == 0 &&
+           memcmp(result.hosts[0].host_mac, mac, sizeof(mac)) == 0 &&
+           memcmp(result.hosts[0].link_key, key, sizeof(key)) == 0);
+    console_hosts_control_command(confirm, sizeof(confirm));
+    console_hosts_control_task();
+    const uint8_t malformed[] = {0xB2, 1, CONSOLE_HOSTS_CONTROL_CLEAR_CONFIRM, 0, 0};
+    console_hosts_control_command(malformed, sizeof(malformed));
+    console_hosts_control_task();
+    assert(console_hosts_load(&result) &&
+           result.hosts[0].console_type == CONSOLE_TYPE_SWITCH_2);
     return 0;
 }

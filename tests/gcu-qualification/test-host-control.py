@@ -47,8 +47,26 @@ def check(binary: pathlib.Path) -> None:
         assert replies[18][0][4] == 0  # Failed write retains manual selection.
         reboot = run(binary, flash, ["C 2 3", "R b10100"])
         assert reboot[1][0][12:17] == bytes([2, 2, 3, 0, 1])
+        address = reboot[1][0][6:12]
+        clear = (bytes([0xB2, 1, 4, 0]) + address).hex()
+        wrong = (bytes([0xB2, 1, 4, 0, address[0] ^ 0xFF]) + address[1:]).hex()
+        rejected = run(binary, flash, ["R " + wrong, "T", "R b10100"])
+        assert rejected[1] == [bytes([0xB2, 1, 4, 5, 0])]
+        assert rejected[2][0][12:17] == bytes([2, 2, 3, 0, 1])
+        failed_clear = run(binary, flash, ["F 1", "R " + clear, "T", "R b10100"])
+        assert failed_clear[2] == [bytes([0xB2, 1, 4, 3, 0])]
+        assert failed_clear[3][0][12:17] == bytes([2, 2, 3, 0, 1])
+        cleared = run(binary, flash, ["R " + clear, "T", "R b10100",
+                                      "R b2010400", "R b10100"])
+        assert cleared[0] == []  # Still queued on the settings task.
+        assert cleared[1] == [bytes([0xB2, 1, 4, 0, 0])]
+        assert cleared[2][0][12:17] == bytes([0, 0, 3, 0, 0])
+        assert cleared[3] == [bytes([0xB2, 1, 4, 1, 0])]  # Reject unguarded form.
+        assert cleared[4] == cleared[2]
+        after_restart = run(binary, flash, ["R b10100"])
+        assert after_restart[0][0][12:17] == bytes([0, 0, 3, 0, 0])
 
-    print("PASS queued host controls, owner confirmation, failure retention and reboot")
+    print("PASS queued host controls, reversible confirmation, failure retention and reboot")
 
 
 if __name__ == "__main__":

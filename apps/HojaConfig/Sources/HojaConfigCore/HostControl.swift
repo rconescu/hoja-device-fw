@@ -1,8 +1,7 @@
 import Foundation
 
 // Optional GCU command on the existing authenticated configuration transport.
-// A selection changes only the active host index; confirmation/profile writes
-// remain unavailable in the native apps pending host-record recovery design.
+// Optional owner controls preserve the Classic key in the versioned host record.
 public enum HojaHostControl {
     public static let id: UInt8 = 0xB2
     public static let version: UInt8 = 1
@@ -19,9 +18,92 @@ public enum HojaHostControl {
         return Data([id, version, 2, index, consoleType, wake])
     }
 
+    public static func guardedConfirm(index: UInt8, consoleType: UInt8, wake: UInt8,
+                                      address: Data) throws -> Data {
+        guard address.count == 6 else { throw HojaProtocolError.invalidLength }
+        return try confirm(index: index, consoleType: consoleType, wake: wake) + address
+    }
+
     public static func profile(index: UInt8, profile: UInt8) throws -> Data {
         guard index < 4, profile < 4 else { throw HojaProtocolError.invalidLength }
         return Data([id, version, 3, index, profile])
+    }
+
+    public static func clearConfirmation(index: UInt8, address: Data) throws -> Data {
+        guard index < 4, address.count == 6 else { throw HojaProtocolError.invalidLength }
+        return Data([id, version, 4, index]) + address
+    }
+}
+
+// A classification changes only console type, wake strategy and evidence.
+// It refuses a stale host list, checks the same address and surrounding fields
+// after the queued save, and can undo an owner classification without unpairing.
+public struct HojaHostClassificationEdit {
+    public enum Phase { case awaitingAck, firstRow, secondRow, complete }
+    public private(set) var phase: Phase = .awaitingAck
+    public let index: UInt8
+    public let consoleType: UInt8
+    public let wake: UInt8
+    private let original: HojaConsoleHostInfo
+
+    public init(index: UInt8, consoleType: UInt8, wake: UInt8,
+                selected: UInt8?, hosts: [HojaConsoleHostInfo]) throws {
+        guard let selected, Int(index) < hosts.count, hosts.count <= 4,
+              hosts.enumerated().allSatisfy({ $0.offset == $0.element.index &&
+                  $0.element.available && $0.element.count == UInt8(hosts.count) &&
+                  $0.element.selected == selected }),
+              (consoleType == 0 && wake == 0) ||
+              ((consoleType == 1 || consoleType == 2) &&
+               (wake == 0 || wake == consoleType)),
+              hosts[Int(index)].address?.count == 6,
+              hosts[Int(index)].consoleType != consoleType ||
+              hosts[Int(index)].wake != wake ||
+              hosts[Int(index)].confirmation != (consoleType == 0 ? 0 : 1) else {
+            throw HojaProtocolError.invalidState
+        }
+        self.index = index
+        self.consoleType = consoleType
+        self.wake = wake
+        original = hosts[Int(index)]
+    }
+
+    public func writeRequest() throws -> Data {
+        guard phase == .awaitingAck else { throw HojaProtocolError.invalidState }
+        guard let address = original.address else { throw HojaProtocolError.invalidState }
+        if consoleType == 0 { return try HojaHostControl.clearConfirmation(index: index, address: address) }
+        return try HojaHostControl.guardedConfirm(index: index, consoleType: consoleType,
+                                                  wake: wake, address: address)
+    }
+
+    public mutating func acceptAck(_ packet: Data) throws -> Data {
+        guard phase == .awaitingAck,
+              try HojaHostControlResult.decode(packet, operation: consoleType == 0 ? 4 : 2,
+                                               index: index).status == 0 else {
+            throw HojaProtocolError.invalidState
+        }
+        phase = .firstRow
+        return HojaConsoleHosts.request(index: index)
+    }
+
+    public mutating func acceptRow(_ packet: Data) throws -> Data? {
+        let row = try HojaConsoleHostInfo.decode(packet, requestedIndex: index)
+        guard row.available, row.address == original.address,
+              row.count == original.count, row.selected == original.selected,
+              row.index == original.index, row.profile == original.profile,
+              row.priority == original.priority, row.consoleType == consoleType,
+              row.wake == wake, row.confirmation == (consoleType == 0 ? 0 : 1) else {
+            throw HojaProtocolError.invalidState
+        }
+        switch phase {
+        case .firstRow:
+            phase = .secondRow
+            return HojaConsoleHosts.request(index: index)
+        case .secondRow:
+            phase = .complete
+            return nil
+        default:
+            throw HojaProtocolError.invalidState
+        }
     }
 }
 
