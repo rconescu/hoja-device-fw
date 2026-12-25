@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""Source-only, owner-attended RP2040 private top-area restore entry point.
+
+This is not in the recovery kit or unified installer. ROM reads and writes have
+not been qualified on the GCU-R4K. Keep the installer hosts-v1 gate closed.
+"""
+
+import argparse
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+import re
+import stat
+import sys
+
+
+TOP_SIZE = 0x10000
+SHA256 = re.compile(r"[0-9a-f]{64}\Z")
+
+
+def _sibling(filename, name):
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(filename))
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _private_backup(path, expected_sha256):
+    path = Path(path)
+    checkout = Path(__file__).resolve().parent.parent
+    resolved = path.resolve()
+    if path.is_symlink() or not path.is_file() or not SHA256.fullmatch(expected_sha256):
+        raise ValueError("Expected a regular private backup and lowercase SHA-256")
+    if resolved.is_relative_to(checkout) and not resolved.is_relative_to(checkout / "GCU-R4K-Local"):
+        raise ValueError("Private backup must stay outside public source directories")
+    if stat.S_IMODE(path.stat().st_mode) & 0o077:
+        raise ValueError("Private backup must be readable only by its owner (chmod 600)")
+    backup = path.read_bytes()
+    if len(backup) != TOP_SIZE or hashlib.sha256(backup).hexdigest() != expected_sha256:
+        raise ValueError("Private backup failed 64 KiB size or SHA-256 verification")
+    return backup
+
+
+def restore(args, *, backend_factory=None, prompt=input):
+    if not args.execute_private_restore:
+        raise ValueError("Explicit --execute-private-restore is required")
+    backup = _private_backup(args.backup, args.backup_sha256)
+    if args.bus < 0 or not args.ports or any(port < 0 for port in args.ports):
+        raise ValueError("Use the recorded nonnegative USB bus and port path")
+    if prompt("Confirm this board is your GCU-R4K. Type GCU-R4K: ").strip() != "GCU-R4K":
+        raise ValueError("Owner did not confirm the board identity")
+    if backend_factory is None:
+        backend_factory = _sibling("gcu-picotool-top-backend.py", "gcu_picotool_backend").PicotoolTopBackend
+    backend = backend_factory(args.picotool, args.picotool_sha256, args.libusb,
+                              args.libusb_sha256, args.bus, args.ports, volume=args.volume,
+                              ask=prompt)
+    sequence = _sibling("gcu-top-restore-sequence.py", "gcu_top_restore_sequence")
+    return sequence.restore_top(backup, args.backup_sha256, backend)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--backup", type=Path, required=True)
+    parser.add_argument("--backup-sha256", required=True)
+    parser.add_argument("--picotool", type=Path, required=True)
+    parser.add_argument("--picotool-sha256", required=True)
+    parser.add_argument("--libusb", type=Path, required=True)
+    parser.add_argument("--libusb-sha256", required=True)
+    parser.add_argument("--bus", type=int, required=True)
+    parser.add_argument("--ports", type=int, nargs="+", required=True)
+    parser.add_argument("--volume", type=Path, default=Path("/Volumes/RPI-RP2"))
+    parser.add_argument("--execute-private-restore", action="store_true")
+    args = parser.parse_args()
+    print(json.dumps(restore(args), sort_keys=True))
+    print("Leave BOOTSEL and verify both firmware versions and calibration before normal use.")
+
+
+if __name__ == "__main__":
+    main()
