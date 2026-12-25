@@ -12,6 +12,13 @@ import sys
 from tempfile import TemporaryFile
 import time
 
+QUALIFIED_PAIRS = frozenset({(1798035900, "0xB005"),
+                             (1798120004, "0xB005")})
+
+
+def qualified_installed_pair(metadata):
+    return (metadata.get("rp2040"), metadata.get("esp32")) in QUALIFIED_PAIRS
+
 
 def finish_mac_scan(process, log):
     try:
@@ -96,8 +103,9 @@ def main(resources):
                     tuple(read_block(pad, READ_CONFIG, block) for block in (2, 4, 5)))
 
     before, topology, calibration = snapshot()
-    if (before["rp2040"], before["esp32"]) != (1798035900, "0xB005"):
-        sys.exit("This preflight is qualified for the 1798035900 / 0xB005 pair.")
+    if not qualified_installed_pair(before):
+        sys.exit("This preflight requires a verified 1798035900 or 1798120004 RP2040 "
+                 "with ESP32 0xB005; no diagnostic was loaded.")
     if not topology[1] or roms():
         sys.exit("Use a direct data cable and unplug other boards in RP2040 BOOTSEL.")
     if classic_app:
