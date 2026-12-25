@@ -363,14 +363,14 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
 
     // The owner identifies the saved console. No type is inferred from a
     // Bluetooth address; the guarded command preserves the bond and profile.
-    public func classifyHost(_ index: UInt8, consoleType: UInt8) throws {
+    public func classifyHost(_ index: UInt8, consoleType: UInt8, wake: UInt8) throws {
         guard state == .ready, firmwarePair != nil, reader == nil, identityReader == nil,
               backupIndex == nil, requestedHostIndex == nil, requestedProfileIndex == nil, restore == nil, profileSnapshot == nil,
               diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil,
               faceSequenceTimer == nil, hostSelectionEdit == nil,
               hostClassificationEdit == nil else { throw HojaProtocolError.invalidState }
         let edit = try HojaHostClassificationEdit(index: index, consoleType: consoleType,
-                                                  wake: 0, selected: hostSelected, hosts: hosts)
+                                                  wake: wake, selected: hostSelected, hosts: hosts)
         try send(HojaWrite.webPacket(edit.writeRequest()))
         hostClassificationEdit = edit
         requestedHostIndex = 0xFD

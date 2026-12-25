@@ -32,6 +32,7 @@ public struct HojaConfigView: View {
     @State private var confirmingHostSelection = false
     @State private var classificationSlot = 0
     @State private var classificationType = 0
+    @State private var classificationWake = 0
     @State private var confirmingHostClassification = false
     @State private var selectedProfile = 0
     @State private var confirmingProfileSwitch = false
@@ -159,7 +160,7 @@ public struct HojaConfigView: View {
                          "Next connection: slot \(selected + 1)")
                 }
                 ForEach(client.hosts, id: \.index) { host in
-                    Text("Slot \(host.index + 1): \(host.consoleType == 2 ? "Switch 2" : host.consoleType == 1 ? "Switch 1" : "Unconfirmed"), profile \((host.profile ?? 0) + 1)")
+                    Text("Slot \(host.index + 1): \(host.consoleType == 2 ? "Switch 2" : host.consoleType == 1 ? "Switch 1" : "Unconfirmed"), profile \((host.profile ?? 0) + 1), wake \(host.wake == 2 ? "Switch 2" : host.wake == 1 ? "Switch 1 setting (unavailable)" : "off")")
                 }
                 Text("Selection applies on the next connection. It does not classify a console or enable a wake protocol.")
                 Picker("Next connection", selection: $selectedHostChoice) {
@@ -184,11 +185,20 @@ public struct HojaConfigView: View {
                     Text("Switch 1").tag(1)
                     Text("Switch 2").tag(2)
                 }
-                Button("Save console type") { confirmingHostClassification = true }
+                .onChange(of: classificationType) { _, value in
+                    if value != 2 { classificationWake = 0 }
+                }
+                Picker("Wake strategy", selection: $classificationWake) {
+                    Text("Disabled").tag(0)
+                    if classificationType == 2 {
+                        Text("Switch 2 native wake").tag(2)
+                    }
+                }
+                Button("Save console and wake choice") { confirmingHostClassification = true }
                     .disabled(client.state != .ready || client.firmwarePair == nil ||
                               client.hostSelected == nil ||
                               !client.hosts.contains(where: { Int($0.index) == classificationSlot }))
-                Text("Identify the saved console yourself. This does not enable wake; the address and saved record are checked before the change is accepted.")
+                Text("Identify the saved console yourself. Switch 2 wake requires this controller's matching native enrollment and current HHL host. Switch 1 wake is not yet implemented. The address and saved record are checked before the change is accepted.")
             }
             Section("Live diagnostics") {
                 Button("Read battery and updater status") {
@@ -552,12 +562,13 @@ public struct HojaConfigView: View {
             Button("Save and verify console type") {
                 do {
                     try client.classifyHost(UInt8(classificationSlot),
-                                            consoleType: UInt8(classificationType))
+                                            consoleType: UInt8(classificationType),
+                                            wake: UInt8(classificationWake))
                     readError = nil
                 } catch { readError = "Console type could not be saved; read the host list again" }
             }
         } message: {
-            Text("Only choose a type after identifying this saved console. Clearing returns it to unconfirmed without deleting its bond. Wake stays disabled. The app requires an acknowledgement and two matching controller readbacks.")
+            Text("Only choose a type after identifying this saved console. Clearing returns it to unconfirmed without deleting its bond. Switch 2 wake transmits only if the native enrollment and current HHL host match. The app requires an acknowledgement and two matching controller readbacks.")
         }
         .onChange(of: client.turboBackupData) { _, current in
             if exportedTurboBackup != current { exportedTurboBackup = nil }
