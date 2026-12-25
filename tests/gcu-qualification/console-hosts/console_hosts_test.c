@@ -132,6 +132,16 @@ int main(void)
     assert(console_hosts_confirmed_type_for_bond(&db, db.hosts[0].host_mac,
                                                   db.hosts[0].link_key, db.hosts[1].host_mac,
                                                   db.hosts[1].link_key) == CONSOLE_TYPE_SWITCH_1);
+    uint8_t associated_profile = 99;
+    assert(console_hosts_confirmed_profile_for_bond(&db, db.hosts[0].host_mac,
+                                                     db.hosts[0].link_key, db.hosts[1].host_mac,
+                                                     db.hosts[1].link_key, &associated_profile));
+    assert(associated_profile == 3);
+    associated_profile = 99;
+    assert(!console_hosts_confirmed_profile_for_bond(&db, db.hosts[0].host_mac,
+                                                      changed_key, db.hosts[0].host_mac,
+                                                      db.hosts[0].link_key, &associated_profile));
+    assert(associated_profile == 99);
     assert(console_hosts_confirmed_type_for_bond(&db, db.hosts[0].host_mac,
                                                   changed_key, db.hosts[0].host_mac,
                                                   db.hosts[0].link_key) == CONSOLE_TYPE_UNKNOWN);
@@ -147,6 +157,10 @@ int main(void)
     assert(console_hosts_confirmed_type_for_bond(&unconfirmed, db.hosts[0].host_mac,
                                                   db.hosts[0].link_key, db.hosts[1].host_mac,
                                                   db.hosts[1].link_key) == CONSOLE_TYPE_UNKNOWN);
+    assert(!console_hosts_confirmed_profile_for_bond(&unconfirmed, db.hosts[0].host_mac,
+                                                      db.hosts[0].link_key, db.hosts[1].host_mac,
+                                                      db.hosts[1].link_key, &associated_profile));
+    assert(associated_profile == 99);
 
     const bool both[CONSOLE_HOSTS_MAX] = {true, true};
     const bool first_only[CONSOLE_HOSTS_MAX] = {true};

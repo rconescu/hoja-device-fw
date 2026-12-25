@@ -272,6 +272,11 @@ int main(int argc, char **argv)
             }
             case 'W': printf("writes %u\n", writes); break;
             case 'U': printf("capture-status %u\n", profiles_switch_pair_capture_status()); break;
+#if defined(HOJA_GCU_R4K_HOST_PROFILE) && HOJA_GCU_R4K_HOST_PROFILE
+            case 'Q': profiles_queue_host_profile((uint8_t)atoi(line + 2)); break;
+            case 'X': profiles_cancel_host_profile(); break;
+            case 'V': printf("active-profile %u\n", profiles_active_index()); break;
+#endif
             default: abort();
         }
         puts(".");
