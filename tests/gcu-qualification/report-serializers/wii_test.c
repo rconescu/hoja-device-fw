@@ -17,20 +17,25 @@
 #include "transport/transport.h"
 
 static mapper_input_s mapped;
+static mapper_input_s physical;
+static mapper_wii_profile_t active_wii_profile = WII_PROFILE_NUNCHUK;
 static uint64_t now_us = 1000000;
+static hoja_config_s controller_config = {
+    .shipping_macro_code = {INPUT_CODE_MISC3, INPUT_CODE_UNUSED},
+};
 
 mapper_input_s mapper_get_input(void) { return mapped; }
-void mapper_set_wii_profile(mapper_wii_profile_t profile) { (void)profile; }
+void mapper_set_wii_profile(mapper_wii_profile_t profile) { active_wii_profile = profile; }
 void dpad_translate_input(bool digital[4]) { (void)digital; }
 int mapper_joystick_concat(int center, int neg, int pos)
 {
     return center - neg + pos;
 }
-const hoja_config_s *hoja_config_get(void) { return NULL; }
+const hoja_config_s *hoja_config_get(void) { return &controller_config; }
 uint64_t sys_hal_now_us(void) { return now_us += 8000; }
 void imu_access_safe(imu_data_s *out) { *out = (imu_data_s){0}; }
 void imu_gesture_set(const bool pressed[MOTION_GESTURE_MAX]) { (void)pressed; }
-void hover_access_safe(mapper_input_s *out) { *out = (mapper_input_s){0}; }
+void hover_access_safe(mapper_input_s *out) { *out = physical; }
 void rgb_send_notification(rgb_s color) { (void)color; }
 void transport_evt_cb(tp_evt_s event) { (void)event; }
 const char *fuelgauge_driver_part_code(void) { return NULL; }
@@ -68,6 +73,46 @@ int main(void)
     assert(report.nunchuk.stick_x == 2048 && report.nunchuk.stick_y == 2048);
     assert(nwii_api_generate_inputreport(packet, &length));
     assert(length == 3 && packet[0] == 0x30 && packet[1] == 0 && packet[2] == 0);
+
+    // The Wii selects extension report mode after connection. Exercise the
+    // production Nunchuk encoder after its documented hotplug/settle delay.
+    const nwii_device_config_s nunchuk = {.extension = NWII_EXTENSION_NUNCHUK,
+                                          .motion_plus = false};
+    assert(nwii_api_init(&nunchuk));
+    const uint8_t mode[] = {0x12, 0x04, 0x32};
+    nwii_api_output_tunnel(mode, sizeof(mode));
+    mapped.presses[WII_CODE_C] = true;
+    mapped.inputs[WII_CODE_NUNCHUK_X_RIGHT] = 512;
+    for (int i = 0; i < 50; ++i)
+        assert(nwii_api_generate_inputreport(packet, &length));
+    assert(length == 11 && packet[0] == 0x32);
+    assert(packet[3] > 0x80 && packet[4] == 0x80);
+    assert((packet[8] & 0x03) == 0x01); // C held, Z released (active low)
+
+    // The manufacturer's Power tap cycles Upright -> Sideways -> Classic.
+    // A held Power is handled by its separate ship-mode macro, so keep taps
+    // short and verify the selected mapper profile before Classic inputs.
+    for (int tap = 0; tap < 2; ++tap) {
+        physical.presses[INPUT_CODE_MISC3] = true;
+        nwii_api_hook_get_input(&report);
+        physical.presses[INPUT_CODE_MISC3] = false;
+        nwii_api_hook_get_input(&report);
+    }
+    assert(active_wii_profile == WII_PROFILE_CLASSIC);
+    assert(nwii_api_get_extension() == NWII_EXTENSION_CLASSIC);
+    mapped = (mapper_input_s){0};
+    mapped.presses[WII_CODE_CC_A] = true;
+    mapped.presses[WII_CODE_CC_HOME] = true;
+    mapped.inputs[WII_CODE_CC_L] = 4095;
+    report = (nwii_input_s){0};
+    nwii_api_hook_get_input(&report);
+    assert(report.classic.a && report.classic.home && report.classic.l);
+    assert(!report.classic.b && !report.classic.r && report.classic.lt == 4095);
+    for (int i = 0; i < 50; ++i)
+        assert(nwii_api_generate_inputreport(packet, &length));
+    assert(length == 11 && packet[0] == 0x32);
+    assert((packet[7] & (0x08 | 0x20)) == 0); // HOME and L held
+    assert((packet[8] & 0x10) == 0);          // A held
     puts("PASS production Wii packet preserves unautomated controls");
     return 0;
 }

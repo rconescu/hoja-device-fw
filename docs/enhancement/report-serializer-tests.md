@@ -26,7 +26,9 @@ case calls the production input adapter with the production aim, IR and
 gesture helpers: remote A/HOME/up, Nunchuk C and a stick value remain ordinary
 inputs, then release to neutral. It drives the production NWII protocol encoder
 through its default `0x30` remote-button report and checks pressed and released
-bytes. It also confirms automation is disabled for the Wii format. Nunchuk
-extension packet modes, a live Bluetooth session, broader packet fields and
-hardware latency remain open. This harness does not imply physical gameplay
-qualification.
+bytes. It then selects `0x32` and waits through the production extension attach
+delay, checking Nunchuk C/stick and Classic A/HOME/L packet fields. A simulated
+short Power tap selects Classic through the production mode handler. Automation
+remains disabled for the Wii format. A live Bluetooth session, other report
+modes, broader packet fields and hardware latency remain open. This harness
+does not imply physical gameplay qualification.
