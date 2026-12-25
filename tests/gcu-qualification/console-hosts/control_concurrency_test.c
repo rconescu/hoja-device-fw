@@ -104,6 +104,15 @@ int main(void)
     assert(console_hosts_load(&result) &&
            result.hosts[0].console_type == CONSOLE_TYPE_SWITCH_2 &&
            result.hosts[0].wake == CONSOLE_WAKE_SWITCH_2);
+    assert(console_hosts_confirm(mac, CONSOLE_TYPE_SWITCH_2,
+                                 CONSOLE_CONFIRM_USB, CONSOLE_WAKE_SWITCH_2));
+    const uint8_t disable_wake[] = {0xB2, 1, CONSOLE_HOSTS_CONTROL_CONFIRM, 0, 2, 0,
+                                    1, 2, 3, 4, 5, 6};
+    console_hosts_control_command(disable_wake, sizeof(disable_wake));
+    console_hosts_control_task();
+    assert(console_hosts_load(&result) &&
+           result.hosts[0].wake == CONSOLE_WAKE_NONE &&
+           result.hosts[0].confirmation == CONSOLE_CONFIRM_USB);
     const uint8_t wrong_host[] = {0xB2, 1, CONSOLE_HOSTS_CONTROL_CLEAR_CONFIRM, 0,
                                   9, 2, 3, 4, 5, 6};
     console_hosts_control_command(wrong_host, sizeof(wrong_host));

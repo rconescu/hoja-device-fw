@@ -89,5 +89,17 @@ final class HostControlTests: XCTestCase {
         let changedAddress = Data([0xB1, 1, 0, 1, 0xFF, 0, 9, 2, 3, 4, 5, 6, 1, 0, 3, 2, 1])
         XCTAssertThrowsError(try edit.acceptRow(changedAddress))
         XCTAssertNil(try edit.acceptRow(confirmed))
+
+        let usbVerified = try HojaConsoleHostInfo.decode(Data([
+            0xB1, 1, 0, 1, 0xFF, 0, 1, 2, 3, 4, 5, 6, 2, 2, 3, 2, 2
+        ]), requestedIndex: 0)
+        edit = try HojaHostClassificationEdit(index: 0, consoleType: 2,
+            wake: 0, selected: .max, hosts: [usbVerified])
+        _ = try edit.acceptAck(Data([0xB2, 1, 2, 0, 0]))
+        let wakeDisabled = Data([0xB1, 1, 0, 1, 0xFF, 0, 1, 2, 3, 4, 5, 6, 2, 0, 3, 2, 2])
+        XCTAssertEqual(try edit.acceptRow(wakeDisabled), HojaConsoleHosts.request(index: 0))
+        XCTAssertNil(try edit.acceptRow(wakeDisabled))
+        XCTAssertThrowsError(try HojaHostClassificationEdit(index: 0, consoleType: 2,
+            wake: 2, selected: .max, hosts: [usbVerified]))
     }
 }

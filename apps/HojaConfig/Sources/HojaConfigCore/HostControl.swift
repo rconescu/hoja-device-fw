@@ -45,6 +45,7 @@ public struct HojaHostClassificationEdit {
     public let consoleType: UInt8
     public let wake: UInt8
     private let original: HojaConsoleHostInfo
+    private let expectedConfirmation: UInt8
 
     public init(index: UInt8, consoleType: UInt8, wake: UInt8,
                 selected: UInt8?, hosts: [HojaConsoleHostInfo]) throws {
@@ -55,16 +56,28 @@ public struct HojaHostClassificationEdit {
               (consoleType == 0 && wake == 0) ||
               ((consoleType == 1 || consoleType == 2) &&
                (wake == 0 || wake == consoleType)),
-              hosts[Int(index)].address?.count == 6,
-              hosts[Int(index)].consoleType != consoleType ||
-              hosts[Int(index)].wake != wake ||
-              hosts[Int(index)].confirmation != (consoleType == 0 ? 0 : 1) else {
+              hosts[Int(index)].address?.count == 6 else {
+            throw HojaProtocolError.invalidState
+        }
+        let old = hosts[Int(index)]
+        let expected: UInt8
+        if consoleType == 0 {
+            expected = 0
+        } else if old.consoleType == consoleType, let confirmation = old.confirmation,
+                  confirmation > 1 {
+            expected = confirmation
+        } else {
+            expected = 1
+        }
+        guard old.consoleType != consoleType || old.wake != wake ||
+              old.confirmation != expected else {
             throw HojaProtocolError.invalidState
         }
         self.index = index
         self.consoleType = consoleType
         self.wake = wake
-        original = hosts[Int(index)]
+        original = old
+        expectedConfirmation = expected
     }
 
     public func writeRequest() throws -> Data {
@@ -91,7 +104,7 @@ public struct HojaHostClassificationEdit {
               row.count == original.count, row.selected == original.selected,
               row.index == original.index, row.profile == original.profile,
               row.priority == original.priority, row.consoleType == consoleType,
-              row.wake == wake, row.confirmation == (consoleType == 0 ? 0 : 1) else {
+              row.wake == wake, row.confirmation == expectedConfirmation else {
             throw HojaProtocolError.invalidState
         }
         switch phase {
