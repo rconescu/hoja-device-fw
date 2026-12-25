@@ -26,6 +26,8 @@ SOURCES = (
     "gcu-turbo-settings.py",
     "gcu-rgb-settings.py",
     "gcu-sequence-settings.py",
+    "gcu-host-record-inspect.py",
+    "gcu-picoboot-read.py",
 )
 LAUNCHER = """#!/bin/zsh
 set -euo pipefail
@@ -57,6 +59,27 @@ exec "$python" -E -s -B "$here/tools/gcu-turbo-settings.py" \\
 """
 RGB_LAUNCHER = TURBO_LAUNCHER.replace("gcu-turbo-settings.py", "gcu-rgb-settings.py")
 SEQUENCE_LAUNCHER = TURBO_LAUNCHER.replace("gcu-turbo-settings.py", "gcu-sequence-settings.py")
+HOST_POOL_LAUNCHER = """#!/bin/zsh
+set -euo pipefail
+here=${0:A:h}
+root=${here:h}
+python="$root/GCU-R4K-Recovery/runtime/bin/python3.13"
+kit="$root/GCU-R4K-Recovery"
+if [[ ! -x "$python" ]]; then
+  print -u2 'Bundled recovery Python is missing.'
+  exit 1
+fi
+cd "$here"
+shasum -a 256 -c SHA256SUMS
+(cd "$kit" && shasum -a 256 -c SHA256SUMS >/dev/null)
+libhash=$(awk '$2 == "tools/libusb-1.0.0.dylib" {print $1}' "$kit/SHA256SUMS")
+if [[ ${#libhash} -ne 64 ]]; then
+  print -u2 'Verified libusb hash is missing from the recovery kit.'
+  exit 1
+fi
+exec "$python" -E -s -B "$here/tools/gcu-picoboot-read.py" \\
+  --libusb "$kit/tools/libusb-1.0.0.dylib" --libusb-sha256 "$libhash" "$@"
+"""
 
 
 def load_preflight():
@@ -106,12 +129,15 @@ def main():
     sequence_launcher = output / "SequenceSettings.command"
     sequence_launcher.write_text(SEQUENCE_LAUNCHER)
     sequence_launcher.chmod(0o755)
+    pool_launcher = output / "HostPoolBackup.command"
+    pool_launcher.write_text(HOST_POOL_LAUNCHER)
+    pool_launcher.chmod(0o755)
     (output / "SOURCE-REVISIONS.json").write_text(json.dumps({
         "schema": 1, "device_commit": source_revision, "library_commit": library_revision,
         "recovery_manifest_sha256": manifest["recovery"]["manifest_sha256"],
     }, indent=2) + "\n")
     paths = ["compatibility.json", "Installer.command", "TurboSettings.command", "RGBSettings.command",
-             "SequenceSettings.command",
+             "SequenceSettings.command", "HostPoolBackup.command",
              "SOURCE-REVISIONS.json"] + \
             ["tools/" + name for name in SOURCES]
     checksums = []
