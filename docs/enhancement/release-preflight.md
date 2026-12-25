@@ -83,3 +83,7 @@ Source revision `efc19d1` produced a separate ignored owner-local `GCU-R4K-Enhan
 ## Corrected transition package trial
 
 Source revision `0a54f90` produced a separate ignored owner-local `GCU-R4K-Enhancement-Qualification-0a54f90` package. All 14 files passed the package-local checksum verification; `SHA256SUMS` hashes to `40d53f3531c8381f8efb5bae6bd1bb2e68172513b9cdcca5d2e807cac0d9e928`. Its exact bundled `Installer.command` verified the package and produced a plan-only installed-to-original transition with no controller operation. The corrected source suite passed 37 tests. A source pair declaring `hosts-v1` remains deliberately blocked at both planning and transition stages; the exact local manifest has no enhancement pair. No processor was written.
+
+## ROM host-pool reader package trial
+
+Source revision `9560330` produced separate ignored owner-local `GCU-R4K-Enhancement-Qualification-9560330`. All 17 files passed package-local SHA-256 verification; `SHA256SUMS` hashes to `3e5fb9cd8deb7c8cb9b5da3947fa24997a2b9771d7600405797dcd4e46ed7dc4`. The exact `HostPoolBackup.command --help` verified both the installer checksum list and the 2,480-file recovery kit, then displayed the bounded ROM read-only parameters without opening USB. The fake bulk-link and parser suite passed 43 tests. This trial verifies packaging and command startup, not hardware ROM reads, pairing preservation or restore. The multi-host installer gate remains closed.
