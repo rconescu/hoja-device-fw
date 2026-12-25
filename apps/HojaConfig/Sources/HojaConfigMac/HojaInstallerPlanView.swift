@@ -106,27 +106,13 @@ struct HojaInstallerPlanView: View {
         DispatchQueue.global(qos: .userInitiated).async {
             let scoped = package.startAccessingSecurityScopedResource()
             defer { if scoped { package.stopAccessingSecurityScopedResource() } }
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/bin/zsh")
-            process.arguments = [package.appendingPathComponent("Installer.command").path]
-                + plan.arguments
-            let pipe = Pipe()
-            process.standardOutput = pipe
-            process.standardError = pipe
             do {
-                try process.run()
-                var output = Data()
-                while let part = try pipe.fileHandleForReading.read(upToCount: 4096), !part.isEmpty {
-                    if output.count < 64 * 1024 {
-                        output.append(part.prefix(64 * 1024 - output.count))
-                    }
-                }
-                process.waitUntilExit()
-                let message = String(data: output, encoding: .utf8) ?? "Invalid installer output"
+                let check = try HojaInstallerPlanRunner.run(package: package, plan: plan)
                 DispatchQueue.main.async {
                     running = false
-                    result = process.terminationStatus == 0 ? message :
-                        "Package check failed (exit \(process.terminationStatus)).\n\(message)"
+                    result = check.timedOut ? "Package check timed out.\n\(check.output)" :
+                        check.exitCode == 0 ? check.output :
+                        "Package check failed (exit \(check.exitCode)).\n\(check.output)"
                 }
             } catch {
                 DispatchQueue.main.async {
