@@ -25,6 +25,9 @@
 #include "utilities/boot.h"
 #include "utilities/ns2_pairing_store.h"
 #include "utilities/settings.h"
+#if defined(HOJA_GCU_R4K_HOST_MANUAL) && HOJA_GCU_R4K_HOST_MANUAL
+#include "utilities/console_hosts.h"
+#endif
 #endif
 
 enum { PMIC_ADDR = 0x6a, RADIO_ADDR = 0x76, MIN_WAKE_SOC = 20 };
@@ -105,6 +108,24 @@ void cb_hoja_poweron_wake(void)
         memcmp(host_mac, gamepad_config->host_mac_switch, sizeof(host_mac)) != 0 ||
         !battery_only())
         return;
+
+#if defined(HOJA_GCU_R4K_HOST_MANUAL) && HOJA_GCU_R4K_HOST_MANUAL
+    console_hosts_s hosts;
+    if (console_hosts_load(&hosts) && hosts.selected != CONSOLE_HOSTS_AUTO)
+    {
+        console_host_s attempt[CONSOLE_HOSTS_ATTEMPTS_MAX];
+        uint8_t count = console_hosts_plan_attempts(&hosts, gamepad_config->host_mac_switch,
+                                                     switchpair_config->link_key, attempt);
+        bool same_host = count == 1 &&
+                         memcmp(attempt[0].host_mac, host_mac, sizeof(host_mac)) == 0 &&
+                         attempt[0].console_type == CONSOLE_TYPE_SWITCH_2 &&
+                         attempt[0].wake == CONSOLE_WAKE_SWITCH_2 &&
+                         attempt[0].confirmation != CONSOLE_CONFIRM_NONE;
+        memset(attempt, 0, sizeof(attempt));
+        if (!same_host)
+            return; // Never wake the HHL host while routing gameplay elsewhere.
+    }
+#endif
 
 #if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
     bool early_rgb_started = false;
