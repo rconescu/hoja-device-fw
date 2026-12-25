@@ -54,6 +54,10 @@ public struct HojaConfigView: View {
                     do { try client.readHosts(); readError = nil }
                     catch { readError = "Host request could not be sent" }
                 }.disabled(client.state != .ready)
+                Button("Check pairing backup status") {
+                    do { try client.readHostCaptureStatus(); readError = nil }
+                    catch { readError = "Pairing status request could not be sent" }
+                }.disabled(client.state != .ready)
                 if let status = client.hostReadStatus { Text(status) }
                 ForEach(client.hosts, id: \.index) { host in
                     Text("Slot \(host.index + 1): \(host.consoleType == 2 ? "Switch 2" : host.consoleType == 1 ? "Switch 1" : "Unconfirmed"), profile \((host.profile ?? 0) + 1)")

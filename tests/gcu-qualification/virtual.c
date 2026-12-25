@@ -259,6 +259,7 @@ int main(int argc, char **argv)
                 break;
             }
             case 'W': printf("writes %u\n", writes); break;
+            case 'U': printf("capture-status %u\n", profiles_switch_pair_capture_status()); break;
             default: abort();
         }
         puts(".");

@@ -7,9 +7,26 @@ public enum HojaConsoleHosts {
     public static let id: UInt8 = 0xB1
     public static let version: UInt8 = 1
     public static let headerOnly: UInt8 = 0xFF
+    public static let captureStatus: UInt8 = 0xFE
 
     public static func request(index: UInt8 = headerOnly) -> Data {
         Data([id, version, index])
+    }
+}
+
+public enum HojaHostCaptureStatus: UInt8, Sendable {
+    case idle = 0, queued, saved, failed, hhlSaveFailed, storageUnavailable
+
+    public static func decode(_ packet: Data) throws -> Self {
+        guard packet.count == 17, packet[0] == HojaConsoleHosts.id,
+              packet[1] == HojaConsoleHosts.version, packet[2] == 0,
+              packet[3] == 0, packet[4] == 0,
+              packet[5] == HojaConsoleHosts.captureStatus,
+              packet[7..<17].allSatisfy({ $0 == 0 }),
+              let status = Self(rawValue: packet[6]) else {
+            throw HojaProtocolError.invalidLength
+        }
+        return status
     }
 }
 

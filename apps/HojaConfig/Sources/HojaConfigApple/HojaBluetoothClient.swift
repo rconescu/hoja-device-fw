@@ -109,6 +109,14 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         try requestHost(HojaConsoleHosts.headerOnly)
     }
 
+    public func readHostCaptureStatus() throws {
+        guard state == .ready else { throw HojaProtocolError.authenticationRequired }
+        guard reader == nil, requestedHostIndex == nil, requestedProfileIndex == nil else {
+            throw HojaProtocolError.invalidState
+        }
+        try requestHost(HojaConsoleHosts.captureStatus)
+    }
+
     private func requestHost(_ index: UInt8) throws {
         requestedHostIndex = index
         do { try send(HojaWrite.webPacket(HojaConsoleHosts.request(index: index))) }
@@ -281,6 +289,14 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                 }
                 if packet.first == HojaConsoleHosts.id,
                    let requestedHostIndex {
+                    if requestedHostIndex == HojaConsoleHosts.captureStatus {
+                        let status = try HojaHostCaptureStatus.decode(packet)
+                        self.requestedHostIndex = nil
+                        hostReadTimer?.invalidate()
+                        hostReadTimer = nil
+                        hostReadStatus = "Pair capture: \(status)"
+                        break
+                    }
                     let info = try HojaConsoleHostInfo.decode(packet, requestedIndex: requestedHostIndex)
                     self.requestedHostIndex = nil
                     hostReadTimer?.invalidate()

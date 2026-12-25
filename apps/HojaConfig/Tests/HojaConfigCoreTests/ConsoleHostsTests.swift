@@ -35,4 +35,16 @@ final class ConsoleHostsTests: XCTestCase {
         leaked[6] = 99
         XCTAssertThrowsError(try HojaConsoleHostInfo.decode(leaked, requestedIndex: 0xFF))
     }
+
+    func testCaptureStatusHasNoPairingSecrets() throws {
+        XCTAssertEqual(HojaConsoleHosts.request(index: HojaConsoleHosts.captureStatus),
+                       Data([0xB1, 1, 0xFE]))
+        var packet = Data([0xB1, 1, 0, 0, 0, 0xFE, 3] + Array(repeating: 0, count: 10))
+        XCTAssertEqual(try HojaHostCaptureStatus.decode(packet), .failed)
+        packet[7] = 9
+        XCTAssertThrowsError(try HojaHostCaptureStatus.decode(packet))
+        packet[7] = 0
+        packet[6] = 6
+        XCTAssertThrowsError(try HojaHostCaptureStatus.decode(packet))
+    }
 }

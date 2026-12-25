@@ -15,10 +15,10 @@ def drive(binary: pathlib.Path, flash: pathlib.Path, commands: str) -> list[str]
     return result.stdout.splitlines()
 
 
-def only_reply(lines: list[str]) -> bytes:
+def only_reply(lines: list[str], requested_index: int = 0xFF) -> bytes:
     replies = [bytes.fromhex(line) for line in lines if line.startswith("b1")]
+    replies = [reply for reply in replies if len(reply) == 17 and reply[5] == requested_index]
     assert len(replies) == 1, replies
-    assert len(replies[0]) == 17
     return replies[0]
 
 
@@ -26,7 +26,10 @@ def check(binary: pathlib.Path) -> None:
     with tempfile.TemporaryDirectory(prefix="gcu-host-capture-") as temp:
         flash = pathlib.Path(temp) / "flash.bin"
         # Cut power after HHL has saved the pair but before the optional ID 5 write.
-        absent = only_reply(drive(binary, flash, "P 2 3\nT\nT\nR b101ff\n"))
+        cut = drive(binary, flash, "P 2 3\nT\nT\nU\nR b101fe\nR b101ff\n")
+        assert "capture-status 1" in cut
+        assert only_reply(cut, 0xFE)[6] == 1
+        absent = only_reply(cut)
         assert absent[2] == 1
         reboot = drive(binary, flash, "C 2 3\nR b101ff\n")
         assert "pair-match 1" in reboot
@@ -35,7 +38,10 @@ def check(binary: pathlib.Path) -> None:
     with tempfile.TemporaryDirectory(prefix="gcu-host-capture-") as temp:
         flash = pathlib.Path(temp) / "flash.bin"
         # A torn ID 5 write must not corrupt the already durable HHL pair.
-        torn = only_reply(drive(binary, flash, "P 2 3\nT\nT\nF 1\nT\nR b101ff\n"))
+        failed = drive(binary, flash, "P 2 3\nT\nT\nF 1\nT\nU\nR b101fe\nR b101ff\n")
+        assert "capture-status 3" in failed
+        assert only_reply(failed, 0xFE)[6] == 3
+        torn = only_reply(failed)
         assert torn[2] == 1
         reboot = drive(binary, flash, "C 2 3\nR b101ff\n")
         assert "pair-match 1" in reboot
@@ -43,14 +49,27 @@ def check(binary: pathlib.Path) -> None:
 
     with tempfile.TemporaryDirectory(prefix="gcu-host-capture-") as temp:
         flash = pathlib.Path(temp) / "flash.bin"
-        saved = only_reply(drive(binary, flash, "P 2 3\nT\nT\nT\nR b10100\n"))
+        complete = drive(binary, flash, "P 2 3\nT\nT\nT\nU\nR b101fe\nR b10100\n")
+        assert "capture-status 2" in complete
+        assert only_reply(complete, 0xFE)[6] == 2
+        saved = only_reply(complete, 0)
         assert saved[:6] == bytes([0xB1, 1, 0, 1, 0xFF, 0])
         assert saved[6:12] == bytes([2] * 6)
         assert saved[12:17] == bytes(5)  # New pairing has no inferred console type or wake.
         assert bytes([3] * 16) not in saved  # Never return the Classic link key.
         reboot = drive(binary, flash, "C 2 3\nR b10100\n")
         assert "pair-match 1" in reboot
-        assert only_reply(reboot) == saved
+        assert only_reply(reboot, 0) == saved
+
+    with tempfile.TemporaryDirectory(prefix="gcu-host-capture-") as temp:
+        flash = pathlib.Path(temp) / "flash.bin"
+        hhl_failed = drive(binary, flash, "P 2 3\nT\nF 1\nT\nT\nT\nU\nR b101fe\nR b101ff\n")
+        assert "capture-status 4" in hhl_failed
+        assert only_reply(hhl_failed, 0xFE)[6] == 4
+        assert only_reply(hhl_failed)[2] == 1
+        reboot = drive(binary, flash, "C 2 3\nR b101ff\n")
+        assert "pair-match 0" in reboot
+        assert only_reply(reboot)[2] == 1
 
     print("PASS deferred host capture, power cut, torn record and reboot")
 
