@@ -74,6 +74,7 @@ class PhysicalBackend:
         topology = self._topology(pair_name)
         if self.topology is None:
             self.topology = topology
+            print(f"Source controller USB topology: bus {topology[0]}, ports {' '.join(map(str, topology[1]))}")
         elif topology != self.topology:
             raise ValueError("The controller changed USB ports")
         return {"pair": pair_name, "rp2040": version, "esp32": radio,

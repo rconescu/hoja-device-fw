@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Source-only, owner-attended RP2040 private top-area restore entry point.
+"""Owner-attended experimental RP2040 private top-area restore entry point.
 
-This is not in the recovery kit or unified installer. ROM reads and writes have
-not been qualified on the GCU-R4K. Keep the installer hosts-v1 gate closed.
+This is separately packaged with pinned utilities, not enabled by the normal
+installer. ROM reads and writes have not been qualified on the GCU-R4K. Keep
+the installer hosts-v1 gate closed until physical restoration is verified.
 """
 
 import argparse

@@ -29,7 +29,14 @@ SOURCES = (
     "gcu-host-record-inspect.py",
     "gcu-picoboot-read.py",
     "gcu-top-restore-plan.py",
+    "gcu-top-restore-experimental.py",
+    "gcu-picotool-top-backend.py",
+    "gcu-top-restore-sequence.py",
 )
+PICOTOOL_SOURCE = LOCAL / "Picotool-Qualification-2.3.1"
+PICOTOOL_MANIFEST_SHA256 = "46fa937622e97e26b6b817ca612d5a3b00ff436f72372bf0d653a5b1106c9487"
+PICOTOOL_FILES = ("bin/picotool", "lib/libusb-1.0.0.dylib", "LICENSE.TXT",
+                  "lib/LICENSE.txt", "README.txt")
 LAUNCHER = """#!/bin/zsh
 set -euo pipefail
 here=${0:A:h}
@@ -94,6 +101,50 @@ cd "$here"
 shasum -a 256 -c SHA256SUMS
 exec "$python" -E -s -B "$here/tools/gcu-top-restore-plan.py" "$@"
 """
+TOP_RESTORE_LAUNCHER = """#!/bin/zsh
+set -euo pipefail
+here=${0:A:h}
+root=${here:h}
+python="$root/GCU-R4K-Recovery/runtime/bin/python3.13"
+if [[ ! -x "$python" ]]; then
+  print -u2 'Bundled recovery Python is missing.'
+  exit 1
+fi
+cd "$here"
+shasum -a 256 -c SHA256SUMS
+picohash=$(awk '$2 == "rom/bin/picotool" {print $1}' SHA256SUMS)
+libhash=$(awk '$2 == "rom/lib/libusb-1.0.0.dylib" {print $1}' SHA256SUMS)
+if [[ ${#picohash} -ne 64 || ${#libhash} -ne 64 ]]; then
+  print -u2 'Verified ROM utility hashes are missing.'
+  exit 1
+fi
+exec "$python" -E -s -B "$here/tools/gcu-top-restore-experimental.py" \\
+  --picotool "$here/rom/bin/picotool" --picotool-sha256 "$picohash" \\
+  --libusb "$here/rom/lib/libusb-1.0.0.dylib" --libusb-sha256 "$libhash" "$@"
+"""
+
+
+def copy_verified_picotool(output):
+    manifest = PICOTOOL_SOURCE / "SHA256SUMS"
+    if (output / "rom").is_symlink() or (output / "rom/bin").is_symlink() or \
+            (output / "rom/lib").is_symlink():
+        raise ValueError("Packaged ROM utility directory must not be a symlink")
+    if PICOTOOL_SOURCE.is_symlink() or manifest.is_symlink() or not manifest.is_file() or \
+            hashlib.sha256(manifest.read_bytes()).hexdigest() != PICOTOOL_MANIFEST_SHA256:
+        raise ValueError("Pinned owner-local picotool manifest changed")
+    entries = [line.split("  ", 1) for line in manifest.read_text().splitlines()]
+    if len(entries) != len(PICOTOOL_FILES) or {name for _, name in entries} != set(PICOTOOL_FILES):
+        raise ValueError("Pinned picotool file list changed")
+    for digest, relative in entries:
+        source = PICOTOOL_SOURCE / relative
+        destination = output / "rom" / relative
+        if source.is_symlink() or not source.is_file() or destination.is_symlink() or \
+                hashlib.sha256(source.read_bytes()).hexdigest() != digest:
+            raise ValueError("Pinned picotool file failed integrity verification")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, destination)
+        if hashlib.sha256(destination.read_bytes()).hexdigest() != digest:
+            raise ValueError("Packaged picotool file failed disk readback")
 
 
 def load_preflight():
@@ -114,6 +165,7 @@ def main():
         raise ValueError("Output must be an existing direct child of GCU-R4K-Local")
     source_paths = ["scripts/" + name for name in SOURCES]
     source_paths.append("scripts/package-gcu-unified-installer.py")
+    source_paths.append("docs/enhancement/private-top-restoration.md")
     dirty = subprocess.check_output(["git", "status", "--porcelain", "--", *source_paths],
                                     cwd=ROOT, text=True)
     if dirty:
@@ -149,14 +201,21 @@ def main():
     restore_plan_launcher = output / "PrivateTopRestorePlan.command"
     restore_plan_launcher.write_text(TOP_RESTORE_PLAN_LAUNCHER)
     restore_plan_launcher.chmod(0o755)
+    restore_launcher = output / "PrivateTopRestoreExperimental.command"
+    restore_launcher.write_text(TOP_RESTORE_LAUNCHER)
+    restore_launcher.chmod(0o755)
+    copy_verified_picotool(output)
+    shutil.copyfile(ROOT / "docs/enhancement/private-top-restoration.md",
+                    output / "PRIVATE-TOP-RESTORE.md")
     (output / "SOURCE-REVISIONS.json").write_text(json.dumps({
         "schema": 1, "device_commit": source_revision, "library_commit": library_revision,
         "recovery_manifest_sha256": manifest["recovery"]["manifest_sha256"],
     }, indent=2) + "\n")
     paths = ["compatibility.json", "Installer.command", "TurboSettings.command", "RGBSettings.command",
              "SequenceSettings.command", "PrivateTopBackup.command", "PrivateTopRestorePlan.command",
+             "PrivateTopRestoreExperimental.command", "PRIVATE-TOP-RESTORE.md",
              "SOURCE-REVISIONS.json"] + \
-            ["tools/" + name for name in SOURCES]
+            ["tools/" + name for name in SOURCES] + ["rom/" + name for name in PICOTOOL_FILES]
     checksums = []
     for relative in paths:
         path = output / relative
