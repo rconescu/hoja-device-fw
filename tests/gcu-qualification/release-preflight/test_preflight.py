@@ -52,6 +52,25 @@ class PreflightTests(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "optional record"):
                 self.verify(pair)
 
+    def test_future_pair_cannot_silently_omit_optional_records(self):
+        pair = copy.deepcopy(self.pair)
+        with self.assertRaisesRegex(ValueError, "optional_records"):
+            PREFLIGHT.require_optional_declarations([pair])
+        pair["optional_records"] = []
+        PREFLIGHT.require_optional_declarations([pair])
+        pair.pop("optional_records")
+        name, identity = next(iter(PREFLIGHT.LEGACY_IMAGES_WITHOUT_OPTIONAL_RECORDS.items()))
+        pair["name"] = name
+        pair["rp2040"]["version"] = identity[0]
+        pair["esp32"]["version"] = identity[1]
+        pair["rp2040"]["image"]["sha256"] = identity[2]
+        for item, digest in zip(pair["esp32"]["segments"], identity[3]):
+            item["image"]["sha256"] = digest
+        PREFLIGHT.require_optional_declarations([pair])
+        pair["rp2040"]["image"]["sha256"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "optional_records"):
+            PREFLIGHT.require_optional_declarations([pair])
+
     def test_bad_digest(self):
         pair = copy.deepcopy(self.pair)
         pair["rp2040"]["image"]["sha256"] = "0" * 64

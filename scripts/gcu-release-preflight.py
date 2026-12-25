@@ -18,6 +18,18 @@ import time
 HEX_SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 ESP_OFFSETS = (0x1000, 0x8000, 0x10000)
 CONFIG_SIZES = (64, 256, 1024, 256, 64, 32, 8, 64, 2048)
+LEGACY_IMAGES_WITHOUT_OPTIONAL_RECORDS = {
+    "installed-1798120004-b005": (
+        1798120004, "0xB005", "ebeaaea5b786ecee15e2716be8bd8d123d44433b9d8e099d487c2edcc687f299",
+        ("d8186d653259a8186810be0f0f0b10ee223340056b68d8c34bd09da3385bacaa",
+         "7f00b6c042a89b15b0cac534f82ed988caf29278ff5700b0c511eb1b5bb7c820",
+         "cc60e2b51cb346a74ec716528953878718b190a28862e9ad157172919550e790")),
+    "original-1752900969-a02c": (
+        1752900969, "0xA02C", "135945175484a5ab6da404d13a5ad7dfed7c6a85b87e7c1d1517fd69940fb76c",
+        ("744fa7e92b2fafa618a065fe99cb7ee0c47b49c96e0e01ded266a60127e5775b",
+         "5295e8c42d6fb5f95e4e8a185932c6191d27cfc5078322475347e40e71af815a",
+         "b9415c4f977a2fc5411f1c6ef321a520107593c974c0130e4449b65da23f73dc")),
+}
 
 
 def require(condition, message):
@@ -132,6 +144,20 @@ def verify_pair(root, pair, uf2_span):
                 "ESP32 image exceeds flash bounds")
 
 
+def require_optional_declarations(pairs):
+    for pair in pairs:
+        if "optional_records" in pair:
+            continue
+        try:
+            identity = (pair["rp2040"]["version"], pair["esp32"]["version"],
+                        pair["rp2040"]["image"]["sha256"],
+                        tuple(item["image"]["sha256"] for item in pair["esp32"]["segments"]))
+            legacy = LEGACY_IMAGES_WITHOUT_OPTIONAL_RECORDS.get(pair["name"])
+        except (KeyError, TypeError):
+            raise ValueError("Every new pair must declare optional_records") from None
+        require(identity == legacy, "Every new pair must declare optional_records")
+
+
 def verify_manifest(root, manifest):
     require(set(manifest) == {"schema", "hardware", "pairs", "recovery", "private_calibration",
                               "private_configuration"}, "Unexpected compatibility manifest fields")
@@ -147,9 +173,7 @@ def verify_manifest(root, manifest):
     module = recovery_module(kit)
     kit_files = module.verify(kit)
     require(isinstance(manifest["pairs"], list) and manifest["pairs"], "No compatible pairs")
-    if any("optional_records" in pair for pair in manifest["pairs"]):
-        require(all("optional_records" in pair for pair in manifest["pairs"]),
-                "Every pair must declare its optional records")
+    require_optional_declarations(manifest["pairs"])
     names = set()
     for pair in manifest["pairs"]:
         require(isinstance(pair.get("name"), str) and pair["name"] not in names,
