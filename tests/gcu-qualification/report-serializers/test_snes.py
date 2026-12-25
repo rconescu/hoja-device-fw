@@ -46,6 +46,9 @@ class ReportSerializerTests(unittest.TestCase):
     def test_gamecube_encoder(self):
         self.check_encoder("gamecube")
 
+    def test_n64_passthrough_encoder(self):
+        self.check_encoder("n64")
+
     def test_switch_packet(self):
         ns = LIB / "external/NS-LIB-HID"
         self.check_encoder("switch", extra_flags=("-Wno-unused-variable", "-Wno-unused-function",

@@ -19,7 +19,9 @@ and face/system button bytes produced by their vendor libraries. The test
 fixtures make no claim about physical transport timing or console acceptance.
 
 Run `python3 -m unittest discover -s tests/gcu-qualification/report-serializers -p 'test_*.py'`.
-Six tests pass. The all-format policy test separately covers every declared
-mode, including pass-through for Wii and N64. Wii and N64 report serialization,
-broader packet fields, and hardware latency remain open. This harness does not
+Seven tests pass. The all-format policy test separately covers every declared
+mode. A seventh production N64 encoder case confirms its ordinary A, Z, Start,
+C-pad and neutral stick report with automation policy disabled; it does not
+exercise a Wii session. Wii report serialization, broader packet fields, and
+hardware latency remain open. This harness does not
 imply physical gameplay qualification.
