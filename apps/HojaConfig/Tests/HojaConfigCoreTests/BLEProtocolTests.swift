@@ -47,6 +47,34 @@ final class BLEProtocolTests: XCTestCase {
         XCTAssertThrowsError(try HojaNotification.decode(Data([0x88]) + Data(repeating: 0, count: 32)))
     }
 
+    func testReadOnlyUpdateInfoAndBatterySnapshot() throws {
+        XCTAssertEqual(HojaWrite.requestUpdateInfo, Data([0x06]))
+        var bytes = Data(repeating: 0, count: 32)
+        bytes[0] = 1
+        bytes[1] = 3
+        bytes[2] = 72
+        let decoded = try HojaUpdateInfo.decode(bytes)
+        XCTAssertTrue(decoded.supported)
+        XCTAssertTrue(decoded.batteryEligible)
+        XCTAssertEqual(decoded.batteryPercent, 72)
+        bytes[2] = 0xFF
+        XCTAssertNil(try HojaUpdateInfo.decode(bytes).batteryPercent)
+        bytes[2] = 101
+        XCTAssertThrowsError(try HojaUpdateInfo.decode(bytes))
+        bytes[2] = 72
+        bytes[1] = 0x80
+        XCTAssertThrowsError(try HojaUpdateInfo.decode(bytes))
+        bytes[1] = 3
+        bytes[0] = 2
+        XCTAssertThrowsError(try HojaUpdateInfo.decode(bytes))
+        bytes[0] = 1
+        var session = HojaSession()
+        _ = try session.begin(savedToken: Data(repeating: 0x42, count: 16))
+        XCTAssertThrowsError(try session.receive(Data([0x88]) + bytes))
+        XCTAssertEqual(try session.receive(Data([0x81, 0])), .ready(newToken: nil))
+        XCTAssertEqual(try session.receive(Data([0x88]) + bytes), .updateInfo(bytes))
+    }
+
     func testRejectedTokenDoesNotGrantAccess() throws {
         var session = HojaSession()
         _ = try session.begin(savedToken: Data(repeating: 9, count: 16))

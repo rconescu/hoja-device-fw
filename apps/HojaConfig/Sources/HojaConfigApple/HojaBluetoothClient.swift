@@ -25,6 +25,9 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     @Published public private(set) var hostReadStatus: String?
     @Published public private(set) var profiles: [HojaProfileInfo] = []
     @Published public private(set) var profileReadStatus: String?
+    @Published public private(set) var linkInfo: HojaLinkInfo?
+    @Published public private(set) var updateInfo: HojaUpdateInfo?
+    @Published public private(set) var diagnosticStatus: String?
     @Published public private(set) var backupStatus: String?
     @Published public private(set) var backupData: Data?
     @Published public private(set) var discovered: [HojaDiscoveredController] = []
@@ -42,6 +45,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     private var hostReadTimer: Timer?
     private var requestedProfileIndex: UInt8?
     private var profileReadTimer: Timer?
+    private var diagnosticTimer: Timer?
     private let tokens = HojaTokenStore()
     private var keepalive: Timer?
     private var scanTimer: Timer?
@@ -96,7 +100,8 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     public func read(_ block: HojaConfigBlock) throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
         guard reader == nil, backupIndex == nil,
-              requestedHostIndex == nil, requestedProfileIndex == nil else {
+              requestedHostIndex == nil, requestedProfileIndex == nil,
+              diagnosticTimer == nil else {
             throw HojaProtocolError.invalidState
         }
         try requestBlock(block)
@@ -107,7 +112,8 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     public func readBackup() throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
         guard reader == nil, backupIndex == nil,
-              requestedHostIndex == nil, requestedProfileIndex == nil else {
+              requestedHostIndex == nil, requestedProfileIndex == nil,
+              diagnosticTimer == nil else {
             throw HojaProtocolError.invalidState
         }
         backupData = nil
@@ -140,7 +146,8 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
 
     public func readHosts() throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
-        guard reader == nil, requestedHostIndex == nil, requestedProfileIndex == nil else {
+        guard reader == nil, requestedHostIndex == nil, requestedProfileIndex == nil,
+              diagnosticTimer == nil else {
             throw HojaProtocolError.invalidState
         }
         hosts = []
@@ -150,7 +157,8 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
 
     public func readHostCaptureStatus() throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
-        guard reader == nil, requestedHostIndex == nil, requestedProfileIndex == nil else {
+        guard reader == nil, requestedHostIndex == nil, requestedProfileIndex == nil,
+              diagnosticTimer == nil else {
             throw HojaProtocolError.invalidState
         }
         try requestHost(HojaConsoleHosts.captureStatus)
@@ -170,12 +178,30 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
 
     public func readProfiles() throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
-        guard reader == nil, requestedHostIndex == nil, requestedProfileIndex == nil else {
+        guard reader == nil, requestedHostIndex == nil, requestedProfileIndex == nil,
+              diagnosticTimer == nil else {
             throw HojaProtocolError.invalidState
         }
         profiles = []
         profileReadStatus = "Reading profiles"
         try requestProfile(0)
+    }
+
+    public func readDiagnostics() throws {
+        guard state == .ready else { throw HojaProtocolError.authenticationRequired }
+        guard reader == nil, backupIndex == nil, requestedHostIndex == nil,
+              requestedProfileIndex == nil, diagnosticTimer == nil else {
+            throw HojaProtocolError.invalidState
+        }
+        updateInfo = nil
+        diagnosticStatus = "Reading battery and updater status"
+        do { try send(HojaWrite.requestUpdateInfo) }
+        catch { diagnosticStatus = "Diagnostics request could not be sent"; throw error }
+        diagnosticTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in
+            guard let self, self.diagnosticTimer != nil else { return }
+            self.diagnosticTimer = nil
+            self.diagnosticStatus = "Diagnostics request timed out"
+        }
     }
 
     private func requestProfile(_ index: UInt8) throws {
@@ -218,6 +244,11 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         requestedProfileIndex = nil
         profileReadTimer?.invalidate()
         profileReadTimer = nil
+        diagnosticTimer?.invalidate()
+        diagnosticTimer = nil
+        linkInfo = nil
+        updateInfo = nil
+        diagnosticStatus = nil
         session.disconnect()
         pairingCode = nil
         pairingProgress = nil
@@ -386,7 +417,17 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
             case .authenticationRejected:
                 tokens.remove(for: peripheral.identifier)
                 fail("Saved configuration token was rejected; reopen pairing mode")
-            case .input, .link, .updateInfo, .updateState: break
+            case .link(let info): linkInfo = info
+            case .updateInfo(let bytes):
+                diagnosticTimer?.invalidate()
+                diagnosticTimer = nil
+                do {
+                    updateInfo = try HojaUpdateInfo.decode(bytes)
+                    diagnosticStatus = "Battery and updater status read"
+                } catch {
+                    diagnosticStatus = "Unsupported update-info format"
+                }
+            case .input, .updateState: break
             }
         } catch { fail("Invalid configuration protocol frame") }
     }

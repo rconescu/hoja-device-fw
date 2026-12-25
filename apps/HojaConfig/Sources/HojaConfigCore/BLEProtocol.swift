@@ -27,6 +27,24 @@ public struct HojaLinkInfo: Equatable, Sendable {
     public let receivePHY: UInt8
 }
 
+// The existing 0x06 request only reads the updater's current capability and
+// battery snapshot. It does not start an update or stage firmware.
+public struct HojaUpdateInfo: Equatable, Sendable {
+    public let supported: Bool
+    public let batteryEligible: Bool
+    public let batteryPercent: UInt8?
+
+    public static func decode(_ bytes: Data) throws -> Self {
+        guard bytes.count == 32, bytes[0] == 1, bytes[1] & ~UInt8(0x03) == 0,
+              bytes[3] == 0, bytes[2] <= 100 || bytes[2] == 0xFF else {
+            throw HojaProtocolError.invalidLength
+        }
+        return Self(supported: bytes[1] & 1 != 0,
+                    batteryEligible: bytes[1] & 2 != 0,
+                    batteryPercent: bytes[2] == 0xFF ? nil : bytes[2])
+    }
+}
+
 public enum HojaNotification: Equatable, Sendable {
     case authentication(allowed: Bool)
     case pairingCode(String)
@@ -93,6 +111,7 @@ public enum HojaWrite {
     public static let requestPairing = Data([0x02])
     public static let close = Data([0x04])
     public static let keepAlive = Data([0x05])
+    public static let requestUpdateInfo = Data([0x06])
 
     public static func webPacket(_ packet: Data) throws -> Data {
         guard !packet.isEmpty, packet.count <= HojaBLE.maxWebPacket else {

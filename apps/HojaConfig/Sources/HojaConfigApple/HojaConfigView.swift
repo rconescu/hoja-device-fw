@@ -80,6 +80,26 @@ public struct HojaConfigView: View {
                     Text("Slot \(host.index + 1): \(host.consoleType == 2 ? "Switch 2" : host.consoleType == 1 ? "Switch 1" : "Unconfirmed"), profile \((host.profile ?? 0) + 1)")
                 }
             }
+            Section("Live diagnostics") {
+                Button("Read battery and updater status") {
+                    do { try client.readDiagnostics(); readError = nil }
+                    catch { readError = "Diagnostics request could not be sent" }
+                }.disabled(client.state != .ready)
+                if let status = client.diagnosticStatus { Text(status) }
+                if let info = client.updateInfo {
+                    if let percent = info.batteryPercent {
+                        Text("Controller battery: \(percent)%")
+                    } else {
+                        Text("Controller battery: unavailable")
+                    }
+                    Text("Firmware updater: \(info.supported ? "available" : "unavailable")")
+                    Text("Updater battery gate: \(info.batteryEligible ? "ready" : "not ready")")
+                }
+                if let link = client.linkInfo {
+                    Text("Configuration BLE interval: \(Double(link.intervalUnits) * 1.25) ms")
+                    Text("Configuration BLE latency: \(link.latency), MTU: \(link.mtu)")
+                }
+            }
             Section("Profiles") {
                 Button("Read profiles") {
                     do { try client.readProfiles(); readError = nil }
