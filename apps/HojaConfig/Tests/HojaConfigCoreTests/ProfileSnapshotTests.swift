@@ -59,4 +59,62 @@ final class ProfileSnapshotTests: XCTestCase {
         XCTAssertThrowsError(try HojaPrivateProfilesBackup.decode(corrupt))
         XCTAssertThrowsError(try HojaPrivateProfilesBackup.decode(archive.dropLast()))
     }
+
+    func testEightRecordTransactionRejectsChangedSecondPass() throws {
+        let pair = HojaFirmwarePair(rp2040: 1798120004, esp32: 0xB005)
+        var blocks = Dictionary(uniqueKeysWithValues: HojaConfigBlock.allCases.map {
+            ($0, Data(repeating: $0.rawValue, count: $0.byteCount))
+        })
+        blocks[.gamepad]!.replaceSubrange(2..<8, with: Data([2, 3, 4, 5, 6, 7]))
+        let bound = try HojaBoundConfigurationBackup(firmware: pair, blocks: blocks)
+        let records = (0..<4).map { Data(repeating: UInt8($0), count: 65) }
+
+        func reply(_ request: Data, content: Data) -> Data {
+            var crc: UInt32 = 0xFFFFFFFF
+            for byte in content {
+                crc ^= UInt32(byte)
+                for _ in 0..<8 {
+                    crc = (crc >> 1) ^ (crc & 1 == 0 ? 0 : 0xEDB88320)
+                }
+            }
+            let sum = ~crc
+            let crcBytes = (0..<4).map { UInt8(truncatingIfNeeded: sum >> ($0 * 8)) }
+            let part = request[3]
+            if part == 0xFF {
+                return Data([0xB6, 1, request[2], part, 0,
+                             UInt8(content.count), 0] + crcBytes)
+            }
+            let start = Int(part) * 32
+            let end = min(start + 32, content.count)
+            return Data([0xB6, 1, request[2], part, 0, UInt8(end - start)] + crcBytes)
+                + content[start..<end]
+        }
+
+        var transaction = try HojaProfileSnapshotTransaction(boundSettings: bound)
+        var archive: Data?
+        var count = 0
+        while let request = transaction.request {
+            XCTAssertEqual(request.prefix(2), Data([0xB6, 1]))
+            archive = try transaction.accept(reply(request, content: records[Int(request[2])]))
+            count += 1
+            XCTAssertLessThanOrEqual(count, 32)
+        }
+        XCTAssertEqual(count, 32)
+        XCTAssertEqual(try HojaPrivateProfilesBackup.decode(XCTUnwrap(archive)).records, records)
+        XCTAssertThrowsError(try transaction.accept(Data()))
+
+        var changed = try HojaProfileSnapshotTransaction(boundSettings: bound)
+        count = 0
+        while let request = changed.request {
+            var record = records[Int(request[2])]
+            if count >= 16 && request[2] == 2 { record[0] ^= 1 }
+            if count == 27 {
+                XCTAssertThrowsError(try changed.accept(reply(request, content: record)))
+                break
+            }
+            _ = try changed.accept(reply(request, content: record))
+            count += 1
+        }
+        XCTAssertEqual(count, 27)
+    }
 }

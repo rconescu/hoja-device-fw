@@ -145,3 +145,47 @@ public struct HojaPrivateProfilesBackup: Equatable, Sendable {
                         deviceMAC: Data(data[15..<21]), records: records)
     }
 }
+
+// Owns the eight-record, two-pass read. The second pass is compared as it
+// arrives, so the client never publishes a mixture of old and new profiles.
+public struct HojaProfileSnapshotTransaction {
+    private let boundSettings: HojaBoundConfigurationBackup
+    private var reader: HojaProfileSnapshotReader
+    private var first: [Data] = []
+    private var pass = 0
+    private var index = 0
+    private var complete = false
+
+    public init(boundSettings: HojaBoundConfigurationBackup) throws {
+        self.boundSettings = boundSettings
+        reader = try HojaProfileSnapshotReader(profile: 0)
+    }
+
+    public var request: Data? { complete ? nil : reader.request }
+    public var progress: String { "Reading saved profiles (pass \(pass + 1) of 2)" }
+
+    public mutating func accept(_ packet: Data) throws -> Data? {
+        guard !complete else { throw HojaProtocolError.invalidState }
+        guard let record = try reader.accept(packet) else { return nil }
+        if pass == 0 {
+            first.append(record)
+        } else {
+            guard first[index] == record else { throw HojaProtocolError.invalidState }
+        }
+        if index + 1 == HojaProfiles.count {
+            if pass == 0 {
+                pass = 1
+                index = 0
+            } else {
+                complete = true
+                return try HojaPrivateProfilesBackup(
+                    firmware: boundSettings.firmware,
+                    deviceMAC: boundSettings.deviceMAC, records: first).encode()
+            }
+        } else {
+            index += 1
+        }
+        reader = try HojaProfileSnapshotReader(profile: UInt8(index))
+        return nil
+    }
+}
