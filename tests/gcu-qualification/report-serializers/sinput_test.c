@@ -10,6 +10,12 @@
 #include "input/turbo.h"
 #include "input/mapper.h"
 #include "sinput_lib.h"
+#include "devices/battery.h"
+#include "devices/fuelgauge.h"
+#include "input/imu.h"
+#include "hoja.h"
+
+extern bool _core_sinput_get_generated_report(core_report_s *out);
 
 static mapper_input_s mapped;
 
@@ -20,6 +26,27 @@ int mapper_joystick_concat(int center, int neg, int pos)
     (void)neg;
     (void)pos;
     return center;
+}
+const char *battery_driver_part_code(void) { return NULL; }
+const char *fuelgauge_driver_part_code(void) { return NULL; }
+void battery_get_status(battery_status_s *out) { *out = (battery_status_s){0}; }
+void fuelgauge_get_status(fuelgauge_status_s *out) { *out = (fuelgauge_status_s){0}; }
+void imu_access_safe(imu_data_s *out) { *out = (imu_data_s){0}; }
+bool cb_hoja_read_touchpads(touchpad_data_s *left, touchpad_data_s *right)
+{
+    (void)left;
+    (void)right;
+    return false;
+}
+uint64_t sys_hal_now_us(void) { return 0; }
+
+static core_report_s packet(void)
+{
+    core_report_s report = {0};
+    assert(_core_sinput_get_generated_report(&report));
+    assert(report.reportformat == CORE_REPORTFORMAT_SINPUT && report.size == 64);
+    assert(report.data[0] == SINPUT_INPUT_ID_INPUT);
+    return report;
 }
 
 static sinput_input_s serialize(void)
@@ -53,6 +80,8 @@ int main(void)
     sinput_input_s report = serialize();
     assert(!report.buttons.south && report.buttons.east &&
            !report.buttons.west && !report.buttons.north && report.buttons.start);
+    core_report_s wire = packet();
+    assert(wire.data[3] == 0x02 && wire.data[5] == 0x01);
 
     turbo_profile_s turbo = {.face_mask = 1, .period_ms = 100, .duty_percent = 50};
     turbo_state_s turbo_state;
@@ -63,11 +92,15 @@ int main(void)
     turbo_apply(&turbo_state, &turbo, 1, true, 1000, &mapped);
     report = serialize();
     assert(report.buttons.south && report.buttons.start);
+    wire = packet();
+    assert(wire.data[3] == 0x01 && wire.data[5] == 0x01);
     physical(1);
     turbo_apply(&turbo_state, &turbo, 1, true, 51000, &mapped);
     report = serialize();
     assert(!report.buttons.south && report.buttons.start);
+    wire = packet();
+    assert(wire.data[3] == 0x00 && wire.data[5] == 0x01);
 
-    puts("PASS production SInput adapter face output");
+    puts("PASS production SInput HID packet face output");
     return 0;
 }

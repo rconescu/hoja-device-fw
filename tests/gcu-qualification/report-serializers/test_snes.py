@@ -12,7 +12,7 @@ LIB = ROOT / "library/HOJA-LIB-RP2040"
 
 
 class ReportSerializerTests(unittest.TestCase):
-    def check_encoder(self, name, *, extra_flags=()):
+    def check_encoder(self, name, *, extra_flags=(), extra_sources=()):
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary) / f"{name}-serializer"
             command = [
@@ -29,7 +29,9 @@ class ReportSerializerTests(unittest.TestCase):
                 str(LIB / "src/input/face_automation_policy.c"),
                 str(LIB / "src/input/face_sequence.c"),
                 str(LIB / "src/input/turbo.c"),
+                *extra_sources,
                 str(Path(__file__).with_name(f"{name}_test.c")),
+                "-lm",
                 "-o", str(output),
             ]
             built = subprocess.run(command, capture_output=True, text=True)
@@ -44,11 +46,22 @@ class ReportSerializerTests(unittest.TestCase):
     def test_gamecube_encoder(self):
         self.check_encoder("gamecube")
 
-    def test_switch_input_adapter(self):
-        self.check_encoder("switch")
+    def test_switch_packet(self):
+        ns = LIB / "external/NS-LIB-HID"
+        self.check_encoder("switch", extra_flags=("-Wno-unused-variable", "-Wno-unused-function",
+                                                  "-Wno-sign-compare"),
+                           extra_sources=tuple(str(ns / file) for file in (
+            "ns_lib.c", "ns_lib_config.c", "ns_lib_analog.c", "ns_lib_haptics.c",
+            "ns_lib_motion.c", "ns_lib_spi.c", "ns_lib_protocol.c", "ns_lib_hid.c",
+        )))
 
-    def test_sinput_adapter(self):
-        self.check_encoder("sinput")
+    def test_sinput_packet(self):
+        sinput = LIB / "external/SINPUT-LIB-HID"
+        self.check_encoder("sinput", extra_sources=(
+            str(sinput / "sinput_lib.c"),
+            str(sinput / "sinput_lib_protocol.c"),
+            str(sinput / "sinput_lib_config.c"),
+        ))
 
     def test_xinput_encoder(self):
         sdk = Path(os.environ.get("PICO_SDK_PATH", ROOT / ".git/research/pico-sdk-2.2.0"))
