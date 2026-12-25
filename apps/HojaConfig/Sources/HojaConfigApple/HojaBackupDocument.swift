@@ -10,7 +10,7 @@ struct HojaBackupDocument: FileDocument {
     var contents: Data
 
     init(contents: Data) throws {
-        _ = try HojaConfigurationBackup.decode(contents)
+        _ = try HojaBoundConfigurationBackup.decode(contents)
         self.contents = contents
     }
 
@@ -18,7 +18,7 @@ struct HojaBackupDocument: FileDocument {
         guard let data = configuration.file.regularFileContents else {
             throw CocoaError(.fileReadCorruptFile)
         }
-        _ = try HojaConfigurationBackup.decode(data)
+        _ = try HojaBoundConfigurationBackup.decode(data)
         contents = data
     }
 

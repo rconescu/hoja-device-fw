@@ -1,5 +1,6 @@
 import HojaConfigCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 private struct HojaSequenceDraftStep: Identifiable {
     let id = UUID()
@@ -15,6 +16,11 @@ public struct HojaConfigView: View {
     @State private var readError: String?
     @State private var backupDocument: HojaBackupDocument?
     @State private var exportingBackup = false
+    @State private var exportedBackup: Data?
+    @State private var importingRestore = false
+    @State private var importedRestore: Data?
+    @State private var restoreSummary: String?
+    @State private var confirmingRestore = false
     @State private var rgbBackupDocument: HojaRGBBackupDocument?
     @State private var exportingRGBBackup = false
     @State private var exportedRGBBackup: Data?
@@ -112,11 +118,11 @@ public struct HojaConfigView: View {
                 }
             }
             Section("Private backup") {
-                Text("Backs up the nine active HHL blocks only. Contains private calibration and pairing data; saved profiles and recovery records need separate backups.")
+                Text("Read both firmware versions first. The app reads the nine active HHL blocks twice and binds the private backup to this controller's MAC and firmware pair. Saved profiles and recovery records need separate backups.")
                 Button("Read active HHL blocks") {
                     do { try client.readBackup(); readError = nil }
                     catch { readError = "Backup read could not start" }
-                }.disabled(client.state != .ready)
+                }.disabled(client.state != .ready || client.firmwarePair == nil)
                 if let status = client.backupStatus { Text(status) }
                 Button("Save private active-settings backup") {
                     guard let data = client.backupData else { return }
@@ -125,6 +131,16 @@ public struct HojaConfigView: View {
                         exportingBackup = true
                     } catch { readError = "Backup integrity check failed" }
                 }.disabled(client.backupData == nil)
+                Button("Choose a bound settings backup to restore") {
+                    importingRestore = true
+                }.disabled(client.backupData == nil ||
+                           exportedBackup != client.backupData)
+                if let summary = restoreSummary { Text(summary) }
+                Button("Restore changed active settings") { confirmingRestore = true }
+                    .disabled(client.state != .ready || importedRestore == nil ||
+                              exportedBackup == nil || exportedBackup != client.backupData)
+                if let status = client.restoreStatus { Text(status) }
+                Text("A restore writes only changed HHL blocks, checks them before saving, then reads all nine blocks twice. Keep the exported current backup. A failed or interrupted restore needs current-settings inspection before another write.")
             }
             Section("Saved consoles") {
                 Button("Read host metadata") {
@@ -370,8 +386,40 @@ public struct HojaConfigView: View {
         }
         .frame(minWidth: 360, minHeight: 280)
         .fileExporter(isPresented: $exportingBackup, document: backupDocument,
-                      contentType: .data, defaultFilename: "gcu-private-settings.hjbk") { result in
-            if case .failure = result { readError = "Backup was not saved" }
+                      contentType: .data, defaultFilename: "gcu-private-settings.hjb2") { result in
+            switch result {
+            case .success: exportedBackup = backupDocument?.contents
+            case .failure: readError = "Backup was not saved"
+            }
+        }
+        .fileImporter(isPresented: $importingRestore, allowedContentTypes: [.data],
+                      allowsMultipleSelection: false) { result in
+            do {
+                guard let url = try result.get().first else {
+                    throw HojaProtocolError.invalidState
+                }
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                guard try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ==
+                        HojaBoundConfigurationBackup.archiveLength else {
+                    throw HojaProtocolError.invalidLength
+                }
+                let data = try Data(contentsOf: url)
+                guard let current = client.backupData else {
+                    throw HojaProtocolError.invalidState
+                }
+                let plan = try HojaConfigurationRestore(targetArchive: data,
+                                                        currentArchive: current)
+                importedRestore = data
+                restoreSummary = plan.changedBlocks.isEmpty ?
+                    "Imported backup already matches; no write is needed" :
+                    "Imported backup matches this controller and firmware. Changed blocks: \(plan.changedBlocks.map { String(describing: $0) }.joined(separator: ", "))"
+                readError = nil
+            } catch {
+                importedRestore = nil
+                restoreSummary = nil
+                readError = "Backup could not be opened or does not match this controller and firmware"
+            }
         }
         .fileExporter(isPresented: $exportingRGBBackup, document: rgbBackupDocument,
                       contentType: .data, defaultFilename: "gcu-private-rgb.gcrb") { result in
@@ -458,6 +506,19 @@ public struct HojaConfigView: View {
         } message: {
             Text("This saves only the selected host slot. Pairing keys, confirmed console type, wake strategy and profile stay unchanged. The choice takes effect on the next connection.")
         }
+        .confirmationDialog("Restore active HHL settings?",
+                            isPresented: $confirmingRestore) {
+            Button("Write, save and verify changed blocks") {
+                guard let target = importedRestore, let current = exportedBackup else { return }
+                do {
+                    try client.restoreActiveSettings(targetArchive: target,
+                                                     exportedCurrentBackup: current)
+                    readError = nil
+                } catch { readError = "Restore could not start; read and export current settings again" }
+            }
+        } message: {
+            Text("This can change calibration, mappings and saved pairing settings. Use only a backup from this controller and firmware. The app checks staged blocks before SAVE_ALL and verifies the result twice. Keep the current private backup for recovery.")
+        }
         .confirmationDialog("Activate profile \(selectedProfile + 1)?",
                             isPresented: $confirmingProfileSwitch) {
             Button("Switch and verify profile") {
@@ -489,6 +550,13 @@ public struct HojaConfigView: View {
             if exportedFaceSequenceBackup != current {
                 exportedFaceSequenceBackup = nil
                 loadedSequenceProfile = nil
+            }
+        }
+        .onChange(of: client.backupData) { _, current in
+            if exportedBackup != current {
+                exportedBackup = nil
+                importedRestore = nil
+                restoreSummary = nil
             }
         }
         .onChange(of: client.hostSelected) { _, selected in
