@@ -3,6 +3,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if defined(HOJA_GCU_R4K_HOST_PROFILE) && HOJA_GCU_R4K_HOST_PROFILE
+#include <pthread.h>
+#endif
 
 #include "hardware/flash.h"
 #include "hoja.h"
@@ -29,6 +32,20 @@ static uint16_t left_trigger, right_trigger;
 static uint16_t sticks[4] = {2048, 2048, 2048, 2048};
 static uint64_t simulated_time;
 static bool imu_read_fails;
+
+#if defined(HOJA_GCU_R4K_HOST_PROFILE) && HOJA_GCU_R4K_HOST_PROFILE
+static void *profile_queue_stress(void *unused)
+{
+    (void)unused;
+    for (unsigned i = 0; i < 20000; ++i)
+    {
+        profiles_queue_host_profile((uint8_t)(i % PROFILES_COUNT));
+        if ((i & 3u) == 0)
+            profiles_cancel_host_profile();
+    }
+    return NULL;
+}
+#endif
 
 static deviceInfoStatic_s device = {
     .name = "GCU 1", .maker = "HHL", .fw_version = 1798031577,
@@ -274,8 +291,23 @@ int main(int argc, char **argv)
             case 'U': printf("capture-status %u\n", profiles_switch_pair_capture_status()); break;
 #if defined(HOJA_GCU_R4K_HOST_PROFILE) && HOJA_GCU_R4K_HOST_PROFILE
             case 'Q': profiles_queue_host_profile((uint8_t)atoi(line + 2)); break;
+            case 'D': profiles_queue_manual_profile(); break;
             case 'X': profiles_cancel_host_profile(); break;
             case 'V': printf("active-profile %u\n", profiles_active_index()); break;
+            case 'M': live_settings.rgb_configuration_block[RGB_CFB_SIZE - 1u] ^= 1u; break;
+            case 'Z':
+            {
+                pthread_t worker;
+                assert(pthread_create(&worker, NULL, profile_queue_stress, NULL) == 0);
+                for (unsigned i = 0; i < 20000; ++i)
+                    profiles_task((time += PROFILES_TASK_INTERVAL_US));
+                assert(pthread_join(worker, NULL) == 0);
+                profiles_cancel_host_profile();
+                for (unsigned i = 0; i < 4; ++i)
+                    profiles_task((time += PROFILES_TASK_INTERVAL_US));
+                printf("profile-stress %u\n", profiles_active_index());
+                break;
+            }
 #endif
             default: abort();
         }

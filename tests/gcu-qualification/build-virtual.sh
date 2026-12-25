@@ -7,6 +7,11 @@ trap 'rm -rf "$build"' EXIT
 lib=library/HOJA-LIB-RP2040
 extra_flags=
 extra_sources=
+sanitizer=${GCU_VIRTUAL_SANITIZER:-address,undefined}
+case "$sanitizer" in
+  address,undefined|thread) ;;
+  *) echo 'Unsupported virtual-controller sanitizer' >&2; exit 2 ;;
+esac
 if [ "${GCU_VIRTUAL_TURBO:-0}" = 1 ]; then
   extra_flags=-DHOJA_GCU_R4K_TURBO=1
   extra_sources="$lib/src/input/turbo.c $lib/src/input/turbo_runtime.c $lib/src/input/turbo_config.c"
@@ -33,7 +38,7 @@ cat > "$build/hardware/flash.h" <<'STUB'
 extern uint8_t virtual_flash[PICO_FLASH_SIZE_BYTES];
 #define XIP_BASE ((uintptr_t)virtual_flash)
 STUB
-clang -std=gnu11 -g -O1 -fsanitize=address,undefined -ffunction-sections -fdata-sections \
+clang -std=gnu11 -g -O1 -fsanitize="$sanitizer" -ffunction-sections -fdata-sections \
   -DHOJA_BOOTLOADER=1 -DHOJA_BOOT_FLASH_SIZE_BYTES=1048576 -DHOJA_BOOT_RADIO_SIZE=0 \
   -DHOJA_BOOT_SIZE=0x8000 -DHOJA_BOOT_TOP_SIZE=0x10000 -DHOJA_BOOT_STAGE_HEADER_SIZE=0x1000 \
   -DHOJA_GCU_R4K_HOST_CAPTURE=1 -DHOJA_GCU_R4K_HOST_CONFIG=1 \
