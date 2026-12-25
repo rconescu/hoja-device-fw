@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+"""Read-only GCU-R4K pair, backup and recovery preflight.
+
+This is the verifier foundation for a unified installer. It has no flash/write
+command and does not change controller configuration or pairing.
+"""
+
+import argparse
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+import re
+import sys
+
+
+HEX_SHA256 = re.compile(r"[0-9a-f]{64}\Z")
+ESP_OFFSETS = (0x1000, 0x8000, 0x10000)
+CONFIG_SIZES = (64, 256, 1024, 256, 64, 32, 8, 64, 2048)
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def safe_path(root, relative):
+    require(isinstance(relative, str) and relative and not Path(relative).is_absolute(),
+            "Expected a relative package path")
+    parts = Path(relative).parts
+    require(".." not in parts and "." not in parts, "Package path escapes its root")
+    path = root
+    for part in parts:
+        path = path / part
+        require(not path.is_symlink(), f"Symlink in package path: {relative}")
+    require(path.resolve().is_relative_to(root.resolve()), "Package path escapes its root")
+    return path
+
+
+def verified_file(root, description):
+    require(set(description) == {"path", "sha256"}, "Invalid artifact description")
+    digest = description["sha256"]
+    require(isinstance(digest, str) and HEX_SHA256.fullmatch(digest), "Invalid SHA-256 digest")
+    path = safe_path(root, description["path"])
+    require(path.is_file(), f"Missing artifact: {description['path']}")
+    checksum = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(65536), b""):
+            checksum.update(chunk)
+    actual = checksum.hexdigest()
+    require(actual == digest, f"Artifact integrity failed: {description['path']}")
+    return path
+
+
+def recovery_module(kit):
+    path = kit / "tools/recover.py"
+    require(path.is_file() and not path.is_symlink(), "Recovery verifier is missing")
+    spec = importlib.util.spec_from_file_location("gcu_kit_recover", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def verify_private_calibration(root, entry):
+    directory = safe_path(root, entry["directory"])
+    verified_file(root, {"path": entry["directory"] + "/SHA256SUMS",
+                         "sha256": entry["manifest_sha256"]})
+    expected = {"analog.bin": 1024, "trigger.bin": 64, "imu.bin": 32}
+    seen = set()
+    for line in (directory / "SHA256SUMS").read_text().splitlines():
+        parts = line.split("  ", 1)
+        require(len(parts) == 2 and parts[1] in expected and parts[1] not in seen,
+                "Invalid private calibration manifest")
+        file = verified_file(root, {"path": entry["directory"] + "/" + parts[1],
+                                    "sha256": parts[0]})
+        require(file.stat().st_size == expected[parts[1]], "Invalid calibration block size")
+        seen.add(parts[1])
+    require(seen == set(expected), "Private calibration manifest is incomplete")
+
+
+def verify_current_snapshot(root, entry):
+    path = verified_file(root, {"path": entry["directory"] + "/manifest.json",
+                                "sha256": entry["manifest_sha256"]})
+    snapshot = json.loads(path.read_text())
+    require(snapshot.get("schema") == 1 and snapshot.get("sizes") == list(CONFIG_SIZES) and
+            type(snapshot.get("rp2040")) is int and type(snapshot.get("esp32")) is int,
+            "Unexpected private configuration snapshot")
+    require(isinstance(snapshot.get("sha256"), list) and len(snapshot["sha256"]) == 9,
+            "Incomplete private configuration snapshot")
+    for index, expected_size in enumerate(CONFIG_SIZES):
+        block = verified_file(root, {"path": entry["directory"] + f"/block-{index}.bin",
+                                     "sha256": snapshot["sha256"][index]})
+        require(block.stat().st_size == expected_size, "Invalid private configuration block size")
+
+
+def verify_pair(root, pair, uf2_span):
+    require(set(pair) == {"name", "rp2040", "esp32"}, "Invalid pair description")
+    rp = pair["rp2040"]
+    radio = pair["esp32"]
+    require(set(rp) == {"version", "image"} and type(rp["version"]) is int and
+            rp["version"] > 0, "Invalid RP2040 identity")
+    require(set(radio) == {"version", "segments"} and
+            isinstance(radio["version"], str) and
+            re.fullmatch(r"0x[0-9A-F]{4}", radio["version"]), "Invalid ESP32 identity")
+    uf2 = verified_file(root, rp["image"])
+    first, last = uf2_span(uf2)
+    require(first == 0x10000000 and last <= 0x100EF000, "UF2 exceeds GCU-R4K application range")
+    require(len(radio["segments"]) == len(ESP_OFFSETS), "Incomplete ESP32 image set")
+    for index, (segment, offset) in enumerate(zip(radio["segments"], ESP_OFFSETS)):
+        require(set(segment) == {"offset", "image"} and segment["offset"] == offset,
+                "Unexpected ESP32 flash offset")
+        image = verified_file(root, segment["image"])
+        limit = ESP_OFFSETS[index + 1] if index + 1 < len(ESP_OFFSETS) else 0x800000
+        require(0 < image.stat().st_size <= limit - offset,
+                "ESP32 image exceeds flash bounds")
+
+
+def verify_manifest(root, manifest):
+    require(set(manifest) == {"schema", "hardware", "pairs", "recovery", "private_calibration",
+                              "private_configuration"}, "Unexpected compatibility manifest fields")
+    require(manifest["schema"] == 1 and manifest["hardware"] == "GCU-R4K",
+            "Unsupported compatibility manifest")
+    recovery = manifest["recovery"]
+    require(set(recovery) == {"directory", "manifest_sha256"}, "Invalid recovery reference")
+    kit = safe_path(root, recovery["directory"])
+    verified_file(root, {"path": recovery["directory"] + "/SHA256SUMS",
+                         "sha256": recovery["manifest_sha256"]})
+    module = recovery_module(kit)
+    kit_files = module.verify(kit)
+    require(isinstance(manifest["pairs"], list) and manifest["pairs"], "No compatible pairs")
+    names = set()
+    for pair in manifest["pairs"]:
+        require(isinstance(pair.get("name"), str) and pair["name"] not in names,
+                "Invalid or duplicate pair name")
+        names.add(pair["name"])
+        verify_pair(root, pair, module.uf2_span)
+    verify_private_calibration(root, manifest["private_calibration"])
+    verify_current_snapshot(root, manifest["private_configuration"])
+    return kit_files
+
+
+def device_readonly(root, manifest, pair_name):
+    pair = next((p for p in manifest["pairs"] if p["name"] == pair_name), None)
+    require(pair is not None, "Unknown pair")
+    kit = safe_path(root, manifest["recovery"]["directory"])
+    sys.path.insert(0, str(kit / "tools"))
+    from calibration import READ_CONFIG, READ_STATIC, StockUSB, read_block
+    with StockUSB(("GCU 1",)) as pad:
+        identity = read_block(pad, READ_STATIC, 0, 802)
+        version = int.from_bytes(identity[704:708], "little")
+        radio = int.from_bytes(read_block(pad, READ_STATIC, 6, 63)[25:27], "little")
+        require(identity[:16].split(b"\0", 1)[0] == b"GCU 1" and
+                version == pair["rp2040"]["version"] and
+                radio == int(pair["esp32"]["version"], 16),
+                "Attached controller firmware does not match the selected pair")
+        first = [read_block(pad, READ_CONFIG, i, size) for i, size in enumerate(CONFIG_SIZES)]
+        second = [read_block(pad, READ_CONFIG, i, size) for i, size in enumerate(CONFIG_SIZES)]
+        require(first == second, "Configuration changed during read-only preflight")
+    print(f"Read-only device check: GCU 1, RP2040 {version}, ESP32 0x{radio:04X}; "
+          "nine active configuration blocks read consistently. No device write requested.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--package-root", type=Path, required=True)
+    parser.add_argument("--manifest", type=Path, required=True)
+    parser.add_argument("--device-readonly", metavar="PAIR_NAME")
+    args = parser.parse_args()
+    root = args.package_root.resolve()
+    require(root.is_dir() and not args.package_root.is_symlink(), "Package root is missing")
+    require(args.manifest.is_file() and not args.manifest.is_symlink(), "Manifest is missing")
+    manifest = json.loads(args.manifest.read_text())
+    count = verify_manifest(root, manifest)
+    print(f"Verified {len(manifest['pairs'])} compatible firmware pairs, {count} recovery files, "
+          "private calibration and nine active configuration blocks. No flash operation exists here.")
+    if args.device_readonly:
+        device_readonly(root, manifest, args.device_readonly)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        sys.exit(f"Preflight stopped: {error}")

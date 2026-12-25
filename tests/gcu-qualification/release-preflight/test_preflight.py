@@ -1,0 +1,81 @@
+"""Failure cases for the read-only compatibility manifest verifier."""
+
+import copy
+import hashlib
+import importlib.util
+from pathlib import Path
+import tempfile
+import unittest
+
+
+SOURCE = Path(__file__).resolve().parents[3] / "scripts/gcu-release-preflight.py"
+SPEC = importlib.util.spec_from_file_location("gcu_release_preflight", SOURCE)
+PREFLIGHT = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(PREFLIGHT)
+
+
+class PreflightTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.images = []
+        for name in ("controller.uf2", "boot.bin", "partition.bin", "application.bin"):
+            path = self.root / name
+            path.write_bytes(name.encode())
+            self.images.append({"path": name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
+        self.pair = {
+            "name": "fixture",
+            "rp2040": {"version": 123, "image": self.images[0]},
+            "esp32": {"version": "0xB005", "segments": [
+                {"offset": offset, "image": image}
+                for offset, image in zip(PREFLIGHT.ESP_OFFSETS, self.images[1:])
+            ]},
+        }
+
+    def verify(self, pair):
+        PREFLIGHT.verify_pair(self.root, pair, lambda _: (0x10000000, 0x10000100))
+
+    def test_valid_pair(self):
+        self.verify(self.pair)
+
+    def test_bad_digest(self):
+        pair = copy.deepcopy(self.pair)
+        pair["rp2040"]["image"]["sha256"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "integrity"):
+            self.verify(pair)
+
+    def test_bad_flash_offset(self):
+        pair = copy.deepcopy(self.pair)
+        pair["esp32"]["segments"][1]["offset"] = 0x9000
+        with self.assertRaisesRegex(ValueError, "offset"):
+            self.verify(pair)
+
+    def test_unsafe_path_and_symlink(self):
+        with self.assertRaises(ValueError):
+            PREFLIGHT.safe_path(self.root, "../outside")
+        (self.root / "link.uf2").symlink_to(self.root / "controller.uf2")
+        with self.assertRaisesRegex(ValueError, "Symlink"):
+            PREFLIGHT.verified_file(self.root, {
+                "path": "link.uf2", "sha256": self.images[0]["sha256"]})
+
+    def test_mismatched_version_and_span(self):
+        pair = copy.deepcopy(self.pair)
+        pair["esp32"]["version"] = "unknown"
+        with self.assertRaisesRegex(ValueError, "identity"):
+            self.verify(pair)
+        with self.assertRaisesRegex(ValueError, "application range"):
+            PREFLIGHT.verify_pair(self.root, self.pair,
+                                  lambda _: (0x10000000, 0x10100000))
+
+    def test_overlapping_radio_image(self):
+        (self.root / "boot.bin").write_bytes(b"x" * 0x7001)
+        pair = copy.deepcopy(self.pair)
+        pair["esp32"]["segments"][0]["image"]["sha256"] = hashlib.sha256(
+            (self.root / "boot.bin").read_bytes()).hexdigest()
+        with self.assertRaisesRegex(ValueError, "flash bounds"):
+            self.verify(pair)
+
+
+if __name__ == "__main__":
+    unittest.main()

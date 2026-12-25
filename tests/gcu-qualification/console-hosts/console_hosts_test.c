@@ -1,0 +1,128 @@
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
+#include <assert.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "hal/record_hal.h"
+#include "utilities/console_hosts.h"
+
+static uint8_t stored[RECORD_HAL_PAYLOAD_MAX_LEN];
+static uint32_t stored_len;
+static unsigned writes;
+static bool fail_write;
+
+const uint8_t *record_hal_find(uint16_t id, uint32_t *len)
+{
+    assert(id == RECORD_HAL_ID_CONSOLE_HOSTS);
+    if (len)
+        *len = stored_len;
+    return stored_len ? stored : NULL;
+}
+
+bool record_hal_write(uint16_t id, const record_hal_part_s *parts, uint8_t count)
+{
+    assert(id == RECORD_HAL_ID_CONSOLE_HOSTS && count == 1 && parts[0].len <= sizeof(stored));
+    ++writes;
+    if (fail_write)
+        return false;
+    memcpy(stored, parts[0].data, parts[0].len);
+    stored_len = parts[0].len;
+    return true;
+}
+
+static console_host_s host(uint8_t address, uint8_t key, console_type_t type,
+                           console_wake_t wake, uint8_t profile, uint8_t priority)
+{
+    console_host_s result = {.console_type = type, .wake = wake,
+                             .profile = profile, .priority = priority,
+                             .confirmation = type == CONSOLE_TYPE_UNKNOWN ? CONSOLE_CONFIRM_NONE :
+                                             (type == CONSOLE_TYPE_SWITCH_2 ? CONSOLE_CONFIRM_USB :
+                                                                              CONSOLE_CONFIRM_OWNER)};
+    memset(result.host_mac, address, sizeof(result.host_mac));
+    memset(result.link_key, key, sizeof(result.link_key));
+    return result;
+}
+
+int main(void)
+{
+    console_hosts_s unchanged = {.count = 9};
+    assert(!console_hosts_load(&unchanged) && unchanged.count == 9);
+
+    console_hosts_s db = {.count = 2, .selected = CONSOLE_HOSTS_AUTO};
+    db.hosts[0] = host(2, 3, CONSOLE_TYPE_SWITCH_2, CONSOLE_WAKE_SWITCH_2, 1, 2);
+    db.hosts[1] = host(4, 5, CONSOLE_TYPE_SWITCH_1, CONSOLE_WAKE_NONE, 3, 0);
+    assert(console_hosts_save(&db) && writes == 1);
+    assert(console_hosts_save(&db) && writes == 1); // No flash wear for an unchanged record.
+    console_hosts_s loaded = {0};
+    assert(console_hosts_load(&loaded));
+    assert(memcmp(&db, &loaded, sizeof(db)) == 0);
+
+    const bool both[CONSOLE_HOSTS_MAX] = {true, true};
+    const bool first_only[CONSOLE_HOSTS_MAX] = {true};
+    assert(console_hosts_pick(&loaded, both) == 1);
+    assert(console_hosts_pick(&loaded, first_only) == 0);
+    loaded.selected = 0;
+    assert(console_hosts_pick(&loaded, both) == 0);
+    loaded.selected = 1;
+    assert(console_hosts_pick(&loaded, first_only) == -1); // Manual choice has no fallback.
+
+    loaded.selected = CONSOLE_HOSTS_AUTO;
+    memset(loaded.hosts[1].host_mac, 2, sizeof(loaded.hosts[1].host_mac));
+    assert(!console_hosts_save(&loaded)); // Duplicate address.
+    loaded = db;
+    loaded.hosts[0].console_type = CONSOLE_TYPE_UNKNOWN;
+    assert(!console_hosts_save(&loaded)); // Unknown hosts cannot claim native wake.
+    loaded = db;
+    loaded.hosts[0].confirmation = CONSOLE_CONFIRM_NONE;
+    assert(!console_hosts_save(&loaded)); // A console type needs evidence.
+    loaded = db;
+    loaded.hosts[0].profile = 4;
+    assert(!console_hosts_save(&loaded));
+    loaded = db;
+    memset(loaded.hosts[0].link_key, 0, sizeof(loaded.hosts[0].link_key));
+    assert(!console_hosts_save(&loaded));
+    loaded = db;
+    loaded.hosts[0].priority = 0;
+    fail_write = true;
+    assert(!console_hosts_save(&loaded));
+    fail_write = false;
+    assert(console_hosts_load(&loaded) && loaded.hosts[0].priority == 2);
+
+    stored[4] = 2; // Unknown schema version.
+    unchanged.count = 9;
+    assert(!console_hosts_load(&unchanged) && unchanged.count == 9);
+    stored[4] = 1;
+    --stored_len; // Torn or incompatible record.
+    assert(!console_hosts_load(&unchanged) && unchanged.count == 9);
+
+    // An existing record must be kept if its schema is damaged or newer.
+    const uint8_t mac[6] = {2, 2, 2, 2, 2, 2};
+    const uint8_t key[16] = {3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3};
+    assert(!console_hosts_remember_classic(mac, key, 0));
+    stored_len = 0;
+    assert(console_hosts_remember_classic(mac, key, 0));
+    assert(console_hosts_load(&loaded) && loaded.count == 1 && loaded.selected == 0);
+    assert(loaded.hosts[0].console_type == CONSOLE_TYPE_UNKNOWN &&
+           loaded.hosts[0].wake == CONSOLE_WAKE_NONE &&
+           loaded.hosts[0].confirmation == CONSOLE_CONFIRM_NONE);
+    loaded.hosts[0].console_type = CONSOLE_TYPE_SWITCH_2;
+    loaded.hosts[0].wake = CONSOLE_WAKE_SWITCH_2;
+    loaded.hosts[0].confirmation = CONSOLE_CONFIRM_USB;
+    assert(console_hosts_save(&loaded));
+    assert(console_hosts_remember_classic(mac, key, 1));
+    assert(console_hosts_load(&loaded) && loaded.hosts[0].console_type == CONSOLE_TYPE_SWITCH_2 &&
+           loaded.hosts[0].profile == 1);
+    uint8_t new_key[16];
+    memset(new_key, 7, sizeof(new_key));
+    assert(console_hosts_remember_classic(mac, new_key, 2));
+    assert(console_hosts_load(&loaded) && loaded.hosts[0].console_type == CONSOLE_TYPE_UNKNOWN &&
+           loaded.hosts[0].wake == CONSOLE_WAKE_NONE &&
+           loaded.hosts[0].confirmation == CONSOLE_CONFIRM_NONE);
+
+    puts("PASS versioned console host storage and selection");
+    return 0;
+}

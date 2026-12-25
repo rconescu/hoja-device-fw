@@ -1,0 +1,30 @@
+# Enhancement architecture and acceptance gates
+
+## Existing HOJA capabilities to extend
+
+The library already implements four power-safe settings profiles (records 1–4), manufacturer WebUSB configuration, calibration and remapping, RGB animation and status overlays, and shutdown, pairing and tournament macros. FLOSS already offers an explicitly opened BLE configuration beacon using a six-button code and persistent app tokens; it transports the existing 64-byte configuration packets and has staged update messages. New applications should use that service and extend it with versioned capabilities. Do not expose Classic link keys or native pairing keys in configuration replies.
+
+The RP2040 record store has eight IDs: 0 global settings, 1–4 profiles, 6 the native Switch 2 bond, and 7 radio storage. ID 5 is available for a separate, versioned multi-host database. This leaves the native bond format and HHL blocks unchanged, so older firmware can ignore the new record. Record writes are power-safe at sector granularity; multi-processor firmware installation is not atomic and must use a compatibility manifest and a recovery order.
+
+## Work boundaries
+
+1. **Host management:** Store up to four confirmed hosts, Classic link keys, console type, wake strategy, priority, and profile association in ID 5. Unknown console type must remain unknown. Select a known host explicitly or by a deterministic preference; attempt no console-specific wake without a confirmed matching identity. Keep the existing Classic pair fields as a compatibility view for HHL and earlier firmware. Validate migration and interrupted writes before connecting the database to live Bluetooth.
+2. **Radio wake:** Preserve the current Switch 2 own-identity advertisement and Classic handoff. Switch 1 needs its distinct BR/EDR wake sequence; prototype it in an isolated ESP32 build with the exact installed radio revision, then integrate only after recovery and physical qualification. Never infer Switch 1 or 2 from an address prefix.
+3. **Lighting:** Add a bounded event/rule evaluator above the existing RGB animations and status indications. Keep safety, pairing and firmware-update indications higher priority than user rules. Reuse the current DMA LED driver and task cadence; no per-input allocation or blocking LED work.
+4. **Configuration:** Reuse the authenticated BLE configuration transport and existing HHL/WebUSB blocks. Add a versioned vendor extension for host management and RGB rules. A shared Swift transport/model library can serve iPhone and macOS SwiftUI applications. The Mac app may invoke the separately packaged recovery-aware installer; the apps must never be the only recovery path.
+5. **Updates:** Build on the existing staged RP2040 update and standalone ESP32 ROM recovery utilities. The unified installer validates both images, hardware revision, compatibility matrix, signatures or checksums, calibration backup and recovery availability before prompting for an authorized write. It confirms each processor and settings afterward. Wireless updates remain a separate security and recovery gate.
+6. **Input features:** Reuse the mapper, profiles and existing macro scheduler. Turbo and programmable macros must have bounded duration, immediate cancellation on disconnect/profile switch, and a profile with automated input disabled.
+
+## Acceptance criteria
+
+| Area | Evidence required before an enhancement release |
+| --- | --- |
+| Recovery | Exact packaged offline kit verifies; both ROM paths remain independently usable; interrupted writes and original-pair restoration are exercised. |
+| Switch 2 | Controlled off → wake → Classic gameplay trials across short and long sleep; no loss of native bond or HHL settings. Compare with installed `1798120004`, including misses and time to screen/menu. |
+| Multi-host | Version migration, duplicate/invalid key rejection, failed-write retention, manual override, unknown host behavior, power-cycle persistence and cross-console physical trials. |
+| Performance | Measure physical input-to-report min/median/P95/P99/max, missed reports and report freshness in each supported mode under the same conditions as the installed baseline. No material P95/P99 regression or calibration change. |
+| Battery and power | Charging/source indications and low-battery safety remain correct; measure standby/ship current and complete a discharge curve. Keep existing protection thresholds. |
+| RGB | Priority and rule transitions pass host tests; measure LED current and input-latency impact under worst-case effects. |
+| Configuration and updates | HHL application operations remain functional; new BLE service enforces activation/authentication, preserves secrets, and survives interrupted settings and firmware operations. |
+
+Offline models qualify logic and packaging; they do not establish RF reliability, physical power draw, actual input latency or full manufacturer interoperability.
