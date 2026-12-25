@@ -99,11 +99,38 @@ int main(void)
                                        attempts) == 1 && attempts[0].wake == CONSOLE_WAKE_NONE);
     assert(console_hosts_plan_attempts(&db, NULL, NULL, attempts) == 2 &&
            attempts[0].console_type == CONSOLE_TYPE_SWITCH_1);
+    console_host_s connected = {0};
+    assert(console_hosts_match_connected(&db, db.hosts[0].host_mac, db.hosts[0].link_key,
+                                         db.hosts[1].host_mac, db.hosts[1].link_key, &connected));
+    assert(memcmp(&connected, &db.hosts[1], sizeof(connected)) == 0);
+    assert(console_hosts_match_connected(&db, db.hosts[0].host_mac, db.hosts[0].link_key,
+                                         db.hosts[0].host_mac, db.hosts[0].link_key, &connected));
+    assert(memcmp(&connected, &db.hosts[0], sizeof(connected)) == 0);
+    assert(!console_hosts_match_connected(&db, db.hosts[0].host_mac, db.hosts[0].link_key,
+                                          db.hosts[1].host_mac, changed_key, &connected));
+    assert(memcmp(&connected, &(console_host_s){0}, sizeof(connected)) == 0);
+    uint8_t unknown_mac[6];
+    memset(unknown_mac, 8, sizeof(unknown_mac));
+    assert(!console_hosts_match_connected(&db, db.hosts[0].host_mac, db.hosts[0].link_key,
+                                          unknown_mac, db.hosts[0].link_key, &connected));
+    assert(memcmp(&connected, &(console_host_s){0}, sizeof(connected)) == 0);
+    assert(!console_hosts_match_connected(&db, db.hosts[0].host_mac, changed_key,
+                                          db.hosts[0].host_mac, db.hosts[0].link_key, &connected));
+    assert(!console_hosts_match_connected(&db, db.hosts[0].host_mac, db.hosts[0].link_key,
+                                          db.hosts[1].host_mac, db.hosts[1].link_key, NULL));
+    assert(console_hosts_match_connected(NULL, db.hosts[0].host_mac, db.hosts[0].link_key,
+                                         db.hosts[0].host_mac, db.hosts[0].link_key, &connected));
     console_hosts_s manual = db;
     manual.selected = 1;
     assert(console_hosts_plan_attempts(&manual, db.hosts[0].host_mac, db.hosts[0].link_key,
                                        attempts) == 1 &&
            memcmp(attempts[0].host_mac, db.hosts[1].host_mac, 6) == 0);
+    assert(!console_hosts_match_connected(&manual, db.hosts[0].host_mac,
+                                          db.hosts[0].link_key, db.hosts[0].host_mac,
+                                          db.hosts[0].link_key, &connected));
+    assert(console_hosts_match_connected(&manual, db.hosts[0].host_mac,
+                                         db.hosts[0].link_key, db.hosts[1].host_mac,
+                                         db.hosts[1].link_key, &connected));
     manual.selected = 0;
     assert(console_hosts_plan_attempts(&manual, db.hosts[0].host_mac, changed_key,
                                        attempts) == 0);
