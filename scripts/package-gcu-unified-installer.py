@@ -5,6 +5,7 @@ Only public installer source is copied. The private compatibility manifest stays
 under GCU-R4K-Local and is never written into a Git-tracked directory.
 """
 
+import argparse
 import hashlib
 import importlib.util
 import json
@@ -23,6 +24,7 @@ SOURCES = (
     "gcu-update-sequence.py",
     "gcu-unified-installer.py",
     "gcu-turbo-settings.py",
+    "gcu-rgb-settings.py",
 )
 LAUNCHER = """#!/bin/zsh
 set -euo pipefail
@@ -52,6 +54,7 @@ shasum -a 256 -c SHA256SUMS
 exec "$python" -E -s -B "$here/tools/gcu-turbo-settings.py" \\
   "$@" --kit "$root/GCU-R4K-Recovery"
 """
+RGB_LAUNCHER = TURBO_LAUNCHER.replace("gcu-turbo-settings.py", "gcu-rgb-settings.py")
 
 
 def load_preflight():
@@ -63,6 +66,13 @@ def load_preflight():
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, default=OUTPUT,
+                        help="Existing owner-local package directory to update")
+    args = parser.parse_args()
+    output = args.output.resolve()
+    if output.parent != LOCAL.resolve() or not output.is_dir() or output.is_symlink():
+        raise ValueError("Output must be an existing direct child of GCU-R4K-Local")
     source_paths = ["scripts/" + name for name in SOURCES]
     source_paths.append("scripts/package-gcu-unified-installer.py")
     dirty = subprocess.check_output(["git", "status", "--porcelain", "--", *source_paths],
@@ -75,34 +85,37 @@ def main():
                                                 "rev-parse", "HEAD"], cwd=ROOT,
                                                text=True).strip()
     preflight = load_preflight()
-    manifest_path = OUTPUT / "compatibility.json"
+    manifest_path = output / "compatibility.json"
     manifest = json.loads(manifest_path.read_text())
     preflight.verify_manifest(LOCAL, manifest)
-    tools = OUTPUT / "tools"
+    tools = output / "tools"
     tools.mkdir(exist_ok=True)
     for name in SOURCES:
         shutil.copyfile(ROOT / "scripts" / name, tools / name)
-    launcher = OUTPUT / "Installer.command"
+    launcher = output / "Installer.command"
     launcher.write_text(LAUNCHER)
     launcher.chmod(0o755)
-    turbo_launcher = OUTPUT / "TurboSettings.command"
+    turbo_launcher = output / "TurboSettings.command"
     turbo_launcher.write_text(TURBO_LAUNCHER)
     turbo_launcher.chmod(0o755)
-    (OUTPUT / "SOURCE-REVISIONS.json").write_text(json.dumps({
+    rgb_launcher = output / "RGBSettings.command"
+    rgb_launcher.write_text(RGB_LAUNCHER)
+    rgb_launcher.chmod(0o755)
+    (output / "SOURCE-REVISIONS.json").write_text(json.dumps({
         "schema": 1, "device_commit": source_revision, "library_commit": library_revision,
         "recovery_manifest_sha256": manifest["recovery"]["manifest_sha256"],
     }, indent=2) + "\n")
-    paths = ["compatibility.json", "Installer.command", "TurboSettings.command",
+    paths = ["compatibility.json", "Installer.command", "TurboSettings.command", "RGBSettings.command",
              "SOURCE-REVISIONS.json"] + \
             ["tools/" + name for name in SOURCES]
     checksums = []
     for relative in paths:
-        path = OUTPUT / relative
+        path = output / relative
         if path.is_symlink():
             raise ValueError("Installer file unexpectedly became a symlink")
         checksums.append(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {relative}\n")
-    (OUTPUT / "SHA256SUMS").write_text("".join(checksums))
-    print(f"Packaged {len(paths)} installer files under {OUTPUT}; exact firmware and recovery references verified.")
+    (output / "SHA256SUMS").write_text("".join(checksums))
+    print(f"Packaged {len(paths)} installer files under {output}; exact firmware and recovery references verified.")
 
 
 if __name__ == "__main__":
