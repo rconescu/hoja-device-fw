@@ -109,6 +109,19 @@ int main(void)
     assert(loaded.hosts[0].console_type == CONSOLE_TYPE_UNKNOWN &&
            loaded.hosts[0].wake == CONSOLE_WAKE_NONE &&
            loaded.hosts[0].confirmation == CONSOLE_CONFIRM_NONE);
+    assert(!console_hosts_confirm(mac, CONSOLE_TYPE_UNKNOWN, CONSOLE_CONFIRM_OWNER,
+                                  CONSOLE_WAKE_NONE));
+    assert(!console_hosts_confirm(mac, CONSOLE_TYPE_SWITCH_2, CONSOLE_CONFIRM_NONE,
+                                  CONSOLE_WAKE_SWITCH_2));
+    assert(!console_hosts_confirm(mac, CONSOLE_TYPE_SWITCH_1, CONSOLE_CONFIRM_OWNER,
+                                  CONSOLE_WAKE_SWITCH_2));
+    assert(!console_hosts_select(1));
+    assert(console_hosts_select(CONSOLE_HOSTS_AUTO));
+    assert(console_hosts_confirm(mac, CONSOLE_TYPE_SWITCH_2, CONSOLE_CONFIRM_OWNER,
+                                 CONSOLE_WAKE_SWITCH_2));
+    assert(console_hosts_load(&loaded) && loaded.hosts[0].console_type == CONSOLE_TYPE_SWITCH_2 &&
+           loaded.hosts[0].confirmation == CONSOLE_CONFIRM_OWNER &&
+           loaded.hosts[0].wake == CONSOLE_WAKE_SWITCH_2);
     loaded.hosts[0].console_type = CONSOLE_TYPE_SWITCH_2;
     loaded.hosts[0].wake = CONSOLE_WAKE_SWITCH_2;
     loaded.hosts[0].confirmation = CONSOLE_CONFIRM_USB;
@@ -122,6 +135,23 @@ int main(void)
     assert(console_hosts_load(&loaded) && loaded.hosts[0].console_type == CONSOLE_TYPE_UNKNOWN &&
            loaded.hosts[0].wake == CONSOLE_WAKE_NONE &&
            loaded.hosts[0].confirmation == CONSOLE_CONFIRM_NONE);
+
+    const uint8_t second_mac[6] = {9, 9, 9, 9, 9, 9};
+    const uint8_t third_mac[6] = {10, 10, 10, 10, 10, 10};
+    assert(console_hosts_remember_classic(second_mac, key, 0));
+    assert(console_hosts_remember_classic(third_mac, key, 0));
+    assert(console_hosts_select(2));
+    assert(console_hosts_forget_classic(second_mac));
+    assert(console_hosts_load(&loaded) && loaded.count == 2 && loaded.selected == 1 &&
+           memcmp(loaded.hosts[1].host_mac, third_mac, 6) == 0);
+    fail_write = true;
+    assert(!console_hosts_forget_classic(third_mac));
+    fail_write = false;
+    assert(console_hosts_load(&loaded) && loaded.count == 2);
+    assert(console_hosts_forget_classic(third_mac));
+    assert(console_hosts_load(&loaded) && loaded.count == 1 &&
+           loaded.selected == CONSOLE_HOSTS_AUTO);
+    assert(!console_hosts_forget_classic(third_mac));
 
     puts("PASS versioned console host storage and selection");
     return 0;

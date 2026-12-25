@@ -1,7 +1,13 @@
 #ifndef GCU_R4K_RADIO_PROBE_H
 #define GCU_R4K_RADIO_PROBE_H
 
+#include <stdbool.h>
+#include <stdint.h>
+#if defined(GCU_WAKE_RADIO_HOST_TEST)
+typedef struct { unsigned unused; } i2c_inst_t;
+#else
 #include "hardware/i2c.h"
+#endif
 
 typedef enum {
     RADIO_PROBE_BATTERY,

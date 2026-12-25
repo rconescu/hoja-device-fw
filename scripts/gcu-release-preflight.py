@@ -53,9 +53,17 @@ def verified_file(root, description):
 
 
 def recovery_module(kit):
-    path = kit / "tools/recover.py"
-    require(path.is_file() and not path.is_symlink(), "Recovery verifier is missing")
+    # Do not execute Python from the package until its own checksum has been checked.
+    # The manifest is verified against the outer compatibility manifest by the caller.
+    entries = []
+    for line in (kit / "SHA256SUMS").read_text().splitlines():
+        parts = line.split("  ", 1)
+        if len(parts) == 2 and parts[1] == "tools/recover.py":
+            entries.append(parts[0])
+    require(len(entries) == 1, "Recovery verifier is absent or duplicated in the manifest")
+    path = verified_file(kit, {"path": "tools/recover.py", "sha256": entries[0]})
     spec = importlib.util.spec_from_file_location("gcu_kit_recover", path)
+    require(spec is not None and spec.loader is not None, "Recovery verifier cannot be loaded")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module

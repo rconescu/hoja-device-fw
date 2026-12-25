@@ -76,6 +76,24 @@ class PreflightTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "flash bounds"):
             self.verify(pair)
 
+    def test_recovery_verifier_checked_before_import(self):
+        tools = self.root / "tools"
+        tools.mkdir()
+        verifier = tools / "recover.py"
+        marker = self.root / "executed"
+        verifier.write_text(f"from pathlib import Path\nPath({str(marker)!r}).touch()\n")
+        original = hashlib.sha256(verifier.read_bytes()).hexdigest()
+        (self.root / "SHA256SUMS").write_text(f"{original}  tools/recover.py\n")
+        verifier.write_text(verifier.read_text() + "# modified after manifest\n")
+        with self.assertRaisesRegex(ValueError, "integrity"):
+            PREFLIGHT.recovery_module(self.root)
+        self.assertFalse(marker.exists())
+
+        (self.root / "SHA256SUMS").write_text(
+            f"{hashlib.sha256(verifier.read_bytes()).hexdigest()}  tools/recover.py\n")
+        PREFLIGHT.recovery_module(self.root)
+        self.assertTrue(marker.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

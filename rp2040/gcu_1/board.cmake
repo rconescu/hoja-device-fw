@@ -23,9 +23,7 @@ if(HOJA_GCU_R4K_NATIVE_WAKE)
     target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_SOURCE_DIR}/../recovery/ram-standby)
     target_sources(${PROJECT_NAME} PRIVATE
         ${CMAKE_CURRENT_LIST_DIR}/ns2_powered_standby.c
-        ${CMAKE_SOURCE_DIR}/../recovery/ram-standby/radio_probe.c)
-    set_source_files_properties(${CMAKE_SOURCE_DIR}/../recovery/ram-standby/radio_probe.c
-        PROPERTIES COMPILE_DEFINITIONS "GCU_NS2_WAKE=1;GCU_STANDBY_HCI_LONG_INQUIRY=0")
+        ${CMAKE_CURRENT_LIST_DIR}/wake_radio.c)
 endif()
 option(HOJA_GCU_R4K_POWERON_WAKE "Opt-in native wake on explicit battery Switch startup" OFF)
 if(HOJA_GCU_R4K_POWERON_WAKE)
@@ -45,9 +43,7 @@ if(HOJA_GCU_R4K_POWERON_WAKE)
     target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_SOURCE_DIR}/../recovery/ram-standby)
     target_sources(${PROJECT_NAME} PRIVATE
         ${CMAKE_CURRENT_LIST_DIR}/ns2_poweron_wake.c
-        ${CMAKE_SOURCE_DIR}/../recovery/ram-standby/radio_probe.c)
-    set_source_files_properties(${CMAKE_SOURCE_DIR}/../recovery/ram-standby/radio_probe.c
-        PROPERTIES COMPILE_DEFINITIONS "GCU_NS2_WAKE=1;GCU_STANDBY_HCI_LONG_INQUIRY=0")
+        ${CMAKE_CURRENT_LIST_DIR}/wake_radio.c)
 endif()
 # The HOJA bootloader in front of the firmware (updates over the air, WinUSB update mode). No radio
 # region: the radio is the ESP32, with its own firmware.
