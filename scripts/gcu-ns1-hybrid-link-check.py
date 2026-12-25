@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build an isolated Bluedroid-capable GCU ESP32 bridge for a link-size check.
+"""Build isolated ESP32 bridge variants for a link-size check.
 
 This never opens USB or runs a flash command. It does not implement Switch 1
 wake or produce an installable release image.
@@ -35,7 +35,7 @@ def replace_once(path: Path, old: str, new: str) -> None:
     path.write_text(content.replace(old, new))
 
 
-def stage(output: Path) -> Path:
+def stage(output: Path, mode: str) -> Path:
     source = output / "source"
     source.mkdir()
     archive = subprocess.check_output(["git", "-C", str(BRIDGE), "archive", "HEAD"])
@@ -49,30 +49,31 @@ def stage(output: Path) -> Path:
     replace_once(source / "CMakeLists.txt",
                  '"${CMAKE_CURRENT_LIST_DIR}/../hoja-device-fw/library/HOJA-LIB-RP2040"',
                  '"$ENV{GCU_HOJA_LIB_PATH}"')
-    replace_once(source / "sdkconfig.defaults", "CONFIG_BT_CONTROLLER_ONLY=y",
-                 "CONFIG_BT_BLUEDROID_ENABLED=y\n"
-                 "CONFIG_BT_CLASSIC_ENABLED=y\nCONFIG_BT_BLE_ENABLED=y")
     # ESP-IDF 5.5.7 moved the ESP32 slave initializer into the HAL.
     replace_once(source / "main/link_i2c.c", "i2c_ll_slave_init(dev);",
                  "i2c_hal_slave_init(&hal);")
-    main = source / "main/main.c"
-    replace_once(main, '#include "esp_bt.h"',
-                 '#include "esp_bt.h"\n#include "esp_bt_main.h"')
-    replace_once(main, "void app_main(void)\n{",
-                 "// Link only: no code path calls this experimental host probe.\n"
-                 "void gcu_hybrid_link_probe(void)\n{\n"
-                 "    (void)esp_bluedroid_init();\n"
-                 "    (void)esp_bluedroid_enable();\n"
-                 "    (void)esp_bluedroid_disable();\n"
-                 "    (void)esp_bluedroid_deinit();\n}\n\n"
-                 "void app_main(void)\n{")
-    replace_once(main,
-                 '    ESP_LOGI(TAG, "HOJA HCI bridge 0x%04X, link protocol %u", '
-                 'BRIDGE_FW_VERSION, HLINK_PROTOCOL_VERSION);',
-                 '    ESP_LOGI(TAG, "HOJA HCI bridge 0x%04X, link protocol %u", '
-                 'BRIDGE_FW_VERSION, HLINK_PROTOCOL_VERSION);\n'
-                 '    ESP_LOGI(TAG, "experimental host link probe %p", '
-                 '(void *)gcu_hybrid_link_probe);')
+    if mode == "host-link":
+        replace_once(source / "sdkconfig.defaults", "CONFIG_BT_CONTROLLER_ONLY=y",
+                     "CONFIG_BT_BLUEDROID_ENABLED=y\n"
+                     "CONFIG_BT_CLASSIC_ENABLED=y\nCONFIG_BT_BLE_ENABLED=y")
+        main = source / "main/main.c"
+        replace_once(main, '#include "esp_bt.h"',
+                     '#include "esp_bt.h"\n#include "esp_bt_main.h"')
+        replace_once(main, "void app_main(void)\n{",
+                     "// Link only: no code path calls this experimental host probe.\n"
+                     "void gcu_hybrid_link_probe(void)\n{\n"
+                     "    (void)esp_bluedroid_init();\n"
+                     "    (void)esp_bluedroid_enable();\n"
+                     "    (void)esp_bluedroid_disable();\n"
+                     "    (void)esp_bluedroid_deinit();\n}\n\n"
+                     "void app_main(void)\n{")
+        replace_once(main,
+                     '    ESP_LOGI(TAG, "HOJA HCI bridge 0x%04X, link protocol %u", '
+                     'BRIDGE_FW_VERSION, HLINK_PROTOCOL_VERSION);',
+                     '    ESP_LOGI(TAG, "HOJA HCI bridge 0x%04X, link protocol %u", '
+                     'BRIDGE_FW_VERSION, HLINK_PROTOCOL_VERSION);\n'
+                     '    ESP_LOGI(TAG, "experimental host link probe %p", '
+                     '(void *)gcu_hybrid_link_probe);')
     return source
 
 
@@ -80,6 +81,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path,
                         help="new direct child of .git/qualification")
+    parser.add_argument("--mode", choices=("host-link", "controller-only"),
+                        default="host-link")
     args = parser.parse_args()
     output = args.output.resolve()
     if output.parent != GIT_DIR / "qualification" or output.exists():
@@ -93,7 +96,7 @@ def main() -> None:
         raise ValueError("HOJA link source is missing")
 
     output.mkdir()
-    source = stage(output)
+    source = stage(output, args.mode)
     build = output / "build"
     env = dict(os.environ, IDF_PATH=str(IDF), IDF_TOOLS_PATH=str(TOOLS),
                GCU_HOJA_LIB_PATH=str(library))
@@ -107,7 +110,8 @@ def main() -> None:
         raise RuntimeError(f"ESP-IDF build failed; inspect {output / 'build.log'}")
     image = build / "hoja_hci_bridge.bin"
     data = image.read_bytes()
-    receipt = {"purpose": "link-size-only; never flash", "bridge_revision": BRIDGE_REV,
+    receipt = {"purpose": "link-size-only; never flash", "mode": args.mode,
+               "bridge_revision": BRIDGE_REV,
                "idf": "v5.5.7", "library_revision": git(library, "rev-parse", "HEAD"),
                "image_sha256": hashlib.sha256(data).hexdigest(),
                "image_bytes": len(data), "app_partition_bytes": 0x100000,
