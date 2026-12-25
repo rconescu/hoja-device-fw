@@ -122,6 +122,15 @@ class SequenceTests(unittest.TestCase):
                 SEQUENCE.run_transition(plan, backend)
             self.assertFalse(any(call.startswith("write:") for call in backend.calls))
 
+    def test_host_database_plan_is_rejected_even_if_planner_was_bypassed(self):
+        for field in ("source_optional_records", "target_optional_records"):
+            plan = self.plan()
+            plan[field] = ["hosts-v1"]
+            backend = FakeBackend()
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "Host database"):
+                SEQUENCE.run_transition(plan, backend)
+            self.assertEqual(backend.calls, [])
+
     def test_every_failure_stops_without_retry_or_implicit_rollback(self):
         baseline = FakeBackend()
         SEQUENCE.run_transition(self.plan(), baseline)

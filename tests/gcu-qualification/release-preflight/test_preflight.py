@@ -43,8 +43,11 @@ class PreflightTests(unittest.TestCase):
         pair = copy.deepcopy(self.pair)
         pair["optional_records"] = ["rgb-v1", "turbo-v1", "sequence-v1"]
         self.verify(pair)
+        pair["optional_records"] = ["hosts-v1", "rgb-v1", "turbo-v1", "sequence-v1"]
+        self.verify(pair)
         for invalid in (["turbo-v1", "rgb-v1"], ["rgb-v1", "rgb-v1"],
-                        ["sequence-v1", "turbo-v1"], ["future-v2"], "rgb-v1"):
+                        ["sequence-v1", "turbo-v1"], ["rgb-v1", "hosts-v1"],
+                        ["future-v2"], "rgb-v1"):
             pair["optional_records"] = invalid
             with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "optional record"):
                 self.verify(pair)

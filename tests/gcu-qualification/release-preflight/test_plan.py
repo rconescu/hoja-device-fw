@@ -51,6 +51,12 @@ class PlanTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             PLAN.transition_plan(self.manifest, "missing", "candidate")
 
+    def test_host_database_pair_cannot_be_installed_or_rolled_back_without_backup(self):
+        self.manifest["pairs"][1]["optional_records"] = ["hosts-v1"]
+        for source, target in (("original", "candidate"), ("candidate", "original")):
+            with self.subTest(source=source), self.assertRaisesRegex(ValueError, "Host database"):
+                PLAN.transition_plan(self.manifest, source, target)
+
 
 if __name__ == "__main__":
     unittest.main()

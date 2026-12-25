@@ -30,6 +30,9 @@ def transition_plan(manifest, source_name, target_name):
     if source_name not in pairs or target_name not in pairs:
         raise ValueError("Both source and target must name a verified compatibility pair")
     source, target = pairs[source_name], pairs[target_name]
+    if "hosts-v1" in source.get("optional_records", []) or \
+            "hosts-v1" in target.get("optional_records", []):
+        raise ValueError("Host database backup/restore is not qualified; no firmware transition is allowed")
     old_rp, old_radio = image_hashes(source)
     new_rp, new_radio = image_hashes(target)
     radio_changed = old_radio != new_radio

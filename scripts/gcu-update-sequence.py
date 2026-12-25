@@ -43,7 +43,10 @@ def run_transition(plan, backend):
     if plan.get("schema") != 1 or plan.get("hardware") != "GCU-R4K":
         raise ValueError("Unsupported transition plan")
     optional = plan.get("source_optional_records", [])
-    if not isinstance(optional, list) or optional != [name for name in ("rgb-v1", "turbo-v1")
+    target_optional = plan.get("target_optional_records", [])
+    if "hosts-v1" in optional or "hosts-v1" in target_optional:
+        raise ValueError("Host database backup/restore is not qualified; no firmware transition is allowed")
+    if not isinstance(optional, list) or optional != [name for name in ("rgb-v1", "turbo-v1", "sequence-v1")
                                                       if name in optional]:
         raise ValueError("Invalid optional-record plan")
     stages = [entry["stage"] for entry in plan["steps"]]
