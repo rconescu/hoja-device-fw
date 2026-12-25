@@ -26,6 +26,9 @@ enum {
     HCI_READ_SCAN_ENABLE = 0x0c19,
     HCI_WRITE_SCAN_ENABLE = 0x0c1a,
     HCI_READ_LOCAL_VERSION = 0x1001,
+    HCI_READ_LOCAL_SUPPORTED_COMMANDS = 0x1002,
+    HCI_READ_LOCAL_SUPPORTED_FEATURES = 0x1003,
+    HCI_READ_LOCAL_EXTENDED_FEATURES = 0x1004,
     HCI_READ_BD_ADDR = 0x1009,
     HCI_LE_SET_EVENT_MASK = 0x2001,
     HCI_LE_READ_LOCAL_FEATURES = 0x2003,
@@ -74,7 +77,7 @@ typedef struct
     int ready_status;
     uint16_t command;
     int command_status;
-    uint8_t result[16];
+    uint8_t result[64];
     uint8_t result_size;
     uint8_t target[6];
     uint16_t connection_handle;
@@ -897,6 +900,20 @@ static void probe_controller(probe_t *probe, uint32_t session_seed, radio_probe_
     printf("GCU-HCI reset_status=%d\n", reset_status);
     if (reset_status != HCI_STATUS_OK)
         return;
+    if (mode == RADIO_PROBE_CLASSIC_FEATURES)
+    {
+        // Read-only standard HCI queries. Raw results must be interpreted
+        // against the controller spec; they cannot prove the private ROM hooks.
+        print_result(probe, HCI_READ_LOCAL_SUPPORTED_COMMANDS);
+        print_result(probe, HCI_READ_LOCAL_SUPPORTED_FEATURES);
+        const uint8_t page_zero = 0;
+        int status = command(probe, HCI_READ_LOCAL_EXTENDED_FEATURES, &page_zero, 1);
+        printf("GCU-HCI opcode=0x%04x status=%d data=", HCI_READ_LOCAL_EXTENDED_FEATURES, status);
+        for (uint8_t i = 0; i < probe->result_size; ++i)
+            printf("%02x", (unsigned)probe->result[i]);
+        puts("");
+        return;
+    }
 #if GCU_NS2_WAKE
     if (mode == RADIO_PROBE_NS2_WAKE)
     {

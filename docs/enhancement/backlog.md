@@ -13,7 +13,7 @@ Status values: `done`, `active`, `queued`, `physical`, `blocked`. Each item rema
 | E07 | active | Shared Swift codec, eight tests and CoreBluetooth/Keychain client; read-only macOS SwiftUI bundle builds and iOS executable cross-compiles. See [native configuration](native-config.md). Package/sign iPhone app, add editors/extensions/USB installer integration, and qualify physical BLE interoperability. |
 | E08 | queued | Add bounded turbo and programmable macros using existing mapper/profile scheduler; test cancellation and safe profile. |
 | E09 | queued | Benchmark source and hardware input/USB/Bluetooth latency against the installed pair; optimize only measured bottlenecks. |
-| E10 | active | Isolated Switch 1 access-code/response preparation and host safety tests pass; see [research](switch1-wake-research.md). Next investigate exact ESP32 ROM/CSB hooks and build an isolated diagnostic/bridge protocol. Exact-revision RF acceptance later requires physical tests; current HCI bridge does not expose the required raw operations. |
+| E10 | active | Isolated Switch 1 packet preparation/tests and SRAM-only Classic HCI feature probe compile; see [research](switch1-wake-research.md). Next investigate exact ESP32 ROM/CSB hooks and build an isolated diagnostic/bridge protocol. RF acceptance later requires physical tests; current HCI bridge does not expose the required raw operations. |
 | E11 | physical | Repeat installed Switch 2 wake trials, actual power/current measurement, multi-console tests and HHL app regression on hardware. No persistent write without separate approval. |
 | E12 | queued | Unified release/recovery qualification, reproducible images, exact package tests and source review before asking for any deployment. |
 

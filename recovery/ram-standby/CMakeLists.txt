@@ -15,6 +15,7 @@ option(GCU_STANDBY_HCI_PERIPHERAL "Run the unauthenticated BLE peripheral interv
 option(GCU_STANDBY_HCI_COEXISTENCE "Test simultaneous Classic and BLE links" OFF)
 option(GCU_STANDBY_HCI_LONG_INQUIRY "Run long Classic discovery before the simultaneous-link test" OFF)
 option(GCU_STANDBY_HCI_POST_BLE "Test a fresh Classic connection after BLE disconnects" OFF)
+option(GCU_STANDBY_HCI_CLASSIC_FEATURES "Read Classic HCI feature and command reports without RF traffic" OFF)
 if((GCU_STANDBY_RADIO_TEST OR GCU_STANDBY_USB_LOW_CLOCK) AND NOT GCU_STANDBY_USB_TRACE)
     message(FATAL_ERROR "Radio testing and USB low-clock mode require GCU_STANDBY_USB_TRACE")
 endif()
@@ -35,6 +36,10 @@ if(GCU_STANDBY_HCI_COEXISTENCE AND GCU_STANDBY_HCI_POST_BLE)
 endif()
 if(GCU_STANDBY_HCI_LONG_INQUIRY AND NOT GCU_STANDBY_HCI_COEXISTENCE)
     message(FATAL_ERROR "Long inquiry testing requires the coexistence probe")
+endif()
+if(GCU_STANDBY_HCI_CLASSIC_FEATURES AND (NOT GCU_STANDBY_HCI_PROBE OR GCU_STANDBY_BATTERY_CYCLE OR
+        GCU_STANDBY_HCI_PERIPHERAL OR GCU_STANDBY_HCI_COEXISTENCE OR GCU_STANDBY_HCI_POST_BLE))
+    message(FATAL_ERROR "Classic feature reads require an isolated HCI probe")
 endif()
 if(GCU_STANDBY_BATTERY_TRIAL AND (NOT GCU_STANDBY_USB_LOW_CLOCK OR NOT GCU_STANDBY_GPIO_WAKE OR
         GCU_STANDBY_HCI_PROBE OR GCU_STANDBY_RADIO_TEST))
@@ -60,6 +65,7 @@ target_compile_definitions(gcu-r4k-standby PRIVATE
     GCU_STANDBY_HCI_COEXISTENCE=$<BOOL:${GCU_STANDBY_HCI_COEXISTENCE}>
     GCU_STANDBY_HCI_LONG_INQUIRY=$<BOOL:${GCU_STANDBY_HCI_LONG_INQUIRY}>
     GCU_STANDBY_HCI_POST_BLE=$<BOOL:${GCU_STANDBY_HCI_POST_BLE}>
+    GCU_STANDBY_HCI_CLASSIC_FEATURES=$<BOOL:${GCU_STANDBY_HCI_CLASSIC_FEATURES}>
 )
 if(GCU_STANDBY_HCI_PROBE OR GCU_STANDBY_BATTERY_TRIAL)
     target_sources(gcu-r4k-standby PRIVATE radio_probe.c

@@ -497,7 +497,9 @@ int main(void)
             standby_battery_cycles(version);
 #else
             init_bus();
-#if GCU_STANDBY_HCI_COEXISTENCE
+#if GCU_STANDBY_HCI_CLASSIC_FEATURES
+            radio_probe(i2c1, RADIO_ADDRESS, vin_good, RADIO_PROBE_CLASSIC_FEATURES);
+#elif GCU_STANDBY_HCI_COEXISTENCE
             radio_probe(i2c1, RADIO_ADDRESS, vin_good, RADIO_PROBE_COEXISTENCE);
 #elif GCU_STANDBY_HCI_POST_BLE
             radio_probe(i2c1, RADIO_ADDRESS, vin_good, RADIO_PROBE_POST_BLE);
