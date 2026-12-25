@@ -1,15 +1,15 @@
 # Firmware source change scope at current enhancement checkpoint
 
-At device commit `6bee2e3` and library commit `9c20c82`, production C/C++/header/assembly files under device `rp2040/` and library `src/` plus `include/` were counted with [`gcu-source-scope.py`](../../scripts/gcu-source-scope.py). External FLOSS, tests, Swift apps, installer/recovery utilities, generated builds and documentation are excluded. Baseline lines are physical source lines at the comparison revision. Churn is added plus deleted lines divided by those baseline lines; it measures review size, **not** a percentage of original behavior rewritten. Changed-file percentages use baseline file counts. Run the script again after future commits.
+At device commit `42e44de` and library commit `8cd1c01`, production C/C++/header/assembly files under device `rp2040/` and library `src/` plus `include/` were counted with [`gcu-source-scope.py`](../../scripts/gcu-source-scope.py). External FLOSS, tests, Swift apps, installer/recovery utilities, generated builds and documentation are excluded. Baseline lines are physical source lines at the comparison revision. Churn is added plus deleted lines divided by those baseline lines; it measures review size, **not** a percentage of original behavior rewritten. Changed-file percentages use baseline file counts. Run the script again after future commits.
 
 | Comparison | Baseline files / lines | Changed files | Added / deleted lines | Churn / baseline lines |
 | --- | ---: | ---: | ---: | ---: |
 | Device vs manufacturer `baa99ab` | 40 / 5,181 | 5 (12.50%) | 764 / 41 | 15.54% |
-| Library vs manufacturer `faf3cad` | 281 / 46,004 | 63 (22.42%) | 4,458 / 532 | 10.85% |
-| Combined vs manufacturer | 321 / 51,185 | 68 (21.18%) | 5,222 / 573 | 11.32% |
+| Library vs manufacturer `faf3cad` | 281 / 46,004 | 63 (22.42%) | 4,677 / 532 | 11.32% |
+| Combined vs manufacturer | 321 / 51,185 | 68 (21.18%) | 5,441 / 573 | 11.75% |
 | Device vs installed `9085ea1` | 42 / 5,513 | 3 (7.14%) | 393 / 2 | 7.16% |
-| Library vs installed `1993ebf` | 286 / 46,731 | 36 (12.59%) | 3,286 / 87 | 7.22% |
-| Combined vs installed | 328 / 52,244 | 39 (11.89%) | 3,679 / 89 | 7.21% |
+| Library vs installed `1993ebf` | 286 / 46,731 | 36 (12.59%) | 3,505 / 87 | 7.69% |
+| Combined vs installed | 328 / 52,244 | 39 (11.89%) | 3,898 / 89 | 7.63% |
 
 The enhancement additions span optional host metadata/routing, RGB rules, turbo, face sequences and profile snapshots. Existing wake is guarded so an explicit manual selection cannot send the legacy host's Switch 2 beacon. The wake refactor and optional features remain source-only; the installed `1798120004 / 0xB005` pair is unchanged. Manufacturer settings and calibration formats are retained. No production source file was deleted in either comparison. That fact alone does not establish complete feature parity; the [backlog](backlog.md) tracks manufacturer-app, mode, timing and physical regression gates.
 
