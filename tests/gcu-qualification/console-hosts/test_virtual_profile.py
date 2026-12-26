@@ -73,6 +73,19 @@ class ProfileHandoffTests(unittest.TestCase):
                   if line.startswith("handoff-state ")]
         self.assertEqual(states, [1, 0, 0])
 
+    def test_disconnect_keeps_live_profile_until_next_selection(self):
+        output = self.run_sequence(["W", "Q 2", "T", "T", "V", "X", "Y", "V",
+                                    "D", "Y", "T", "T", "V", "W"])
+        active = [int(line.split()[1]) for line in output.splitlines()
+                  if line.startswith("active-profile ")]
+        states = [int(line.split()[1]) for line in output.splitlines()
+                  if line.startswith("handoff-state ")]
+        writes = [int(line.split()[1]) for line in output.splitlines()
+                  if line.startswith("writes ")]
+        self.assertEqual(active, [2, 2, 0])
+        self.assertEqual(states, [0, 1])
+        self.assertEqual(writes, [writes[0], writes[0]])
+
     def test_failed_handoff_allows_prior_profile_and_later_retry(self):
         output = self.run_sequence(["V", "M", "F 0", "Q 2", "Y",
                                     "T", "T", "T", "Y", "V",
