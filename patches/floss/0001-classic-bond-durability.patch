@@ -1,8 +1,25 @@
 diff --git a/src/gap/floss_gap_bonds.c b/src/gap/floss_gap_bonds.c
-index f33865f..2907ca7 100644
+index f33865f..e05c0ec 100644
 --- a/src/gap/floss_gap_bonds.c
 +++ b/src/gap/floss_gap_bonds.c
-@@ -131,14 +131,43 @@ static int bond_slot_last(void)
+@@ -38,6 +38,7 @@
+ static struct {
+     floss_bond_t bond[FLOSS_MAX_BONDS];
+     bool used[FLOSS_MAX_BONDS];
++    bool suppressed[FLOSS_MAX_BONDS]; /* stale key after a failed replacement in this boot */
+     uint32_t seq; /* highest seq handed out so far */
+ } s_bonds;
+ 
+@@ -124,21 +125,51 @@ static int bond_slot_last(void)
+ {
+     int best = -1;
+     for (int i = 0; i < FLOSS_MAX_BONDS; i++) {
+-        if (s_bonds.used[i] && bond_local_matches(i) && (best < 0 || s_bonds.bond[i].seq > s_bonds.bond[best].seq)) {
++        if (s_bonds.used[i] && !s_bonds.suppressed[i] && bond_local_matches(i) &&
++            (best < 0 || s_bonds.bond[i].seq > s_bonds.bond[best].seq)) {
+             best = i;
+         }
+     }
      return best;
  }
  
@@ -48,19 +65,53 @@ index f33865f..2907ca7 100644
  }
  
  /** Keep FLOSS_STORE_KEY_LAST_HOST in sync with the most recent bond. */
-@@ -218,7 +247,10 @@ const floss_bond_t *floss_gap_bond_save(const floss_addr_t *addr, const floss_li
+@@ -195,6 +226,12 @@ const floss_bond_t *floss_gap_bond_save(const floss_addr_t *addr, const floss_li
+                 slot = i;
+             }
+         }
++        /* A quarantined stale key is a better victim than a usable bond. */
++        for (int i = 0; i < FLOSS_MAX_BONDS && slot < 0; i++) {
++            if (s_bonds.suppressed[i]) {
++                slot = i;
++            }
++        }
+         if (slot < 0) {
+             slot = 0;
+             for (int i = 1; i < FLOSS_MAX_BONDS; i++) {
+@@ -210,6 +247,8 @@ const floss_bond_t *floss_gap_bond_save(const floss_addr_t *addr, const floss_li
+         cod = s_bonds.bond[slot].cod; /* keep a CoD we learned earlier */
+     }
+ 
++    bool was_suppressed = s_bonds.suppressed[slot];
++    floss_addr_t prior_addr = s_bonds.bond[slot].addr;
+     floss_bond_t *b = &s_bonds.bond[slot];
+     b->addr = *addr;
+     b->local = *local_addr(); /* the pair this key belongs to (upgrades an old any-address record) */
+@@ -218,7 +257,17 @@ const floss_bond_t *floss_gap_bond_save(const floss_addr_t *addr, const floss_li
      b->seq = ++s_bonds.seq;
      s_bonds.used[slot] = true;
  
 -    bond_persist(slot);
 +    if (!bond_persist(slot)) {
 +        bond_reload_slot(slot);
++        /* The active link may now use a new key while flash retained the old
++         * one. Keep the old record for reboot recovery, but never offer it to
++         * this boot's host selection or link-key request. */
++        s_bonds.suppressed[slot] = s_bonds.used[slot] &&
++            (floss_addr_eq(&s_bonds.bond[slot].addr, addr) ||
++             (was_suppressed && floss_addr_eq(&s_bonds.bond[slot].addr, &prior_addr)));
 +        return NULL;
 +    }
++    s_bonds.suppressed[slot] = false;
      bond_record_last_host();
      return b;
  }
-@@ -230,7 +262,10 @@ void floss_gap_bond_touch(const floss_addr_t *addr)
+@@ -226,11 +275,14 @@ const floss_bond_t *floss_gap_bond_save(const floss_addr_t *addr, const floss_li
+ void floss_gap_bond_touch(const floss_addr_t *addr)
+ {
+     int slot = bond_slot(addr);
+-    if (slot < 0 || slot == bond_slot_last()) {
++    if (slot < 0 || s_bonds.suppressed[slot] || slot == bond_slot_last()) {
          return; /* unknown, or already the most recent: avoid a flash write */
      }
      s_bonds.bond[slot].seq = ++s_bonds.seq;
@@ -72,7 +123,43 @@ index f33865f..2907ca7 100644
      bond_record_last_host();
  }
  
-@@ -281,8 +316,7 @@ floss_err_t floss_gap_bond_add(const floss_addr_t *addr, const floss_link_key_t
+@@ -242,7 +294,7 @@ uint8_t floss_gap_bond_count(void)
+ {
+     uint8_t n = 0;
+     for (int i = 0; i < FLOSS_MAX_BONDS; i++) {
+-        n += s_bonds.used[i] ? 1u : 0u;
++        n += s_bonds.used[i] && !s_bonds.suppressed[i] ? 1u : 0u;
+     }
+     return n;
+ }
+@@ -250,7 +302,7 @@ uint8_t floss_gap_bond_count(void)
+ const floss_bond_t *floss_gap_bond_at(uint8_t idx)
+ {
+     for (int i = 0; i < FLOSS_MAX_BONDS; i++) {
+-        if (s_bonds.used[i]) {
++        if (s_bonds.used[i] && !s_bonds.suppressed[i]) {
+             if (idx == 0) {
+                 return &s_bonds.bond[i];
+             }
+@@ -263,7 +315,7 @@ const floss_bond_t *floss_gap_bond_at(uint8_t idx)
+ const floss_bond_t *floss_gap_bond_last(void)
+ {
+     int slot = bond_slot_last();
+-    return slot < 0 ? NULL : &s_bonds.bond[slot];
++    return slot < 0 || s_bonds.suppressed[slot] ? NULL : &s_bonds.bond[slot];
+ }
+ 
+ const floss_bond_t *floss_gap_bond_find(const floss_addr_t *addr)
+@@ -272,7 +324,7 @@ const floss_bond_t *floss_gap_bond_find(const floss_addr_t *addr)
+         return NULL;
+     }
+     int slot = bond_slot(addr);
+-    return slot < 0 ? NULL : &s_bonds.bond[slot];
++    return slot < 0 || s_bonds.suppressed[slot] ? NULL : &s_bonds.bond[slot];
+ }
+ 
+ floss_err_t floss_gap_bond_add(const floss_addr_t *addr, const floss_link_key_t *key)
+@@ -281,8 +333,7 @@ floss_err_t floss_gap_bond_add(const floss_addr_t *addr, const floss_link_key_t
      if (!addr || !key || floss_addr_eq(addr, &zero)) {
          return FLOSS_ERR_INVALID;
      }
@@ -82,23 +169,49 @@ index f33865f..2907ca7 100644
  }
  
  floss_err_t floss_gap_bond_delete(const floss_addr_t *addr)
+@@ -295,6 +346,7 @@ floss_err_t floss_gap_bond_delete(const floss_addr_t *addr)
+         return FLOSS_ERR_NOT_FOUND;
+     }
+     s_bonds.used[slot] = false;
++    s_bonds.suppressed[slot] = false;
+     memset(&s_bonds.bond[slot], 0, sizeof(s_bonds.bond[slot]));
+     floss_hal_store_delete((uint16_t)(FLOSS_STORE_KEY_BOND_BASE + slot));
+     bond_record_last_host();
+@@ -324,6 +376,7 @@ floss_err_t floss_gap_bond_forget(const floss_addr_t *addr)
+             continue;
+         }
+         s_bonds.used[i] = false;
++        s_bonds.suppressed[i] = false;
+         memset(&s_bonds.bond[i], 0, sizeof(s_bonds.bond[i]));
+         floss_hal_store_delete((uint16_t)(FLOSS_STORE_KEY_BOND_BASE + i));
+         found = true;
 diff --git a/src/gap/floss_gap_security.c b/src/gap/floss_gap_security.c
-index cd75e0e..cfa5feb 100644
+index cd75e0e..2ef55b9 100644
 --- a/src/gap/floss_gap_security.c
 +++ b/src/gap/floss_gap_security.c
-@@ -327,8 +327,10 @@ static void on_link_key_notification(const floss_addr_t *addr, const uint8_t *p,
+@@ -326,11 +326,19 @@ static void on_link_key_notification(const floss_addr_t *addr, const uint8_t *p,
+         l->have_session_key = true;
      }
      /* Replace an existing bond even when not bondable: the old key is now stale. */
++    bool save_failed = false;
      if (s_sec.cfg.bondable || floss_gap_bond_find(addr)) {
 -        floss_gap_bond_save(addr, &key, l ? l->cod : 0);
 -        FLOSS_LOGI(GAP, "bonded (key type %u)", key.type);
 +        if (floss_gap_bond_save(addr, &key, l ? l->cod : 0))
 +            FLOSS_LOGI(GAP, "bonded (key type %u)", key.type);
-+        else
++        else {
 +            FLOSS_LOGW(GAP, "paired for this link but bond was not saved");
++            save_failed = true;
++        }
      }
-     floss_gap_emit_simple(FLOSS_GAP_EVT_PAIRING_COMPLETE, floss_gap_handle_for_addr(addr), addr, 0);
+-    floss_gap_emit_simple(FLOSS_GAP_EVT_PAIRING_COMPLETE, floss_gap_handle_for_addr(addr), addr, 0);
++    /* Consumers may copy the key into a second store only after durable save. */
++    floss_gap_emit_simple(save_failed ? FLOSS_GAP_EVT_PAIRING_FAILED : FLOSS_GAP_EVT_PAIRING_COMPLETE,
++                          floss_gap_handle_for_addr(addr), addr,
++                          save_failed ? FLOSS_HCI_ERR_UNSPECIFIED : FLOSS_HCI_SUCCESS);
  }
+ 
+ /** IO Capability Request: addr(6). */
 diff --git a/tests/test_hal.c b/tests/test_hal.c
 index 86766e4..a96f55e 100644
 --- a/tests/test_hal.c
@@ -171,10 +284,10 @@ index 6c96ed3..600157b 100644
  /* PRNG. */
  void floss_test_random_seed(uint32_t seed);
 diff --git a/tests/test_hid_flow.c b/tests/test_hid_flow.c
-index dd038fb..f019b7d 100644
+index dd038fb..c687e69 100644
 --- a/tests/test_hid_flow.c
 +++ b/tests/test_hid_flow.c
-@@ -403,6 +403,35 @@ TEST(bonds_keyed_by_address_pair) {
+@@ -403,6 +403,86 @@ TEST(bonds_keyed_by_address_pair) {
      ASSERT_NOT_NULL(floss_gap_bond_last());
  }
  
@@ -199,6 +312,12 @@ index dd038fb..f019b7d 100644
 +    ASSERT_EQ(floss_gap_bond_add(&peer, &old), FLOSS_OK);
 +    floss_test_store_fail_next_write(FLOSS_STORE_KEY_BOND_BASE);
 +    ASSERT_EQ(floss_gap_bond_add(&peer, &newer), FLOSS_ERR_IO);
++    /* Flash retained the old key. It must not be offered to the current link,
++     * which may already be using the new, undurable key. */
++    ASSERT_NULL(floss_gap_bond_find(&peer));
++    ASSERT_NULL(floss_gap_bond_last());
++    ASSERT_EQ(floss_gap_bond_count(), 0);
++    floss_tc_stack_start(floss_tc_sim_init(NULL), NULL);
 +    ASSERT_EQ(floss_gap_bond_find(&peer)->key.key[0], 0xA5);
 +    floss_test_store_write_then_fail_next(FLOSS_STORE_KEY_BOND_BASE);
 +    ASSERT_EQ(floss_gap_bond_add(&peer, &newer), FLOSS_OK);
@@ -207,15 +326,62 @@ index dd038fb..f019b7d 100644
 +    ASSERT_EQ(floss_gap_bond_find(&peer)->key.key[0], 0xB6);
 +}
 +
++TEST(live_pairing_store_failure_is_not_reported_as_durable) {
++    floss_tc_hid_config(&g_cfg, 1000);
++    floss_tc_stack_start(floss_tc_sim_init(NULL), &g_cfg);
++    uint16_t h = floss_tc_host_connect();
++    floss_test_store_fail_next_write(FLOSS_STORE_KEY_BOND_BASE);
++    floss_tc_host_pair(h);
++    ASSERT_NULL(floss_tc_gap_last(FLOSS_GAP_EVT_PAIRING_COMPLETE));
++    const floss_gap_evt_t *failed = floss_tc_gap_last(FLOSS_GAP_EVT_PAIRING_FAILED);
++    ASSERT_NOT_NULL(failed);
++    ASSERT_EQ(failed->status, FLOSS_HCI_ERR_UNSPECIFIED);
++    ASSERT_NULL(floss_gap_bond_find(&floss_tc_host));
++    ASSERT_EQ(floss_gap_bond_count(), 0);
++    floss_sim_chan_t *control, *interrupt;
++    floss_tc_hid_open(h, &control, &interrupt);
++    ASSERT_EQ(floss_tc_hid.connected, 1);
++    ASSERT_NULL(floss_gap_bond_find(&floss_tc_hid.host));
++    floss_tc_assert_sim_clean();
++}
++
++TEST(quarantined_key_survives_failed_slot_reuse) {
++    floss_tc_stack_start(floss_tc_sim_init(NULL), NULL);
++    floss_addr_t peers[FLOSS_MAX_BONDS];
++    floss_link_key_t old = {{0xA5}, 0x07};
++    floss_link_key_t newer = {{0xB6}, 0x07};
++    for (unsigned i = 0; i < FLOSS_MAX_BONDS; ++i) {
++        peers[i] = floss_tc_host;
++        peers[i].b[0] = (uint8_t)(0x20u + i);
++        ASSERT_EQ(floss_gap_bond_add(&peers[i], &old), FLOSS_OK);
++    }
++    floss_test_store_fail_next_write(FLOSS_STORE_KEY_BOND_BASE);
++    ASSERT_EQ(floss_gap_bond_add(&peers[0], &newer), FLOSS_ERR_IO);
++    ASSERT_NULL(floss_gap_bond_find(&peers[0]));
++    ASSERT_EQ(floss_gap_bond_count(), FLOSS_MAX_BONDS - 1);
++
++    floss_addr_t replacement = floss_tc_host;
++    replacement.b[0] = 0x60;
++    floss_test_store_fail_next_write(FLOSS_STORE_KEY_BOND_BASE);
++    ASSERT_EQ(floss_gap_bond_add(&replacement, &newer), FLOSS_ERR_IO);
++    ASSERT_NULL(floss_gap_bond_find(&peers[0]));
++    ASSERT_NULL(floss_gap_bond_find(&replacement));
++    ASSERT_EQ(floss_gap_bond_count(), FLOSS_MAX_BONDS - 1);
++    floss_tc_stack_start(floss_tc_sim_init(NULL), NULL);
++    ASSERT_EQ(floss_gap_bond_find(&peers[0])->key.key[0], 0xA5);
++}
++
  /* Forgetting a host takes every bond with it, loaded or only stored, and nothing else. */
  TEST(bond_forget_host) {
      const floss_addr_t local_a = {{0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0x02}};
-@@ -458,6 +487,8 @@ TEST(bond_record_v1_matches_any_local_address) {
+@@ -458,6 +538,10 @@ TEST(bond_record_v1_matches_any_local_address) {
  }
  
  static const floss_test_case_t tests[] = {
 +    TEST_CASE(bond_add_rejects_failed_store),
 +    TEST_CASE(bond_replacement_reconciles_failed_store),
++    TEST_CASE(live_pairing_store_failure_is_not_reported_as_durable),
++    TEST_CASE(quarantined_key_survives_failed_slot_reuse),
      TEST_CASE(bonds_keyed_by_address_pair),
      TEST_CASE(bond_forget_host),
      TEST_CASE(bond_record_v1_matches_any_local_address),

@@ -20,3 +20,5 @@ git -C "$tmp/source" apply "$patch"
 cmake -S "$tmp/source" -B "$tmp/build" -G Ninja -DFLOSS_BUILD_TESTS=ON >/dev/null
 cmake --build "$tmp/build" --parallel 4 >/dev/null
 FLOSS_TEST_QUIET=1 ctest --test-dir "$tmp/build" --output-on-failure -LE perf
+GCU_FLOSS_TEST_SOURCE="$tmp/source" GCU_FLOSS_TEST_BUILD="$tmp/gcu-host-sweep" \
+    sh "$root/tests/gcu-qualification/run-floss-host-sweep.sh"

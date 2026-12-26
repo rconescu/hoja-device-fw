@@ -1,0 +1,2 @@
+# Unified diff context needs a leading space even on otherwise blank lines.
+patches/floss/*.patch whitespace=-blank-at-eol

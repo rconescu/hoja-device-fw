@@ -26,6 +26,21 @@ static floss_hid_config_t config;
 static unsigned failures;
 static unsigned connected_count;
 static floss_addr_t connected_host;
+static unsigned durable_pair_count;
+static unsigned failed_pair_count;
+static uint8_t pair_failure_status;
+
+static void on_gap_event(const floss_gap_evt_t *evt, void *user)
+{
+    (void)user;
+    if (evt->type == FLOSS_GAP_EVT_PAIRING_COMPLETE)
+        ++durable_pair_count;
+    else if (evt->type == FLOSS_GAP_EVT_PAIRING_FAILED)
+    {
+        ++failed_pair_count;
+        pair_failure_status = evt->status;
+    }
+}
 
 static void on_connected(const floss_addr_t *host)
 {
@@ -61,11 +76,15 @@ static void start(floss_transport_t *transport)
 {
     failures = 0;
     connected_count = 0;
+    durable_pair_count = 0;
+    failed_pair_count = 0;
+    pair_failure_status = 0;
     memset(&connected_host, 0, sizeof connected_host);
     floss_tc_hid_config(&config, 0);
     config.auto_reconnect = false;
     floss_init_t init = {.transport = transport, .chipset = NULL};
     ASSERT_EQ(floss_init(&init), FLOSS_OK);
+    ASSERT_EQ(floss_gap_add_listener(on_gap_event, NULL), FLOSS_OK);
     ASSERT_EQ(floss_hid_init(&config, &callbacks), FLOSS_OK);
     ASSERT_EQ(floss_start(), FLOSS_OK);
     ASSERT_TRUE(floss_sim_pump_until(ready, NULL, 5000));
@@ -201,11 +220,35 @@ TEST(shared_buffer_exhaustion_after_send_preflight)
     floss_tc_assert_sim_clean();
 }
 
+#if defined(GCU_FLOSS_BOND_TEST)
+TEST(undurable_pair_can_connect_but_cannot_claim_saved_host)
+{
+    start(floss_tc_sim_init(NULL));
+    uint16_t handle = floss_tc_host_connect();
+    floss_test_store_fail_next_write(FLOSS_STORE_KEY_BOND_BASE);
+    floss_tc_host_pair(handle);
+    ASSERT_EQ(durable_pair_count, 0);
+    ASSERT_EQ(failed_pair_count, 1);
+    ASSERT_EQ(pair_failure_status, FLOSS_HCI_ERR_UNSPECIFIED);
+    floss_sim_chan_t *control, *interrupt;
+    floss_tc_hid_open(handle, &control, &interrupt);
+    ASSERT_EQ(connected_count, 1);
+    ASSERT_MEM_EQ(connected_host.b, floss_tc_host.b, sizeof connected_host.b);
+    /* The production HAL looks this key up before matching a saved host,
+     * setting a profile, or copying a pairing key to HHL settings. */
+    ASSERT_NULL(floss_gap_bond_find(&connected_host));
+    floss_tc_assert_sim_clean();
+}
+#endif
+
 static const floss_test_case_t tests[] = {
     TEST_CASE(cancel_first_page_before_calling_second_host),
     TEST_CASE(cancel_absent_host_then_connect_saved_host),
     TEST_CASE(inbound_host_during_outbound_page_reports_actual_peer),
     TEST_CASE(shared_buffer_exhaustion_after_send_preflight),
+#if defined(GCU_FLOSS_BOND_TEST)
+    TEST_CASE(undurable_pair_can_connect_but_cannot_claim_saved_host),
+#endif
 };
 
 FLOSS_TEST_MAIN("gcu_host_sweep", tests)

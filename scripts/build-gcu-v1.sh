@@ -3,9 +3,35 @@ set -eu
 
 root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 work=${GCU_BUILD_DIR:-$(git -C "$root" rev-parse --absolute-git-dir)/gcu-v1-build}
+bond_patch_mode=${GCU_FLOSS_BOND_DURABILITY:-0}
+if [ "$bond_patch_mode" != 0 ] && [ "$bond_patch_mode" != 1 ]; then
+    printf '%s\n' 'GCU_FLOSS_BOND_DURABILITY must be 0 or 1.' >&2
+    exit 1
+fi
+# Keep patched and stock objects apart even when the caller reuses GCU_BUILD_DIR.
+if [ "$bond_patch_mode" = 1 ]; then
+    work="$work/floss-bond-durability"
+fi
 mkdir -p "$work"
 work=$(cd "$work" && pwd)
 library="$root/library/HOJA-LIB-RP2040"
+library_source="$library"
+if [ "$bond_patch_mode" = 1 ]; then
+    floss="$library/external/floss"
+    patch="$root/patches/floss/0001-classic-bond-durability.patch"
+    base=02cd2e3a9a93a3ae9c731c7627510ad70e322efb
+    expected_patch=95ca12bf8138e60de0df2520784a971c1469f4f81f80677d0b37cdfe984daa05
+    if [ "$(git -C "$floss" rev-parse HEAD)" != "$base" ] ||
+       [ "$(shasum -a 256 "$patch" | cut -d ' ' -f 1)" != "$expected_patch" ]; then
+        printf '%s\n' 'Pinned FLOSS source or bond patch changed; review before building.' >&2
+        exit 1
+    fi
+    library_source="$work/patched-library"
+    mkdir -p "$library_source"
+    rsync -a --delete --exclude='.git' "$library/" "$library_source/"
+    git -C "$library_source/external/floss" apply --check "$patch"
+    git -C "$library_source/external/floss" apply "$patch"
+fi
 : "${PICO_SDK_PATH:?Set PICO_SDK_PATH to a Pico SDK 2.2.0 checkout with TinyUSB and BTstack initialized}"
 sdk=$(cd "$PICO_SDK_PATH" && pwd)
 
@@ -22,7 +48,7 @@ mkdir -p "$stage/rp2040" "$stage/scripts" "$stage/library"
 cp -R "$root/rp2040/." "$stage/rp2040/"
 cp -R "$root/scripts/." "$stage/scripts/"
 if [ ! -L "$stage/library/HOJA-LIB-RP2040" ]; then
-    ln -s "$library" "$stage/library/HOJA-LIB-RP2040"
+    ln -s "$library_source" "$stage/library/HOJA-LIB-RP2040"
 fi
 if [ ! -L "$stage/recovery" ]; then
     ln -s "$root/recovery" "$stage/recovery"
