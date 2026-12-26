@@ -9,9 +9,11 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
+import tempfile
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -149,7 +151,17 @@ def copy_verified_picotool(output):
                 hashlib.sha256(source.read_bytes()).hexdigest() != digest:
             raise ValueError("Pinned picotool file failed integrity verification")
         destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, destination)
+        if destination.is_file() and hashlib.sha256(destination.read_bytes()).hexdigest() == digest:
+            continue
+        descriptor, temporary = tempfile.mkstemp(prefix=".gcu-rom-", dir=destination.parent)
+        os.close(descriptor)
+        try:
+            shutil.copy2(source, temporary)
+            if hashlib.sha256(Path(temporary).read_bytes()).hexdigest() != digest:
+                raise ValueError("Staged picotool file failed disk readback")
+            os.replace(temporary, destination)
+        finally:
+            Path(temporary).unlink(missing_ok=True)
         if hashlib.sha256(destination.read_bytes()).hexdigest() != digest:
             raise ValueError("Packaged picotool file failed disk readback")
 
