@@ -10,6 +10,11 @@
 #include "input/turbo_runtime.h"
 #include "input/turbo_config.h"
 #include "usb/webusb.h"
+#if defined(HOJA_GCU_R4K_HOST_PROFILE) && HOJA_GCU_R4K_HOST_PROFILE
+#include "utilities/profiles.h"
+static profiles_host_handoff_state_t handoff_state = PROFILES_HOST_HANDOFF_READY;
+profiles_host_handoff_state_t profiles_host_handoff_state(void) { return handoff_state; }
+#endif
 
 static uint8_t stored[RECORD_HAL_PAYLOAD_MAX_LEN];
 static uint32_t stored_len;
@@ -138,6 +143,17 @@ int main(void)
     value = face(true);
     turbo_runtime_apply(0, 1, true, 53000, &value);
     assert(!value.presses[0]);
+#if defined(HOJA_GCU_R4K_HOST_PROFILE) && HOJA_GCU_R4K_HOST_PROFILE
+    handoff_state = PROFILES_HOST_HANDOFF_FAILED;
+    value = face(true);
+    turbo_runtime_apply(0, 1, true, 53500, &value);
+    assert(value.presses[0] && value.inputs[0] == 4095);
+    handoff_state = PROFILES_HOST_HANDOFF_PENDING;
+    value = face(true);
+    turbo_runtime_apply(0, 1, true, 53750, &value);
+    assert(value.presses[0] && value.inputs[0] == 4095);
+    handoff_state = PROFILES_HOST_HANDOFF_READY;
+#endif
     value = face(true);
     turbo_runtime_apply(1, 1, true, 53000, &value);
     assert(value.presses[0]); // A second core cannot inherit core zero's phase.

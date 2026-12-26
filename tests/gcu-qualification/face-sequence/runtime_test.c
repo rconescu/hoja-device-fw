@@ -10,6 +10,11 @@
 #include "input/face_sequence_runtime.h"
 #include "input/face_sequence_config.h"
 #include "usb/webusb.h"
+#if defined(HOJA_GCU_R4K_HOST_PROFILE) && HOJA_GCU_R4K_HOST_PROFILE
+#include "utilities/profiles.h"
+static profiles_host_handoff_state_t handoff_state = PROFILES_HOST_HANDOFF_READY;
+profiles_host_handoff_state_t profiles_host_handoff_state(void) { return handoff_state; }
+#endif
 
 static uint8_t stored[RECORD_HAL_PAYLOAD_MAX_LEN];
 static uint32_t stored_len;
@@ -117,6 +122,17 @@ int main(void)
     mapped.presses[0] = mapped.presses[3] = true;
     face_sequence_runtime_apply(1, 1, true, 3000, &mapped);
     assert(mapped.presses[2]); // Same cached generation continues the step.
+#if defined(HOJA_GCU_R4K_HOST_PROFILE) && HOJA_GCU_R4K_HOST_PROFILE
+    handoff_state = PROFILES_HOST_HANDOFF_FAILED;
+    mapped = (mapper_input_s){0};
+    mapped.presses[0] = mapped.presses[3] = true;
+    face_sequence_runtime_apply(1, 1, true, 3500, &mapped);
+    assert(mapped.presses[0] && mapped.presses[3] && !mapped.presses[2]);
+    handoff_state = PROFILES_HOST_HANDOFF_PENDING;
+    face_sequence_runtime_apply(1, 1, true, 3750, &mapped);
+    assert(mapped.presses[0] && mapped.presses[3] && !mapped.presses[2]);
+    handoff_state = PROFILES_HOST_HANDOFF_READY;
+#endif
     mapped = (mapper_input_s){0};
     mapped.presses[0] = mapped.presses[3] = true;
     face_sequence_runtime_apply(1, 0, true, 4000, &mapped);

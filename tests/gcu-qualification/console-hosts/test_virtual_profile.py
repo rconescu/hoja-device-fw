@@ -41,6 +41,49 @@ class ProfileHandoffTests(unittest.TestCase):
         self.assertIn("active-profile 2", output)
         self.assertIn("writes ", output)
 
+    def test_first_report_waits_for_exact_host_profile(self):
+        output = self.run_sequence(["Y", "Q 2", "Y", "T", "Y", "T", "Y", "V"])
+        states = [int(line.split()[1]) for line in output.splitlines()
+                  if line.startswith("handoff-state ")]
+        self.assertEqual(states[0], 0)
+        self.assertEqual(states[1], 1)
+        self.assertEqual(states[-1], 0)
+        self.assertIn("active-profile 2", output)
+
+    def test_already_active_profile_releases_on_task_tick(self):
+        output = self.run_sequence(["Q 0", "Y", "T", "Y"])
+        states = [int(line.split()[1]) for line in output.splitlines()
+                  if line.startswith("handoff-state ")]
+        self.assertEqual(states, [1, 0])
+
+    def test_concurrent_queue_and_readiness(self):
+        self.assertIn("profile-stress ", self.run_sequence(["Z"]))
+
+    def test_superseded_host_does_not_release_early_report(self):
+        output = self.run_sequence(["Q 2", "Y", "X", "Q 3", "Y", "T", "T", "Y", "V"])
+        states = [int(line.split()[1]) for line in output.splitlines()
+                  if line.startswith("handoff-state ")]
+        self.assertEqual(states[:2], [1, 1])
+        self.assertEqual(states[-1], 0)
+        self.assertIn("active-profile 3", output)
+
+    def test_disconnect_cancellation_releases_report_gate(self):
+        output = self.run_sequence(["Q 2", "Y", "X", "Y", "T", "Y"])
+        states = [int(line.split()[1]) for line in output.splitlines()
+                  if line.startswith("handoff-state ")]
+        self.assertEqual(states, [1, 0, 0])
+
+    def test_failed_handoff_allows_prior_profile_and_later_retry(self):
+        output = self.run_sequence(["V", "M", "F 0", "Q 2", "Y",
+                                    "T", "T", "T", "Y", "V",
+                                    "F -1", "Q 3", "Y", "T", "T", "T", "Y", "V"])
+        states = [int(line.split()[1]) for line in output.splitlines()
+                  if line.startswith("handoff-state ")]
+        self.assertEqual(states[0:2], [1, 2])
+        self.assertEqual(states[2], 1)
+        self.assertEqual(states[-1], 0)
+        self.assertIn("active-profile 3", output)
+
     def test_clean_host_handoff_avoids_flash_wear(self):
         output = self.run_sequence(["W", "Q 2", "T", "T", "W", "V", "Q 3", "T", "T", "W", "V"])
         counts = [int(line.split()[1]) for line in output.splitlines() if line.startswith("writes ")]

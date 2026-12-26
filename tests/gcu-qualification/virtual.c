@@ -43,6 +43,7 @@ static void *profile_queue_stress(void *unused)
     for (unsigned i = 0; i < 20000; ++i)
     {
         profiles_queue_host_profile((uint8_t)(i % PROFILES_COUNT));
+        assert(profiles_host_handoff_state() <= PROFILES_HOST_HANDOFF_FAILED);
         if ((i & 3u) == 0)
             profiles_cancel_host_profile();
     }
@@ -300,13 +301,17 @@ int main(int argc, char **argv)
             case 'D': profiles_queue_manual_profile(); break;
             case 'X': profiles_cancel_host_profile(); break;
             case 'V': printf("active-profile %u\n", profiles_active_index()); break;
+            case 'Y': printf("handoff-state %u\n", profiles_host_handoff_state()); break;
             case 'M': live_settings.rgb_configuration_block[RGB_CFB_SIZE - 1u] ^= 1u; break;
             case 'Z':
             {
                 pthread_t worker;
                 assert(pthread_create(&worker, NULL, profile_queue_stress, NULL) == 0);
                 for (unsigned i = 0; i < 20000; ++i)
+                {
                     profiles_task((time += PROFILES_TASK_INTERVAL_US));
+                    assert(profiles_host_handoff_state() <= PROFILES_HOST_HANDOFF_FAILED);
+                }
                 assert(pthread_join(worker, NULL) == 0);
                 profiles_cancel_host_profile();
                 for (unsigned i = 0; i < 4; ++i)
