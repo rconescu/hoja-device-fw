@@ -229,3 +229,15 @@ reconnection: manually waking the console while the GCU continued to blink
 white did not restore control, and the console slept again after about ten
 seconds. This favors a shared startup or radio fault over a console-only wake
 reception problem, but it does not prove which guard or exchange failed.
+
+The isolated owner-local image is at
+`GCU-R4K-Local/GCU-R4K-Installed-Hotfix-1798360005/` and its offline installer
+at `GCU-R4K-Local/GCU-R4K-Enhancement-Installed-Hotfix-1798360005/`.
+The installer verified its 33 files and exact image/recovery hashes. In a clean
+minimal environment, its plan-only path selected the installed pair as source
+and the hotfix pair as target, required an RP2040 write and no ESP32 write, and
+requested no controller operation. The reverse recovery plan mapped back to
+the protected installed RP2040 image. The power/charger/reconnect regression
+suite passed all seven scenarios. The package and patch are prepared for
+review, but **no persistent write has been authorized or performed for this
+candidate**; GCU-05 remains blocked on a controlled physical acceptance run.
