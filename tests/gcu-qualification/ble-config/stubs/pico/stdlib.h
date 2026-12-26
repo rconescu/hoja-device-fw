@@ -1,0 +1,3 @@
+#ifndef GCU_TEST_PICO_STDLIB_H
+#define GCU_TEST_PICO_STDLIB_H
+#endif
