@@ -9,6 +9,7 @@ _Static_assert(BT_STORE_IMAGE_BYTES == 1280, "Pairing flash length changed");
 
 uint8_t virtual_flash[PICO_FLASH_SIZE_BYTES];
 static bool fail_write;
+static bool silent_drop_write;
 static unsigned write_count;
 
 bool flash_hal_write_sector(uint32_t offset, const uint8_t *data, uint32_t len, uint32_t lockout_ms)
@@ -18,6 +19,8 @@ bool flash_hal_write_sector(uint32_t offset, const uint8_t *data, uint32_t len, 
     ++write_count;
     if (fail_write)
         return false;
+    if (silent_drop_write)
+        return true;
     memset(&virtual_flash[offset], 0xFF, FLASH_SECTOR_SIZE);
     memcpy(&virtual_flash[offset], data, len);
     return true;
@@ -42,6 +45,12 @@ int main(void)
     assert(floss_hal_store_write(7, "old", 3) == FLOSS_OK);
     expect_value(7, "old");
     assert(floss_hal_store_write(7, "old", 3) == FLOSS_OK && write_count == 2);
+
+    // The HAL claims success but the flash image did not change.
+    silent_drop_write = true;
+    assert(floss_hal_store_write(7, "phantom", 7) == FLOSS_ERR_IO);
+    expect_value(7, "old");
+    silent_drop_write = false;
 
     fail_write = true;
     assert(floss_hal_store_write(7, "changed", 7) == FLOSS_ERR_IO);
