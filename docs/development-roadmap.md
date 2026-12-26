@@ -43,6 +43,17 @@ Status values are **Not started**, **In progress**, **Blocked**, **Completed**. 
 | GCU-09 | Not started | — | — | Original-ESP32 RF evidence may block. |
 | GCU-10 | Not started | — | — | Authorized integrated installation and acceptance later. |
 
+**GCU-05 offline continuation (candidate prepared; status remains Blocked):**
+An ignored owner-local, single-host powered-standby RP2040 candidate and a
+33-file guided installer package are pinned to device source `b36d7fd` and
+library `c0b6126`. Candidate and package hashes, packaged non-writing install
+and interrupted-write recovery plans, and native macOS app plan selection
+passed. See the [exact package receipt](qualification/gcu-05-power.md).
+The controller was unavailable over USB, and the owner chose to continue
+without it. Current installed-baseline reads, exact-package non-writing ROM
+preflight, deployment authorization and physical wake/current/configuration
+acceptance remain pending. No flash occurred. GCU-06 is not started.
+
 ### GCU-01 — Repeatable checkpoint and continuity gate
 
 **Objective and deliverable:** make the cleaned two-fork baseline and private recovery/branch archives verifiable by future sessions, with this stable ledger and a read-only checker. **Prerequisites:** prior reconciled `gcu-v1-enhancements` branches and intact owner kit. **Implementation:** inventory existing source/apps/evidence; write `scripts/gcu-checkpoint.py` to verify clean single branches, exact personal origins and remote tips/defaults, device-to-library gitlink, private ignore, archive hashes and kit manifest; add real-Git fault fixtures. Avoid firmware changes. **Tests:** fixtures must accept a clean synchronized pair and reject dirty, unpushed, extra-branch and tracked-private states; run the checker against both actual forks and exact owner kit after publication. Existing firmware/app/HHL results remain valid because target code is untouched. **Emulation/physical:** Git fixtures and kit integrity only; no physical testing. **Acceptance:** checker passes after push, fixture failures are detected, ledger records evidence and resume command. **Effort:** 0.5–1 day, low uncertainty. **Hygiene/publication:** apply all six rules above; device fork only unless a library defect is found. **Stopping point:** publish the ledger/checker, verify gate, pause before GCU-02.

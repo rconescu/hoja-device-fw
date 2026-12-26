@@ -34,6 +34,39 @@ or battery current. No latency or power-efficiency improvement is claimed.
 | Actual HHL browser application | Pinned official app completed 21 checks against the previously qualified production-handler virtual controller. Configuration handlers were unchanged in this chunk. |
 | Integrated optional target | Two clean, same-flag builds with `SOURCE_DATE_EPOCH=1798250800` matched at UF2 SHA-256 `32d924d8bfc4c8cc4491a1de19e4751454483cdc265d7f25c00f6302e41a3c38`; 460,924 B FLASH and 133,820 B RAM. Both outputs are ignored source-only qualification artifacts, not deployment packages. |
 
+## Offline physical-trial package, not installed
+
+The separate **single-host** powered-standby candidate was copied into the
+ignored owner-local `GCU-R4K-Local/GCU-R4K-Standby-Qualification-b36d7fd/`.
+Its pinned source is device `b36d7fd02433ff75b26164445f9c3a6622542e62`
+and library `c0b6126f7d7c0b13ece9dfd54788c07a98d5d313`, with
+`GCU_RECONNECT_GRACE`, `GCU_NS2_USB_ENROLL` and `GCU_NATIVE_WAKE` enabled and
+`SOURCE_DATE_EPOCH=1798250800`. The candidate RP2040 UF2 SHA-256 is
+`ef647cfdc399bc3809e54bb5cfa854952f37592a33f8ae41c77a0e5d9306ee88`;
+the BIN SHA-256 is
+`328cf264e1a7922b78472fef2ff8fd8a65c2a99a4ee1152093e9a1969e0c9acf`.
+The all-options build in the table above is a different, uninstalled artifact.
+
+An ignored, owner-local 33-file guided package at
+`GCU-R4K-Local/GCU-R4K-Enhancement-GCU05-b36d7fd/` references this exact UF2,
+the protected installed pair and the unchanged ESP32 `0xB005`. Its 33 package
+checksums and the candidate's four checksums passed. The exact packaged
+`Installer.command` plan from installed to experimental exited successfully
+without a controller operation: RP2040 write required, ESP32 write not required,
+automatic execution disabled. The packaged `RecoveryPlan.command` mapped an
+interrupted RP2040 write to restoration of the pinned installed RP2040 UF2,
+without an ESP32 restore. The native macOS app's exact owner-package plan
+selection passed 5/5 tests. These are package and software checks, not a live
+ROM or installation trial. The package stays out of public Git because its
+compatibility manifest is owner-local. Its `candidate.json` explicitly records
+`deployment_authorized: false`.
+
+At this checkpoint, the Mac did not detect the GCU over USB. The owner asked to
+continue without it. Therefore current installed versions, settings and
+calibration could not be read again, and neither ROM path could be checked
+against this exact candidate. Previously observed recovery access is historical
+evidence, not a substitute for the non-writing preflight before any deployment.
+
 ## Physical acceptance still required
 
 1. Preserve the installed pair and current private settings. Before considering
