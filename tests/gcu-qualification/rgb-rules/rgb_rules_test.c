@@ -150,6 +150,11 @@ int main(void)
     assert(!rgb_rules_pick(&rules, RGB_RULE_CONTEXT_CHARGING, 1, 2, &rgb));
     assert(!rgb_rules_pick(&rules, RGB_RULE_CONTEXT_CHARGING, 0, 32, &rgb));
     assert(rgb_rules_active_color(RGB_RULE_CONTEXT_CHARGING, 0, 2, &rgb) && rgb == 0x405060);
+    rgb_rules_s frame;
+    assert(rgb_rules_snapshot(&frame));
+    assert(rgb_rules_pick_snapshot(&frame, RGB_RULE_CONTEXT_CHARGING, 0, 2, &rgb) &&
+           rgb == 0x405060);
+    assert(!rgb_rules_pick_snapshot(&frame, RGB_RULE_CONTEXT_CHARGING, 0, 32, &rgb));
     rgb_rules_set_fault_active(true);
     assert(rgb_rules_active_color(RGB_RULE_CONTEXT_CHARGING, 0, 2, &rgb) && rgb == 0x708090);
     rgb_rules_set_fault_active(false);
