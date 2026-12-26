@@ -82,4 +82,12 @@ final class BLEProtocolTests: XCTestCase {
         XCTAssertThrowsError(try session.receive(Data([0x85, 1])))
         XCTAssertEqual(try session.begin(savedToken: nil), HojaWrite.requestPairing)
     }
+
+    func testStoppedPairingCannotEnterReadyState() throws {
+        var session = HojaSession()
+        _ = try session.begin(savedToken: nil)
+        XCTAssertEqual(try session.receive(Data([0x83, 6, 2])), .pairingStopped)
+        XCTAssertThrowsError(try session.receive(Data([0x84]) + Data(repeating: 1, count: 16)))
+        XCTAssertThrowsError(try HojaNotification.decode(Data([0x83, 6, 4])))
+    }
 }

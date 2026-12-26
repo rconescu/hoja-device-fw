@@ -1258,6 +1258,8 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
             case .code(let code): pairingCode = code
             case .codeProgress(let entered, let progress):
                 pairingProgress = "\(entered)/6 (state \(progress))"
+            case .pairingStopped:
+                fail("Configuration pairing stopped. Reconnect and request a new code")
             case .ready(let newToken):
                 if let newToken, !tokens.save(newToken, for: peripheral.identifier) {
                     fail("Could not save the configuration token in Keychain"); return

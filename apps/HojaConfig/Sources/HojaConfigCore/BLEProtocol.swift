@@ -131,6 +131,7 @@ public enum HojaSessionEvent: Equatable, Sendable {
     case updateInfo(Data)
     case updateState(UInt8, UInt32)
     case authenticationRejected
+    case pairingStopped
 }
 
 // One transport-neutral state machine for iPhone and macOS. The app stores a token in
@@ -166,6 +167,10 @@ public struct HojaSession: Sendable {
             return .code(code)
         case .pairingProgress(let entered, let progress):
             guard state == .pairing else { throw HojaProtocolError.invalidState }
+            if progress == 2 {
+                state = .disconnected
+                return .pairingStopped
+            }
             return .codeProgress(entered, progress)
         case .paired(let token):
             guard state == .pairing else { throw HojaProtocolError.invalidState }
