@@ -54,6 +54,11 @@ class PackagerTests(unittest.TestCase):
         self.assertNotIn("--execute", PACKAGER.GUIDED_UPDATE_LAUNCHER)
         self.assertIn("gcu-owner-update.py", PACKAGER.SOURCES)
 
+    def test_recovery_plan_launcher_has_no_execute_path(self):
+        self.assertIn("gcu-release-plan.py", PACKAGER.RECOVERY_PLAN_LAUNCHER)
+        self.assertIn("shasum -a 256 -c SHA256SUMS", PACKAGER.RECOVERY_PLAN_LAUNCHER)
+        self.assertNotIn("--execute", PACKAGER.RECOVERY_PLAN_LAUNCHER)
+
     def test_rom_utility_copy_is_idempotent_and_repairs_read_only_file(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "pinned"

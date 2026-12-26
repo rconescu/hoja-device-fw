@@ -11,6 +11,7 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
+import stat
 import subprocess
 import sys
 
@@ -212,6 +213,8 @@ class PhysicalBackend:
     def confirm_processor_write(self, processor, target_name):
         if self.top_backup is None or self.top_backup_sha256 is None or \
                 self.top_backup.is_symlink() or \
+                not self.top_backup.is_file() or \
+                stat.S_IMODE(self.top_backup.stat().st_mode) & 0o077 or \
                 self.top_backup.stat().st_size != 0x10000 or \
                 hashlib.sha256(self.top_backup.read_bytes()).hexdigest() != self.top_backup_sha256:
             raise ValueError("Private ROM top-area backup is missing or changed; no write allowed")

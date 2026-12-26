@@ -57,6 +57,29 @@ class PlanTests(unittest.TestCase):
             with self.subTest(source=source), self.assertRaisesRegex(ValueError, "Host database"):
                 PLAN.transition_plan(self.manifest, source, target)
 
+    def test_interrupted_recovery_plan_tracks_each_processor_at_risk(self):
+        cases = (("recovery", False, False), ("esp32-consent", False, False),
+                 ("esp32-write", True, False), ("rp2040-rom", True, False),
+                 ("rp2040-consent", True, False), ("rp2040-write", True, True),
+                 ("versions", True, True))
+        for stage, radio, rp in cases:
+            with self.subTest(stage=stage):
+                plan = PLAN.interrupted_recovery_plan(self.manifest, "original", "candidate", stage)
+                self.assertEqual((plan["esp32_may_need_restore"],
+                                  plan["rp2040_may_need_restore"]), (radio, rp))
+                self.assertFalse(plan["automatic_resume_available"] or
+                                 plan["automatic_rollback_available"])
+                self.assertEqual(bool(plan["source_esp32_segments"]), radio)
+                self.assertEqual(plan["source_rp2040_image"] is not None, rp)
+        with self.assertRaisesRegex(ValueError, "not in this pair"):
+            PLAN.interrupted_recovery_plan(self.manifest, "candidate", "rp-only", "esp32-write")
+
+    def test_host_database_recovery_plan_remains_gated(self):
+        self.manifest["pairs"][1]["optional_records"] = ["hosts-v1"]
+        plan = PLAN.interrupted_recovery_plan(self.manifest, "original", "candidate", "rp2040-write")
+        self.assertTrue(plan["private_host_record_gate"])
+        self.assertFalse(plan["automatic_rollback_available"])
+
 
 if __name__ == "__main__":
     unittest.main()

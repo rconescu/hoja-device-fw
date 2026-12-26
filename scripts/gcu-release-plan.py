@@ -72,12 +72,51 @@ def transition_plan(manifest, source_name, target_name):
             "automatic_execution_available": False}
 
 
+def interrupted_recovery_plan(manifest, source_name, target_name, stopped_stage):
+    """Review-only rollback map for a stopped transition; never resumes a write."""
+    pairs = {pair["name"]: pair for pair in manifest["pairs"]}
+    if source_name not in pairs or target_name not in pairs or source_name == target_name:
+        raise ValueError("Select two distinct verified compatibility pairs")
+    source, target = pairs[source_name], pairs[target_name]
+    source_rp, source_radio = image_hashes(source)
+    target_rp, target_radio = image_hashes(target)
+    radio_changed = source_radio != target_radio
+    rp_changed = source_rp != target_rp
+    stages = ["identify", "backup", "recovery"]
+    if radio_changed:
+        stages.extend(("esp32-rom", "esp32-consent", "esp32-write"))
+    if rp_changed:
+        stages.extend(("rp2040-rom", "rp2040-consent", "rp2040-write"))
+    stages.extend(("versions", "configuration", "acceptance"))
+    if stopped_stage not in stages:
+        raise ValueError("The stopped stage is not in this pair transition")
+    radio_at_risk = radio_changed and stages.index(stopped_stage) >= stages.index("esp32-write")
+    rp_at_risk = rp_changed and stages.index(stopped_stage) >= stages.index("rp2040-write")
+    steps = ["Verify every image and utility against the offline package and recovery-kit manifests.",
+             "Keep the fresh private configuration and 64 KiB top-area backups; identify the same GCU-R4K and USB port."]
+    if radio_at_risk:
+        steps.append("With owner authorization, restore all three SOURCE ESP32 segments through its ROM path; verify each digest.")
+    if rp_at_risk:
+        steps.append("With owner authorization, restore the SOURCE RP2040 UF2 through immutable BOOTSEL ROM.")
+    steps.append("Return to normal operation and require both SOURCE firmware versions and nine configuration blocks to match the private backup.")
+    steps.append("If configuration differs, stop and use the separate private top-area restore procedure only after its physical ROM write gate has passed.")
+    private_record_gate = "hosts-v1" in source.get("optional_records", []) or \
+        "hosts-v1" in target.get("optional_records", [])
+    return {"schema": 1, "hardware": "GCU-R4K", "from": source_name, "to": target_name,
+            "stopped_stage": stopped_stage, "esp32_may_need_restore": radio_at_risk,
+            "rp2040_may_need_restore": rp_at_risk, "source_rp2040_image": source["rp2040"]["image"] if rp_at_risk else None,
+            "source_esp32_segments": source["esp32"]["segments"] if radio_at_risk else [],
+            "private_host_record_gate": private_record_gate, "steps": steps,
+            "automatic_resume_available": False, "automatic_rollback_available": False}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--package-root", required=True, type=Path)
     parser.add_argument("--manifest", required=True, type=Path)
     parser.add_argument("--from-pair", required=True)
     parser.add_argument("--to-pair", required=True)
+    parser.add_argument("--stopped-stage", help="Show a read-only rollback plan for an interrupted stage")
     args = parser.parse_args()
     preflight = load_preflight()
     root = args.package_root.resolve()
@@ -87,7 +126,12 @@ def main():
                       "Manifest is missing or is a symlink")
     manifest = json.loads(args.manifest.read_text())
     preflight.verify_manifest(root, manifest)
-    print(json.dumps(transition_plan(manifest, args.from_pair, args.to_pair), indent=2))
+    if args.stopped_stage:
+        plan = interrupted_recovery_plan(manifest, args.from_pair, args.to_pair,
+                                         args.stopped_stage)
+    else:
+        plan = transition_plan(manifest, args.from_pair, args.to_pair)
+    print(json.dumps(plan, indent=2))
 
 
 if __name__ == "__main__":

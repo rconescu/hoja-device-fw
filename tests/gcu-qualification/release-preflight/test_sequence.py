@@ -152,6 +152,21 @@ class SequenceTests(unittest.TestCase):
                         self.assertIn("No processor write", caught.exception.recovery)
                 if failure == "rp-rom":
                     self.assertIn("radio write completed", caught.exception.recovery)
+                if failure == "write:esp32":
+                    self.assertIn("flash may be partial", caught.exception.recovery)
+                    self.assertNotIn("No flash write was requested", caught.exception.recovery)
+                if failure == "write:rp2040":
+                    self.assertIn("flash may be partial", caught.exception.recovery)
+                    self.assertNotIn("No flash write was requested", caught.exception.recovery)
+
+    def test_tampered_target_optional_records_stop_before_usb(self):
+        for records in (["sequence-v1", "turbo-v1"], ["rgb-v1", "rgb-v2"], ["unknown"]):
+            plan = self.plan()
+            plan["target_optional_records"] = records
+            backend = FakeBackend()
+            with self.subTest(records=records), self.assertRaisesRegex(ValueError, "target optional"):
+                SEQUENCE.run_transition(plan, backend)
+            self.assertEqual(backend.calls, [])
 
     def test_tampered_plan_is_rejected_before_any_backend_call(self):
         plan = self.plan()

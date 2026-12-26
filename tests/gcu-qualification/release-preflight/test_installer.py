@@ -89,6 +89,13 @@ class InstallerTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "missing or changed"):
                     backend.confirm_processor_write("esp32", "candidate")
             ask.assert_not_called()
+            backup.write_bytes(bytes(0x10000))
+            backend.top_backup_sha256 = hashlib.sha256(backup.read_bytes()).hexdigest()
+            backup.chmod(0o644)
+            with patch("builtins.input", return_value="WRITE ESP32 candidate") as ask:
+                with self.assertRaisesRegex(ValueError, "missing or changed"):
+                    backend.confirm_processor_write("esp32", "candidate")
+            ask.assert_not_called()
 
     def test_private_rom_capture_fails_closed_before_ram_helper(self):
         backend = object.__new__(INSTALLER.PhysicalBackend)

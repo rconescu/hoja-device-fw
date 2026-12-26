@@ -118,6 +118,20 @@ cd "$here"
 shasum -a 256 -c SHA256SUMS
 exec "$python" -E -s -B "$here/tools/gcu-top-restore-plan.py" "$@"
 """
+RECOVERY_PLAN_LAUNCHER = """#!/bin/zsh
+set -euo pipefail
+here=${0:A:h}
+root=${here:h}
+python="$root/GCU-R4K-Recovery/runtime/bin/python3.13"
+if [[ ! -x "$python" ]]; then
+  print -u2 'Bundled recovery Python is missing.'
+  exit 1
+fi
+cd "$here"
+shasum -a 256 -c SHA256SUMS
+exec "$python" -E -s -B "$here/tools/gcu-release-plan.py" \\
+  --package-root "$root" --manifest "$here/compatibility.json" "$@"
+"""
 TOP_RESTORE_LAUNCHER = """#!/bin/zsh
 set -euo pipefail
 here=${0:A:h}
@@ -200,6 +214,7 @@ def main():
     source_paths = ["scripts/" + name for name in SOURCES]
     source_paths.append("scripts/package-gcu-unified-installer.py")
     source_paths.append("docs/enhancement/private-top-restoration.md")
+    source_paths.append("docs/enhancement/recovery-plan.md")
     dirty = subprocess.check_output(["git", "status", "--porcelain", "--", *source_paths],
                                     cwd=ROOT, text=True)
     if dirty:
@@ -238,12 +253,17 @@ def main():
     restore_plan_launcher = output / "PrivateTopRestorePlan.command"
     restore_plan_launcher.write_text(TOP_RESTORE_PLAN_LAUNCHER)
     restore_plan_launcher.chmod(0o755)
+    recovery_plan_launcher = output / "RecoveryPlan.command"
+    recovery_plan_launcher.write_text(RECOVERY_PLAN_LAUNCHER)
+    recovery_plan_launcher.chmod(0o755)
     restore_launcher = output / "PrivateTopRestoreExperimental.command"
     restore_launcher.write_text(TOP_RESTORE_LAUNCHER)
     restore_launcher.chmod(0o755)
     copy_verified_picotool(output)
     shutil.copyfile(ROOT / "docs/enhancement/private-top-restoration.md",
                     output / "PRIVATE-TOP-RESTORE.md")
+    shutil.copyfile(ROOT / "docs/enhancement/recovery-plan.md",
+                    output / "RECOVERY-PLAN.md")
     (output / "SOURCE-REVISIONS.json").write_text(json.dumps({
         "schema": 1, "device_commit": source_revision, "library_commit": library_revision,
         "recovery_manifest_sha256": manifest["recovery"]["manifest_sha256"],
@@ -251,7 +271,9 @@ def main():
     paths = ["compatibility.json", "Installer.command", "GuidedUpdate.command",
              "TurboSettings.command", "RGBSettings.command",
              "SequenceSettings.command", "PrivateTopBackup.command", "PrivateTopRestorePlan.command",
+             "RecoveryPlan.command",
              "PrivateTopRestoreExperimental.command", "PRIVATE-TOP-RESTORE.md",
+             "RECOVERY-PLAN.md",
              "SOURCE-REVISIONS.json"] + \
             ["tools/" + name for name in SOURCES] + ["rom/" + name for name in PICOTOOL_FILES]
     checksums = []

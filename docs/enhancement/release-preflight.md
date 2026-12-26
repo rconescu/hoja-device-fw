@@ -1,5 +1,17 @@
 # Unified firmware-pair installer qualification
 
+GCU-04 adds a checked, read-only `RecoveryPlan.command` to the standalone
+enhancement package. Given the exact source pair, target pair and failed stage,
+it lists which source processor images may need an independent ROM restoration.
+The transition runner now treats a failed ESP32 or RP2040 write as potentially
+partial, including an interrupted first write, and refuses an invalid target
+optional-record declaration before contacting hardware. A source-extracted
+fake-flash recovery chain exercises interrupted radio and RP2040 writes, target
+version failure, source-pair rollback and private top-area restoration. These
+are protocol and adapter simulations, not physical ROM or target-binary tests.
+The `hosts-v1` installation gate remains closed pending physical top-area
+restoration qualification. See [the recovery map](recovery-plan.md).
+
 The source-only private top-flash adapter now limits each pinned `picotool` process to 90 seconds and the macOS BOOTSEL-volume unmount to 15 seconds. A timed-out write revokes remaining sector authorization; the owner must inspect the controller and restart with fresh consent. The pinned picotool 2.3.1 `help save` and `help load` output confirms the adapter's range, absolute BIN offset, update and verify arguments. This is command-line qualification, not physical ROM restoration or an exclusive USB claim.
 
 The source verifier [`gcu-release-preflight.py`](../../scripts/gcu-release-preflight.py) is read-only. It validates a versioned compatibility manifest for the GCU-R4K, exact RP2040 UF2 span and SHA-256, all three ESP32 flash segments and offsets, the 2,480-file standalone recovery kit, the private calibration archive and all nine active private configuration blocks. An optional `--device-readonly PAIR_NAME` checks the attached controller's two version reports and reads those nine blocks twice.

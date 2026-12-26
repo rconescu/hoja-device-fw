@@ -18,6 +18,14 @@ class TransitionFailure(Exception):
 
 
 def _failure_action(plan, stage, radio_written):
+    if stage == "esp32-write":
+        return ("The ESP32 write was attempted and its flash may be partial. Keep the private backup. "
+                "Use the independent ESP32 ROM path to restore the complete source radio image, "
+                "then verify both source firmware versions before retrying. Do not resume blindly.")
+    if stage == "rp2040-write":
+        return ("The RP2040 write was attempted and its flash may be partial. Use immutable BOOTSEL "
+                "to restore the source RP2040 UF2; if the radio changed, restore its source image "
+                "through ESP32 ROM too. Verify the complete source pair and private configuration.")
     if radio_written and stage in ("rp2040-rom", "rp2040-consent"):
         return ("The radio write completed but the RP2040 write did not. The pair may be incompatible. "
                 "Use the independent ESP32 ROM path to restore the source radio image, then "
@@ -29,7 +37,7 @@ def _failure_action(plan, stage, radio_written):
         return "No flash write was requested at this stage. Exit ROM mode and verify the source pair."
     if stage in ("esp32-consent", "rp2040-consent"):
         return "Owner authorization was not given. No processor write was requested; exit ROM mode and verify the source pair."
-    if stage in ("versions", "configuration"):
+    if stage in ("versions", "configuration", "acceptance"):
         return "Stop using this pair. Use the standalone recovery kit and the private backup; do not retry blindly."
     return "No flash write was requested at this stage. Verify the original pair before retrying."
 
@@ -50,6 +58,11 @@ def run_transition(plan, backend):
                                                       if name in optional] or \
             ("rgb-v1" in optional and "rgb-v2" in optional):
         raise ValueError("Invalid optional-record plan")
+    if not isinstance(target_optional, list) or target_optional != [
+            name for name in ("rgb-v1", "rgb-v2", "turbo-v1", "sequence-v1")
+            if name in target_optional] or \
+            ("rgb-v1" in target_optional and "rgb-v2" in target_optional):
+        raise ValueError("Invalid target optional-record plan")
     stages = [entry["stage"] for entry in plan["steps"]]
     expected = ["identify", "backup", "recovery"]
     if plan["radio_write_required"]:
