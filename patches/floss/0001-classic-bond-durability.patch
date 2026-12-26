@@ -1,0 +1,221 @@
+diff --git a/src/gap/floss_gap_bonds.c b/src/gap/floss_gap_bonds.c
+index f33865f..2907ca7 100644
+--- a/src/gap/floss_gap_bonds.c
++++ b/src/gap/floss_gap_bonds.c
+@@ -131,14 +131,43 @@ static int bond_slot_last(void)
+     return best;
+ }
+ 
+-static void bond_persist(int slot)
++static bool bond_persist(int slot)
+ {
+     uint8_t rec[FLOSS_GAP_BOND_REC_LEN];
++    uint8_t readback[FLOSS_GAP_BOND_REC_LEN + 1];
+     uint16_t n = floss_gap_bond_encode(&s_bonds.bond[slot], rec);
+     floss_err_t err = floss_hal_store_write((uint16_t)(FLOSS_STORE_KEY_BOND_BASE + slot), rec, n);
+-    if (err != FLOSS_OK) {
++    int saved = floss_hal_store_read((uint16_t)(FLOSS_STORE_KEY_BOND_BASE + slot),
++                                     readback, sizeof readback);
++    bool durable = saved == n && memcmp(rec, readback, n) == 0;
++    if (!durable) {
+         FLOSS_LOGW(GAP, "bond slot %d: store write failed (%s)", slot, floss_err_str(err));
+     }
++    memset(rec, 0, sizeof rec);
++    memset(readback, 0, sizeof readback);
++    return durable;
++}
++
++/* A failed write may leave the old record, the new record, or damaged storage. */
++static void bond_reload_slot(int slot)
++{
++    uint8_t rec[FLOSS_GAP_BOND_REC_LEN + 1];
++    floss_bond_t actual;
++    int n = floss_hal_store_read((uint16_t)(FLOSS_STORE_KEY_BOND_BASE + slot), rec,
++                                 sizeof rec);
++    if (floss_gap_bond_decode(rec, n, &actual)) {
++        s_bonds.bond[slot] = actual;
++        s_bonds.used[slot] = true;
++    } else {
++        memset(&s_bonds.bond[slot], 0, sizeof s_bonds.bond[slot]);
++        s_bonds.used[slot] = false;
++    }
++    memset(rec, 0, sizeof rec);
++    s_bonds.seq = 0;
++    for (int i = 0; i < FLOSS_MAX_BONDS; ++i) {
++        if (s_bonds.used[i] && s_bonds.bond[i].seq > s_bonds.seq)
++            s_bonds.seq = s_bonds.bond[i].seq;
++    }
+ }
+ 
+ /** Keep FLOSS_STORE_KEY_LAST_HOST in sync with the most recent bond. */
+@@ -218,7 +247,10 @@ const floss_bond_t *floss_gap_bond_save(const floss_addr_t *addr, const floss_li
+     b->seq = ++s_bonds.seq;
+     s_bonds.used[slot] = true;
+ 
+-    bond_persist(slot);
++    if (!bond_persist(slot)) {
++        bond_reload_slot(slot);
++        return NULL;
++    }
+     bond_record_last_host();
+     return b;
+ }
+@@ -230,7 +262,10 @@ void floss_gap_bond_touch(const floss_addr_t *addr)
+         return; /* unknown, or already the most recent: avoid a flash write */
+     }
+     s_bonds.bond[slot].seq = ++s_bonds.seq;
+-    bond_persist(slot);
++    if (!bond_persist(slot)) {
++        bond_reload_slot(slot);
++        return;
++    }
+     bond_record_last_host();
+ }
+ 
+@@ -281,8 +316,7 @@ floss_err_t floss_gap_bond_add(const floss_addr_t *addr, const floss_link_key_t
+     if (!addr || !key || floss_addr_eq(addr, &zero)) {
+         return FLOSS_ERR_INVALID;
+     }
+-    floss_gap_bond_save(addr, key, 0);
+-    return FLOSS_OK;
++    return floss_gap_bond_save(addr, key, 0) ? FLOSS_OK : FLOSS_ERR_IO;
+ }
+ 
+ floss_err_t floss_gap_bond_delete(const floss_addr_t *addr)
+diff --git a/src/gap/floss_gap_security.c b/src/gap/floss_gap_security.c
+index cd75e0e..cfa5feb 100644
+--- a/src/gap/floss_gap_security.c
++++ b/src/gap/floss_gap_security.c
+@@ -327,8 +327,10 @@ static void on_link_key_notification(const floss_addr_t *addr, const uint8_t *p,
+     }
+     /* Replace an existing bond even when not bondable: the old key is now stale. */
+     if (s_sec.cfg.bondable || floss_gap_bond_find(addr)) {
+-        floss_gap_bond_save(addr, &key, l ? l->cod : 0);
+-        FLOSS_LOGI(GAP, "bonded (key type %u)", key.type);
++        if (floss_gap_bond_save(addr, &key, l ? l->cod : 0))
++            FLOSS_LOGI(GAP, "bonded (key type %u)", key.type);
++        else
++            FLOSS_LOGW(GAP, "paired for this link but bond was not saved");
+     }
+     floss_gap_emit_simple(FLOSS_GAP_EVT_PAIRING_COMPLETE, floss_gap_handle_for_addr(addr), addr, 0);
+ }
+diff --git a/tests/test_hal.c b/tests/test_hal.c
+index 86766e4..a96f55e 100644
+--- a/tests/test_hal.c
++++ b/tests/test_hal.c
+@@ -38,6 +38,10 @@ static struct {
+     uint8_t val[FLOSS_TEST_STORE_VAL_MAX];
+ } g_store[FLOSS_TEST_STORE_SLOTS];
+ static unsigned g_store_writes;
++static bool g_fail_store_write;
++static uint16_t g_fail_store_key;
++static bool g_late_store_error;
++static uint16_t g_late_store_key;
+ 
+ static uint64_t g_rng = 0x9E3779B97F4A7C15ull;
+ 
+@@ -77,6 +81,18 @@ uint32_t floss_test_time(void) {
+ void floss_test_store_reset(void) {
+     memset(g_store, 0, sizeof g_store);
+     g_store_writes = 0;
++    g_fail_store_write = false;
++    g_late_store_error = false;
++}
++
++void floss_test_store_fail_next_write(uint16_t key) {
++    g_fail_store_key = key;
++    g_fail_store_write = true;
++}
++
++void floss_test_store_write_then_fail_next(uint16_t key) {
++    g_late_store_key = key;
++    g_late_store_error = true;
+ }
+ 
+ unsigned floss_test_store_count(void) {
+@@ -143,6 +159,10 @@ int floss_hal_store_read(uint16_t key, void *buf, uint16_t len) {
+ }
+ 
+ floss_err_t floss_hal_store_write(uint16_t key, const void *buf, uint16_t len) {
++    if (g_fail_store_write && key == g_fail_store_key) {
++        g_fail_store_write = false;
++        return FLOSS_ERR_IO;
++    }
+     if (len > FLOSS_TEST_STORE_VAL_MAX) {
+         return FLOSS_ERR_INVALID;
+     }
+@@ -159,6 +179,10 @@ floss_err_t floss_hal_store_write(uint16_t key, const void *buf, uint16_t len) {
+     g_store[i].len = len;
+     memcpy(g_store[i].val, buf, len);
+     g_store_writes++;
++    if (g_late_store_error && key == g_late_store_key) {
++        g_late_store_error = false;
++        return FLOSS_ERR_IO;
++    }
+     return FLOSS_OK;
+ }
+ 
+diff --git a/tests/test_hal.h b/tests/test_hal.h
+index 6c96ed3..600157b 100644
+--- a/tests/test_hal.h
++++ b/tests/test_hal.h
+@@ -41,6 +41,10 @@ void floss_test_store_reset(void);
+ unsigned floss_test_store_count(void);
+ /** Total successful writes since reset (wear / write-amplification checks). */
+ unsigned floss_test_store_writes(void);
++/** Fail one write for an exact key without changing the stored record. */
++void floss_test_store_fail_next_write(uint16_t key);
++/** Program the exact value, then return I/O error once. */
++void floss_test_store_write_then_fail_next(uint16_t key);
+ 
+ /* PRNG. */
+ void floss_test_random_seed(uint32_t seed);
+diff --git a/tests/test_hid_flow.c b/tests/test_hid_flow.c
+index dd038fb..f019b7d 100644
+--- a/tests/test_hid_flow.c
++++ b/tests/test_hid_flow.c
+@@ -403,6 +403,35 @@ TEST(bonds_keyed_by_address_pair) {
+     ASSERT_NOT_NULL(floss_gap_bond_last());
+ }
+ 
++TEST(bond_add_rejects_failed_store) {
++    const floss_addr_t peer = {{0x09, 0xEE, 0xDD, 0xCC, 0xBB, 0xAA}};
++    floss_link_key_t key = {{0xA5}, 0x07};
++    floss_tc_stack_start(floss_tc_sim_init(NULL), NULL);
++    floss_test_store_fail_next_write(FLOSS_STORE_KEY_BOND_BASE);
++    ASSERT_EQ(floss_gap_bond_add(&peer, &key), FLOSS_ERR_IO);
++    ASSERT_NULL(floss_gap_bond_find(&peer));
++    uint8_t rec[64];
++    ASSERT_EQ(floss_hal_store_read(FLOSS_STORE_KEY_BOND_BASE, rec, sizeof rec), FLOSS_ERR_NOT_FOUND);
++    ASSERT_EQ(floss_gap_bond_add(&peer, &key), FLOSS_OK);
++    ASSERT_NOT_NULL(floss_gap_bond_find(&peer));
++}
++
++TEST(bond_replacement_reconciles_failed_store) {
++    const floss_addr_t peer = {{0x0A, 0xEE, 0xDD, 0xCC, 0xBB, 0xAA}};
++    floss_link_key_t old = {{0xA5}, 0x07};
++    floss_link_key_t newer = {{0xB6}, 0x07};
++    floss_tc_stack_start(floss_tc_sim_init(NULL), NULL);
++    ASSERT_EQ(floss_gap_bond_add(&peer, &old), FLOSS_OK);
++    floss_test_store_fail_next_write(FLOSS_STORE_KEY_BOND_BASE);
++    ASSERT_EQ(floss_gap_bond_add(&peer, &newer), FLOSS_ERR_IO);
++    ASSERT_EQ(floss_gap_bond_find(&peer)->key.key[0], 0xA5);
++    floss_test_store_write_then_fail_next(FLOSS_STORE_KEY_BOND_BASE);
++    ASSERT_EQ(floss_gap_bond_add(&peer, &newer), FLOSS_OK);
++    ASSERT_EQ(floss_gap_bond_find(&peer)->key.key[0], 0xB6);
++    floss_tc_stack_start(floss_tc_sim_init(NULL), NULL);
++    ASSERT_EQ(floss_gap_bond_find(&peer)->key.key[0], 0xB6);
++}
++
+ /* Forgetting a host takes every bond with it, loaded or only stored, and nothing else. */
+ TEST(bond_forget_host) {
+     const floss_addr_t local_a = {{0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0x02}};
+@@ -458,6 +487,8 @@ TEST(bond_record_v1_matches_any_local_address) {
+ }
+ 
+ static const floss_test_case_t tests[] = {
++    TEST_CASE(bond_add_rejects_failed_store),
++    TEST_CASE(bond_replacement_reconciles_failed_store),
+     TEST_CASE(bonds_keyed_by_address_pair),
+     TEST_CASE(bond_forget_host),
+     TEST_CASE(bond_record_v1_matches_any_local_address),
