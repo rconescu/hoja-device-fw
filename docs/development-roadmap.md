@@ -32,7 +32,7 @@ Status values are **Not started**, **In progress**, **Blocked**, **Completed**. 
 
 | ID | Status | Completed deliverables and tests | Commits / remote sync | Physical work and deviations |
 | --- | --- | --- | --- | --- |
-| GCU-01 | In progress | Roadmap and automated checkpoint gate in development. | Pending. | None; no hardware access needed. |
+| GCU-01 | Completed | Authoritative ten-chunk roadmap and read-only two-fork checkpoint gate. Seven real-Git fixtures passed, including clean acceptance and dirty/unpushed/extra-branch/wrong-default/tracked-private rejection; Python compile and `git diff --check` passed. Full gate verified both private bundles and 2,480 recovery-kit files. | Device implementation `660deee4cb8e2b2846c79c45963aba2f058cabdc`; library unchanged `26992edc5e3ca0898017fba7da9ec44fce32dbea`. Canonical origins synchronized; closure is the device branch tip. | No physical validation applies. No firmware or app code changed; previously passing target, Swift and HHL suites were not repeated. |
 | GCU-02 | Not started | — | — | Physical bond durability later. |
 | GCU-03 | Not started | — | — | Two-console behavior later. |
 | GCU-04 | Not started | — | — | ROM recovery execution later. |
@@ -85,6 +85,6 @@ Status values are **Not started**, **In progress**, **Blocked**, **Completed**. 
 
 ## Progress accounting and next invocation
 
-At creation, the new sequential roadmap is **0% completed**. After GCU-01 closes, use the midpoint effort share of completed chunks over all ten midpoint estimates (currently about **1%**); this measures the *remaining roadmap*, not the already working installed controller. Update the ledger and percentage after every chunk rather than treating ten chunks as ten equal units.
+At creation, the new sequential roadmap was **0% completed**. With GCU-01 closed, it is about **1% completed**, using the midpoint effort share of completed chunks over all ten midpoint estimates. This measures the *remaining roadmap*, not the already working installed controller. Update the ledger and percentage after every chunk rather than treating ten chunks as ten equal units.
 
 To begin the next chunk after GCU-01 is closed, the owner can submit: `Execute GCU-02 only from docs/development-roadmap.md in ~/git/gc-ultimate-v1. Apply its tests and repository hygiene gate, commit and push qualified work, update the ledger, then pause before GCU-03. Do not flash without my separate authorization.`
