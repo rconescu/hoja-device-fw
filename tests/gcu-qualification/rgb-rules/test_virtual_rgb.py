@@ -36,6 +36,28 @@ def put(priority):
 
 
 class VirtualRGBTests(unittest.TestCase):
+    def test_threshold_survives_restart_failed_write_and_rule_clear(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary)
+            board, flash = path / "board", path / "flash.bin"
+            env = os.environ.copy()
+            env.update(GCU_VIRTUAL_RGB="1")
+            subprocess.run(("sh", str(BUILD), str(board)), cwd=ROOT, env=env,
+                           check=True, capture_output=True)
+            groups = exchange(board, flash, ["R b40105", "T", "R b4010623", "T",
+                                             "R b40105", "T"])
+            self.assertEqual(groups[1], ["b401050014"])
+            self.assertEqual(groups[3], ["b401060023"])
+            self.assertEqual(groups[5], ["b401050023"])
+            groups = exchange(board, flash, ["R b40105", "T", "F 30",
+                                             "R b4010628", "T", "R b40105", "T"])
+            self.assertEqual(groups[1], ["b401050023"])
+            self.assertEqual(groups[4], ["b401060328"])
+            self.assertEqual(groups[6], ["b401050023"])
+            groups = exchange(board, flash, ["R b40104", "T", "R b40105", "T"])
+            self.assertEqual(groups[1], ["b4010400ff"])
+            self.assertEqual(groups[3], ["b401050023"])
+
     def test_protocol_persistence_and_torn_write(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary)
