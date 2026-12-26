@@ -24,6 +24,7 @@ BRIDGE = GIT_DIR / "research/HOJA-ESP32-HCI-Bridge"
 IDF = GIT_DIR / "research/esp-idf-v5.5.7"
 TOOLS = GIT_DIR / "research/idf-tools"
 BRIDGE_REV = "e2e9f03fe4edaf882eceaa3e4e05a7398c9f348e"
+IDF_REV = "90072eb93770b5edeea9fe97456a240fc71645fd"
 CONTROLLER_SYMBOLS = (
     "config_ld_csb_tx_funcs_reset",
     "r_ld_csb_tx_en_wrapper",
@@ -35,6 +36,16 @@ CONTROLLER_SYMBOLS = (
 
 def git(repo: Path, *args: str) -> str:
     return subprocess.check_output(["git", "-C", str(repo), *args], text=True).strip()
+
+
+def verify_inputs(library: Path) -> None:
+    if git(BRIDGE, "rev-parse", "HEAD") != BRIDGE_REV:
+        raise ValueError("The pinned ESP32 bridge revision is unavailable")
+    if git(IDF, "rev-parse", "HEAD") != IDF_REV or git(IDF, "status", "--porcelain"):
+        raise ValueError("Use the clean, pinned ESP-IDF 5.5.7 checkout")
+    if not (library / "src/drivers/bluetooth/hlink.c").is_file() or \
+            git(library, "status", "--porcelain"):
+        raise ValueError("Use a clean, committed HOJA library checkout")
 
 
 def replace_once(path: Path, old: str, new: str) -> None:
@@ -134,13 +145,8 @@ def main() -> None:
     output = args.output.resolve()
     if output.parent != GIT_DIR / "qualification" or output.exists():
         raise ValueError("Output must be a new direct child of .git/qualification")
-    if git(BRIDGE, "rev-parse", "HEAD") != BRIDGE_REV:
-        raise ValueError("The pinned ESP32 bridge revision is unavailable")
-    if git(IDF, "describe", "--tags", "--always") != "v5.5.7":
-        raise ValueError("Use the pinned ESP-IDF 5.5.7 checkout")
     library = ROOT / "library/HOJA-LIB-RP2040"
-    if not (library / "src/drivers/bluetooth/hlink.c").is_file():
-        raise ValueError("HOJA link source is missing")
+    verify_inputs(library)
 
     output.mkdir()
     source = stage(output, args.mode)
@@ -178,13 +184,20 @@ def main() -> None:
                 raise RuntimeError("Controller function-table pointer is not archive BSS")
     purpose = ("isolated nontransmitting controller-state probe; do not flash"
                if args.mode == "controller-probe" else "link-size-only; do not flash")
+    staged_sources = [name for name in ("wake_packets.c", "wake_session.c",
+                                        "esp32_controller_probe.c")
+                      if (source / "main" / name).is_file()]
     receipt = {"purpose": purpose, "mode": args.mode,
                "wake_backend": False,
                "contains_runtime_controller_state_probe": args.mode == "controller-probe",
                "hardware_executed": False,
                "linked_controller_symbols": linked_symbols,
                "bridge_revision": BRIDGE_REV,
-               "idf": "v5.5.7", "library_revision": git(library, "rev-parse", "HEAD"),
+               "idf": "v5.5.7", "idf_revision": IDF_REV,
+               "library_revision": git(library, "rev-parse", "HEAD"),
+               "staged_policy_sha256": {
+                   name: hashlib.sha256((source / "main" / name).read_bytes()).hexdigest()
+                   for name in staged_sources},
                "image_sha256": hashlib.sha256(data).hexdigest(),
                "image_bytes": len(data), "app_partition_bytes": 0x100000,
                "app_partition_free_bytes": 0x100000 - len(data)}
