@@ -11,6 +11,7 @@
 typedef struct {
     uint64_t opened_us;
     uint64_t last_activity_us;
+    uint64_t link_epoch;
     uint16_t connection;
     uint8_t security_level;
     bool active;
@@ -18,15 +19,19 @@ typedef struct {
 
 void gcu_secure_session_close(gcu_secure_session_t *session);
 bool gcu_secure_session_open(gcu_secure_session_t *session, uint16_t connection,
+                             uint64_t link_epoch,
                              uint64_t now_us, bool gameplay_active,
                              bool legacy_config_active);
 void gcu_secure_session_security(gcu_secure_session_t *session, uint16_t connection,
+                                 uint64_t link_epoch,
                                  uint8_t security_level);
-void gcu_secure_session_disconnected(gcu_secure_session_t *session, uint16_t connection);
+void gcu_secure_session_disconnected(gcu_secure_session_t *session, uint16_t connection,
+                                     uint64_t link_epoch);
 void gcu_secure_session_tick(gcu_secure_session_t *session, uint64_t now_us,
                              bool gameplay_active, bool legacy_config_active);
 bool gcu_secure_session_write_allowed(gcu_secure_session_t *session,
-                                      uint16_t connection, uint8_t current_security_level,
+                                      uint16_t connection, uint64_t link_epoch,
+                                      uint8_t current_security_level,
                                       uint64_t now_us, bool gameplay_active,
                                       bool legacy_config_active);
 
