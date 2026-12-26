@@ -103,7 +103,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     private var rgbFirstRules: [HojaRGBRuleReply] = []
     private var rgbFirstThreshold: UInt8?
     private var rgbEdit: HojaRGBEdit?
-    private var rgbThresholdEditExpected: UInt8?
+    private var rgbThresholdEdit: HojaRGBThresholdEdit?
     private var diagnosticTimer: Timer?
     private let tokens = HojaTokenStore()
     private var keepalive: Timer?
@@ -856,51 +856,54 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
               reader == nil, identityReader == nil, backupIndex == nil,
               requestedHostIndex == nil, requestedProfileIndex == nil, restore == nil, profileSnapshot == nil, profileRestore == nil,
               diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil, faceSequenceTimer == nil,
-              rgbEdit == nil, rgbThresholdEditExpected == nil,
+              rgbEdit == nil, rgbThresholdEdit == nil,
               rgbThreshold != nil else { throw HojaProtocolError.invalidState }
         return pair
     }
 
     public func appendRGBRule(_ rule: HojaRGBRule, exportedBackup: Data) throws {
         let pair = try rgbEditPair(exportedBackup: exportedBackup)
+        guard let threshold = rgbThreshold else { throw HojaProtocolError.invalidState }
         let edit = try HojaRGBEdit(appending: rule, current: rgbRules.map(\.rule),
                                    backup: exportedBackup, rp2040: pair.rp2040,
-                                   esp32: pair.esp32, threshold: rgbThreshold!)
+                                   esp32: pair.esp32, threshold: threshold)
         try beginRGBEdit(edit)
     }
 
     public func replaceRGBRule(index: UInt8, with rule: HojaRGBRule,
                                exportedBackup: Data) throws {
         let pair = try rgbEditPair(exportedBackup: exportedBackup)
+        guard let threshold = rgbThreshold else { throw HojaProtocolError.invalidState }
         let edit = try HojaRGBEdit(replacing: index, with: rule,
                                    current: rgbRules.map(\.rule), backup: exportedBackup,
                                    rp2040: pair.rp2040, esp32: pair.esp32,
-                                   threshold: rgbThreshold!)
+                                   threshold: threshold)
         try beginRGBEdit(edit)
     }
 
     public func deleteRGBRule(index: UInt8, exportedBackup: Data) throws {
         let pair = try rgbEditPair(exportedBackup: exportedBackup)
+        guard let threshold = rgbThreshold else { throw HojaProtocolError.invalidState }
         let edit = try HojaRGBEdit(deleting: index, current: rgbRules.map(\.rule),
                                    backup: exportedBackup, rp2040: pair.rp2040,
-                                   esp32: pair.esp32, threshold: rgbThreshold!)
+                                   esp32: pair.esp32, threshold: threshold)
         try beginRGBEdit(edit)
     }
 
     public func setRGBThreshold(_ percent: UInt8, exportedBackup: Data) throws {
         let pair = try rgbEditPair(exportedBackup: exportedBackup)
-        guard let current = rgbThreshold,
-              let saved = try? HojaRGBBackup.decode(exportedBackup),
-              saved.rp2040 == pair.rp2040, saved.esp32 == pair.esp32,
-              saved.rules == rgbRules.map(\.rule), saved.threshold == current,
-              percent != current else { throw HojaProtocolError.invalidState }
-        try send(HojaWrite.webPacket(HojaRGBRules.setThreshold(percent)))
-        rgbThresholdEditExpected = percent
+        guard let current = rgbThreshold else { throw HojaProtocolError.invalidState }
+        let edit = try HojaRGBThresholdEdit(percent: percent, current: current,
+                                            rules: rgbRules.map(\.rule),
+                                            backup: exportedBackup, rp2040: pair.rp2040,
+                                            esp32: pair.esp32)
+        try send(HojaWrite.webPacket(edit.writeRequest()))
+        rgbThresholdEdit = edit
         rgbReadStatus = "Saving RGB lighting threshold; awaiting acknowledgement"
         rgbReadTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in
-            guard let self, self.rgbThresholdEditExpected != nil else { return }
+            guard let self, self.rgbThresholdEdit != nil else { return }
             self.rgbReadTimer = nil
-            self.rgbThresholdEditExpected = nil
+            self.rgbThresholdEdit = nil
             self.rgbBackupData = nil
             self.rgbReadStatus = "RGB threshold unverified; read settings again"
         }
@@ -930,12 +933,14 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
             try requestRGB(.max)
             return
         }
-        guard rgbRules == rgbFirstRules, rgbThreshold == rgbFirstThreshold,
-              rgbThreshold != nil else {
+        guard rgbRules == rgbFirstRules, let threshold = rgbThreshold,
+              let firstThreshold = rgbFirstThreshold,
+              threshold == firstThreshold else {
             rgbRules = []
             rgbFirstRules = []
             rgbFirstThreshold = nil
             rgbEdit = nil
+            rgbThresholdEdit = nil
             rgbBackupData = nil
             rgbReadStatus = "RGB rules changed during read; retry"
             return
@@ -945,8 +950,8 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
             do {
                 try edit.acceptReadback(first: rgbFirstRules.map(\.rule),
                                         second: rgbRules.map(\.rule),
-                                        firstThreshold: rgbFirstThreshold!,
-                                        secondThreshold: rgbThreshold!)
+                                        firstThreshold: firstThreshold,
+                                        secondThreshold: threshold)
                 editCompleted = true
             } catch {
                 rgbRules = []
@@ -957,15 +962,19 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
             rgbFirstRules = []
             guard editCompleted else { return }
         }
-        if let expected = rgbThresholdEditExpected {
-            guard rgbThreshold == expected else {
-                rgbThresholdEditExpected = nil
+        if var edit = rgbThresholdEdit {
+            do {
+                try edit.acceptReadback(first: rgbFirstRules.map(\.rule),
+                                        second: rgbRules.map(\.rule),
+                                        firstThreshold: firstThreshold,
+                                        secondThreshold: threshold)
+                editCompleted = true
+            } catch {
                 rgbBackupData = nil
                 rgbReadStatus = "RGB threshold unverified; read settings again"
-                return
             }
-            rgbThresholdEditExpected = nil
-            editCompleted = true
+            rgbThresholdEdit = nil
+            guard editCompleted else { return }
         }
         rgbFirstRules = []
         rgbFirstThreshold = nil
@@ -976,7 +985,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
             rgbBackupData = try HojaRGBBackup.encode(rp2040: pair.rp2040,
                                                      esp32: pair.esp32,
                                                      rules: rgbRules.map(\.rule),
-                                                     threshold: rgbThreshold!)
+                                                     threshold: threshold)
         }
     }
 
@@ -1041,7 +1050,9 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
             self.rgbFirstRules = []
             self.rgbFirstThreshold = nil
             self.rgbEdit = nil
+            self.rgbThresholdEdit = nil
             self.rgbRules = []
+            self.rgbThreshold = nil
             self.rgbBackupData = nil
             self.rgbReadStatus = "RGB extension unavailable or timed out"
         }
@@ -1136,8 +1147,11 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         rgbExpectedCount = 0
         rgbReadPass = 0
         rgbFirstRules = []
+        rgbFirstThreshold = nil
         rgbEdit = nil
+        rgbThresholdEdit = nil
         rgbRules = []
+        rgbThreshold = nil
         rgbReadStatus = nil
         rgbBackupData = nil
         diagnosticTimer?.invalidate()
@@ -1401,6 +1415,7 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                         rgbFirstRules = []
                         rgbFirstThreshold = nil
                         rgbEdit = nil
+                        rgbThresholdEdit = nil
                         rgbBackupData = nil
                         rgbReadStatus = "Unsupported RGB rule format"
                     }
@@ -1423,16 +1438,18 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                     }
                     break
                 }
-                if packet.first == HojaRGBRules.id, let expected = rgbThresholdEditExpected,
+                if packet.first == HojaRGBRules.id, var edit = rgbThresholdEdit,
+                   edit.phase == .awaitingAck,
                    rgbReadTimer != nil {
                     rgbReadTimer?.invalidate()
                     rgbReadTimer = nil
-                    if packet == Data([HojaRGBRules.id, HojaRGBRules.version, 6, 0, expected]) {
-                        do { try readRGBRules() }
-                        catch { rgbBackupData = nil; rgbThresholdEditExpected = nil }
-                    } else {
+                    do {
+                        try edit.acceptAck(packet)
+                        rgbThresholdEdit = edit
+                        try readRGBRules()
+                    } catch {
                         rgbBackupData = nil
-                        rgbThresholdEditExpected = nil
+                        rgbThresholdEdit = nil
                         rgbReadStatus = "RGB threshold rejected; read settings again"
                     }
                     break

@@ -256,3 +256,46 @@ public struct HojaRGBEdit {
         phase = .complete
     }
 }
+
+public struct HojaRGBThresholdEdit {
+    public enum Phase: Equatable { case awaitingAck, awaitingReadback, complete }
+
+    public private(set) var phase: Phase = .awaitingAck
+    public let expected: UInt8
+    public let rules: [HojaRGBRule]
+
+    public init(percent: UInt8, current: UInt8, rules: [HojaRGBRule],
+                backup: Data, rp2040: UInt32, esp32: UInt16) throws {
+        let saved = try HojaRGBBackup.decode(backup)
+        guard (5...50).contains(percent), percent != current,
+              saved.rp2040 == rp2040, saved.esp32 == esp32,
+              saved.threshold == current, saved.rules == rules else {
+            throw HojaProtocolError.invalidState
+        }
+        expected = percent
+        self.rules = rules
+    }
+
+    public func writeRequest() throws -> Data {
+        guard phase == .awaitingAck else { throw HojaProtocolError.invalidState }
+        return try HojaRGBRules.setThreshold(expected)
+    }
+
+    public mutating func acceptAck(_ packet: Data) throws {
+        guard phase == .awaitingAck,
+              packet == Data([HojaRGBRules.id, HojaRGBRules.version, 6, 0, expected]) else {
+            throw HojaProtocolError.invalidState
+        }
+        phase = .awaitingReadback
+    }
+
+    public mutating func acceptReadback(first: [HojaRGBRule], second: [HojaRGBRule],
+                                        firstThreshold: UInt8,
+                                        secondThreshold: UInt8) throws {
+        guard phase == .awaitingReadback, first == rules, second == rules,
+              firstThreshold == expected, secondThreshold == expected else {
+            throw HojaProtocolError.invalidState
+        }
+        phase = .complete
+    }
+}

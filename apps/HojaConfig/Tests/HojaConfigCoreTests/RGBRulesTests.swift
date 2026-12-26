@@ -3,6 +3,31 @@ import XCTest
 @testable import HojaConfigCore
 
 final class RGBRulesTests: XCTestCase {
+    func testThresholdEditRequiresMatchingBackupAckAndTwoReads() throws {
+        let rule = HojaRGBRule(whenAll: 1, whenNone: 0, rgb: 0x102030,
+                               group: 0xff, priority: 5, profileMask: 1)
+        let backup = try HojaRGBBackup.encode(rp2040: 1798120025, esp32: 0xB005,
+                                              rules: [rule], threshold: 20)
+        XCTAssertThrowsError(try HojaRGBThresholdEdit(percent: 35, current: 25,
+                              rules: [rule], backup: backup, rp2040: 1798120025,
+                              esp32: 0xB005))
+        XCTAssertThrowsError(try HojaRGBThresholdEdit(percent: 35, current: 20,
+                              rules: [], backup: backup, rp2040: 1798120025,
+                              esp32: 0xB005))
+        var edit = try HojaRGBThresholdEdit(percent: 35, current: 20,
+                    rules: [rule], backup: backup, rp2040: 1798120025, esp32: 0xB005)
+        XCTAssertEqual(try edit.writeRequest(), Data([0xB4, 1, 6, 35]))
+        XCTAssertThrowsError(try edit.acceptAck(Data([0xB4, 1, 6, 3, 35])))
+        try edit.acceptAck(Data([0xB4, 1, 6, 0, 35]))
+        XCTAssertThrowsError(try edit.acceptReadback(first: [rule], second: [rule],
+                                                       firstThreshold: 35, secondThreshold: 20))
+        try edit.acceptReadback(first: [rule], second: [rule],
+                                firstThreshold: 35, secondThreshold: 35)
+        XCTAssertEqual(edit.phase, .complete)
+        XCTAssertThrowsError(try edit.acceptReadback(first: [rule], second: [rule],
+                                                       firstThreshold: 35, secondThreshold: 35))
+    }
+
     func testStrictRuleReads() throws {
         XCTAssertEqual(HojaRGBRules.headerRequest(), Data([0xB4, 1, 0]))
         XCTAssertEqual(try HojaRGBRules.ruleRequest(11), Data([0xB4, 1, 1, 11]))
