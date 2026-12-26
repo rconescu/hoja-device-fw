@@ -94,5 +94,29 @@ int main(void)
     _bt_store_loaded = false;
     _bt_store_fault = false; // simulated reboot; damaged current-format header is detected again
     assert(floss_hal_store_read(8, (char[8]){0}, 8) == FLOSS_ERR_IO);
+
+    // The unchanged v1 format has sixteen slots. Exhaustion must return a
+    // bounded error without evicting a pairing key or damaging flash.
+    memset(virtual_flash, 0xFF, sizeof(virtual_flash));
+    _bt_store_loaded = false;
+    _bt_store_fault = false;
+    for (uint16_t key = 0; key < BT_STORE_ENTRIES; ++key)
+    {
+        uint8_t value = (uint8_t)key;
+        assert(floss_hal_store_write(key, &value, 1) == FLOSS_OK);
+    }
+    uint8_t extra = 99;
+    assert(floss_hal_store_write(BT_STORE_ENTRIES, &extra, 1) == FLOSS_ERR_NOMEM);
+    for (uint16_t key = 0; key < BT_STORE_ENTRIES; ++key)
+    {
+        uint8_t value = 0xFF;
+        assert(floss_hal_store_read(key, &value, 1) == 1 && value == key);
+    }
+    assert(floss_hal_store_delete(0) == FLOSS_OK);
+    assert(floss_hal_store_write(BT_STORE_ENTRIES, &extra, 1) == FLOSS_OK);
+    _bt_store_loaded = false;
+    memset(&_bt_store, 0, sizeof(_bt_store));
+    extra = 0;
+    assert(floss_hal_store_read(BT_STORE_ENTRIES, &extra, 1) == 1 && extra == 99);
     return 0;
 }

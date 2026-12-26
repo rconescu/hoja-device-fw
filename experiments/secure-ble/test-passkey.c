@@ -46,7 +46,12 @@ int main(void)
     assert(gcu_passkey_input_feed(&state, 2001, (1u << 1) | (1u << 2),
                                   &handle, &passkey) == GCU_PASSKEY_WAITING);
     assert(state.count == 0); // Simultaneous digits are never guessed.
-    assert(gcu_passkey_input_feed(&state, 2002, GCU_PASSKEY_CANCEL_MASK,
+    assert(gcu_passkey_input_feed(&state, 2002, (1u << 1),
+                                  &handle, &passkey) == GCU_PASSKEY_WAITING);
+    assert(gcu_passkey_input_feed(&state, 2003, (1u << 1) | (1u << 3),
+                                  &handle, &passkey) == GCU_PASSKEY_WAITING);
+    assert(state.count == 0); // A new digit while another remains held is ambiguous.
+    assert(gcu_passkey_input_feed(&state, 2004, GCU_PASSKEY_CANCEL_MASK,
                                   &handle, &passkey) == GCU_PASSKEY_CANCELED);
     assert(handle == 9 && !state.active && state.value == 0);
 

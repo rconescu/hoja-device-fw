@@ -50,8 +50,10 @@ gcu_passkey_result_t gcu_passkey_input_feed(gcu_passkey_input_t *state,
     }
 
     uint16_t digits = rising & GCU_PASSKEY_DIGIT_MASK;
-    if (!digits || (digits & (uint16_t)(digits - 1u)))
-        return GCU_PASSKEY_WAITING; // No new press, or ambiguous simultaneous presses.
+    uint16_t down_digits = pressed_buttons & GCU_PASSKEY_DIGIT_MASK;
+    if (!digits || (digits & (uint16_t)(digits - 1u)) ||
+        (down_digits & (uint16_t)(down_digits - 1u)))
+        return GCU_PASSKEY_WAITING; // No new press, or ambiguous held/overlapping presses.
     unsigned digit = 0;
     while ((digits >>= 1u))
         ++digit;
