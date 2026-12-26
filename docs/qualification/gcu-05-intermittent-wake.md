@@ -45,8 +45,10 @@ enrollment. None is established by LED color or the USB snapshot.
 [`gcu-wake-startup-scan.py`](../../scripts/gcu-wake-startup-scan.py) validates
 the owner-only bond file, current snapshot, installed firmware pair, signed
 Mac scanner and matching identity/Classic host before starting a single
-40-second CoreBluetooth scan. It prints no address or pairing key and sends
-no controller command. The signed scanner now accepts a private bond **file
+180-second CoreBluetooth scan. It prints no address or pairing key and sends
+no controller command. The longer window allows time for the owner to respond
+to the cue and does not change the controller's five-second wake transmission.
+The signed scanner now accepts a private bond **file
 path**, avoiding a host address in the process command line. Six synthetic
 privacy/integrity cases passed; the current private files passed its plan-only
 check; both new and legacy scanner argument validation passed. One physical
@@ -67,7 +69,7 @@ cd ~/git/gc-ultimate-v1
 python3 scripts/gcu-wake-startup-scan.py \
   --snapshot GCU-R4K-Local/GCU-05-Regression-Snapshot-20261226 \
   --bond 'GCU-R4K-Local/Wake Goal Bench/Private/own-ns2-bond.bin' \
-  --app 'GCU-R4K-Local/GCU-05-Wake-Scan/GC Ultimate BLE Check.app' --scan
+  --app 'GCU-R4K-Local/GCU-05-Wake-Scan-v2/GC Ultimate BLE Check.app' --scan
 ```
 
 The private snapshot should be refreshed from normal USB if configuration or
@@ -84,13 +86,13 @@ GCU was still on before the A + Power press is invalid for startup wake.
 The installed firmware, power thresholds, configuration and pairing were not
 modified. Do not deploy the separate powered-standby or GCU-06 builds to
 investigate this installed-path regression. GCU-05 physical acceptance remains
-blocked pending the capture and any follow-up it justifies.
+blocked pending correction and repeated wake/reconnection qualification.
 
 ## Controlled physical follow-up
 
 The owner confirmed gameplay on an awake Switch 2, put the console to sleep,
 waited 60 seconds, and found a face button inert with the screen dark. During
-the next A + Power startup, the Mac's 40-second passive scan did not observe
+the next A + Power startup, the Mac's original 40-second passive scan did not observe
 the addressed native wake advertisement. The Switch screen stayed dark and
 the GCU blinked white. Turning on the console with its own Power button then
 allowed the same GCU session to reconnect and control the menu. Reconnected
@@ -110,9 +112,87 @@ read; it did not write flash or leave a private flash dump on disk.
 The owner added that the GCU had timed out the prior night with a blue power
 LED, then was manually powered off. The installed Power shutdown macro holds
 for three seconds, deinitializes, and asks the charger to enter ship mode;
-this path does not update the native pairing record. The next discriminating
-trial retains A through the controller's boot illumination so its mode sample cannot miss
-it. The Mac scan remains supporting evidence only: its absence does not prove
+this path does not update the native pairing record. A later trial retained A
+through the controller's boot illumination to protect its mode sample. The Mac
+scan remains supporting evidence only: its absence does not prove
 the radio never advertised. The console wake failure is physically observed;
 the skipped guard, radio failure, five-second timing, and console reception
 remain unresolved alternatives.
+
+The owner subsequently observed one A + Power startup with a yellow power LED
+that woke the Switch 2, followed by a second A + Power startup after putting
+the console to sleep and waiting about a minute for a dark GCU Power LED. The
+second showed no yellow blink and did not wake the console. The owner recalls
+that the first unusual failure began after the Switch slept from inactivity,
+leaving the GCU with a blue Power LED; the GCU was then manually powered off.
+This confirms intermittent console wake on the installed pair, but the Power
+LED alone cannot identify which startup guard or radio step ran.
+
+The original Mac scan allowed only 40 seconds from app launch, so an
+asynchronous cue could outlast its window. The rebuilt private scanner listens
+for 180 seconds. For a second controlled trial, the Switch screen and GCU Power
+LED were dark, a face button was inert, and the owner held A from before Power
+until the GCU lit. The GCU blinked white and did not wake the Switch; the Mac
+scanner found no matching beacon during the full 180-second listening window.
+This weakens the missed A-mode sample explanation. Neither scan can by itself
+prove that no beacon was transmitted. A paired comparison after a read-only
+USB/ROM reset followed.
+
+The installed shutdown path asks the charger to enter ship mode but ignores
+the result; if the charger command fails, the firmware sleeps five seconds and
+reboots, leaving shutdown unconfirmed. This source-level failure path could
+matter to the reported blue Power LED,
+but it was not observed directly. The startup hook also relies on a single
+initial battery status snapshot: a transient PMIC status read failure would
+skip native wake and still allow subsequent Classic reconnection. These are
+investigation targets, not established causes.
+
+After the second failed capture, turning on the console did not restore GCU
+gameplay within the owner's observation period. The Mac briefly saw no matching
+USB device, then detected the GCU after the owner reconnected the cable; no HHL
+site was needed. Read-only USB again found `1798120004 / 0xB005` and no change
+to any of the nine blocks. A same-port, read-only ROM check found the native
+record still valid, returned the controller to normal firmware and verified
+both versions. After this read-only USB/ROM reset, the owner put the Switch to
+sleep, unplugged the GCU, waited for a dark Power LED and inert face button,
+then held A through the boot illumination. The Mac observed the expected
+wake-shaped beacon at -51 dBm. The Switch screen woke, the GCU Power LED
+blinked yellow, and menu control returned automatically. No flash or settings
+write was made. On the immediately following console sleep, the owner again
+confirmed a dark GCU Power LED and inert face button, then used the same A-held
+startup. This time the GCU blinked white, the Switch stayed asleep, and the
+Mac found no matching beacon in 180 seconds. Turning on the Switch afterward
+did not restore menu control while the GCU kept blinking white; the screen
+returned to sleep after about ten seconds. Thus the two adjacent controlled
+trials differ in wake advertisement, display wake, and gameplay handoff, with
+the intervening Switch sleep/GCU shutdown as the observed state transition.
+This is stronger evidence of a startup-state or radio-init reliability problem
+than of a missing bond, but does not identify the exact failing guard or HCI
+step. There was no persistent firmware or settings write between the trials.
+
+## Source-only reliability hardening
+
+The charger can initialize successfully and then return an empty status from
+its single 1 ms first read. The installed hook treats that as a reason to skip
+wake. The source candidate now retries the status read at most three times,
+10 ms apart, only after charger initialization succeeded. External power and
+low-voltage checks remain independent fail-closed gates. The production radio
+bridge's 300 ms HELLO wait was shorter than the normal ESP32 version probe's
+bounded startup allowance. The source candidate permits up to 1,500 ms for a
+late bridge greeting; it adds time only when the bridge is late or absent.
+These are plausible reliability corrections, not a proven root cause.
+
+The actual startup hook passed ASan/UBSan host tests with early RGB enabled and
+disabled, including transient/failed PMIC reads, external power, low battery,
+missing bonds, and mode guards. The production wake radio passed ASan/UBSan
+tests for a 900 ms delayed bridge greeting, a 1,600 ms timeout, LE advertising,
+identity mismatch, and power interruption. The compiled RP2040 wake hook also
+passed linked instruction-level simulation with modeled boot, PMIC, pairing,
+and radio calls. Two separate integrated builds of the power-on configuration
+(`RECONNECT_GRACE=ON`, `NS2_USB_ENROLL=ON`, `POWERON_WAKE=ON`, five-second wake,
+early RGB) produced the same UF2 SHA-256
+`8f4b3dec9834803d7e48f50fcfb5342bed7ea30f7b360858584d5adeff22501a`.
+The ELF uses 439,720 bytes text and 118,700 bytes BSS. The build and emulator
+do not model a real PMIC, ESP32 startup, RF, Switch reception, or Classic
+handoff. This candidate has not been packaged or flashed; the installed pair
+remains `1798120004 / 0xB005`.

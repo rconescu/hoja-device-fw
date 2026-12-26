@@ -86,14 +86,29 @@ static bool radio_release(void)
 void cb_hoja_poweron_wake(void)
 {
     const boot_info_s *boot = boot_get_info();
-    battery_status_s power = {0};
-    battery_get_status(&power);
     // An explicit Switch Bluetooth startup is the only path here. USB,
     // pairing, Auto, recovery, and all other modes keep their normal boot.
     if (!boot || boot->reportformat != CORE_REPORTFORMAT_SWPRO ||
         boot->transport != GAMEPAD_TRANSPORT_BLUETOOTH ||
-        !boot->mode_chosen || boot->pairing || boot->flags ||
-        !power.connected || power.plugged ||
+        !boot->mode_chosen || boot->pairing || boot->flags)
+        return;
+
+    battery_status_s power = {0};
+    battery_get_status(&power);
+    // The charger can pass initialization yet miss its first 1 ms status
+    // read. Retry only that transient case; a failed charger initialization
+    // still skips native wake. The independent PMIC and voltage checks below
+    // continue to fail closed on external power or low battery.
+    if (!power.connected && battery_init_complete())
+    {
+        for (unsigned attempt = 0; attempt < 3 && !power.connected; ++attempt)
+        {
+            sleep_ms(10);
+            watchdog_update();
+            (void)battery_peek_status(&power);
+        }
+    }
+    if (!power.connected || power.plugged ||
         !transport_bt_host_paired(CORE_REPORTFORMAT_SWPRO))
         return;
 

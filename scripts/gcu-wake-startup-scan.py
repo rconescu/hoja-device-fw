@@ -66,7 +66,7 @@ def main() -> int:
     parser.add_argument("--bond", required=True, type=Path)
     parser.add_argument("--app", required=True, type=Path,
                         help="Signed GC Ultimate BLE Check.app bundle")
-    parser.add_argument("--scan", action="store_true", help="Run one 40-second passive scan")
+    parser.add_argument("--scan", action="store_true", help="Run one 180-second passive scan")
     args = parser.parse_args()
     checked_host(args.snapshot, args.bond)
     app = args.app
@@ -81,9 +81,9 @@ def main() -> int:
         return 0
     try:
         result = subprocess.run([str(executable), "--native-wake-scan-file", str(args.bond)],
-                                timeout=50, check=False)
+                                timeout=190, check=False)
     except subprocess.TimeoutExpired:
-        print("Scanner exceeded its 50-second bound; result inconclusive.")
+        print("Scanner exceeded its 190-second bound; result inconclusive.")
         return 4
     return result.returncode
 

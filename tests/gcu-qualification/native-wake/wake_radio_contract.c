@@ -13,6 +13,7 @@
 static i2c_inst_t bus;
 static i2c_hw_t hw;
 static uint64_t now_us;
+static uint64_t bridge_ready_us;
 static int last_ctrl = -1, last_hci = -1;
 static unsigned commands, wake_enables, wake_disables, power_checks;
 static uint16_t command_trace[16];
@@ -69,6 +70,8 @@ void wake_radio_test_exchange(void)
     now_us += 10000;
     ++radio.good_frames;
     if (last_ctrl == HLINK_CTRL_HELLO) {
+        if (now_us < bridge_ready_us)
+            return;
         const uint8_t reply[] = {HLINK_CTRL_HELLO_RSP, HLINK_PROTOCOL_VERSION,
                                  wrong_bridge ? 0xa0 : 0xb0, wrong_bridge ? 0x2c : 0x05};
         on_packet(&radio, HLINK_CH_CTRL, reply, sizeof(reply));
@@ -113,6 +116,7 @@ static void reset(void)
 {
     memset(&hw, 0, sizeof(hw));
     now_us = 0;
+    bridge_ready_us = 0;
     last_ctrl = last_hci = -1;
     commands = wake_enables = wake_disables = power_checks = 0;
     wrong_bridge = wrong_identity = lose_power = no_radio_ready = establish_le = le_sent = false;
@@ -125,6 +129,18 @@ int main(void)
     radio_wake_result_t result;
     reset();
     assert(radio_probe(&bus, 0x76, power_source, RADIO_PROBE_BATTERY) == 4000);
+    reset(); bridge_ready_us = 900000;
+    assert(radio_probe(&bus, 0x76, power_source, RADIO_PROBE_BATTERY) == 4000 &&
+           now_us >= bridge_ready_us);
+    reset(); bridge_ready_us = 1600000;
+    assert(radio_probe(&bus, 0x76, power_source, RADIO_PROBE_BATTERY) == 0 &&
+           now_us >= 1500000 && now_us < bridge_ready_us);
+    reset(); bridge_ready_us = 900000;
+    assert(radio_probe_ns2_wake(&bus, 0x76, power_source, own, host, &result) &&
+           wake_enables == 1);
+    reset(); bridge_ready_us = 1600000;
+    assert(!radio_probe_ns2_wake(&bus, 0x76, power_source, own, host, &result) &&
+           wake_enables == 0 && now_us >= 1500000 && now_us < bridge_ready_us);
     reset();
     assert(radio_probe_ns2_wake(&bus, 0x76, power_source, own, host, &result));
     const uint16_t expected[] = {HCI_READ_LOCAL_VERSION, HCI_RESET, HCI_READ_BD_ADDR,

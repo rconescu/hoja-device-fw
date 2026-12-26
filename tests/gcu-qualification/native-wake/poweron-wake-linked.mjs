@@ -17,7 +17,9 @@ const symbols = Object.fromEntries(execFileSync('arm-none-eabi-nm', [elf], { enc
 const earlyRgb = symbols.gcu_poweron_wake_rgb_tick !== undefined;
 
 function exercise({ mode = 0, transport = 4, bonded = true, nativeBond = true,
-                    battery = true, plugged = false, pmic = 0, millivolts = 4200 } = {}) {
+                    classicHostMatches = true,
+                    battery = true, batteryInit = true, batteryRetry = true,
+                    plugged = false, pmic = 0, millivolts = 4200 } = {}) {
   const mcu = new RP2040();
   mcu.loadBootrom(bootromB1);
   mcu.flash.fill(0xff);
@@ -39,6 +41,10 @@ function exercise({ mode = 0, transport = 4, bonded = true, nativeBond = true,
   mcu.writeUint8(boot, mode);
   mcu.writeUint8(boot + 1, transport);
   mcu.writeUint8(boot + 5, 1);
+  // The current source guards native wake against a changed Classic host.
+  const config = boot + 0x100;
+  mcu.writeUint32(address('gamepad_config'), config);
+  for (let i = 0; i < 6; ++i) mcu.writeUint8(config + 24 + i, classicHostMatches ? 3 : 4);
   let samples = 0, wakes = 0, finalBusHz = 0, rgbInits = 0, rgbTicks = 0;
   const stubs = new Map([
     [address('boot_get_info'), () => boot],
@@ -46,11 +52,17 @@ function exercise({ mode = 0, transport = 4, bonded = true, nativeBond = true,
       mcu.writeUint8(pointer, Number(battery));
       mcu.writeUint8(pointer + 3, Number(plugged));
     }],
+    [address('battery_init_complete'), () => Number(batteryInit)],
+    [address('battery_peek_status'), pointer => {
+      mcu.writeUint8(pointer, Number(batteryRetry));
+      mcu.writeUint8(pointer + 3, Number(plugged));
+      return Number(batteryRetry);
+    }],
     [address('transport_bt_host_paired'), () => Number(bonded)],
     [address('transport_mode_mac'), pointer => { mcu.writeUint8(pointer + 5, 7); }],
     [address('ns2_pairing_store_load'), (own, host, key) => {
       assert.equal(mcu.readUint8(own + 5), 7);
-      mcu.writeUint8(host, 3);
+      for (let i = 0; i < 6; ++i) mcu.writeUint8(host + i, 3);
       mcu.writeUint8(key, 4);
       return Number(nativeBond);
     }],
@@ -91,9 +103,13 @@ const yesRgb = { rgbInits: Number(earlyRgb), rgbTicks: Number(earlyRgb) };
 assert.deepEqual(exercise(), { samples: 1, wakes: 1, finalBusHz: 400000, ...yesRgb });
 assert.deepEqual(exercise({ bonded: false }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
 assert.deepEqual(exercise({ nativeBond: false }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
+assert.deepEqual(exercise({ classicHostMatches: false }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
 assert.deepEqual(exercise({ mode: 2 }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
 assert.deepEqual(exercise({ transport: 2 }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
-assert.deepEqual(exercise({ battery: false }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
+assert.deepEqual(exercise({ battery: false }), { samples: 1, wakes: 1, finalBusHz: 400000, ...yesRgb });
+assert.deepEqual(exercise({ battery: false, batteryInit: false }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
+assert.deepEqual(exercise({ battery: false, batteryRetry: false }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
+assert.deepEqual(exercise({ battery: false, plugged: true }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
 assert.deepEqual(exercise({ plugged: true }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
 assert.deepEqual(exercise({ pmic: -1 }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
 assert.deepEqual(exercise({ millivolts: 2950 }), { samples: 1, wakes: 0, finalBusHz: 400000, ...noRgb });

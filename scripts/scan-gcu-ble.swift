@@ -194,8 +194,8 @@ private final class NativeWakeBench: NSObject, NSApplicationDelegate, CBCentralM
     func applicationDidFinishLaunching(_ notification: Notification) {
         central = CBCentralManager(delegate: self, queue: nil,
                                    options: [CBCentralManagerOptionShowPowerAlertKey: false])
-        Timer.scheduledTimer(withTimeInterval: 40, repeats: false) { _ in
-            self.finish(3, "Native wake beacon not observed within 40 seconds.")
+        Timer.scheduledTimer(withTimeInterval: 180, repeats: false) { _ in
+            self.finish(3, "Native wake beacon not observed within 180 seconds.")
         }
     }
 

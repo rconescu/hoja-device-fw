@@ -237,7 +237,10 @@ static bool start(wake_radio_s *r, i2c_inst_t *bus, uint8_t address,
     hlink_init(&r->link, r->queue, sizeof(r->queue), session ? session : 1, on_packet, r);
     const uint8_t hello[] = {HLINK_CTRL_HELLO, HLINK_PROTOCOL_VERSION};
     hlink_send(&r->link, HLINK_CH_CTRL, hello, sizeof(hello));
-    absolute_time_t deadline = make_timeout_time_ms(300);
+    // Ordinary ESP32 version probing permits a longer bridge startup after
+    // EN rises. A 300 ms HELLO deadline can discard a slow but healthy boot.
+    // This bounded wait adds time only when the bridge is late or absent.
+    absolute_time_t deadline = make_timeout_time_ms(1500);
     while (!r->bridge && !time_reached(deadline))
         exchange(r);
     return r->bridge == 0xb005;

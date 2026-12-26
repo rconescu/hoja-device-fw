@@ -36,6 +36,8 @@ typedef struct {
 
 const boot_info_s *boot_get_info(void);
 void battery_get_status(battery_status_s *);
+bool battery_init_complete(void);
+bool battery_peek_status(battery_status_s *);
 bool transport_bt_host_paired(int);
 void transport_mode_mac(uint8_t[6], int);
 bool ns2_pairing_store_load(const uint8_t[6], uint8_t[6], uint8_t[16]);

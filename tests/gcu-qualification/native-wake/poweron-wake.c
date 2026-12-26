@@ -15,6 +15,8 @@ gamepadConfig_s *gamepad_config = &gamepad;
 static switchpairConfig_s switchpair;
 switchpairConfig_s *switchpair_config = &switchpair;
 static bool classic_bond, native_bond, pmic_valid, external_power;
+static bool battery_initialized;
+static unsigned peek_calls, peek_succeeds_at;
 static bool wake_preference_allowed;
 static bool power_lost_after_sample, advertise_ok;
 static uint16_t mv;
@@ -41,6 +43,14 @@ void rgb_clear_pulsing(void) { ++clears; }
 
 const boot_info_s *boot_get_info(void) { return &boot; }
 void battery_get_status(battery_status_s *out) { *out = battery; }
+bool battery_init_complete(void) { return battery_initialized; }
+bool battery_peek_status(battery_status_s *out)
+{
+    ++peek_calls;
+    out->connected = peek_calls >= peek_succeeds_at;
+    out->plugged = external_power;
+    return out->connected;
+}
 bool transport_bt_host_paired(int format) { assert(format == CORE_REPORTFORMAT_SWPRO); return classic_bond; }
 void transport_mode_mac(uint8_t out[6], int format)
 { assert(format == CORE_REPORTFORMAT_SLIPPI); const uint8_t mac[6] = {2, 1, 2, 3, 4, 7}; memcpy(out, mac, 6); }
@@ -54,7 +64,7 @@ int i2c_read_timeout_us(i2c_inst_t *b, uint8_t addr, uint8_t *data, unsigned len
 void gpio_put(unsigned pin, bool level) { assert(pin == 26 && !level); }
 void gpio_set_dir(unsigned pin, unsigned direction)
 { assert(pin == 26); if (direction == GPIO_IN) ++releases; else { assert(direction == GPIO_OUT); ++holds; } }
-void sleep_ms(unsigned delay) { assert(delay == 100); }
+void sleep_ms(unsigned delay) { assert(delay == 10 || delay == 100); }
 void watchdog_update(void) {}
 uint16_t radio_probe(i2c_inst_t *b, uint8_t addr, bool (*valid)(void), int mode)
 { assert(b == i2c1 && addr == 0x76 && mode == RADIO_PROBE_BATTERY && valid()); ++samples; if (power_lost_after_sample) external_power = true; return mv; }
@@ -79,6 +89,9 @@ static void reset_case(void)
     boot = (boot_info_s){.reportformat = CORE_REPORTFORMAT_SWPRO,
                          .transport = GAMEPAD_TRANSPORT_BLUETOOTH, .mode_chosen = true};
     battery = (battery_status_s){.connected = true};
+    battery_initialized = true;
+    peek_calls = 0;
+    peek_succeeds_at = 1;
     memset(gamepad.host_mac_switch, 3, sizeof(gamepad.host_mac_switch));
     memset(switchpair.link_key, 4, sizeof(switchpair.link_key));
     gamepad_config = &gamepad;
@@ -105,6 +118,14 @@ int main(void)
     reset_case(); boot.reportformat = CORE_REPORTFORMAT_SLIPPI; cb_hoja_poweron_wake(); assert(wake_calls == 0);
     reset_case(); boot.pairing = true; cb_hoja_poweron_wake(); assert(wake_calls == 0);
     reset_case(); boot.flags = 1; cb_hoja_poweron_wake(); assert(wake_calls == 0);
+    reset_case(); battery.connected = false; cb_hoja_poweron_wake();
+    assert(peek_calls == 1 && wake_calls == 1 && samples == 1);
+    reset_case(); battery.connected = false; battery_initialized = false;
+    cb_hoja_poweron_wake(); assert(peek_calls == 0 && wake_calls == 0);
+    reset_case(); battery.connected = false; peek_succeeds_at = 4;
+    cb_hoja_poweron_wake(); assert(peek_calls == 3 && wake_calls == 0);
+    reset_case(); battery.connected = false; external_power = true;
+    cb_hoja_poweron_wake(); assert(peek_calls == 1 && wake_calls == 0);
     reset_case(); battery.plugged = true; cb_hoja_poweron_wake(); assert(wake_calls == 0);
     reset_case(); classic_bond = false; cb_hoja_poweron_wake(); assert(wake_calls == 0);
     reset_case(); native_bond = false; cb_hoja_poweron_wake(); assert(wake_calls == 0);

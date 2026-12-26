@@ -63,14 +63,18 @@ kit passed integrity checks. Independent ROM entry/exit, powered-standby
 current, new-image wake and reconnection still require physical qualification
 and separate flash authorization. See the [GCU-05 receipt](qualification/gcu-05-power.md).
 
-**GCU-05 intermittent installed wake (new physical blocker):** The owner later
-reported a battery-powered A + Power startup with white reconnect light but
-no Switch 2 display wake. A fresh normal-USB snapshot found the installed
-pair and all nine public blocks unchanged; the prior private native reference
-still matches the GCU identity and Classic host. White is also the installed
-hook's early-RGB color, so it cannot prove the beacon was skipped. A signed,
-passive Mac scanner and owner-only, plan-checked launcher are ready; the owner
-cannot run the Switch test now. See the [regression investigation](qualification/gcu-05-intermittent-wake.md).
+**GCU-05 intermittent installed wake (physical blocker):** In adjacent
+controlled trials, a read-only USB/ROM reset was followed by a Mac-observed
+native beacon, Switch 2 wake and automatic gameplay; after the next console
+sleep and GCU shutdown, the same A-held startup produced no observed beacon,
+no display wake and no gameplay reconnection. Before those trials, the Mac
+verified RP2040 `1798120004`, ESP32 `0xB005`, a valid native record and nine
+unchanged active settings blocks. There were no persistent writes between
+trials.
+A source-only candidate now guards a transient PMIC status read and late ESP32
+bridge greeting; host safety tests, compiled-hook emulation and two matching
+target builds passed. It remains uninstalled and is not a proven physical fix.
+See the [regression investigation](qualification/gcu-05-intermittent-wake.md).
 GCU-05 remains **Blocked**, and no new firmware was flashed. GCU-07 may begin
 as a separately requested **offline, isolated source increment** because its
 configuration-service schema depends on completed GCU-03, GCU-04 and GCU-06
