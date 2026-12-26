@@ -67,6 +67,31 @@ calibration could not be read again, and neither ROM path could be checked
 against this exact candidate. Previously observed recovery access is historical
 evidence, not a substitute for the non-writing preflight before any deployment.
 
+## Live non-writing continuation
+
+With the GCU later connected to the Mac in normal mode, USB enumeration showed
+HHL `GCU 1` at vendor/product `0x2E8A/0x10C6`. The exact packaged read-only
+preflight verified three compatible pair definitions, 2,480 recovery files,
+the private calibration archive, installed RP2040 `1798120004`, installed
+ESP32 `0xB005`, and two matching reads of all nine active configuration blocks.
+A fresh owner-only snapshot is in the ignored local folder
+`GCU-R4K-Local/GCU-05-Private-Snapshot-20261226/`. Its nine block hashes match
+the earlier private `1798120003` backup 9/9; the earlier backup's firmware
+version differs, so this comparison establishes block equality only.
+
+The already installed firmware's five-second WebUSB diagnostic captured 590
+reports, no read timeout or USB error, and one battery tuple `(100, true, false)`.
+Mac arrival gaps were 6.77 ms minimum, 8.47 ms median, 9.12 ms p95, 9.33 ms
+p99, and 10.01 ms maximum. These are host arrival times without a physical
+input timestamp, not end-to-end latency or a standby-current measurement.
+The raw private diagnostic is `GCU-R4K-Local/GCU-05-Live-USB-20261226.json`.
+The diagnostic selects a volatile stream and does not write persistent settings.
+
+No app-independent ROM path was entered in this continuation. Access to the
+physical buttons, ROM entry/exit, fresh 64 KiB top-area backup, optional
+standby current, and new-image Switch 2 wake/reconnection still need a separate
+physical session. No installation was authorized or performed.
+
 ## Physical acceptance still required
 
 1. Preserve the installed pair and current private settings. Before considering

@@ -190,10 +190,22 @@ int main(void)
     assert(pthread_join(reader, NULL) == 0);
 
     stored[4] = 2; // Unsupported future schema disables automation, keeps bytes.
+    const unsigned writes_before_future = writes;
+    uint8_t future_record[sizeof(stored)];
+    memcpy(future_record, stored, sizeof(stored));
     turbo_runtime_init();
     value = face(true);
     turbo_runtime_apply(0, 1, true, 211000, &value);
     assert(value.presses[0]);
+    turbo_profile_s future_profiles[TURBO_PROFILE_COUNT];
+    assert(!turbo_runtime_get(future_profiles));
+    assert(!turbo_runtime_save(settings));
+    turbo_config_command(read_cmd, sizeof(read_cmd));
+    assert(response_len == 5 && response[3] == 2);
+    turbo_config_command(set_cmd, sizeof(set_cmd));
+    assert(turbo_config_task() && response_len == 5 && response[3] == 2);
+    assert(writes == writes_before_future);
+    assert(memcmp(stored, future_record, sizeof(stored)) == 0);
     puts("PASS power-safe turbo settings and safe default");
     return 0;
 }
