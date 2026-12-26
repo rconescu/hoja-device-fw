@@ -196,10 +196,10 @@ bool cb_hoja_standby(void)
             watchdog_update();
             if ((requested || !gpio_get(PGPIO_PUSH_I)) && standby_battery_power())
             {
-                // A recent valid sample grants the wake attempt. If this is
-                // close to refresh, obtain another before starting the radio.
-                if (time_reached(next_voltage))
-                    mv = standby_battery_sample();
+                // The periodic sample may be nearly five minutes old. Do not
+                // run a wake radio exchange using that stale safety decision.
+                mv = standby_battery_sample();
+                next_voltage = make_timeout_time_ms(BATTERY_REFRESH_MS);
                 if (!standby_voltage_safe(mv))
                     return false;
                 if (!standby_radio_release())
