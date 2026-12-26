@@ -10,6 +10,8 @@ _Static_assert(BT_STORE_IMAGE_BYTES == 1280, "Pairing flash length changed");
 uint8_t virtual_flash[PICO_FLASH_SIZE_BYTES];
 static bool fail_write;
 static bool silent_drop_write;
+static bool write_then_fail;
+static bool partial_write;
 static unsigned write_count;
 
 bool flash_hal_write_sector(uint32_t offset, const uint8_t *data, uint32_t len, uint32_t lockout_ms)
@@ -22,8 +24,13 @@ bool flash_hal_write_sector(uint32_t offset, const uint8_t *data, uint32_t len, 
     if (silent_drop_write)
         return true;
     memset(&virtual_flash[offset], 0xFF, FLASH_SECTOR_SIZE);
+    if (partial_write)
+    {
+        memcpy(&virtual_flash[offset], data, 32);
+        return false;
+    }
     memcpy(&virtual_flash[offset], data, len);
-    return true;
+    return !write_then_fail;
 }
 
 static void expect_value(uint16_t key, const char *value)
@@ -52,6 +59,14 @@ int main(void)
     expect_value(7, "old");
     silent_drop_write = false;
 
+    // The command can report failure after a complete durable program. The
+    // live RAM image must then match what the next boot will observe.
+    write_then_fail = true;
+    assert(floss_hal_store_write(7, "new", 3) == FLOSS_ERR_IO);
+    expect_value(7, "new");
+    write_then_fail = false;
+    assert(floss_hal_store_write(7, "old", 3) == FLOSS_OK);
+
     fail_write = true;
     assert(floss_hal_store_write(7, "changed", 7) == FLOSS_ERR_IO);
     expect_value(7, "old");
@@ -68,5 +83,16 @@ int main(void)
     _bt_store_loaded = false;
     memset(&_bt_store, 0, sizeof(_bt_store));
     assert(floss_hal_store_read(7, (char[8]){0}, 8) == FLOSS_ERR_NOT_FOUND);
+
+    // A partially programmed sector must not be mistaken for the old RAM
+    // image or overwritten by another pairing attempt in the same session.
+    partial_write = true;
+    assert(floss_hal_store_write(8, "bond", 4) == FLOSS_ERR_IO);
+    assert(floss_hal_store_read(8, (char[8]){0}, 8) == FLOSS_ERR_IO);
+    assert(floss_hal_store_write(9, "other", 5) == FLOSS_ERR_IO);
+    partial_write = false;
+    _bt_store_loaded = false;
+    _bt_store_fault = false; // simulated reboot; damaged current-format header is detected again
+    assert(floss_hal_store_read(8, (char[8]){0}, 8) == FLOSS_ERR_IO);
     return 0;
 }
