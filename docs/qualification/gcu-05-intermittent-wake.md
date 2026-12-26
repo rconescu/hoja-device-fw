@@ -194,5 +194,38 @@ early RGB) produced the same UF2 SHA-256
 `8f4b3dec9834803d7e48f50fcfb5342bed7ea30f7b360858584d5adeff22501a`.
 The ELF uses 439,720 bytes text and 118,700 bytes BSS. The build and emulator
 do not model a real PMIC, ESP32 startup, RF, Switch reception, or Classic
-handoff. This candidate has not been packaged or flashed; the installed pair
-remains `1798120004 / 0xB005`.
+handoff. The broader current-branch image is packaged owner-locally but has
+not been flashed; the installed pair remains `1798120004 / 0xB005`.
+
+## Installed-source minimal candidate
+
+The installed build is based on device `55d43ba` and library `1993ebf`.
+Unlike the current development branch, it compiles the wake exchange from
+`recovery/ram-standby/radio_probe.c`. That file still had a 300 ms bridge HELLO
+deadline in both the battery sample and wake exchange. The current-branch
+timing change in `wake_radio.c` did not change the installed source path.
+The exact installed-source delta is preserved in
+`patches/installed/55d43ba-wake-startup-reliability.patch`: retry a transient
+initial battery snapshot only after PMIC initialization, and allow 1,500 ms
+for each of those two bridge greetings. The patch includes direct tests for
+the new battery retry and fail-closed cases. It changes no ESP32 source,
+pairing records, charger thresholds, configuration format, or controller mode.
+
+An isolated owner-local worktree uses those exact installed revisions and the
+patch. Its target build with the installed flags and
+`SOURCE_DATE_EPOCH=1798360005` succeeded twice from distinct build trees,
+yielding identical UF2 SHA-256
+`d05dbd061eea7fcfa8e5f77dcaeca3f10632780e7209f4f199e691ff3792acf0`.
+The actual startup hook passed ASan/UBSan host checks with early RGB on and
+off, including missing PMIC, external power, three failed reads, successful
+transient retry, mode guards, and low-voltage protection. This image is **not
+installed or physically validated**. A doubly late or absent bridge could add
+up to 2.4 seconds compared with the installed startup, so physical timing
+measurement remains mandatory. The first failed test after a successful wake
+must also be repeated; one successful startup is insufficient.
+
+The white-only failure affects both native wake and Classic gameplay
+reconnection: manually waking the console while the GCU continued to blink
+white did not restore control, and the console slept again after about ten
+seconds. This favors a shared startup or radio fault over a console-only wake
+reception problem, but it does not prove which guard or exchange failed.

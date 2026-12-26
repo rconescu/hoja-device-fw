@@ -4,6 +4,12 @@ The goal remains open until starting the controller from its normal off state wa
 
 **Current checkpoint:** The installed pair is RP2040 `1798120004` / ESP32 `0xB005`, with a five-second wake window and early RGB. A paired physical comparison found native advertising, Switch 2 display wake and automatic Classic gameplay after a read-only USB/ROM reset; after the next console sleep and GCU shutdown, the same A-held startup showed no Mac-observed beacon, no console wake and no gameplay reconnection. The native bond and nine active settings blocks remained valid and unchanged. This is an intermittent installed-path regression, not a proven hardware limit. A source-only candidate now retries a transient initial PMIC status read and extends the bounded bridge greeting wait; it has passed offline qualification but is uninstalled. See the [controlled regression evidence](gcu-05-intermittent-wake.md). The preceding `1798120003` build passed one six-minute sleep then single-start wake and reconnection trial. The nine-second early-RGB `1798120005` build remains shelved and uninstalled. The Classic/native host-address guard is also uninstalled. Private calibration and pairing snapshots remain local. [Five-second build observations](fast-wake-experiment.md) · [Nine-second shelf](rgb-overlap-experiment.md) · [Prior build qualification](poweron-wake-rc.md)
 
+The installed-source minimal patch and its reproducible build are now recorded
+in [the intermittent-wake investigation](gcu-05-intermittent-wake.md). It is
+separate from the broader current-branch package and remains uninstalled.
+Manual console wake during white blinking did not restore GCU menu control.
+The first successful wake after USB reset therefore cannot close GCU-05.
+
 | Work item | State | Next discriminating check or dependency |
 | --- | --- | --- |
 | Preserve the controller baseline and recovery | Verified for installed pair | The installed pair is 1798120004 / 0xB005. Earlier RP2040 images, original pair and calibration backups remain local. Software BOOTSEL and return to normal firmware worked with the case closed. The owner declined rollback of the installed build. Further flash writes need separate authorization. |

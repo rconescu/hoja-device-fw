@@ -1,0 +1,134 @@
+diff --git a/recovery/ram-standby/radio_probe.c b/recovery/ram-standby/radio_probe.c
+index f361426..9c3a1af 100644
+--- a/recovery/ram-standby/radio_probe.c
++++ b/recovery/ram-standby/radio_probe.c
+@@ -951,7 +951,7 @@ uint16_t radio_probe(i2c_inst_t *bus, uint8_t address, bool (*power_source_valid
+     hlink_init(&probe.link, probe.queue, sizeof(probe.queue), session ? session : 1, on_packet, &probe);
+     const uint8_t hello[] = {HLINK_CTRL_HELLO, HLINK_PROTOCOL_VERSION};
+     hlink_send(&probe.link, HLINK_CH_CTRL, hello, sizeof(hello));
+-    absolute_time_t deadline = make_timeout_time_ms(300);
++    absolute_time_t deadline = make_timeout_time_ms(1500);
+     while (!probe.bridge && !time_reached(deadline))
+         exchange(&probe);
+     printf("GCU-HCI bridge=0x%04x exchanges=%u good_frames=%u\n",
+@@ -1016,7 +1016,7 @@ bool radio_probe_ns2_wake(i2c_inst_t *bus, uint8_t address, bool (*power_source_
+     hlink_init(&probe.link, probe.queue, sizeof(probe.queue), session ? session : 1, on_packet, &probe);
+     const uint8_t hello[] = {HLINK_CTRL_HELLO, HLINK_PROTOCOL_VERSION};
+     hlink_send(&probe.link, HLINK_CH_CTRL, hello, sizeof(hello));
+-    absolute_time_t deadline = make_timeout_time_ms(300);
++    absolute_time_t deadline = make_timeout_time_ms(1500);
+     while (!probe.bridge && !time_reached(deadline))
+         exchange(&probe);
+     if (probe.bridge == 0xb005)
+diff --git a/rp2040/gcu_1/ns2_poweron_wake.c b/rp2040/gcu_1/ns2_poweron_wake.c
+index 5de2785..35c00e8 100644
+--- a/rp2040/gcu_1/ns2_poweron_wake.c
++++ b/rp2040/gcu_1/ns2_poweron_wake.c
+@@ -82,14 +82,28 @@ static bool radio_release(void)
+ void cb_hoja_poweron_wake(void)
+ {
+     const boot_info_s *boot = boot_get_info();
+-    battery_status_s power = {0};
+-    battery_get_status(&power);
+     // An explicit Switch Bluetooth startup is the only path here. USB,
+     // pairing, Auto, recovery, and all other modes keep their normal boot.
+     if (!boot || boot->reportformat != CORE_REPORTFORMAT_SWPRO ||
+         boot->transport != GAMEPAD_TRANSPORT_BLUETOOTH ||
+-        !boot->mode_chosen || boot->pairing || boot->flags ||
+-        !power.connected || power.plugged ||
++        !boot->mode_chosen || boot->pairing || boot->flags)
++        return;
++
++    battery_status_s power = {0};
++    battery_get_status(&power);
++    // A single missed charger status read can leave the initial snapshot
++    // disconnected. Retry briefly only after charger initialization succeeds.
++    // The independent PMIC and voltage checks below still fail closed.
++    if (!power.connected && battery_init_complete())
++    {
++        for (unsigned attempt = 0; attempt < 3 && !power.connected; ++attempt)
++        {
++            sleep_ms(10);
++            watchdog_update();
++            (void)battery_peek_status(&power);
++        }
++    }
++    if (!power.connected || power.plugged ||
+         !transport_bt_host_paired(CORE_REPORTFORMAT_SWPRO))
+         return;
+ 
+diff --git a/tests/gcu-qualification/native-wake/poweron-wake.c b/tests/gcu-qualification/native-wake/poweron-wake.c
+index ff115b5..73fc6e7 100644
+--- a/tests/gcu-qualification/native-wake/poweron-wake.c
++++ b/tests/gcu-qualification/native-wake/poweron-wake.c
+@@ -11,6 +11,8 @@ i2c_inst_t *i2c1 = &bus;
+ static boot_info_s boot;
+ static battery_status_s battery;
+ static bool classic_bond, native_bond, pmic_valid, external_power;
++static bool battery_initialized;
++static unsigned peek_calls, peek_succeeds_at;
+ static bool power_lost_after_sample, advertise_ok;
+ static uint16_t mv;
+ static unsigned wake_calls, samples, holds, releases, bus_hz;
+@@ -27,6 +29,14 @@ void rgb_clear_pulsing(void) { ++clears; }
+ 
+ const boot_info_s *boot_get_info(void) { return &boot; }
+ void battery_get_status(battery_status_s *out) { *out = battery; }
++bool battery_init_complete(void) { return battery_initialized; }
++bool battery_peek_status(battery_status_s *out)
++{
++    ++peek_calls;
++    out->connected = peek_calls >= peek_succeeds_at;
++    out->plugged = external_power;
++    return out->connected;
++}
+ bool transport_bt_host_paired(int format) { assert(format == CORE_REPORTFORMAT_SWPRO); return classic_bond; }
+ void transport_mode_mac(uint8_t out[6], int format)
+ { assert(format == CORE_REPORTFORMAT_SLIPPI); const uint8_t mac[6] = {2, 1, 2, 3, 4, 7}; memcpy(out, mac, 6); }
+@@ -40,7 +50,7 @@ int i2c_read_timeout_us(i2c_inst_t *b, uint8_t addr, uint8_t *data, unsigned len
+ void gpio_put(unsigned pin, bool level) { assert(pin == 26 && !level); }
+ void gpio_set_dir(unsigned pin, unsigned direction)
+ { assert(pin == 26); if (direction == GPIO_IN) ++releases; else { assert(direction == GPIO_OUT); ++holds; } }
+-void sleep_ms(unsigned delay) { assert(delay == 100); }
++void sleep_ms(unsigned delay) { assert(delay == 10 || delay == 100); }
+ void watchdog_update(void) {}
+ uint16_t radio_probe(i2c_inst_t *b, uint8_t addr, bool (*valid)(void), int mode)
+ { assert(b == i2c1 && addr == 0x76 && mode == RADIO_PROBE_BATTERY && valid()); ++samples; if (power_lost_after_sample) external_power = true; return mv; }
+@@ -65,6 +75,9 @@ static void reset_case(void)
+     boot = (boot_info_s){.reportformat = CORE_REPORTFORMAT_SWPRO,
+                          .transport = GAMEPAD_TRANSPORT_BLUETOOTH, .mode_chosen = true};
+     battery = (battery_status_s){.connected = true};
++    battery_initialized = true;
++    peek_calls = 0;
++    peek_succeeds_at = 1;
+     classic_bond = native_bond = pmic_valid = true;
+     advertise_ok = true; power_lost_after_sample = false;
+     external_power = false;
+@@ -86,6 +99,14 @@ int main(void)
+     reset_case(); boot.reportformat = CORE_REPORTFORMAT_SLIPPI; cb_hoja_poweron_wake(); assert(wake_calls == 0);
+     reset_case(); boot.pairing = true; cb_hoja_poweron_wake(); assert(wake_calls == 0);
+     reset_case(); boot.flags = 1; cb_hoja_poweron_wake(); assert(wake_calls == 0);
++    reset_case(); battery.connected = false; cb_hoja_poweron_wake();
++    assert(peek_calls == 1 && wake_calls == 1 && samples == 1);
++    reset_case(); battery.connected = false; battery_initialized = false;
++    cb_hoja_poweron_wake(); assert(peek_calls == 0 && wake_calls == 0);
++    reset_case(); battery.connected = false; peek_succeeds_at = 4;
++    cb_hoja_poweron_wake(); assert(peek_calls == 3 && wake_calls == 0);
++    reset_case(); battery.connected = false; external_power = true;
++    cb_hoja_poweron_wake(); assert(peek_calls == 1 && wake_calls == 0);
+     reset_case(); battery.plugged = true; cb_hoja_poweron_wake(); assert(wake_calls == 0);
+     reset_case(); classic_bond = false; cb_hoja_poweron_wake(); assert(wake_calls == 0);
+     reset_case(); native_bond = false; cb_hoja_poweron_wake(); assert(wake_calls == 0);
+diff --git a/tests/gcu-qualification/native-wake/poweron_wake_host_shim.h b/tests/gcu-qualification/native-wake/poweron_wake_host_shim.h
+index 75df509..36164e6 100644
+--- a/tests/gcu-qualification/native-wake/poweron_wake_host_shim.h
++++ b/tests/gcu-qualification/native-wake/poweron_wake_host_shim.h
+@@ -27,6 +27,8 @@ typedef struct {
+ 
+ const boot_info_s *boot_get_info(void);
+ void battery_get_status(battery_status_s *);
++bool battery_init_complete(void);
++bool battery_peek_status(battery_status_s *);
+ bool transport_bt_host_paired(int);
+ void transport_mode_mac(uint8_t[6], int);
+ bool ns2_pairing_store_load(const uint8_t[6], uint8_t[6], uint8_t[16]);
