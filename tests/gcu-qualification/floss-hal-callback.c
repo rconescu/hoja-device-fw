@@ -10,6 +10,7 @@
 
 #define HOJA_GCU_R4K_HOST_AUTO 1
 #define HOJA_GCU_R4K_HOST_SLOT_GUARD 1
+#define HOJA_GCU_R4K_HOST_PROFILE 1
 #define HOJA_GCU_R4K_POWERON_WAKE 1
 #define CORE_REPORTFORMAT_SWPRO 1
 #define CORE_REPORTFORMAT_SINPUT 2
@@ -29,6 +30,8 @@ static gamepad_config_s *gamepad_config = &gamepad;
 static switchpair_config_s *switchpair_config = &switchpair;
 static core_params_s params;
 static unsigned config_writes, usb_pair_writes, hid_connects;
+static unsigned profile_cancels, manual_profiles, host_profiles;
+static uint8_t last_host_profile;
 static ns_usbpair_s last_usb_pair;
 static bool _host_sweeping, _host_canceling, _host_last_valid;
 static bool _pairing_mode, _mode_wii, _wii_page_pending, _wii_fresh_acl;
@@ -63,6 +66,10 @@ static void _bt_hal_report_timer_start(void) {}
 static void _bt_hal_clock_start(void) {}
 static uint32_t _bt_hal_now_ms(void) { return 0; }
 static void settings_commit_blocks(void) { ++config_writes; }
+static void profiles_cancel_host_profile(void) { ++profile_cancels; }
+static void profiles_queue_manual_profile(void) { ++manual_profiles; }
+static void profiles_queue_host_profile(uint8_t profile)
+{ ++host_profiles; last_host_profile = profile; }
 static void ns_api_hook_set_usbpair(ns_usbpair_s pair) { last_usb_pair = pair; ++usb_pair_writes; }
 static void _bt_hal_addr_to_hoja(const floss_addr_t *addr, uint8_t *mac)
 { for (unsigned i = 0; i < 6; ++i) mac[i] = addr->b[5u - i]; }
@@ -101,6 +108,8 @@ static void reset_app(void)
     _pairing_mode = _mode_wii = _connected = _discoverable = false;
     _wii_acl_handle = _wii_teardown_handle = BT_HAL_NO_HANDLE;
     config_writes = usb_pair_writes = hid_connects = 0;
+    profile_cancels = manual_profiles = host_profiles = 0;
+    last_host_profile = 0xFF;
     memset(&last_usb_pair, 0, sizeof last_usb_pair);
     current_reportformat = CORE_REPORTFORMAT_SWPRO;
 }
@@ -136,6 +145,9 @@ TEST(undurable_pair_cannot_replace_manufacturer_pair)
     ASSERT_EQ(config_writes, 0);
     ASSERT_MEM_EQ(gamepad.host_mac_switch, original, 6);
     ASSERT_FALSE(_host_last_valid);
+    ASSERT_EQ(profile_cancels, 1);
+    ASSERT_EQ(manual_profiles, 1);
+    ASSERT_EQ(host_profiles, 0);
     floss_tc_assert_sim_clean();
 }
 
@@ -207,11 +219,21 @@ TEST(changed_legacy_key_cannot_select_connected_host)
     memcpy(gamepad.host_mac_switch, saved_mac, 6);
     memcpy(switchpair.link_key, saved_key, 16);
     ASSERT_NOT_NULL(floss_gap_bond_find(&floss_tc_host));
+    host_record.magic = 0x54534F48u;
+    host_record.version = 1;
+    host_record.count = 1;
+    host_record.selected = CONSOLE_HOSTS_AUTO;
+    memcpy(host_record.hosts[0].host_mac, saved_mac, 6);
+    memcpy(host_record.hosts[0].link_key, saved_key, 16);
+    host_record.hosts[0].console_type = CONSOLE_TYPE_SWITCH_2;
+    host_record.hosts[0].confirmation = CONSOLE_CONFIRM_OWNER;
+    host_record.hosts[0].profile = 2;
     switchpair.link_key[0] ^= 0x5Au;
     (void)floss_tc_hid_session(&control, &interrupt);
     ASSERT_EQ(hid_connects, 1);
     ASSERT_FALSE(_host_last_valid);
     ASSERT_EQ(config_writes, 0);
+    ASSERT_EQ(host_profiles, 0);
     floss_tc_assert_sim_clean();
 }
 
@@ -236,6 +258,7 @@ TEST(inbound_secondary_does_not_inherit_outbound_identity_or_overwrite_hhl)
     memcpy(host_record.hosts[0].link_key, secondary_key, 16);
     host_record.hosts[0].console_type = CONSOLE_TYPE_SWITCH_1;
     host_record.hosts[0].confirmation = CONSOLE_CONFIRM_OWNER;
+    host_record.hosts[0].profile = 2;
     _host_sweeping = true;
     memset(_host_pages[0].host_mac, 0x42, 6);
     (void)floss_tc_hid_session(&control, &interrupt);
@@ -247,6 +270,10 @@ TEST(inbound_secondary_does_not_inherit_outbound_identity_or_overwrite_hhl)
     ASSERT_MEM_EQ(gamepad.host_mac_switch, legacy_mac, 6);
     ASSERT_EQ(config_writes, 0);
     ASSERT_EQ(usb_pair_writes, 0);
+    ASSERT_EQ(profile_cancels, 1);
+    ASSERT_EQ(manual_profiles, 1);
+    ASSERT_EQ(host_profiles, 1);
+    ASSERT_EQ(last_host_profile, 2);
     floss_tc_assert_sim_clean();
 }
 
