@@ -1,6 +1,6 @@
 # Persistent enhancement backlog and blocker ledger
 
-For the current pause/resume order, start with [ROADMAP.md](ROADMAP.md). This file retains the detailed historical evidence and blocker ledger.
+For the current pause/resume order, start with [docs/development-roadmap.md](../development-roadmap.md). This file retains the detailed historical evidence and blocker ledger.
 
 Status values: `done`, `active`, `queued`, `physical`, `blocked`. Each item remains open until its listed evidence exists. The installed `1798120004 / 0xB005` pair is protected.
 

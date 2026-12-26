@@ -1,6 +1,6 @@
 # Enhancement qualification matrix
 
-For the current pause/resume order, start with [ROADMAP.md](ROADMAP.md). This matrix retains detailed qualification history.
+For the current pause/resume order, start with [docs/development-roadmap.md](../development-roadmap.md). This matrix retains detailed qualification history.
 
 Starting checkpoint for this update: device `328a8b8`, library `0e2cf09`. The protected installed pair is RP2040 `1798120004` with ESP32 `0xB005`. Source-only builds in `.git/qualification/` are not release images and have not been installed. No controller flash occurred during enhancement development.
 

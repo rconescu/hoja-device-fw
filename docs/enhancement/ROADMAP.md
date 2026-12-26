@@ -1,5 +1,7 @@
 # GCU-R4K enhancement continuation roadmap
 
+**Historical checkpoint:** the authoritative sequential chunk plan and live execution ledger is now [docs/development-roadmap.md](../development-roadmap.md). This file records the earlier pre-chunk resume state.
+
 This is the canonical resume index for the paused enhancement Goal. The installed, physically working RP2040 `1798120004` and ESP32 `0xB005` pair is the protected baseline. The source on `gcu-v1-enhancements` contains additional opt-in work; a successful build is **not** deployment approval. Do not flash either processor without fresh owner authorization.
 
 The detailed evidence and historical decisions remain in [backlog.md](backlog.md), [qualification-matrix.md](qualification-matrix.md), and the linked topic reports. The personal device and library forks each use `gcu-v1-enhancements` as their canonical development branch. The device repository pins the library submodule commit. Owner-only recovery images, calibration, pairing information, tools, and branch archives stay under ignored `GCU-R4K-Local/`.
