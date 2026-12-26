@@ -90,6 +90,31 @@ int main(void)
     console_hosts_s result;
     assert(console_hosts_load(&result) && result.count == 1);
 
+    const uint8_t unguarded_select[] = {0xB2, 1, CONSOLE_HOSTS_CONTROL_SELECT, 0};
+    console_hosts_control_command(unguarded_select, sizeof(unguarded_select));
+    assert(atomic_load(&last_status) == 1);
+    const uint8_t wrong_select[] = {0xB2, 1, CONSOLE_HOSTS_CONTROL_SELECT, 0,
+                                    9, 2, 3, 4, 5, 6};
+    console_hosts_control_command(wrong_select, sizeof(wrong_select));
+    console_hosts_control_task();
+    assert(atomic_load(&last_status) == 5 && console_hosts_load(&result) &&
+           result.selected == CONSOLE_HOSTS_AUTO);
+    const uint8_t guarded_select[] = {0xB2, 1, CONSOLE_HOSTS_CONTROL_SELECT, 0,
+                                      1, 2, 3, 4, 5, 6};
+    console_hosts_control_command(guarded_select, sizeof(guarded_select));
+    console_hosts_control_task();
+    assert(atomic_load(&last_status) == 0 && console_hosts_load(&result) &&
+           result.selected == 0);
+    const uint8_t replacement_mac[6] = {7, 2, 3, 4, 5, 6};
+    console_hosts_control_command(guarded_select, sizeof(guarded_select));
+    assert(console_hosts_forget_classic(mac));
+    assert(console_hosts_remember_classic(replacement_mac, key, 0));
+    console_hosts_control_task();
+    assert(atomic_load(&last_status) == 5 && console_hosts_load(&result) &&
+           result.selected == CONSOLE_HOSTS_AUTO);
+    assert(console_hosts_forget_classic(replacement_mac));
+    assert(console_hosts_remember_classic(mac, key, 0));
+
     const uint8_t confirm[] = {0xB2, 1, CONSOLE_HOSTS_CONTROL_CONFIRM, 0, 2, 2,
                                1, 2, 3, 4, 5, 6};
     const uint8_t wrong_confirm[] = {0xB2, 1, CONSOLE_HOSTS_CONTROL_CONFIRM, 0, 1, 0,

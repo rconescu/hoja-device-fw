@@ -5,6 +5,9 @@ import XCTest
 final class HostControlTests: XCTestCase {
     func testStrictRequestAndAcknowledgement() throws {
         XCTAssertEqual(try HojaHostControl.select(.max), Data([0xB2, 1, 1, 0xFF]))
+        XCTAssertEqual(try HojaHostControl.guardedSelect(index: 0,
+                        address: Data([1, 2, 3, 4, 5, 6])),
+                       Data([0xB2, 1, 1, 0, 1, 2, 3, 4, 5, 6]))
         XCTAssertEqual(try HojaHostControl.confirm(index: 0, consoleType: 2, wake: 2),
                        Data([0xB2, 1, 2, 0, 2, 2]))
         XCTAssertEqual(try HojaHostControl.profile(index: 3, profile: 1),
@@ -16,6 +19,8 @@ final class HostControlTests: XCTestCase {
                                                            wake: 0, address: address),
                        Data([0xB2, 1, 2, 0, 2, 0, 1, 2, 3, 4, 5, 6]))
         XCTAssertThrowsError(try HojaHostControl.select(4))
+        XCTAssertThrowsError(try HojaHostControl.select(0))
+        XCTAssertThrowsError(try HojaHostControl.guardedSelect(index: 0, address: Data()))
         XCTAssertThrowsError(try HojaHostControl.confirm(index: 0, consoleType: 0, wake: 0))
         XCTAssertThrowsError(try HojaHostControl.confirm(index: 0, consoleType: 1, wake: 2))
         XCTAssertThrowsError(try HojaHostControl.profile(index: 4, profile: 0))
@@ -37,7 +42,7 @@ final class HostControlTests: XCTestCase {
                                                                 operation: 1, index: .max))
     }
 
-    func testSelectionNeedsSavedHostAckAndTwoStableHeaders() throws {
+    func testSelectionNeedsSavedHostAckHeadersAndMatchingRows() throws {
         let host = try HojaConsoleHostInfo.decode(Data([
             0xB1, 1, 0, 1, 0xFF, 0, 1, 2, 3, 4, 5, 6, 2, 2, 0, 0, 1
         ]), requestedIndex: 0)
@@ -49,13 +54,17 @@ final class HostControlTests: XCTestCase {
                                                         hosts: [host]))
         var edit = try HojaHostSelectionEdit(selected: 0, current: .max,
                                              hosts: [host])
-        XCTAssertEqual(try edit.writeRequest(), Data([0xB2, 1, 1, 0]))
+        XCTAssertEqual(try edit.writeRequest(), Data([0xB2, 1, 1, 0, 1, 2, 3, 4, 5, 6]))
         XCTAssertThrowsError(try edit.acceptAck(Data([0xB2, 1, 1, 3, 0])))
         XCTAssertEqual(try edit.acceptAck(Data([0xB2, 1, 1, 0, 0])),
                        HojaConsoleHosts.request())
         let header = Data([0xB1, 1, 0, 1, 0, 0xFF] + Array(repeating: 0, count: 11))
-        XCTAssertEqual(try edit.acceptHeader(header), HojaConsoleHosts.request())
-        XCTAssertNil(try edit.acceptHeader(header))
+        let selectedHeader = Data([0xB1, 1, 0, 1, 0, 0xFF] + Array(repeating: 0, count: 11))
+        let row = Data([0xB1, 1, 0, 1, 0, 0, 1, 2, 3, 4, 5, 6, 2, 2, 0, 0, 1])
+        XCTAssertEqual(try edit.acceptHeader(header), HojaConsoleHosts.request(index: 0))
+        XCTAssertEqual(try edit.acceptRow(row), HojaConsoleHosts.request())
+        XCTAssertEqual(try edit.acceptHeader(selectedHeader), HojaConsoleHosts.request(index: 0))
+        XCTAssertNil(try edit.acceptRow(row))
         XCTAssertEqual(edit.phase, .complete)
         XCTAssertThrowsError(try edit.acceptHeader(header))
 
@@ -63,6 +72,22 @@ final class HostControlTests: XCTestCase {
         _ = try edit.acceptAck(Data([0xB2, 1, 1, 0, 0]))
         let wrong = Data([0xB1, 1, 0, 1, 0xFF, 0xFF] + Array(repeating: 0, count: 11))
         XCTAssertThrowsError(try edit.acceptHeader(wrong))
+
+        edit = try HojaHostSelectionEdit(selected: 0, current: .max, hosts: [host])
+        _ = try edit.acceptAck(Data([0xB2, 1, 1, 0, 0]))
+        _ = try edit.acceptHeader(header)
+        let swappedRow = Data([0xB1, 1, 0, 1, 0, 0, 9, 2, 3, 4, 5, 6, 2, 2, 0, 0, 1])
+        XCTAssertThrowsError(try edit.acceptRow(swappedRow))
+
+        let manuallySelected = try HojaConsoleHostInfo.decode(row, requestedIndex: 0)
+        edit = try HojaHostSelectionEdit(selected: .max, current: 0,
+                                         hosts: [manuallySelected])
+        XCTAssertEqual(try edit.writeRequest(), Data([0xB2, 1, 1, 0xFF]))
+        _ = try edit.acceptAck(Data([0xB2, 1, 1, 0, 0xFF]))
+        let automaticHeader = Data([0xB1, 1, 0, 1, 0xFF, 0xFF] + Array(repeating: 0, count: 11))
+        XCTAssertEqual(try edit.acceptHeader(automaticHeader), HojaConsoleHosts.request())
+        XCTAssertNil(try edit.acceptHeader(automaticHeader))
+        XCTAssertEqual(edit.phase, .complete)
     }
 
     func testClassificationIsReversibleAndKeepsHostFields() throws {

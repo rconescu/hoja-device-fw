@@ -1613,6 +1613,26 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                         } catch { failHostProfile() }
                         break
                     }
+                    if var edit = hostSelectionEdit {
+                        do {
+                            if let next = try edit.acceptRow(packet) {
+                                hostSelectionEdit = edit
+                                try requestHost(next[2])
+                                hostReadStatus = "Verifying selected host on controller"
+                            } else {
+                                hostSelectionEdit = nil
+                                hosts = []
+                                hostSelected = nil
+                                try requestHost(HojaConsoleHosts.headerOnly)
+                                hostReadStatus = "Host selection verified; refreshing saved hosts"
+                            }
+                        } catch {
+                            hostSelectionEdit = nil
+                            hostSelected = nil
+                            hostReadStatus = "Host selection unverified; read host metadata again"
+                        }
+                        break
+                    }
                     if var edit = hostPriorityEdit {
                         do {
                             if let next = try edit.acceptRow(packet) {
@@ -1635,9 +1655,11 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                                     try requestHost(next[2])
                                     hostReadStatus = "Verifying selected host on controller"
                                 } else {
-                                    hostSelected = edit.selected
                                     hostSelectionEdit = nil
-                                    hostReadStatus = "Host selection saved and verified twice"
+                                    hosts = []
+                                    hostSelected = nil
+                                    try requestHost(HojaConsoleHosts.headerOnly)
+                                    hostReadStatus = "Host selection verified; refreshing saved hosts"
                                 }
                             } catch {
                                 hostSelectionEdit = nil

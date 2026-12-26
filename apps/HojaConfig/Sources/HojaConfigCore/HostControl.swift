@@ -8,8 +8,13 @@ public enum HojaHostControl {
     public static let automatic: UInt8 = 0xFF
 
     public static func select(_ index: UInt8) throws -> Data {
-        guard index < 4 || index == automatic else { throw HojaProtocolError.invalidLength }
+        guard index == automatic else { throw HojaProtocolError.invalidLength }
         return Data([id, version, 1, index])
+    }
+
+    public static func guardedSelect(index: UInt8, address: Data) throws -> Data {
+        guard index < 4, address.count == 6 else { throw HojaProtocolError.invalidLength }
+        return Data([id, version, 1, index]) + address
     }
 
     public static func confirm(index: UInt8, consoleType: UInt8, wake: UInt8) throws -> Data {
@@ -285,12 +290,16 @@ public struct HojaHostControlResult: Equatable, Sendable {
 // One manual/automatic selection transaction. It cannot change a pairing key,
 // console identity, wake strategy or profile. Two header reads must confirm
 // durable selection after the configuration task acknowledges its record save.
+// A manual choice also verifies the selected slot's address on both passes.
 public struct HojaHostSelectionEdit {
-    public enum Phase: Equatable { case awaitingAck, firstHeader, secondHeader, complete }
+    public enum Phase: Equatable {
+        case awaitingAck, firstHeader, firstRow, secondHeader, secondRow, complete
+    }
 
     public private(set) var phase: Phase = .awaitingAck
     public let selected: UInt8
     public let count: UInt8
+    private let selectedAddress: Data?
 
     public init(selected: UInt8, current: UInt8?, hosts: [HojaConsoleHostInfo]) throws {
         guard let current, !hosts.isEmpty, hosts.count <= 4,
@@ -301,10 +310,17 @@ public struct HojaHostSelectionEdit {
               selected != current else { throw HojaProtocolError.invalidState }
         self.selected = selected
         count = UInt8(hosts.count)
+        selectedAddress = selected == HojaHostControl.automatic ? nil : hosts[Int(selected)].address
+        if selected != HojaHostControl.automatic && selectedAddress?.count != 6 {
+            throw HojaProtocolError.invalidState
+        }
     }
 
     public func writeRequest() throws -> Data {
         guard phase == .awaitingAck else { throw HojaProtocolError.invalidState }
+        if let selectedAddress {
+            return try HojaHostControl.guardedSelect(index: selected, address: selectedAddress)
+        }
         return try HojaHostControl.select(selected)
     }
 
@@ -326,9 +342,36 @@ public struct HojaHostSelectionEdit {
         }
         switch phase {
         case .firstHeader:
+            if selectedAddress != nil {
+                phase = .firstRow
+                return HojaConsoleHosts.request(index: selected)
+            }
             phase = .secondHeader
             return HojaConsoleHosts.request()
         case .secondHeader:
+            if selectedAddress != nil {
+                phase = .secondRow
+                return HojaConsoleHosts.request(index: selected)
+            }
+            phase = .complete
+            return nil
+        default:
+            throw HojaProtocolError.invalidState
+        }
+    }
+
+    public mutating func acceptRow(_ packet: Data) throws -> Data? {
+        guard selectedAddress != nil,
+              let row = try? HojaConsoleHostInfo.decode(packet, requestedIndex: selected),
+              row.available, row.count == count, row.selected == selected,
+              row.address == selectedAddress else {
+            throw HojaProtocolError.invalidState
+        }
+        switch phase {
+        case .firstRow:
+            phase = .secondHeader
+            return HojaConsoleHosts.request()
+        case .secondRow:
             phase = .complete
             return nil
         default:

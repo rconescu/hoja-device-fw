@@ -27,7 +27,7 @@ def check(binary: pathlib.Path) -> None:
         flash = pathlib.Path(temp) / "flash.bin"
         commands = [
             "P 2 3", "T", "T", "T",  # Known HHL pair, unconfirmed ID 5 record.
-            "R b2010100", "R b20101ff", "T", "R b101ff",
+            "R b2010100020202020202", "R b20101ff", "T", "R b101ff",
             "R b20102000202", "T", "R b10100",
             "R b201030003", "T", "R b10100",
             "R b2020100",  # Unsupported protocol version.
@@ -48,6 +48,16 @@ def check(binary: pathlib.Path) -> None:
         reboot = run(binary, flash, ["C 2 3", "R b10100"])
         assert reboot[1][0][12:17] == bytes([2, 2, 3, 0, 1])
         address = reboot[1][0][6:12]
+        unguarded = run(binary, flash, ["R b20101ff", "T", "R b2010100"])
+        assert unguarded[2] == [bytes([0xB2, 1, 1, 1, 0])]
+        wrong_select = (bytes([0xB2, 1, 1, 0, address[0] ^ 0xFF]) + address[1:]).hex()
+        refused = run(binary, flash, ["R " + wrong_select, "T", "R b101ff"])
+        assert refused[1] == [bytes([0xB2, 1, 1, 5, 0])]
+        assert refused[2][0][4] == 0xFF
+        guarded_select = (bytes([0xB2, 1, 1, 0]) + address).hex()
+        selected = run(binary, flash, ["R " + guarded_select, "T", "R b101ff"])
+        assert selected[1] == [bytes([0xB2, 1, 1, 0, 0])]
+        assert selected[2][0][4] == 0
         clear = (bytes([0xB2, 1, 4, 0]) + address).hex()
         wrong = (bytes([0xB2, 1, 4, 0, address[0] ^ 0xFF]) + address[1:]).hex()
         rejected = run(binary, flash, ["R " + wrong, "T", "R b10100"])
