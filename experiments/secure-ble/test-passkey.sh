@@ -6,4 +6,7 @@ trap 'rm -f "$out"' EXIT
 clang -std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
   passkey_input.c test-passkey.c -o "$out"
 "$out"
-printf '%s\n' 'Experimental secure-BLE passkey input boundaries passed.'
+clang -std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
+  secure_session.c test-secure-session.c -o "$out"
+"$out"
+printf '%s\n' 'Experimental secure-BLE passkey and session boundaries passed.'
