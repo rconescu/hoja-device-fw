@@ -17,6 +17,8 @@ Starting checkpoint for this update: device `328a8b8`, library `0e2cf09`. The pr
 
 ## Release decision
 
+The reused BLE configuration service currently checks a reusable app token over a characteristic that does not require encryption. This is manufacturer-compatible bearer-token authentication, not a qualified secure channel for the new sensitive controls or wireless firmware updates. An isolated encrypted/owner-authenticated path and HHL coexistence tests remain required; see [BLE security boundary](ble-config-security.md). No wireless firmware update is enabled in the native apps.
+
 Latest multi-host qualification: direct and queued owner classification can no longer downgrade stronger evidence or silently replace a conflicting verified console type. The app requires an explicit clear before such a correction. C sanitizer, production-handler virtual and Swift tests pass; two opt-in target builds match byte-for-byte. The installed image remains unchanged and multi-host RF behavior remains physically unverified.
 
 A saved-host profile association now has an address-guarded firmware command and a native app editor. Both use the existing four HHL profiles; no separate profile store was added. Virtual production-handler and sanitizer tests passed, and two combined target builds match. Physical association, reconnect and profile-application behavior remain unverified.
