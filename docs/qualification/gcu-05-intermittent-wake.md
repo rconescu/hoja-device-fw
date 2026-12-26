@@ -1,11 +1,11 @@
 # GCU-05 intermittent installed wake: read-only investigation
 
-**Status: unresolved physical regression, no flash.** The owner reported one
+**Status: reproduced physical wake failure, cause unresolved, no flash.** The owner reported one
 battery-powered A + Power startup on RP2040 `1798120004` / ESP32 `0xB005`
 that showed a white reconnect pulse but did not visibly send the usual
-yellow/orange startup indication or wake the Switch 2. The owner cannot run a
-console test at this checkpoint. The GCU's true off state immediately before
-that attempt and the exact button-hold timing were not recorded.
+yellow/orange startup indication or wake the Switch 2. A subsequent controlled
+console test reproduced the failed wake. The GCU's true off state immediately
+before the original morning attempt and its exact button-hold timing were not recorded.
 
 ## Evidence and limits
 
@@ -27,18 +27,16 @@ that attempt and the exact button-hold timing were not recorded.
 - A fresh, read-only normal-USB snapshot confirmed `1798120004 / 0xB005` and
   found all nine public configuration blocks unchanged from the previous
   private snapshot. The owner-only reference native bond matches the current
-  GCU identity and Classic host address. The installed native record ID 6 and
-  private Classic link key are outside these nine WebUSB blocks. They were not
-  re-read, so persistence of either cannot be inferred from this comparison.
+  GCU identity and Classic host address. Native record ID 6 and the private
+  Classic link key are outside these nine WebUSB blocks; the native record
+  was subsequently read from RP2040 ROM, as recorded below.
 - Record ID 6 uses the power-safe top-flash pool. Source inspection found no
   direct evidence that a manufacturer settings save erases its newest whole
-  copy, but current record validity still needs a ROM read if the over-air
-  result points to a startup skip. A software BOOTSEL reboot alone would not
-  verify application-independent ROM entry.
+  copy. A later ROM read confirmed the current whole record. A software
+  BOOTSEL reboot alone does not verify application-independent ROM entry.
 
 Plausible remaining causes include an A press released before the boot-mode
-sample, a controller that had not truly shut down, a missing or invalid native
-record, an intermittent PMIC/battery/radio startup failure, an announcement
+sample, an intermittent PMIC/battery/radio startup failure, an announcement
 missed by the console during the five-second window, or changed console-side
 enrollment. None is established by LED color or the USB snapshot.
 
@@ -51,15 +49,16 @@ Mac scanner and matching identity/Classic host before starting a single
 no controller command. The signed scanner now accepts a private bond **file
 path**, avoiding a host address in the process command line. Six synthetic
 privacy/integrity cases passed; the current private files passed its plan-only
-check; both new and legacy scanner argument validation passed. The actual
-radio capture remains unperformed.
+check; both new and legacy scanner argument validation passed. One physical
+scan was attempted and is recorded below.
 
 When the owner is available, first start the GCU in A + Power mode while the
 Switch 2 is awake and verify menu control. Put the Switch to sleep, wait at
 least one minute, and confirm a face-button tap is inert. With the GCU then
 off and the Switch screen dark, run the local command below. After it prints
-`scanning`, hold A alone for one second, add Power for four seconds, then
-release both and note screen wake, LED sequence and time to menu control.
+`scanning`, hold A alone for one second, add Power for four seconds, release
+Power but keep A held until the GCU first lights up, then release A and note
+screen wake, LED sequence and time to menu control.
 Do not press Power a second time during the 40-second capture. The GCU must
 be unplugged from USB for this battery-powered test.
 
@@ -86,3 +85,34 @@ The installed firmware, power thresholds, configuration and pairing were not
 modified. Do not deploy the separate powered-standby or GCU-06 builds to
 investigate this installed-path regression. GCU-05 physical acceptance remains
 blocked pending the capture and any follow-up it justifies.
+
+## Controlled physical follow-up
+
+The owner confirmed gameplay on an awake Switch 2, put the console to sleep,
+waited 60 seconds, and found a face button inert with the screen dark. During
+the next A + Power startup, the Mac's 40-second passive scan did not observe
+the addressed native wake advertisement. The Switch screen stayed dark and
+the GCU blinked white. Turning on the console with its own Power button then
+allowed the same GCU session to reconnect and control the menu. Reconnected
+to the Mac, it still reported `1798120004 / 0xB005`, and all nine readable
+configuration blocks matched the earlier private snapshot.
+
+A read-only, same-port RP2040 ROM check found a valid native record ID 6 at
+sequence 12. Its native host identity matches the active Classic host identity.
+The complete native record differs from an older owner-only enrollment
+reference; because both device and host identities match, the difference is
+in the stored key. The installed power-on wake path discards that key and
+constructs its advertisement from the device and host identities, so this
+reference mismatch does not explain the failed broadcast. The ROM reader
+rebooted the application and verified the installed firmware pair after each
+read; it did not write flash or leave a private flash dump on disk.
+
+The owner added that the GCU had timed out the prior night with a blue power
+LED, then was manually powered off. The installed Power shutdown macro holds
+for three seconds, deinitializes, and asks the charger to enter ship mode;
+this path does not update the native pairing record. The next discriminating
+trial retains A through the controller's boot illumination so its mode sample cannot miss
+it. The Mac scan remains supporting evidence only: its absence does not prove
+the radio never advertised. The console wake failure is physically observed;
+the skipped guard, radio failure, five-second timing, and console reception
+remain unresolved alternatives.

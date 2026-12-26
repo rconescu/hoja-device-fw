@@ -9,6 +9,7 @@ It never writes flash or prints pairing addresses or keys.
 import argparse
 import binascii
 from pathlib import Path
+import stat
 import struct
 import subprocess
 import sys
@@ -32,7 +33,7 @@ HEADER = struct.Struct("<IHHIII")
 PAIRING = struct.Struct("<IHH6s6s16s")
 
 
-def bond_status(pool: bytes, own_mac: bytes) -> tuple[bool, int]:
+def latest_bond(pool: bytes):
     if len(pool) != POOL_END - POOL_BEGIN:
         raise ValueError("Record pool read has the wrong length")
     newest = None
@@ -45,6 +46,11 @@ def bond_status(pool: bytes, own_mac: bytes) -> tuple[bool, int]:
             continue
         if newest is None or seq > newest[0]:
             newest = (seq, payload)
+    return newest
+
+
+def bond_status(pool: bytes, own_mac: bytes) -> tuple[bool, int]:
+    newest = latest_bond(pool)
     if newest is None:
         return False, 0
     magic, version, _, device, host, key = PAIRING.unpack(newest[1])
@@ -52,6 +58,14 @@ def bond_status(pool: bytes, own_mac: bytes) -> tuple[bool, int]:
              host not in (bytes(6), bytes([0xFF]) * 6) and
              key not in (bytes(16), bytes([0xFF]) * 16))
     return valid, newest[0]
+
+
+def bond_matches_reference(pool: bytes, own_mac: bytes, reference: bytes) -> bool:
+    if len(reference) != 28:
+        raise ValueError("Private pairing reference has the wrong length")
+    valid, _ = bond_status(pool, own_mac)
+    newest = latest_bond(pool)
+    return valid and newest[1][8:] == reference
 
 
 def rom_at(topology):
@@ -64,11 +78,24 @@ def rom_at(topology):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--picotool", type=Path, default=ROOT / ".git/qualification/picotool-usb/picotool")
+    parser.add_argument("--expected-version", type=int, default=1798120004,
+                        help="Installed RP2040 build to verify before and after the read")
+    parser.add_argument("--reference", type=Path, default=PRIVATE / "own-ns2-bond.bin",
+                        help="Owner-only native pairing reference; never printed")
     args = parser.parse_args()
     picotool = args.picotool.resolve(strict=True)
+    if args.expected_version <= 0:
+        parser.error("--expected-version must be positive")
     if PRIVATE.stat().st_mode & 0o077:
         raise ValueError("Private diagnostic directory must be owner-only")
-    candidate_status(1798120001)
+    reference = args.reference
+    if reference.is_symlink() or not stat.S_ISREG(reference.stat().st_mode) or \
+            reference.stat().st_mode & 0o077:
+        raise ValueError("Private pairing reference must be an owner-only regular file")
+    reference_bytes = reference.read_bytes()
+    if len(reference_bytes) != 28:
+        raise ValueError("Private pairing reference has the wrong length")
+    candidate_status(args.expected_version)
     with StockUSB(("GCU 1",)) as pad:
         topology = pad.device.bus, pad.device.port_numbers
         identity = read_block(pad, READ_CONFIG, 0)
@@ -94,9 +121,16 @@ def main():
             subprocess.run([str(picotool), "save", "-r", hex(POOL_BEGIN), hex(POOL_END),
                             str(image), "-t", "bin", *select], check=True, timeout=25,
                            stdout=subprocess.DEVNULL)
-            present, seq = bond_status(image.read_bytes(), bytes(own_mac))
+            pool = image.read_bytes()
+            present, seq = bond_status(pool, bytes(own_mac))
+            reference_matches = bond_matches_reference(pool, bytes(own_mac), reference_bytes)
+            newest = latest_bond(pool)
+            classic_host_matches = bool(present and newest[1][14:20] == identity[24:30])
         if present:
             print("Native own-identity pairing record: valid; sequence:", seq)
+            print("Matches prior private native enrollment:", "yes" if reference_matches else "no")
+            print("Native and active Classic console identities match:",
+                  "yes" if classic_host_matches else "no")
         elif seq:
             print("Native own-identity pairing record: stored but invalid for this GCU")
         else:
@@ -110,12 +144,13 @@ def main():
     deadline = time.monotonic() + 12
     while time.monotonic() < deadline:
         try:
-            candidate_status(1798120001)
+            candidate_status(args.expected_version)
             print("Normal controller firmware restored after read-only check.")
             return
         except (ValueError, usb.core.USBError):
             time.sleep(0.3)
-    print("ROM reboot was sent; reconnect USB with A held if normal USB mode does not appear.")
+    raise TimeoutError("ROM reboot was sent but normal firmware did not reappear. "
+                       "Reconnect USB with A held; do not start another diagnostic yet.")
 
 
 if __name__ == "__main__":
