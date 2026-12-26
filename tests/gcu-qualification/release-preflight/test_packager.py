@@ -46,6 +46,14 @@ class PackagerTests(unittest.TestCase):
         self.assertIn("Pinned recovery-kit manifest differs", PACKAGER.TOP_RESTORE_LAUNCHER)
         self.assertNotIn("--execute-private-restore", PACKAGER.TOP_RESTORE_LAUNCHER)
 
+    def test_guided_update_launcher_checks_both_offline_packages(self):
+        self.assertIn("shasum -a 256 -c SHA256SUMS", PACKAGER.GUIDED_UPDATE_LAUNCHER)
+        self.assertIn('shasum -a 256 -c SHA256SUMS >/dev/null',
+                      PACKAGER.GUIDED_UPDATE_LAUNCHER)
+        self.assertIn("gcu-owner-update.py", PACKAGER.GUIDED_UPDATE_LAUNCHER)
+        self.assertNotIn("--execute", PACKAGER.GUIDED_UPDATE_LAUNCHER)
+        self.assertIn("gcu-owner-update.py", PACKAGER.SOURCES)
+
     def test_rom_utility_copy_is_idempotent_and_repairs_read_only_file(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "pinned"

@@ -25,6 +25,7 @@ SOURCES = (
     "gcu-config-snapshot.py",
     "gcu-update-sequence.py",
     "gcu-unified-installer.py",
+    "gcu-owner-update.py",
     "gcu-turbo-settings.py",
     "gcu-rgb-settings.py",
     "gcu-sequence-settings.py",
@@ -52,6 +53,20 @@ cd "$here"
 shasum -a 256 -c SHA256SUMS
 exec "$python" -E -s -B "$here/tools/gcu-unified-installer.py" \\
   --package-root "$root" --manifest "$here/compatibility.json" "$@"
+"""
+GUIDED_UPDATE_LAUNCHER = """#!/bin/zsh
+set -euo pipefail
+here=${0:A:h}
+root=${here:h}
+python="$root/GCU-R4K-Recovery/runtime/bin/python3.13"
+if [[ ! -x "$python" ]]; then
+  print -u2 'Bundled recovery Python is missing.'
+  exit 1
+fi
+cd "$here"
+shasum -a 256 -c SHA256SUMS
+(cd "$root/GCU-R4K-Recovery" && shasum -a 256 -c SHA256SUMS >/dev/null)
+exec "$python" -E -s -B "$here/tools/gcu-owner-update.py" --package "$here"
 """
 TURBO_LAUNCHER = """#!/bin/zsh
 set -euo pipefail
@@ -205,6 +220,9 @@ def main():
     launcher = output / "Installer.command"
     launcher.write_text(LAUNCHER)
     launcher.chmod(0o755)
+    guided_launcher = output / "GuidedUpdate.command"
+    guided_launcher.write_text(GUIDED_UPDATE_LAUNCHER)
+    guided_launcher.chmod(0o755)
     turbo_launcher = output / "TurboSettings.command"
     turbo_launcher.write_text(TURBO_LAUNCHER)
     turbo_launcher.chmod(0o755)
@@ -230,7 +248,8 @@ def main():
         "schema": 1, "device_commit": source_revision, "library_commit": library_revision,
         "recovery_manifest_sha256": manifest["recovery"]["manifest_sha256"],
     }, indent=2) + "\n")
-    paths = ["compatibility.json", "Installer.command", "TurboSettings.command", "RGBSettings.command",
+    paths = ["compatibility.json", "Installer.command", "GuidedUpdate.command",
+             "TurboSettings.command", "RGBSettings.command",
              "SequenceSettings.command", "PrivateTopBackup.command", "PrivateTopRestorePlan.command",
              "PrivateTopRestoreExperimental.command", "PRIVATE-TOP-RESTORE.md",
              "SOURCE-REVISIONS.json"] + \
