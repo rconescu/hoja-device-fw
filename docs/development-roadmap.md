@@ -63,6 +63,21 @@ kit passed integrity checks. Independent ROM entry/exit, powered-standby
 current, new-image wake and reconnection still require physical qualification
 and separate flash authorization. See the [GCU-05 receipt](qualification/gcu-05-power.md).
 
+**GCU-05 intermittent installed wake (new physical blocker):** The owner later
+reported a battery-powered A + Power startup with white reconnect light but
+no Switch 2 display wake. A fresh normal-USB snapshot found the installed
+pair and all nine public blocks unchanged; the prior private native reference
+still matches the GCU identity and Classic host. White is also the installed
+hook's early-RGB color, so it cannot prove the beacon was skipped. A signed,
+passive Mac scanner and owner-only, plan-checked launcher are ready; the owner
+cannot run the Switch test now. See the [regression investigation](qualification/gcu-05-intermittent-wake.md).
+GCU-05 remains **Blocked**, and no new firmware was flashed. GCU-07 may begin
+as a separately requested **offline, isolated source increment** because its
+configuration-service schema depends on completed GCU-03, GCU-04 and GCU-06
+source work. It must not modify the protected installed wake path or claim
+deployment readiness while this regression and GCU-05 physical acceptance
+remain unresolved.
+
 ### GCU-01 — Repeatable checkpoint and continuity gate
 
 **Objective and deliverable:** make the cleaned two-fork baseline and private recovery/branch archives verifiable by future sessions, with this stable ledger and a read-only checker. **Prerequisites:** prior reconciled `gcu-v1-enhancements` branches and intact owner kit. **Implementation:** inventory existing source/apps/evidence; write `scripts/gcu-checkpoint.py` to verify clean single branches, exact personal origins and remote tips/defaults, device-to-library gitlink, private ignore, archive hashes and kit manifest; add real-Git fault fixtures. Avoid firmware changes. **Tests:** fixtures must accept a clean synchronized pair and reject dirty, unpushed, extra-branch and tracked-private states; run the checker against both actual forks and exact owner kit after publication. Existing firmware/app/HHL results remain valid because target code is untouched. **Emulation/physical:** Git fixtures and kit integrity only; no physical testing. **Acceptance:** checker passes after push, fixture failures are detected, ledger records evidence and resume command. **Effort:** 0.5–1 day, low uncertainty. **Hygiene/publication:** apply all six rules above; device fork only unless a library defect is found. **Stopping point:** publish the ledger/checker, verify gate, pause before GCU-02.

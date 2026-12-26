@@ -92,6 +92,10 @@ physical buttons, ROM entry/exit, fresh 64 KiB top-area backup, optional
 standby current, and new-image Switch 2 wake/reconnection still need a separate
 physical session. No installation was authorized or performed.
 
+A later owner report of intermittent wake on the **installed** image is tracked
+separately in the [GCU-05 regression investigation](gcu-05-intermittent-wake.md).
+That report does not change the optional candidate's uninstalled status.
+
 ## Physical acceptance still required
 
 1. Preserve the installed pair and current private settings. Before considering

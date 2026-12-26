@@ -298,23 +298,35 @@ if CommandLine.arguments.dropFirst().first == "--classic-page" {
 let application = NSApplication.shared
 private let intervalBench = CommandLine.arguments.contains("--interval-bench")
 private let nativeWakeBench = CommandLine.arguments.dropFirst().first == "--native-wake-scan"
+private let nativeWakeFile = CommandLine.arguments.dropFirst().first == "--native-wake-scan-file"
 private let controller: NSApplicationDelegate
-if nativeWakeBench {
-    guard CommandLine.arguments.count == 3,
-          CommandLine.arguments[2].range(of: "^[0-9a-f]{12}$", options: .regularExpression) != nil else {
-        fputs("Expected one lowercase, six-byte host address.\n", stderr)
-        exit(2)
-    }
-    let hex = CommandLine.arguments[2]
-    let bytes = stride(from: 0, to: 12, by: 2).map { offset -> UInt8 in
-        let first = hex.index(hex.startIndex, offsetBy: offset)
-        let last = hex.index(first, offsetBy: 2)
-        return UInt8(hex[first..<last], radix: 16)!
+if nativeWakeBench || nativeWakeFile {
+    let bytes: [UInt8]
+    if nativeWakeFile {
+        guard CommandLine.arguments.count == 3,
+              let bond = try? Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[2])),
+              bond.count == 28 else {
+            fputs("Expected a private 28-byte GCU native reference file.\n", stderr)
+            exit(2)
+        }
+        bytes = Array(bond[6..<12])
+    } else {
+        guard CommandLine.arguments.count == 3,
+              CommandLine.arguments[2].range(of: "^[0-9a-f]{12}$", options: .regularExpression) != nil else {
+            fputs("Expected one lowercase, six-byte host address.\n", stderr)
+            exit(2)
+        }
+        let hex = CommandLine.arguments[2]
+        bytes = stride(from: 0, to: 12, by: 2).map { offset -> UInt8 in
+            let first = hex.index(hex.startIndex, offsetBy: offset)
+            let last = hex.index(first, offsetBy: 2)
+            return UInt8(hex[first..<last], radix: 16)!
+        }
     }
     controller = NativeWakeBench(host: bytes)
 } else {
     controller = intervalBench ? IntervalBench() : Scanner()
 }
 application.delegate = controller
-application.setActivationPolicy(intervalBench || nativeWakeBench ? .accessory : .regular)
+application.setActivationPolicy(intervalBench || nativeWakeBench || nativeWakeFile ? .accessory : .regular)
 application.run()
