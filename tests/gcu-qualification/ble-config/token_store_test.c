@@ -43,6 +43,22 @@ floss_err_t floss_gatt_notify(uint16_t conn, uint16_t handle, const uint8_t *dat
 uint32_t sys_hal_random(void) { return 0xA5B6C7D8u; }
 uint64_t sys_hal_now_us(void) { return 1000; }
 void mapper_hold_neutral(bool hold) { (void)hold; }
+void mapper_app_heard(void) {}
+int floss_le_link_index(uint16_t handle) { return handle == 1 ? 0 : -1; }
+boot_update_status_t boot_update_begin(const boot_update_part_s *parts, uint8_t count)
+{
+    (void)parts;
+    (void)count;
+    return BOOT_UPDATE_UNSUPPORTED;
+}
+boot_update_status_t boot_update_data(uint32_t offset, const uint8_t *data, uint32_t len)
+{
+    (void)offset;
+    (void)data;
+    (void)len;
+    return BOOT_UPDATE_UNSUPPORTED;
+}
+uint32_t boot_update_written(void) { return 0; }
 bool floss_hci_acl_can_send_fresh(uint16_t handle, uint8_t max_inflight)
 {
     (void)handle;
@@ -77,14 +93,21 @@ static void enter_code(bool storage_fails)
 
 int main(void)
 {
+    const uint8_t config_frame[] = {BLE_CFG_TO_PAD_DATA, 0x07};
     enter_code(true);
     assert(paired_frames == 0 && stopped_frames == 1);
     assert(!_ble_cfg_allowed && !_ble_cfg_token_known((uint8_t[16]){
         0xD8, 0xC7, 0xB6, 0xA5, 0xD8, 0xC7, 0xB6, 0xA5,
         0xD8, 0xC7, 0xB6, 0xA5, 0xD8, 0xC7, 0xB6, 0xA5}));
+    assert(_ble_cfg_rx_write(1, 0, NULL, 0, config_frame, sizeof(config_frame), 0) ==
+           FLOSS_ATT_ERR_WRITE_NOT_PERMITTED);
+    assert(_ble_cfg_rx_head == _ble_cfg_rx_tail);
     enter_code(false);
     assert(paired_frames == 1 && stopped_frames == 1);
     assert(last_len == 17 && last_frame[0] == BLE_CFG_TO_APP_PAIRED);
     assert(_ble_cfg_allowed && _ble_cfg_token_known(&last_frame[1]));
+    assert(_ble_cfg_rx_write(1, 0, NULL, 0, config_frame, sizeof(config_frame), 0) == 0);
+    assert(_ble_cfg_rx_head != _ble_cfg_rx_tail);
+    assert(_ble_cfg_rx[_ble_cfg_rx_tail].len == 1 && _ble_cfg_rx[_ble_cfg_rx_tail].data[0] == 0x07);
     return 0;
 }
