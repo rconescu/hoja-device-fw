@@ -17,8 +17,11 @@ class StandbyPreflightTest(unittest.TestCase):
             {"rp2040": 1798120004, "esp32": "0xB005"}))
         self.assertTrue(standby.qualified_installed_pair(
             {"rp2040": 1798035900, "esp32": "0xB005"}))
+        self.assertTrue(standby.qualified_installed_pair(
+            {"rp2040": 1798360006, "esp32": "0xB005"}))
         for pair in ((1798120003, "0xB005"), (1798120004, "0xA02C"),
-                     (1798120004, "0xb005"), ("1798120004", "0xB005")):
+                     (1798120004, "0xb005"), (1798360005, "0xB005"),
+                     ("1798120004", "0xB005")):
             self.assertFalse(standby.qualified_installed_pair(
                 {"rp2040": pair[0], "esp32": pair[1]}))
         self.assertFalse(standby.qualified_installed_pair({}))

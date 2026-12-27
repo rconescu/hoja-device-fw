@@ -13,7 +13,8 @@ from tempfile import TemporaryFile
 import time
 
 QUALIFIED_PAIRS = frozenset({(1798035900, "0xB005"),
-                             (1798120004, "0xB005")})
+                             (1798120004, "0xB005"),
+                             (1798360006, "0xB005")})
 
 
 def qualified_installed_pair(metadata):
@@ -104,7 +105,7 @@ def main(resources):
 
     before, topology, calibration = snapshot()
     if not qualified_installed_pair(before):
-        sys.exit("This preflight requires a verified 1798035900 or 1798120004 RP2040 "
+        sys.exit("This preflight requires a verified 1798035900, 1798120004 or 1798360006 RP2040 "
                  "with ESP32 0xB005; no diagnostic was loaded.")
     if not topology[1] or roms():
         sys.exit("Use a direct data cable and unplug other boards in RP2040 BOOTSEL.")
