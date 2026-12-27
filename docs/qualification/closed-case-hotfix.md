@@ -5,7 +5,13 @@ The exact packaged command installed `1798360005` and verified its application
 readback, the preserved HOJA bootloader, the private top area, the running
 `1798360005 / 0xB005` versions and all nine active configuration blocks.
 The controller returned as `GCU 1` in normal USB mode. ESP32 `0xB005` was not
-written. Wireless wake and gameplay acceptance remain pending.
+written. The owner subsequently tested several power cycles: gameplay
+connection and reconnection improved, including starting the GCU before the
+Switch 2 wakes, but no tested startup woke the sleeping Switch 2. The owner did
+not observe the prior yellow blink. **Physical wake acceptance failed on
+`1798360005`.** The RGB source requests a white pulse before the wake exchange,
+so LED color alone cannot determine whether the radio transmitted. No second
+installation or rollback has occurred. GCU-05 remains blocked on this defect.
 
 ## Why this route
 
@@ -113,6 +119,20 @@ application. A completed application that hangs before accepting USB could
 still require the board-button recovery route. The current hotfix is a
 minimal change to the installed application; no claim of zero recovery risk or
 physically reliable wake follows from these tests.
+
+## Next diagnostic, without a firmware write
+
+The passive Mac scanner can compare the controller's transient addressed
+advertisement with the owner-only identity reference while the GCU is
+battery-powered and the Switch sleeps. Its reference may be the pre-install
+`1798120004` snapshot because all nine blocks matched immediately after the
+`1798360005` installation; the scan **does not recheck current firmware or
+pairing**. If the Mac observes a beacon but the screen remains dark, inspect
+console reception, enrollment and timing. If neither observes it, investigate
+boot guards, PMIC status and radio startup; a Mac miss is inconclusive alone.
+Any more detailed cold-boot trace would require a separately reviewed firmware
+build because a RAM-only helper cannot persist through the GCU's ship-mode
+power-off. No new firmware write is implied by this diagnostic plan.
 
 ## Physical acceptance still needed
 

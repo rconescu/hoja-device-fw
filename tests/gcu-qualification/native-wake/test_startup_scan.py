@@ -49,6 +49,14 @@ class StartupScanInputs(unittest.TestCase):
         self.assertEqual(scanner.checked_host(self.snapshot, self.bond),
                          bytes((10, 11, 12, 13, 14, 15)))
 
+    def test_installed_hotfix_reference(self):
+        path = self.snapshot / "manifest.json"
+        manifest = json.loads(path.read_text())
+        manifest["rp2040"] = 1798360005
+        self.write(path, json.dumps(manifest).encode())
+        self.assertEqual(scanner.checked_host(self.snapshot, self.bond),
+                         bytes((10, 11, 12, 13, 14, 15)))
+
     def test_wrong_host_fails(self):
         changed = bytearray(self.bond.read_bytes())
         changed[6] ^= 1
