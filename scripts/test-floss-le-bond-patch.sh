@@ -10,7 +10,7 @@ test_source="$root/tests/gcu-qualification/ble-config/le-bond-durability.c"
 
 if [ "$(git -C "$vendor" rev-parse HEAD)" != "$base" ] ||
    [ "$(shasum -a 256 "$classic" | cut -d ' ' -f 1)" != 95ca12bf8138e60de0df2520784a971c1469f4f81f80677d0b37cdfe984daa05 ] ||
-   [ "$(shasum -a 256 "$le" | cut -d ' ' -f 1)" != a80b17e158cde69193e2a89b41021ea0fe1bd3613f5a5c6e2991b34d56caf8c9 ]; then
+   [ "$(shasum -a 256 "$le" | cut -d ' ' -f 1)" != 4d8ca0cfcbc0c85da152ec57400cff4fcc706c282bdb5164156d47477362edd3 ]; then
     printf '%s\n' 'Pinned FLOSS source or patch changed; review before replaying.' >&2
     exit 1
 fi

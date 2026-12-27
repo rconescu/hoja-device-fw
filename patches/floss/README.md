@@ -15,7 +15,7 @@ This patch handles Classic save and touch, not the LE SMP bond cache or unsucces
 `0002-le-bond-durability.patch` applies **after** the Classic patch, only when
 both `GCU_FLOSS_BOND_DURABILITY=1` and `GCU_FLOSS_LE_BOND_DURABILITY=1` are set.
 The original Classic-only flag retains its earlier meaning. Patch 2 SHA-256:
-`a80b17e158cde69193e2a89b41021ea0fe1bd3613f5a5c6e2991b34d56caf8c9`.
+`4d8ca0cfcbc0c85da152ec57400cff4fcc706c282bdb5164156d47477362edd3`.
 The source copy is isolated inside the build directory; neither vendor
 submodule nor installed firmware is changed.
 
@@ -24,20 +24,24 @@ the bond in RAM or reporting `bonded=true`. A failed or falsely successful
 write invalidates the suspect RAM slot and detaches links that referenced it.
 On table exhaustion it refuses the new bond instead of silently evicting an
 existing peer. A failed sequence-number touch leaves the RAM sequence alone.
-This is conservative: the owner may need to delete an old LE bond to pair a
-new app once all four LE bond slots are occupied. Deletion durability is a
-separate outstanding fault path.
+The patch also verifies deletion by reading the slot back. A failed deletion
+reports an I/O error, quarantines the slot for this boot and emits no false
+deleted event. A previous bond can reappear after reboot if flash deletion
+failed; the owner must retry after independent backup. This is conservative:
+the owner may need to delete an old LE bond to pair a new app once all four
+LE bond slots are occupied.
 
 Run `sh scripts/test-floss-le-bond-patch.sh` to replay both patches into a
 disposable checkout. The test compiles the real SMP store functions against
 injected flash, demonstrates that unmodified FLOSS fails the rejected-write
 assertion, then verifies rejected and silent writes, reboot recovery,
-successful replacement, rejection of a false `bonded` event and full-table preservation.
+successful replacement, rejection of false `bonded`/deleted events, failed
+deletion and full-table preservation.
 The patched focused test runs under AddressSanitizer and UBSan and the source
 passes the eleven nonperformance FLOSS suites. An integrated, source-only
 RP2040 build with both bond patches and power-on wake linked as version
 `1798360008`, UF2 SHA-256
-`97c792a01be87b7b2fdade13144e874ef1a4e9d2fb0a722a022d1858b4ee52a4`.
+`bfad365fba2254b3d12d6085f012d4da4d7fa6ac102c9bb7a82f50e82b04143d`.
 Physical LE pairing,
 unexpected power loss during flash and Mac/iPhone interoperability remain
 unverified. This extension is a prerequisite for a future authenticated BLE

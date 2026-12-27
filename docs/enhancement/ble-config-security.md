@@ -39,6 +39,6 @@ quarantine and reboot recovery, and preserves all four existing bonds on a
 full table. The original source fails the injected-write negative control.
 The patched target links and the eleven FLOSS nonperformance suites pass; see
 [patch qualification](../../patches/floss/README.md). The Classic deletion
-path, LE deletion persistence, physical partial writes, SMP pairing on Apple
+path, physical LE deletion and partial writes, SMP pairing on Apple
 devices and a secure GATT service remain unqualified. The existing HHL
 characteristic is still an unencrypted bearer-token path.

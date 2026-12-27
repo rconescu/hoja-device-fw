@@ -45,7 +45,7 @@ if [ "$bond_patch_mode" = 1 ]; then
     git -C "$library_source/external/floss" apply "$patch"
     if [ "$le_bond_patch_mode" = 1 ]; then
         le_patch="$root/patches/floss/0002-le-bond-durability.patch"
-        le_expected=a80b17e158cde69193e2a89b41021ea0fe1bd3613f5a5c6e2991b34d56caf8c9
+        le_expected=4d8ca0cfcbc0c85da152ec57400cff4fcc706c282bdb5164156d47477362edd3
         if [ "$(shasum -a 256 "$le_patch" | cut -d ' ' -f 1)" != "$le_expected" ]; then
             printf '%s\n' 'Pinned LE bond patch changed; review before building.' >&2
             exit 1

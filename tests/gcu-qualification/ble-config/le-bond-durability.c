@@ -11,12 +11,21 @@ static uint8_t flash_bonds[FLOSS_MAX_BONDS][SMP_BOND_REC_LEN];
 static bool flash_valid[FLOSS_MAX_BONDS];
 static bool fail_write;
 static bool silent_write;
+static bool fail_delete;
+static bool silent_delete;
 static floss_smp_evt_t last_event;
 static unsigned event_count;
 
 void floss_timer_stop(floss_timer_t *timer)
 {
     (void)timer;
+}
+
+bool floss_smp_rpa_matches(const uint8_t irk[16], const floss_addr_t *rpa)
+{
+    (void)irk;
+    (void)rpa;
+    return false;
 }
 
 static void bond_event(const floss_smp_evt_t *event, void *user)
@@ -56,7 +65,10 @@ floss_err_t floss_hal_store_delete(uint16_t key)
     unsigned idx = key - FLOSS_SMP_STORE_KEY_BOND_BASE;
     if (idx >= FLOSS_MAX_BONDS)
         return FLOSS_ERR_INVALID;
-    flash_valid[idx] = false;
+    if (fail_delete)
+        return FLOSS_ERR_IO;
+    if (!silent_delete)
+        flash_valid[idx] = false;
     return FLOSS_OK;
 }
 
@@ -140,9 +152,24 @@ int main(void)
     for (unsigned id = 1; id <= FLOSS_MAX_BONDS; id++)
         assert(s_bond_valid[id - 1] && s_bonds[id - 1].addr.b[0] == id);
 
+    s_listeners[0].fn = bond_event;
+    fail_delete = true;
+    assert(floss_smp_bond_delete(first.addr_type, &first.addr) == FLOSS_ERR_IO);
+    assert(!s_bond_valid[0] && event_count == 0);
+    fail_delete = false;
+    smp_bonds_load();
+    assert(s_bond_valid[0]);
+    silent_delete = true;
+    assert(floss_smp_bond_delete(first.addr_type, &first.addr) == FLOSS_ERR_IO);
+    assert(!s_bond_valid[0] && event_count == 0);
+    silent_delete = false;
+    smp_bonds_load();
+    assert(floss_smp_bond_delete(first.addr_type, &first.addr) == FLOSS_OK);
+    assert(!s_bond_valid[0] && !flash_valid[0] && event_count == 1);
+
     memset(flash_valid, 0, sizeof flash_valid);
     smp_bonds_load();
-    s_listeners[0].fn = bond_event;
+    event_count = 0;
     smp_conn_t connection = {0};
     connection.handle = 7;
     connection.level = 4;
@@ -158,6 +185,6 @@ int main(void)
     assert(!last_event.bonded && connection.bond == -1);
     fail_write = false;
 
-    puts("PASS LE SMP bond durability, event, readback, reboot and full table");
+    puts("PASS LE SMP bond save/delete durability, event, readback, reboot and full table");
     return 0;
 }

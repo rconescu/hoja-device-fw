@@ -1,5 +1,5 @@
 diff --git a/src/le/floss_smp.c b/src/le/floss_smp.c
-index fced015..9fbcb90 100644
+index fced015..4179ee1 100644
 --- a/src/le/floss_smp.c
 +++ b/src/le/floss_smp.c
 @@ -239,2 +239,3 @@ static floss_smp_bond_t s_bonds[FLOSS_MAX_BONDS];
@@ -32,9 +32,31 @@ index fced015..9fbcb90 100644
      s_bond_seq = 0;
 +    memset(s_bond_quarantined, 0, sizeof s_bond_quarantined);
      for (unsigned i = 0; i < FLOSS_MAX_BONDS; i++) {
-@@ -637,3 +646,16 @@ static void smp_bond_remove(unsigned idx) {
+@@ -616,4 +625,6 @@ static int smp_bond_find(uint8_t type, const floss_addr_t *addr) {
  
--/** Store a new bond: replaces the peer's old bond, else a free slot, else the least recently used. */
+-/** Forget a bond slot: storage, RAM cache, links that referenced it. */
+-static void smp_bond_remove(unsigned idx) {
++static void smp_bond_quarantine(unsigned idx);
++
++/** Forget a bond slot only after storage confirms it is gone. */
++static floss_err_t smp_bond_remove(unsigned idx) {
+     floss_smp_evt_t evt;
+@@ -623,3 +634,9 @@ static void smp_bond_remove(unsigned idx) {
+ 
+-    floss_hal_store_delete((uint16_t)(FLOSS_SMP_STORE_KEY_BOND_BASE + idx));
++    uint16_t key = (uint16_t)(FLOSS_SMP_STORE_KEY_BOND_BASE + idx);
++    floss_err_t err = floss_hal_store_delete(key);
++    uint8_t probe;
++    if (err != FLOSS_OK || floss_hal_store_read(key, &probe, sizeof probe) != FLOSS_ERR_NOT_FOUND) {
++        smp_bond_quarantine(idx);
++        return FLOSS_ERR_IO;
++    }
+     s_bond_valid[idx] = false;
+@@ -635,5 +652,19 @@ static void smp_bond_remove(unsigned idx) {
+     smp_emit(&evt);
++    return FLOSS_OK;
++}
++
 +/** Do not use a bond whose flash sector might have been partially written. */
 +static void smp_bond_quarantine(unsigned idx) {
 +    s_bond_valid[idx] = false;
@@ -46,16 +68,17 @@ index fced015..9fbcb90 100644
 +        if (s_conns[i].used && s_conns[i].enc_bond == (int8_t)idx)
 +            s_conns[i].enc_bond = -1;
 +    }
-+}
-+
+ }
+ 
+-/** Store a new bond: replaces the peer's old bond, else a free slot, else the least recently used. */
 +/** Store a new bond only after the flash record has been read back intact. */
  static int smp_bond_save(const floss_smp_bond_t *nb) {
-@@ -642,3 +664,3 @@ static int smp_bond_save(const floss_smp_bond_t *nb) {
+@@ -642,3 +673,3 @@ static int smp_bond_save(const floss_smp_bond_t *nb) {
          for (unsigned i = 0; i < FLOSS_MAX_BONDS; i++) {
 -            if (!s_bond_valid[i]) {
 +            if (!s_bond_valid[i] && !s_bond_quarantined[i]) {
                  idx = (int)i;
-@@ -649,15 +671,17 @@ static int smp_bond_save(const floss_smp_bond_t *nb) {
+@@ -649,15 +680,17 @@ static int smp_bond_save(const floss_smp_bond_t *nb) {
      if (idx < 0) {
 -        idx = 0;
 -        for (unsigned i = 1; i < FLOSS_MAX_BONDS; i++) {
@@ -85,7 +108,7 @@ index fced015..9fbcb90 100644
      s_bond_valid[idx] = true;
 -    smp_bond_write((unsigned)idx);
      return idx;
-@@ -668,4 +692,9 @@ static void smp_bond_touch(unsigned idx) {
+@@ -668,4 +701,9 @@ static void smp_bond_touch(unsigned idx) {
      if (s_bonds[idx].seq != s_bond_seq) {
 -        s_bonds[idx].seq = ++s_bond_seq;
 -        smp_bond_write(idx);
@@ -97,7 +120,7 @@ index fced015..9fbcb90 100644
 +        } else
 +            smp_bond_quarantine(idx);
      }
-@@ -1511,4 +1540,8 @@ static void smp_pairing_complete(smp_conn_t *c) {
+@@ -1511,4 +1549,8 @@ static void smp_pairing_complete(smp_conn_t *c) {
          int idx = smp_bond_save(b);
 -        c->bond = (int8_t)idx;
 -        bonded = true;
@@ -108,3 +131,16 @@ index fced015..9fbcb90 100644
 +            c->bond = -1;
 +        }
      }
+@@ -1898,4 +1940,3 @@ floss_err_t floss_smp_bond_delete(uint8_t addr_type, const floss_addr_t *addr) {
+     }
+-    smp_bond_remove((unsigned)idx);
+-    return FLOSS_OK;
++    return smp_bond_remove((unsigned)idx);
+ }
+@@ -1905,3 +1946,5 @@ floss_err_t floss_smp_bond_delete_all(void) {
+         if (s_bond_valid[i]) {
+-            smp_bond_remove(i);
++            floss_err_t err = smp_bond_remove(i);
++            if (err != FLOSS_OK)
++                return err;
+         }
