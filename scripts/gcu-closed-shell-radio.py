@@ -96,6 +96,13 @@ def main():
         if first != tuple(read_block(pad, READ_CONFIG, i, size)
                           for i, size in enumerate(preflight.CONFIG_SIZES)):
             raise ValueError('Configuration changed during preflight')
+        if args.action == 'install':
+            snapshot = load(package / 'tools/gcu-config-snapshot.py', 'gcu_radio_snapshot')
+            backup = root / 'Private Before 1798360005'
+            snapshot.verify_private_snapshot(backup, preflight.CONFIG_SIZES)
+            saved = tuple((backup / f'block-{i}.bin').read_bytes() for i in range(9))
+            if first != saved:
+                raise ValueError('Private nine-block backup differs from attached controller')
         print(f'RP2040 {version} and all nine blocks read; switching to onboard CH340.')
         pad.write(bytes((COMMAND, 0, 2)))
     wait_ch340(ch340, topology)
@@ -130,6 +137,10 @@ def main():
         identity = read_block(pad, READ_STATIC, 0, 802)
         if int.from_bytes(identity[704:708], 'little') != version:
             raise ValueError('RP2040 version changed during radio probe')
+        if args.action == 'install':
+            radio_data = read_block(pad, READ_STATIC, 6, 63)
+            if int.from_bytes(radio_data[25:27], 'little') != 0xB005:
+                raise ValueError('ESP32 did not report restored version 0xB005')
         after = tuple(read_block(pad, READ_CONFIG, i, size)
                       for i, size in enumerate(preflight.CONFIG_SIZES))
         if after != first:
