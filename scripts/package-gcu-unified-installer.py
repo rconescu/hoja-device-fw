@@ -86,6 +86,9 @@ if (( $# == 0 )); then
 fi
 exec "$python" -E -s -B "$here/tools/gcu-closed-shell-install.py" "$@" --root "$root"
 """
+CLOSED_CASE_RADIO_LAUNCHER = CLOSED_CASE_LAUNCHER.replace(
+    'set -- probe', 'set -- plan').replace(
+    'gcu-closed-shell-install.py', 'gcu-closed-shell-radio.py')
 TURBO_LAUNCHER = """#!/bin/zsh
 set -euo pipefail
 here=${0:A:h}
@@ -228,7 +231,8 @@ def main():
     args = parser.parse_args()
     output = args.output.resolve()
     is_hotfix = output.name == "GCU-R4K-Enhancement-Installed-Hotfix-1798360005"
-    source_names = SOURCES + (("gcu-closed-shell-install.py",) if is_hotfix else ())
+    source_names = SOURCES + (("gcu-closed-shell-install.py", "gcu-closed-shell-radio.py",
+                               "gcu-ch340-auto.py") if is_hotfix else ())
     if output.parent != LOCAL.resolve() or not output.is_dir() or output.is_symlink():
         raise ValueError("Output must be an existing direct child of GCU-R4K-Local")
     source_paths = ["scripts/" + name for name in source_names]
@@ -264,6 +268,9 @@ def main():
         closed_launcher = output / "ClosedCaseRP2040.command"
         closed_launcher.write_text(CLOSED_CASE_LAUNCHER)
         closed_launcher.chmod(0o755)
+        radio_launcher = output / "ClosedCaseESP32.command"
+        radio_launcher.write_text(CLOSED_CASE_RADIO_LAUNCHER)
+        radio_launcher.chmod(0o755)
         shutil.copyfile(ROOT / "docs/qualification/closed-case-owner.md",
                         output / "READ-ME-FIRST-CLOSED-CASE.md")
     turbo_launcher = output / "TurboSettings.command"
@@ -319,7 +326,8 @@ def main():
              "SOURCE-REVISIONS.json"] + \
             ["tools/" + name for name in source_names] + ["rom/" + name for name in PICOTOOL_FILES]
     if is_hotfix:
-        paths.extend(("ClosedCaseRP2040.command", "READ-ME-FIRST-CLOSED-CASE.md"))
+        paths.extend(("ClosedCaseRP2040.command", "ClosedCaseESP32.command",
+                      "READ-ME-FIRST-CLOSED-CASE.md"))
     checksums = []
     for relative in paths:
         path = output / relative

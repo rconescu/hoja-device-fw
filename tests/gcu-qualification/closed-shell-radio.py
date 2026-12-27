@@ -1,0 +1,50 @@
+"""Check the isolated closed-case ESP32 plan and CH340 modem encoding."""
+
+import importlib.util
+from pathlib import Path
+from types import SimpleNamespace
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def load(name, file):
+    spec = importlib.util.spec_from_file_location(name, ROOT / 'scripts' / file)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+auto = load('gcu_ch340_auto', 'gcu-ch340-auto.py')
+radio = load('gcu_closed_shell_radio', 'gcu-closed-shell-radio.py')
+
+
+class ClosedCaseRadioTests(unittest.TestCase):
+    def test_dtr_rts_are_independent_and_inverted_for_ch340(self):
+        self.assertEqual(auto.modem_value(False, False), 0xff)
+        self.assertEqual(auto.modem_value(True, False), 0xdf)
+        self.assertEqual(auto.modem_value(False, True), 0xbf)
+        self.assertEqual(auto.modem_value(True, True), 0x9f)
+
+    def test_only_same_port_onboard_ch340_is_accepted(self):
+        device = SimpleNamespace(bus=0, port_numbers=(1, 1))
+        ch340 = SimpleNamespace(devices=lambda: [device])
+        self.assertIs(radio.ch340_at_port(ch340, (0, (1, 1))), device)
+        with self.assertRaisesRegex(ValueError, 'original Mac port'):
+            radio.ch340_at_port(ch340, (0, (1, 2)))
+        ch340.devices = lambda: [device, device]
+        with self.assertRaisesRegex(ValueError, 'only'):
+            radio.ch340_at_port(ch340, (0, (1, 1)))
+
+    def test_esptool_uses_auto_reset_and_keeps_radio_running(self):
+        command = radio.esptool_command(Path('/python'), Path('/wrapper'),
+                                        Path('/kit'), ['flash_id'])
+        self.assertEqual(command[0:5], ['/python', '-E', '-s', '-B', '/wrapper'])
+        self.assertEqual(command[command.index('--before') + 1], 'default_reset')
+        self.assertEqual(command[command.index('--after') + 1], 'no_reset')
+        self.assertEqual(command[-1], 'flash_id')
+
+
+if __name__ == '__main__':
+    unittest.main()

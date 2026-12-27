@@ -5,6 +5,15 @@ ESP32 `0xB005`. It can install RP2040 `1798360005` through the controller's
 existing USB updater **without opening the case**. It does not change ESP32
 firmware. No installation is started merely by opening the package.
 
+`ClosedCaseESP32.command` is the separately prepared radio route. Opening it
+without arguments prints a plan and touches no hardware. The `probe` command
+temporarily switches normal GCU USB to the onboard CH340, asks the ESP32 ROM
+for its flash ID without writing, then asks you to use the external Power
+button and reconnect USB to return to normal mode. This route must pass that
+owner-attended physical probe before its `install` command may be used. The
+radio `install` command requires its own explicit authorization and a typed
+`WRITE ESP32 B005`. It is not part of the current RP2040 hotfix installation.
+
 1. Connect the GCU directly to the same Mac USB port with a data cable in
    normal `GCU 1` mode. Close the HHL configuration browser tab.
 2. Double-click `ClosedCaseRP2040.command`, or run

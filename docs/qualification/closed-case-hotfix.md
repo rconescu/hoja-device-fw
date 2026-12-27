@@ -40,6 +40,21 @@ Update`, `resume` verifies that private receipt, the same Mac USB port, boot
 hash, top-area hash and candidate hash before requesting a typed `RESUME`.
 The standard recovery kit and original firmware remain untouched.
 
+## ESP32, when a radio update is actually needed
+
+The installed RP2040 application has a manufacturer USB command for baseband
+upload. Source inspection shows that it reboots into ALTFLASH and routes the
+same external USB cable to the onboard CH340. The RP2040 radio driver includes
+an EN-edge guard for the CH340 DTR/RTS reset sequence. The separately packaged
+`ClosedCaseESP32.command` defaults to a plan-only display and has an
+owner-attended, non-writing `probe`; it uses the bundled CH340 transport with
+the documented modem-control command and esptool's standard reset sequence.
+The exact cable/mux/ROM transition and external Power-button exit have **not**
+yet been physically qualified in this route. Its flash command remains gated
+on that probe and separate owner authorization. The current hotfix does not
+write ESP32. A nonfunctional RP2040 application would first need repair through
+the preserved HOJA USB updater, if it still enumerates.
+
 ## Qualification
 
 - Real hardware, no flash write: entered HOJA update mode twice through normal

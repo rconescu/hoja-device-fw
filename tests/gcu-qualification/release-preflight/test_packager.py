@@ -61,6 +61,10 @@ class PackagerTests(unittest.TestCase):
         self.assertIn('set -- probe', launcher)
         self.assertIn('"$@" --root "$root"', launcher)
         self.assertNotIn(' install ', launcher)
+        radio = PACKAGER.CLOSED_CASE_RADIO_LAUNCHER
+        self.assertIn('set -- plan', radio)
+        self.assertIn('gcu-closed-shell-radio.py', radio)
+        self.assertNotIn(' install ', radio)
 
     def test_recovery_plan_launcher_has_no_execute_path(self):
         self.assertIn("gcu-release-plan.py", PACKAGER.RECOVERY_PLAN_LAUNCHER)
