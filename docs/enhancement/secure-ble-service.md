@@ -1,0 +1,53 @@
+# Opt-in authenticated BLE enrollment candidate (GCU-07)
+
+The protected installed `1798360006 / 0xB005` pair is unchanged. The
+`GCU_SECURE_BLE_CONFIG=1` build flag is experimental, requires all three pinned
+FLOSS patches, and is **not** a deployable configuration service. No persistent
+firmware write or physical radio test has occurred for this candidate.
+
+The candidate registers a second GATT service before radio start, preserving
+the legacy HHL service's UUID, attributes and handle order. Its service UUID
+ends in `9e20`; a nonce read ends in `9e21`; a command write ends in `9e22`.
+Both characteristic values require authenticated GATT access, and their
+callbacks additionally require FLOSS security level 4. The build exposes
+this service for 30 seconds after HOME + Start + Select are held for two
+seconds with no gameplay link, HHL beacon or configuration client. The HHL
+Start + Select chord remains available without HOME. The candidate snapshots
+the effective SMP policy, asks for keyboard-only authenticated LE Secure
+Connections with a 16-byte key, and restores the prior policy on exit.
+
+For a new LE pairing, the central displays six digits. The proposed controller
+entry maps 0–9 to A, B, X, Y, D-pad Up, Down, Left, Right, L and R; HOME cancels.
+The entry times out at 25 seconds. FLOSS must report a durable level-4 bond
+before a session can proceed. Whether macOS or iOS actually presents this
+input flow with the original ESP32 remains a physical test, not an offline
+conclusion. The separate HCI `LE_Rand` request supplies a nonzero eight-byte
+nonce; a level-4 read returns it, and a write must then contain that nonce
+and a strictly increasing sequence. The only accepted command is PING.
+WebUSB configuration packets and firmware updates are rejected; there is no
+secure reply/notification path or native client exchange yet.
+
+`test-secure-gatt-source.sh` compiles the production GATT callbacks with
+ASan/UBSan and virtual radio/policy hooks. It verifies level-3 rejection,
+level-4 nonce read and PING, replay rejection, refusal of a sensitive WebUSB
+packet, HHL write refusal during secure mode, chord separation, timed policy
+restoration, gameplay conflict shutdown, and HHL pairing availability after
+exit. The pinned FLOSS simulator separately verifies unauthenticated ATT
+rejection before the handler. An opt-in RP2040 target build with patches 1–3
+passes. These tests do not emulate actual Apple pairing, radio concurrency,
+LED feedback or the ESP32's live HCI random result.
+
+The final opt-in target build and the default-off target build both pass from
+the same source revision. The opt-in GCU 1 BIN SHA-256 is
+`941708a3c4ff328087c61a9768f2c9e0137b41bda995f3329b72c4c87643f35b`;
+the default-off GCU 1 BIN SHA-256 is
+`afeccdfbe2d364c9bbdb6535264065dd7d454b3189303e6b0cf0330f35acdf42`.
+These are local qualification artifacts, not release or installation images.
+
+Before sensitive configuration can be enabled: add a bounded, authenticated
+reply channel and queued command dispatch; prove that the secure session
+owns the WebUSB sink exclusively; restrict write commands by operation; build
+the Mac/iPhone client; test physical LE pairing, bond persistence, HHL
+coexistence and Switch 2 wake/gameplay; then review recovery and obtain
+separate installation authorization. The current candidate remains opt-in
+source only.

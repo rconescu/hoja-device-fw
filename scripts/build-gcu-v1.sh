@@ -6,6 +6,7 @@ work=${GCU_BUILD_DIR:-$(git -C "$root" rev-parse --absolute-git-dir)/gcu-v1-buil
 bond_patch_mode=${GCU_FLOSS_BOND_DURABILITY:-0}
 le_bond_patch_mode=${GCU_FLOSS_LE_BOND_DURABILITY:-0}
 smp_getter_mode=${GCU_FLOSS_SMP_CONFIG_GETTER:-0}
+secure_ble_mode=${GCU_SECURE_BLE_CONFIG:-0}
 if [ "$bond_patch_mode" != 0 ] && [ "$bond_patch_mode" != 1 ]; then
     printf '%s\n' 'GCU_FLOSS_BOND_DURABILITY must be 0 or 1.' >&2
     exit 1
@@ -18,12 +19,20 @@ if [ "$smp_getter_mode" != 0 ] && [ "$smp_getter_mode" != 1 ]; then
     printf '%s\n' 'GCU_FLOSS_SMP_CONFIG_GETTER must be 0 or 1.' >&2
     exit 1
 fi
+if [ "$secure_ble_mode" != 0 ] && [ "$secure_ble_mode" != 1 ]; then
+    printf '%s\n' 'GCU_SECURE_BLE_CONFIG must be 0 or 1.' >&2
+    exit 1
+fi
 if [ "$le_bond_patch_mode" = 1 ] && [ "$bond_patch_mode" != 1 ]; then
     printf '%s\n' 'LE bond durability requires the Classic bond patch.' >&2
     exit 1
 fi
 if [ "$smp_getter_mode" = 1 ] && [ "$le_bond_patch_mode" != 1 ]; then
     printf '%s\n' 'SMP config snapshot requires both bond durability patches.' >&2
+    exit 1
+fi
+if [ "$secure_ble_mode" = 1 ] && [ "$smp_getter_mode" != 1 ]; then
+    printf '%s\n' 'Secure BLE config requires all three pinned FLOSS patches.' >&2
     exit 1
 fi
 # Keep patched and stock objects apart even when the caller reuses GCU_BUILD_DIR.
@@ -112,6 +121,7 @@ cmake -S "$stage/rp2040" -B "$work/ninja" -G Ninja \
     -DPICO_SDK_PATH="$sdk" -DCMAKE_BUILD_TYPE=Release \
     -DHOJA_GCU_R4K_RECONNECT_GRACE="${GCU_RECONNECT_GRACE:-OFF}" \
     -DHOJA_GCU_R4K_GRIP_SHUTDOWN="${GCU_GRIP_SHUTDOWN:-OFF}" \
+    -DHOJA_GCU_R4K_SECURE_BLE_CONFIG="${GCU_SECURE_BLE_CONFIG:-OFF}" \
     -DHOJA_NS2_BLE_PROBE="${GCU_NS2_BLE_PROBE:-OFF}" \
     -DHOJA_NS2_USB_ENROLL="${GCU_NS2_USB_ENROLL:-OFF}" \
     -DHOJA_GCU_R4K_NATIVE_WAKE="${GCU_NATIVE_WAKE:-OFF}" \

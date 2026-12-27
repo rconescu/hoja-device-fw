@@ -1,0 +1,212 @@
+#include <assert.h>
+#include <string.h>
+
+#include "floss/floss.h"
+// The production opt-in build applies the pinned SMP snapshot patch first.
+void floss_smp_get_config(floss_smp_config_t *out);
+
+// Compile the actual production callback bodies, not a rewritten protocol.
+#include "../../../library/HOJA-LIB-RP2040/src/hal/rp2040/ble_config.c"
+
+static uint8_t security_level;
+static uint64_t now_us = 100;
+static floss_smp_config_t policy;
+static unsigned policy_sets;
+static unsigned advertisements;
+static unsigned advertising_stops;
+static unsigned disconnections;
+static userConfig_s test_user;
+userConfig_s *user_config = &test_user;
+
+const hoja_config_s *hoja_config_get(void) { return NULL; }
+void floss_smp_get_config(floss_smp_config_t *out) { *out = policy; }
+floss_err_t floss_smp_set_config(const floss_smp_config_t *cfg)
+{
+    policy = *cfg;
+    ++policy_sets;
+    return FLOSS_OK;
+}
+boot_update_status_t boot_update_begin(const boot_update_part_s *parts, uint8_t count)
+{
+    (void)parts; (void)count;
+    return BOOT_UPDATE_UNSUPPORTED;
+}
+boot_update_status_t boot_update_data(uint32_t offset, const uint8_t *data, uint32_t len)
+{
+    (void)offset; (void)data; (void)len;
+    return BOOT_UPDATE_UNSUPPORTED;
+}
+uint32_t boot_update_written(void) { return 0; }
+floss_err_t floss_gatt_notify(uint16_t conn, uint16_t handle,
+                              const uint8_t *data, uint16_t len)
+{
+    (void)conn; (void)handle; (void)data; (void)len;
+    return FLOSS_OK;
+}
+int floss_hal_store_read(uint16_t key, void *buf, uint16_t len)
+{
+    (void)key; (void)buf; (void)len;
+    return FLOSS_ERR_NOT_FOUND;
+}
+bool floss_hci_acl_can_send_fresh(uint16_t handle, uint8_t max_inflight)
+{
+    (void)handle; (void)max_inflight;
+    return false;
+}
+const floss_le_link_t *floss_le_link(uint16_t handle)
+{
+    (void)handle;
+    return NULL;
+}
+int floss_le_link_index(uint16_t handle) { (void)handle; return -1; }
+void mapper_app_heard(void) {}
+const webusb_sink_s *webusb_get_sink(void) { return NULL; }
+void webusb_set_sink(const webusb_sink_s *sink) { (void)sink; }
+void floss_le_adv_params_defaults(floss_le_adv_params_t *p) { memset(p, 0, sizeof *p); }
+floss_err_t floss_le_adv_set_params(const floss_le_adv_params_t *p)
+{
+    (void)p;
+    return FLOSS_OK;
+}
+void floss_le_ad_init(floss_le_ad_t *ad) { memset(ad, 0, sizeof *ad); }
+bool floss_le_ad_flags(floss_le_ad_t *ad, uint8_t flags)
+{
+    (void)ad; (void)flags;
+    return true;
+}
+bool floss_le_ad_add(floss_le_ad_t *ad, uint8_t type, const uint8_t *data, uint8_t len)
+{
+    (void)ad; (void)type; (void)data; (void)len;
+    return true;
+}
+bool floss_le_ad_name(floss_le_ad_t *ad, const char *name)
+{
+    (void)ad; (void)name;
+    return true;
+}
+floss_err_t floss_le_adv_set_data(const uint8_t *data, uint8_t len)
+{
+    (void)data; (void)len;
+    return FLOSS_OK;
+}
+floss_err_t floss_le_adv_set_scan_rsp(const uint8_t *data, uint8_t len)
+{
+    (void)data; (void)len;
+    return FLOSS_OK;
+}
+floss_err_t floss_le_adv_start(void) { ++advertisements; return FLOSS_OK; }
+floss_err_t floss_le_adv_stop(void) { ++advertising_stops; return FLOSS_OK; }
+floss_err_t floss_le_disconnect(uint16_t handle, uint8_t reason)
+{
+    (void)handle; (void)reason;
+    ++disconnections;
+    return FLOSS_OK;
+}
+floss_err_t floss_smp_passkey_reply(uint16_t handle, uint32_t passkey)
+{
+    (void)handle; (void)passkey;
+    return FLOSS_OK;
+}
+
+uint8_t floss_smp_security_level(uint16_t handle)
+{
+    assert(handle == 1);
+    return security_level;
+}
+
+uint64_t sys_hal_now_us(void) { return now_us; }
+
+int main(void)
+{
+    assert(_secure_service[2].perms & FLOSS_GATT_P_READ_AUTHEN);
+    assert(_secure_service[4].perms & FLOSS_GATT_P_WRITE_AUTHEN);
+    _secure_mode = true;
+    _secure_conn = 1;
+    _secure_link_epoch = 3;
+    _secure_nonce.ready = true;
+    const uint8_t nonce[8] = {1, 2, 3, 4, 5, 6, 7, 8};
+    memcpy(_secure_nonce.value, nonce, sizeof nonce);
+    uint8_t readback[8] = {0};
+    security_level = 3;
+    assert(_secure_nonce_read(1, 0, NULL, 0, readback, sizeof readback) ==
+           -FLOSS_ATT_ERR_INSUFFICIENT_AUTHEN);
+    assert(_secure_nonce.ready && !_secure_channel.session.active);
+    security_level = 4;
+    assert(_secure_nonce_read(1, 0, NULL, 0, readback, sizeof readback) == 8);
+    assert(memcmp(readback, nonce, sizeof nonce) == 0);
+    assert(_secure_channel.session.active && !_secure_nonce.ready);
+    assert(_secure_nonce_read(1, 0, NULL, 4, readback, 4) == 4);
+    assert(memcmp(readback, nonce + 4, 4) == 0);
+
+    uint8_t ping[14] = {1, GCU_SECURE_OP_PING};
+    memcpy(ping + 2, nonce, sizeof nonce);
+    ping[10] = 1;
+    assert(_secure_rx_write(1, 0, NULL, 0, ping, sizeof ping, 0) == 0);
+    assert(_secure_rx_write(1, 0, NULL, 0, ping, sizeof ping, 0) ==
+           FLOSS_ATT_ERR_UNLIKELY);
+    ping[1] = GCU_SECURE_OP_WEBUSB;
+    ping[10] = 2;
+    uint8_t sensitive[15];
+    memcpy(sensitive, ping, sizeof ping);
+    sensitive[14] = WEBUSB_ID_WRITE_CONFIG_BLOCK;
+    assert(_secure_rx_write(1, 0, NULL, 0, sensitive, sizeof sensitive, 0) ==
+           FLOSS_ATT_ERR_INVALID_VALUE_LEN);
+    assert(_secure_channel.next_sequence == 2);
+    ping[1] = GCU_SECURE_OP_PING;
+    assert(_secure_rx_write(1, 0, NULL, 0, ping, sizeof ping,
+                            FLOSS_GATT_WRITE_F_CMD) == FLOSS_ATT_ERR_WRITE_NOT_PERMITTED);
+    security_level = 3;
+    assert(_secure_rx_write(1, 0, NULL, 0, ping, sizeof ping, 0) ==
+           FLOSS_ATT_ERR_INSUFFICIENT_AUTHEN);
+    assert(!_secure_channel.session.active);
+
+    _secure_mode = false;
+    _secure_conn = 0xFFFFu;
+    _secure_base_handle = 10;
+    _ble_cfg_conn = 0xFFFFu;
+    _ble_cfg_beacon_until = 0;
+    _ble_cfg_beacon_pending = false;
+    policy.pairable = false;
+    policy.min_key_size = 12;
+    floss_smp_config_t previous = policy;
+    mapper_input_s input = {0};
+    input.presses[INPUT_CODE_HOME] = 1;
+    input.presses[INPUT_CODE_START] = 1;
+    input.presses[INPUT_CODE_SELECT] = 1;
+    assert(!_ble_cfg_legacy_chord(&input));
+    _secure_task(100, &input);
+    assert(!_secure_mode);
+    _secure_task(100 + BLE_SECURE_HOLD_US, &input);
+    assert(_secure_mode && advertisements == 1 && policy_sets == 1);
+    assert(policy.pairable && policy.mitm && policy.secure_connections_only &&
+           policy.min_key_size == 16 &&
+           policy.io_capability == FLOSS_SMP_IO_KEYBOARD_ONLY);
+    assert(_ble_cfg_rx_write(1, 0, NULL, 0, ping, sizeof ping, 0) ==
+           FLOSS_ATT_ERR_WRITE_NOT_PERMITTED);
+    memset(&input, 0, sizeof input);
+    input.presses[INPUT_CODE_START] = 1;
+    input.presses[INPUT_CODE_SELECT] = 1;
+    assert(_ble_cfg_legacy_chord(&input));
+    memset(&input, 0, sizeof input);
+    _secure_task(100 + BLE_SECURE_HOLD_US + BLE_SECURE_BEACON_US, &input);
+    assert(!_secure_mode && advertising_stops == 1 &&
+           memcmp(&policy, &previous, sizeof policy) == 0);
+
+    input.presses[INPUT_CODE_HOME] = 1;
+    input.presses[INPUT_CODE_START] = 1;
+    input.presses[INPUT_CODE_SELECT] = 1;
+    _secure_task(100000000, &input);
+    _secure_task(100000000 + BLE_SECURE_HOLD_US, &input);
+    assert(_secure_mode);
+    _secure_conn = 1;
+    _ble_cfg_conn = 1;
+    _ble_cfg_game = true;
+    _secure_task(100000000 + BLE_SECURE_HOLD_US + 1, &input);
+    assert(!_secure_mode && disconnections == 1 &&
+           memcmp(&policy, &previous, sizeof policy) == 0);
+    _ble_cfg_game = false;
+    const uint8_t legacy_pair[] = {BLE_CFG_TO_PAD_PAIR};
+    assert(_ble_cfg_rx_write(1, 0, NULL, 0, legacy_pair, sizeof legacy_pair, 0) == 0);
+    assert(_ble_cfg_code_wanted);
+    return 0;
+}
