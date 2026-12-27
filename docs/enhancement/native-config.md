@@ -20,6 +20,11 @@ release bundles compiled. These tests compile the client but do not simulate
 CoreBluetooth's real callback ordering; live disconnect/reconnect during an
 in-progress edit is still an app qualification case. The installed controller
 was not accessed for this change.
+The app now times out after 20 seconds if connection, service discovery or
+notification setup does not complete. It also caps pending acknowledged BLE
+writes at eight, so a lost acknowledgement cannot grow the queue without
+bound. Mac and iPhone release bundles compile with these guards. Their exact
+timeout and queue behavior still need a live CoreBluetooth fault test.
 
 ## Optional host metadata extension
 

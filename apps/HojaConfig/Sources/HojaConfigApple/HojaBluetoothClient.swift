@@ -108,6 +108,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     private let tokens = HojaTokenStore()
     private var keepalive: Timer?
     private var scanTimer: Timer?
+    private var connectionTimer: Timer?
     private var discoveredPeripherals: [UUID: CBPeripheral] = [:]
 
     public override init() {
@@ -145,6 +146,12 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         peripheral = found
         found.delegate = self
         state = .connecting
+        connectionTimer?.invalidate()
+        connectionTimer = Timer.scheduledTimer(withTimeInterval: 20, repeats: false) { [weak self, weak found] _ in
+            guard let self, let found, self.peripheral === found,
+                  self.state == .connecting else { return }
+            self.fail("Bluetooth connection or service discovery timed out")
+        }
         central.connect(found)
     }
 
@@ -1061,6 +1068,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     private func send(_ data: Data) throws {
         guard let peripheral, let writes,
               peripheral.state == .connected,
+              outstandingWrites < 8,
               data.count <= peripheral.maximumWriteValueLength(for: .withResponse) else {
             throw HojaProtocolError.invalidState
         }
@@ -1069,6 +1077,8 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     }
 
     private func reset() {
+        connectionTimer?.invalidate()
+        connectionTimer = nil
         keepalive?.invalidate()
         keepalive = nil
         peripheral = nil
@@ -1242,6 +1252,8 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
         guard error == nil, characteristic.isNotifying else {
             fail("Configuration notifications unavailable"); return
         }
+        connectionTimer?.invalidate()
+        connectionTimer = nil
         do {
             let token = tokens.read(for: peripheral.identifier)
             let frame = try session.begin(savedToken: token)
