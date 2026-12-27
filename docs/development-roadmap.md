@@ -158,3 +158,11 @@ receipt](qualification/wake-repair-1798360006.md). A battery-powered RF check,
 repeated Switch 2 sleep/wake/gameplay trials and HHL recognition are still
 required. GCU-05 remains **Blocked**. Do not install GCU-06 or other enhancements
 without the owner's additional approval.
+
+The first post-install battery startup was observed by the passive Mac scanner
+as a correctly addressed native wake-shaped BLE beacon at -54 dBm. The owner
+observed yellow followed by white. After a full power-off and USB reconnect,
+the Mac confirmed `1798360006 / 0xB005` and all nine private settings blocks
+unchanged. The Switch 2 was away, so display wake and gameplay handoff remain
+untested on `1798360006`. One observed beacon is not repeated wake acceptance;
+GCU-05 remains Blocked.
