@@ -49,4 +49,32 @@ final class SecureBLEFrameTests: XCTestCase {
         XCTAssertEqual(try codec.encode(.acknowledge(1)),
                        Data([1, 3]) + nonce + Data([3, 0, 0, 0, 1, 0, 0, 0]))
     }
+
+    func testReadOnlyStatusReplyRequiresExactRequestAndValidFields() throws {
+        let nonce = Data([1, 2, 3, 4, 5, 6, 7, 8])
+        var codec = try HojaSecureBLEFrame(authenticatedNonce: nonce)
+        let request = try codec.encode(.status)
+        XCTAssertEqual(request, Data([1, 4]) + nonce + Data([1, 0, 0, 0]))
+        let reply = request + Data([23, 64, 61])
+        let status = try HojaSecureBLEFrame.parseStatusReply(reply, matches: request)
+        XCTAssertTrue(status.batteryPresent && status.externalPower && status.charging)
+        XCTAssertTrue(status.gaugePresent)
+        XCTAssertEqual(status.displayPercent, 64)
+        XCTAssertEqual(status.rawPercent, 61)
+        let missing = try HojaSecureBLEFrame.parseStatusReply(request + Data([0, 0xff, 0xff]),
+                                                               matches: request)
+        XCTAssertNil(missing.displayPercent)
+        XCTAssertNil(missing.rawPercent)
+        var bad = reply
+        bad[14] = 0x80
+        XCTAssertThrowsError(try HojaSecureBLEFrame.parseStatusReply(bad, matches: request))
+        bad = reply
+        bad[15] = 101
+        XCTAssertThrowsError(try HojaSecureBLEFrame.parseStatusReply(bad, matches: request))
+        bad = reply
+        bad[10] = 2
+        XCTAssertThrowsError(try HojaSecureBLEFrame.parseStatusReply(bad, matches: request))
+        XCTAssertThrowsError(try HojaSecureBLEFrame.parseStatusReply(reply.dropLast(), matches: request))
+        XCTAssertThrowsError(try HojaSecureBLEFrame.parseStatusReply(reply, matches: Data()))
+    }
 }

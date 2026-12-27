@@ -8,7 +8,7 @@ firmware write or physical radio test has occurred for this candidate.
 The candidate registers a second GATT service before radio start, preserving
 the legacy HHL service's UUID, attributes and handle order. Its service UUID
 ends in `9e20`; a nonce read ends in `9e21`; a command write ends in `9e22`;
-a single PING readback ends in `9e23`.
+a single result readback ends in `9e23`.
 Both characteristic callbacks require a confirmed durable level-4 link when
 mode is active. Their attribute table permissions are plain read/write so
 FLOSS reaches the callbacks first: outside explicit mode they return
@@ -29,16 +29,21 @@ before a session can proceed. Whether macOS or iOS actually presents this
 input flow with the original ESP32 remains a physical test, not an offline
 conclusion. The separate HCI `LE_Rand` request supplies a nonzero eight-byte
 nonce; a level-4 read returns it, and a write must then contain that nonce
-and a strictly increasing sequence. The only request accepted is PING; an ACK
-command acknowledges its response. Neither command changes settings.
+and a strictly increasing sequence. The only requests accepted are PING and
+read-only STATUS; an ACK command acknowledges either response. None changes settings.
 The callback refuses the nonce until FLOSS reports a durably saved level-4
 new bond or a level-4 reconnect with an existing bond. Encryption during
 first-pair key distribution alone does not pass this gate. A failed bond save
 or later security downgrade closes the mode. A valid PING has exactly one
-14-byte readback containing the same version, nonce and sequence. The result
+14-byte readback containing the same version, nonce and sequence. STATUS returns
+the same 14-byte header followed by three bytes: flags (battery present,
+external power, charging, charge complete, gauge present in bits 0–4), cached
+display percentage, and cached raw percentage. `0xFF` means unavailable for
+either percentage. Both snapshots are cached; STATUS does no ADC or flash work
+on the ATT callback. The result
 attribute can hold a frame up to 78 bytes for later protocol versions, and
 supports ATT Read Blob offsets, including a zero-byte read at the end of an
-exact MTU multiple. A second PING is rejected until a sequenced, level-4 ACK
+exact MTU multiple. Another request is rejected until a sequenced, level-4 ACK
 names the pending response sequence. The ACK consumes its own command sequence
 and clears that one reply; a wrong target leaves the reply intact. This avoids
 discarding a reply after the first fragment of a multi-read exchange. A reply read after session
@@ -53,8 +58,8 @@ The secure connection also remains barred from legacy HHL writes until its
 asynchronous disconnect event, even if the secure-mode timeout has elapsed.
 An isolated CoreBluetooth probe in the shared Apple app library scans only the
 new service, reads its nonce (allowing the OS to request pairing), sends one
-sequenced PING with a response, reads the exact PING result, acknowledges it
-with a response, then disconnects.
+sequenced PING with a response, reads and acknowledges its result, then reads
+and acknowledges the cached STATUS result before disconnecting.
 It is deliberately not wired
 into the normal HHL configuration view while the secure service is absent from
 installed firmware. A successful future PING would establish a narrow live
@@ -67,7 +72,8 @@ opt-in firmware and an owner-attended pairing session.
 
 `test-secure-gatt-source.sh` compiles the production GATT callbacks with
 ASan/UBSan and virtual radio/policy hooks. It verifies level-3 rejection,
-level-4 nonce read, PING, fragmented single-slot readback and ACK, replay rejection, refusal of a sensitive WebUSB
+level-4 nonce read, PING, cached STATUS including absent-gauge handling,
+fragmented single-slot readback and ACK, replay rejection, refusal of a sensitive WebUSB
 packet, HHL write refusal during secure mode, chord separation, timed policy
 restoration, gameplay conflict shutdown, rejection of HHL writes during the
 disconnect window, and HHL pairing availability after that link closes. The
@@ -136,6 +142,14 @@ The PING/ACK follow-up target build passed with GCU 1 UF2 SHA-256
 `dfcdfe2cac6c7ef3206714c231b2dccab9cab9c55b7143cff3cf3d387de40f79`
 and BIN SHA-256
 `1a8ea461875f76539813e868704b000d212239271bdc15175fd55033f8d5f0cc`.
+The read-only STATUS follow-up build passed with GCU 1 UF2 SHA-256
+`66fa77a1d86a8b0b2fe1990b3e73a12cd01709dd2d52d80851b17166a4c903ce`
+and BIN SHA-256
+`feb0dfd2b8209116e2a8a17e63f137cea1b1bbb68d06f123c1bdad43d5fb9b49`.
+The production callback and command module passed ASan/UBSan; the full Swift
+suite passed 60 tests with one owner-local skip; Mac and unsigned iPhone app
+bundles built. The debug Apple probe now reads and acknowledges the status
+snapshot after its PING exchange; live CoreBluetooth behavior remains untested.
 This latest build supersedes the earlier hashes for source comparison. None
 has been staged as an installer image or physically validated.
 The preceding default-off target build passed at GCU 1 BIN SHA-256

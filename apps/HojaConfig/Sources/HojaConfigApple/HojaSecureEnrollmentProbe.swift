@@ -6,17 +6,20 @@ import HojaConfigCore
 // never enters the manufacturer configuration session or sends WebUSB data.
 public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     public enum State: String {
-        case unavailable, idle, scanning, connecting, readingNonce, sendingPing, readingResult, sendingAck, passed, failed
+        case unavailable, idle, scanning, connecting, readingNonce, sendingPing, readingResult, sendingAck
+        case sendingStatus, readingStatus, sendingStatusAck, passed, failed
     }
 
     @Published public private(set) var state: State = .unavailable
     @Published public private(set) var message: String?
     @Published public private(set) var discovered: [UUID: String] = [:]
+    @Published public private(set) var status: HojaSecureBLEStatus?
 
     private var central: CBCentralManager!
     private var peripheral: CBPeripheral?
     private var candidates: [UUID: CBPeripheral] = [:]
     private var expectedPing: Data?
+    private var expectedStatus: Data?
     private var codec: HojaSecureBLEFrame?
     private var timer: Timer?
     private let service = CBUUID(nsuuid: HojaSecureBLE.service)
@@ -35,6 +38,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         discovered = [:]
         candidates = [:]
         message = nil
+        status = nil
         state = .scanning
         central.scanForPeripherals(withServices: [service], options: nil)
         armTimeout(15, expected: .scanning)
@@ -57,7 +61,9 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         if let peripheral { central.cancelPeripheralConnection(peripheral) }
         peripheral = nil
         expectedPing = nil
+        expectedStatus = nil
         codec = nil
+        status = nil
         state = central.state == .poweredOn ? .idle : .unavailable
     }
 
@@ -83,7 +89,9 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         if let peripheral { central.cancelPeripheralConnection(peripheral) }
         peripheral = nil
         expectedPing = nil
+        expectedStatus = nil
         codec = nil
+        status = nil
         message = reason
         state = .failed
     }
@@ -118,7 +126,7 @@ extension HojaSecureEnrollmentProbe: CBCentralManagerDelegate {
         guard self.peripheral === peripheral else { return }
         self.peripheral = nil
         if state != .passed && state != .failed {
-            fail("Secure BLE link closed before exact PING readback")
+            fail("Secure BLE link closed before diagnostic completed")
         }
     }
 }
@@ -171,6 +179,22 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
             } catch { fail("Authenticated PING readback did not match") }
             return
         }
+        if state == .readingStatus && characteristic.uuid == result {
+            guard error == nil, let value = characteristic.value,
+                  let expectedStatus else { fail("Authenticated status read failed"); return }
+            do {
+                status = try HojaSecureBLEFrame.parseStatusReply(value, matches: expectedStatus)
+                guard var codec,
+                      let write = characteristic.service?.characteristics?.first(where: { $0.uuid == command })
+                else { fail("Secure BLE status ACK could not start"); return }
+                let acknowledgement = try codec.encode(.acknowledge(3))
+                self.codec = codec
+                state = .sendingStatusAck
+                peripheral.writeValue(acknowledgement, for: write, type: .withResponse)
+                armTimeout(10, expected: .sendingStatusAck)
+            } catch { fail("Authenticated status readback was malformed") }
+            return
+        }
         guard state == .readingNonce, characteristic.uuid == nonce else { return }
         guard error == nil, let value = characteristic.value else {
             fail("Authenticated nonce read failed: \(error?.localizedDescription ?? "unknown error")")
@@ -193,27 +217,41 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
     public func peripheral(_ peripheral: CBPeripheral,
                            didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
         guard self.peripheral === peripheral,
-              state == .sendingPing || state == .sendingAck,
+              (state == .sendingPing || state == .sendingAck ||
+               state == .sendingStatus || state == .sendingStatusAck),
               characteristic.uuid == command else { return }
         if let error {
             fail("Secure BLE command rejected: \(error.localizedDescription)"); return
         }
         if state == .sendingAck {
+            guard var codec else { fail("Secure BLE status could not start"); return }
+            do {
+                let request = try codec.encode(.status)
+                self.codec = codec
+                expectedStatus = request
+                state = .sendingStatus
+                peripheral.writeValue(request, for: characteristic, type: .withResponse)
+                armTimeout(10, expected: .sendingStatus)
+            } catch { fail("Secure BLE status request failed") }
+            return
+        }
+        if state == .sendingStatusAck {
             timer?.invalidate()
             timer = nil
             state = .passed
-            message = "Authenticated nonce, PING, exact readback and ACK passed. No settings changed."
+            message = "Authenticated PING and power status passed. No settings changed."
             central.cancelPeripheralConnection(peripheral)
             self.peripheral = nil
             self.expectedPing = nil
+            self.expectedStatus = nil
             self.codec = nil
             return
         }
         guard let readback = characteristic.service?.characteristics?.first(where: { $0.uuid == result }) else {
             fail("Secure BLE result attribute disappeared"); return
         }
-        state = .readingResult
+        state = state == .sendingStatus ? .readingStatus : .readingResult
         peripheral.readValue(for: readback)
-        armTimeout(10, expected: .readingResult)
+        armTimeout(10, expected: state)
     }
 }

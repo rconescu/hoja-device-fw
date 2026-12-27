@@ -19,8 +19,12 @@ static unsigned passkey_replies;
 static uint16_t last_disconnected;
 static floss_err_t disconnect_result = FLOSS_OK;
 static uint16_t tracked_extra = 0xFFFFu;
+static battery_status_s test_battery;
+static fuelgauge_status_s test_gauge;
 static userConfig_s test_user;
 userConfig_s *user_config = &test_user;
+void battery_get_status(battery_status_s *out) { *out = test_battery; }
+void fuelgauge_get_status(fuelgauge_status_s *out) { *out = test_gauge; }
 
 const hoja_config_s *hoja_config_get(void) { return NULL; }
 void floss_smp_get_config(floss_smp_config_t *out) { *out = policy; }
@@ -217,6 +221,29 @@ int main(void)
     assert(_secure_channel.next_sequence == 2);
     ack_reply(1);
     assert(_secure_channel.next_sequence == 3);
+    uint8_t status[14] = {1, GCU_SECURE_OP_STATUS};
+    memcpy(status + 2, nonce, sizeof nonce);
+    status[10] = 3;
+    test_battery = (battery_status_s){.connected = true, .plugged = true,
+                                      .charging = true};
+    test_gauge = (fuelgauge_status_s){.connected = true, .percent = 61,
+                                     .display_available = true, .display_percent = 64};
+    assert(_secure_rx_write(1, 0, NULL, 0, status, sizeof status, 0) == 0);
+    uint8_t status_reply[BLE_SECURE_STATUS_LEN] = {0};
+    assert(_secure_reply_read(1, 0, NULL, 0, status_reply, 10) == 10);
+    assert(_secure_reply_read(1, 0, NULL, 10, status_reply + 10, 7) == 7);
+    assert(memcmp(status_reply, status, sizeof status) == 0);
+    assert(status_reply[14] == 23 && status_reply[15] == 64 && status_reply[16] == 61);
+    ack_reply(3);
+    status[10] = 5;
+    test_battery = (battery_status_s){0};
+    test_gauge = (fuelgauge_status_s){0};
+    assert(_secure_rx_write(1, 0, NULL, 0, status, sizeof status, 0) == 0);
+    assert(_secure_reply_read(1, 0, NULL, 0, status_reply, sizeof status_reply) ==
+           BLE_SECURE_STATUS_LEN);
+    assert(status_reply[14] == 0 && status_reply[15] == 0xFF && status_reply[16] == 0xFF);
+    ack_reply(5);
+    assert(_secure_channel.next_sequence == 7);
     assert(_secure_rx_write(1, 0, NULL, 0, ping, sizeof ping, 0) ==
            FLOSS_ATT_ERR_UNLIKELY);
     _secure_bond_confirmed = false;
@@ -224,13 +251,13 @@ int main(void)
            FLOSS_ATT_ERR_INSUFFICIENT_AUTHEN);
     _secure_bond_confirmed = true;
     ping[1] = GCU_SECURE_OP_WEBUSB;
-    ping[10] = 3;
+    ping[10] = 7;
     uint8_t sensitive[15];
     memcpy(sensitive, ping, sizeof ping);
     sensitive[14] = WEBUSB_ID_WRITE_CONFIG_BLOCK;
     assert(_secure_rx_write(1, 0, NULL, 0, sensitive, sizeof sensitive, 0) ==
            FLOSS_ATT_ERR_INVALID_VALUE_LEN);
-    assert(_secure_channel.next_sequence == 3);
+    assert(_secure_channel.next_sequence == 7);
     ping[1] = GCU_SECURE_OP_PING;
     assert(_secure_rx_write(1, 0, NULL, 0, ping, sizeof ping,
                             FLOSS_GATT_WRITE_F_CMD) == FLOSS_ATT_ERR_WRITE_NOT_PERMITTED);

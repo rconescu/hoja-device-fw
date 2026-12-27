@@ -103,10 +103,16 @@ int main(void)
     assert(write_frame(&c, 4, 1, 4, 114, bytes, GCU_SECURE_FRAME_HEADER + 4,
                        false, false) == GCU_SECURE_ACCEPTED);
     assert(c.next_sequence == 5 && calls == 2);
-    frame(bytes, nonce, 5, 99, 0);
+    frame(bytes, nonce, 5, GCU_SECURE_OP_STATUS, 0);
+    assert(write_frame(&c, 4, 1, 4, 114, bytes, GCU_SECURE_FRAME_HEADER + 1,
+                       false, false) == GCU_SECURE_MALFORMED);
+    assert(write_frame(&c, 4, 1, 4, 114, bytes, GCU_SECURE_FRAME_HEADER,
+                       false, false) == GCU_SECURE_ACCEPTED);
+    assert(c.next_sequence == 6 && calls == 2);
+    frame(bytes, nonce, 6, 99, 0);
     assert(write_frame(&c, 4, 1, 4, 114, bytes, GCU_SECURE_FRAME_HEADER,
                        false, false) == GCU_SECURE_MALFORMED);
-    frame(bytes, nonce, 5, GCU_SECURE_OP_PING, 0);
+    frame(bytes, nonce, 6, GCU_SECURE_OP_PING, 0);
     assert(write_frame(&c, 4, 1, 4, 115, bytes, GCU_SECURE_FRAME_HEADER,
                        true, false) == GCU_SECURE_DENIED);
     assert(!c.session.active);

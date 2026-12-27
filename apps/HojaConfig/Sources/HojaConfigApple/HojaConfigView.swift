@@ -128,6 +128,11 @@ public struct HojaConfigView: View {
                 Text("Only for an authorized opt-in firmware candidate. Hold HOME, Plus and Minus for two seconds, then scan. This checks a nonce and PING; it changes no settings.")
                 Text("Status: \(secureProbe.state.rawValue)")
                 if let message = secureProbe.message { Text(message) }
+                if let status = secureProbe.status {
+                    Text("Battery: \(status.displayPercent.map { "\($0)%" } ?? "unavailable") · " +
+                         "external power: \(status.externalPower ? "yes" : "no") · " +
+                         "charging: \(status.charging ? "yes" : "no")")
+                }
                 HStack {
                     Button("Find secure service") { secureProbe.scan() }
                         .disabled(client.state != .idle ||

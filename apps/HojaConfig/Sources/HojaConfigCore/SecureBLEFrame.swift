@@ -7,11 +7,22 @@ public enum HojaSecureBLE {
     public static let result = UUID(uuidString: "b4c1f0a0-3e6d-4c5a-9f2e-6d1a7c8b9e23")!
 }
 
+public struct HojaSecureBLEStatus: Equatable, Sendable {
+    public let batteryPresent: Bool
+    public let externalPower: Bool
+    public let charging: Bool
+    public let chargingDone: Bool
+    public let gaugePresent: Bool
+    public let displayPercent: UInt8?
+    public let rawPercent: UInt8?
+}
+
 // Codec for the isolated GCU secure-service proposal. No live BLE path uses
 // this until the firmware exposes an authenticated nonce characteristic.
 public struct HojaSecureBLEFrame: Sendable {
     public enum Command: Sendable {
         case ping
+        case status
         case webPacket(Data)
         case acknowledge(UInt32)
     }
@@ -22,6 +33,7 @@ public struct HojaSecureBLEFrame: Sendable {
         case sequenceExhausted
         case invalidReply
         case invalidAcknowledgement
+        case invalidStatus
     }
 
     private var nonce: Data
@@ -44,6 +56,9 @@ public struct HojaSecureBLEFrame: Sendable {
         switch command {
         case .ping:
             operation = 1
+            payload = Data()
+        case .status:
+            operation = 4
             payload = Data()
         case .webPacket(let packet):
             guard !packet.isEmpty, packet.count <= 64 else { throw Failure.invalidPacket }
@@ -68,5 +83,21 @@ public struct HojaSecureBLEFrame: Sendable {
     public static func verifyPingReply(_ reply: Data, matches request: Data) throws {
         guard request.count == 14, request[0] == 1, request[1] == 1,
               reply == request else { throw Failure.invalidReply }
+    }
+
+    public static func parseStatusReply(_ reply: Data, matches request: Data) throws -> HojaSecureBLEStatus {
+        guard request.count == 14, request[0] == 1, request[1] == 4,
+              reply.count == 17, reply.prefix(14) == request,
+              reply[14] & 0xe0 == 0,
+              reply[15] <= 100 || reply[15] == 0xff,
+              reply[16] <= 100 || reply[16] == 0xff else { throw Failure.invalidStatus }
+        let flags = reply[14]
+        return HojaSecureBLEStatus(batteryPresent: flags & 1 != 0,
+                                   externalPower: flags & 2 != 0,
+                                   charging: flags & 4 != 0,
+                                   chargingDone: flags & 8 != 0,
+                                   gaugePresent: flags & 16 != 0,
+                                   displayPercent: reply[15] == 0xff ? nil : reply[15],
+                                   rawPercent: reply[16] == 0xff ? nil : reply[16])
     }
 }
