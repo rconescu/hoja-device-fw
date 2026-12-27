@@ -43,6 +43,10 @@ into the normal HHL configuration view while the secure service is absent from
 installed firmware. A successful future PING would establish a narrow live
 transport check, not full settings interoperability or level-4 security by
 client-side observation alone.
+The debug builds of the shared Mac/iPhone view expose this probe behind an
+explicit experimental section; release views do not show it. Both debug and
+release app products compile. A live probe is still pending authorized
+opt-in firmware and an owner-attended pairing session.
 
 `test-secure-gatt-source.sh` compiles the production GATT callbacks with
 ASan/UBSan and virtual radio/policy hooks. It verifies level-3 rejection,

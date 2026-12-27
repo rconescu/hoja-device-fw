@@ -12,6 +12,9 @@ private struct HojaSequenceDraftStep: Identifiable {
 // explicit confirmation and two controller readbacks. No firmware write path.
 public struct HojaConfigView: View {
     @StateObject private var client = HojaBluetoothClient()
+#if DEBUG
+    @StateObject private var secureProbe = HojaSecureEnrollmentProbe()
+#endif
     @State private var selectedBlock: HojaConfigBlock = .gamepad
     @State private var readError: String?
     @State private var backupDocument: HojaBackupDocument?
@@ -120,6 +123,26 @@ public struct HojaConfigView: View {
                     }.disabled(client.state != .idle && client.state != .scanning)
                 }
             }
+#if DEBUG
+            Section("Experimental secure BLE check") {
+                Text("Only for an authorized opt-in firmware candidate. Hold HOME, Plus and Minus for two seconds, then scan. This checks a nonce and PING; it changes no settings.")
+                Text("Status: \(secureProbe.state.rawValue)")
+                if let message = secureProbe.message { Text(message) }
+                HStack {
+                    Button("Find secure service") { secureProbe.scan() }
+                        .disabled(client.state != .idle ||
+                                  (secureProbe.state != .idle && secureProbe.state != .failed &&
+                                   secureProbe.state != .passed))
+                    Button("Stop secure check") { secureProbe.disconnect() }
+                        .disabled(secureProbe.state == .idle || secureProbe.state == .unavailable)
+                }
+                ForEach(secureProbe.discovered.keys.sorted(by: { $0.uuidString < $1.uuidString }), id: \.self) { id in
+                    Button("Check \(secureProbe.discovered[id] ?? "GCU")") {
+                        secureProbe.connect(id)
+                    }.disabled(secureProbe.state != .scanning)
+                }
+            }
+#endif
             if let code = client.pairingCode {
                 Section("Confirm on controller") {
                     Text("Press the displayed six-button code on the controller: \(code)")
