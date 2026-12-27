@@ -7,7 +7,8 @@ firmware write or physical radio test has occurred for this candidate.
 
 The candidate registers a second GATT service before radio start, preserving
 the legacy HHL service's UUID, attributes and handle order. Its service UUID
-ends in `9e20`; a nonce read ends in `9e21`; a command write ends in `9e22`.
+ends in `9e20`; a nonce read ends in `9e21`; a command write ends in `9e22`;
+a single PING readback ends in `9e23`.
 Both characteristic callbacks require a confirmed durable level-4 link when
 mode is active. Their attribute table permissions are plain read/write so
 FLOSS reaches the callbacks first: outside explicit mode they return
@@ -15,8 +16,7 @@ read/write-not-permitted, which does not trigger SMP pairing. Inside mode,
 unauthenticated access returns an authentication error and FLOSS requests
 security. This follows the pinned FLOSS ATT dispatcher and passes a three-case
 FLOSS simulator suite; actual Apple retry behavior remains unverified. The
-build advertises
-this service for 30 seconds after HOME + Start + Select are held for two
+build advertises this service for 30 seconds after HOME + Start + Select are held for two
 seconds with no gameplay link, HHL beacon or configuration client. The HHL
 Start + Select chord remains available without HOME. The candidate snapshots
 the effective SMP policy, asks for keyboard-only authenticated LE Secure
@@ -33,9 +33,12 @@ and a strictly increasing sequence. The only accepted command is PING.
 The callback refuses the nonce until FLOSS reports a durably saved level-4
 new bond or a level-4 reconnect with an existing bond. Encryption during
 first-pair key distribution alone does not pass this gate. A failed bond save
-or later security downgrade closes the mode.
-WebUSB configuration packets and firmware updates are rejected; there is no
-secure reply/notification path or native client exchange yet.
+or later security downgrade closes the mode. A valid PING has exactly one
+14-byte readback containing the same version, nonce and sequence; a second
+PING is rejected until that readback is consumed. A reply read after session
+expiry fails and mode exit erases the pending reply. WebUSB configuration packets
+and firmware updates are rejected. There is no general settings reply or
+notification path yet.
 When this experimental build flag is enabled, vendor extension packets
 `0xB2`–`0xB7` are refused on the legacy token BLE channel and remain available
 over USB. Manufacturer HHL packet IDs still use the legacy channel; that
@@ -44,7 +47,8 @@ The secure connection also remains barred from legacy HHL writes until its
 asynchronous disconnect event, even if the secure-mode timeout has elapsed.
 An isolated CoreBluetooth probe in the shared Apple app library scans only the
 new service, reads its nonce (allowing the OS to request pairing), sends one
-sequenced PING with a response, and disconnects. It is deliberately not wired
+sequenced PING with a response, reads the exact PING result, then disconnects.
+It is deliberately not wired
 into the normal HHL configuration view while the secure service is absent from
 installed firmware. A successful future PING would establish a narrow live
 transport check, not full settings interoperability or level-4 security by
@@ -56,29 +60,29 @@ opt-in firmware and an owner-attended pairing session.
 
 `test-secure-gatt-source.sh` compiles the production GATT callbacks with
 ASan/UBSan and virtual radio/policy hooks. It verifies level-3 rejection,
-level-4 nonce read and PING, replay rejection, refusal of a sensitive WebUSB
+level-4 nonce read, PING and exact single-slot readback, replay rejection, refusal of a sensitive WebUSB
 packet, HHL write refusal during secure mode, chord separation, timed policy
 restoration, gameplay conflict shutdown, rejection of HHL writes during the
 disconnect window, and HHL pairing availability after that link closes. The
 pinned FLOSS simulator separately verifies pre-handler authenticated attribute
 rejection and the explicit-mode callback admission policy. An opt-in RP2040
-target build with patches 1–3
-passes. These tests do not emulate actual Apple pairing, radio concurrency,
+target build with patches 1–3 passes. Four focused Swift codec tests and
+debug/release Mac and iPhone builds pass. These tests do not emulate actual Apple pairing, radio concurrency,
 LED feedback or the ESP32's live HCI random result.
 The callback test now also runs 50,000 deterministic mutated frames under
 ASan/UBSan. Only the inserted exact, in-sequence PINGs advance the session;
 none of the secure traffic enters the manufacturer WebUSB queue. This is
 parser fault coverage, not a substitute for live Bluetooth security testing.
 
-The final opt-in target build passes with the asynchronous-disconnect guard.
+The current opt-in target build passes with the single-slot PING readback.
 Its GCU 1 BIN SHA-256 is
-`c54edeb10fe1dba235e4679728528a6219376f77b22a4df1986a58f0da567034`.
+`6b7f04f086a6e44fb0502019dc3313c53a218681893208d00c21c02a094dc7c8`.
 The preceding default-off target build passed at GCU 1 BIN SHA-256
 `afeccdfbe2d364c9bbdb6535264065dd7d454b3189303e6b0cf0330f35acdf42`.
 These are local qualification artifacts, not release or installation images.
 
-Before sensitive configuration can be enabled: add a bounded, authenticated
-reply channel and queued command dispatch; prove that the secure session
+Before sensitive configuration can be enabled: add bounded asynchronous
+settings replies and queued command dispatch; prove that the secure session
 owns the WebUSB sink exclusively; restrict write commands by operation; build
 the Mac/iPhone client; test physical LE pairing, bond persistence, HHL
 coexistence and Switch 2 wake/gameplay; then review recovery and obtain

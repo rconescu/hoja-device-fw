@@ -6,8 +6,21 @@ final class SecureBLEFrameTests: XCTestCase {
     func testServiceUUIDsAreDistinctFromManufacturerService() {
         XCTAssertNotEqual(HojaSecureBLE.service, HojaBLE.service)
         XCTAssertNotEqual(HojaSecureBLE.nonce, HojaSecureBLE.command)
+        XCTAssertNotEqual(HojaSecureBLE.command, HojaSecureBLE.result)
         XCTAssertEqual(HojaSecureBLE.service.uuidString,
                        "B4C1F0A0-3E6D-4C5A-9F2E-6D1A7C8B9E20")
+    }
+
+    func testPingReplyRequiresExactNonceAndSequence() throws {
+        let nonce = Data([1, 2, 3, 4, 5, 6, 7, 8])
+        var codec = try HojaSecureBLEFrame(authenticatedNonce: nonce)
+        let request = try codec.encode(.ping)
+        XCTAssertNoThrow(try HojaSecureBLEFrame.verifyPingReply(request, matches: request))
+        var wrongSequence = request
+        wrongSequence[10] = 2
+        XCTAssertThrowsError(try HojaSecureBLEFrame.verifyPingReply(wrongSequence, matches: request))
+        XCTAssertThrowsError(try HojaSecureBLEFrame.verifyPingReply(Data(request.dropLast()),
+                                                                    matches: request))
     }
 
     func testWireFormatAndMonotonicSequence() throws {

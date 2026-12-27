@@ -129,8 +129,12 @@ int main(void)
 {
     assert(_secure_service[2].perms == FLOSS_GATT_P_READ);
     assert(_secure_service[4].perms == FLOSS_GATT_P_WRITE);
+    assert(_secure_service[6].perms == FLOSS_GATT_P_READ);
     uint8_t readback[8] = {0};
     assert(_secure_nonce_read(1, 0, NULL, 0, readback, sizeof readback) ==
+           -FLOSS_ATT_ERR_READ_NOT_PERMITTED);
+    uint8_t ping_reply[BLE_SECURE_PING_REPLY_LEN] = {0};
+    assert(_secure_reply_read(1, 0, NULL, 0, ping_reply, sizeof ping_reply) ==
            -FLOSS_ATT_ERR_READ_NOT_PERMITTED);
     uint8_t preactivation_ping[14] = {1, GCU_SECURE_OP_PING};
     assert(_secure_rx_write(1, 0, NULL, 0, preactivation_ping,
@@ -162,7 +166,17 @@ int main(void)
     uint8_t ping[14] = {1, GCU_SECURE_OP_PING};
     memcpy(ping + 2, nonce, sizeof nonce);
     ping[10] = 1;
+    assert(_secure_reply_read(1, 0, NULL, 0, ping_reply, sizeof ping_reply) ==
+           -FLOSS_ATT_ERR_INSUFFICIENT_RESOURCES);
     assert(_secure_rx_write(1, 0, NULL, 0, ping, sizeof ping, 0) == 0);
+    assert(_secure_rx_write(1, 0, NULL, 0, ping, sizeof ping, 0) ==
+           FLOSS_ATT_ERR_INSUFFICIENT_RESOURCES);
+    assert(_secure_reply_read(1, 0, NULL, 1, ping_reply, sizeof ping_reply) ==
+           -FLOSS_ATT_ERR_INVALID_OFFSET);
+    assert(_secure_reply_read(1, 0, NULL, 0, ping_reply, sizeof ping_reply) ==
+           BLE_SECURE_PING_REPLY_LEN);
+    assert(memcmp(ping_reply, ping, sizeof ping_reply) == 0);
+    assert(!_secure_reply_pending);
     assert(_secure_rx_write(1, 0, NULL, 0, ping, sizeof ping, 0) ==
            FLOSS_ATT_ERR_UNLIKELY);
     _secure_bond_confirmed = false;
@@ -319,6 +333,9 @@ int main(void)
         {
             assert(status == 0);
             assert(_secure_channel.next_sequence == before_sequence + 1u);
+            assert(_secure_reply_read(1, 0, NULL, 0, ping_reply, sizeof ping_reply) ==
+                   BLE_SECURE_PING_REPLY_LEN);
+            assert(memcmp(ping_reply, frame, BLE_SECURE_PING_REPLY_LEN) == 0);
         }
         else
         {
@@ -327,5 +344,19 @@ int main(void)
         }
         assert(_ble_cfg_rx_head == _ble_cfg_rx_tail);
     }
+    uint32_t final_sequence = _secure_channel.next_sequence;
+    memset(frame, 0, sizeof frame);
+    frame[0] = 1;
+    frame[1] = GCU_SECURE_OP_PING;
+    memcpy(&frame[2], nonce, sizeof nonce);
+    for (unsigned j = 0; j < 4; ++j)
+        frame[10 + j] = (uint8_t)(final_sequence >> (8u * j));
+    assert(_secure_rx_write(1, 0, NULL, 0, frame, 14, 0) == 0);
+    now_us = 100 + GCU_SECURE_SESSION_US;
+    assert(_secure_reply_read(1, 0, NULL, 0, ping_reply, sizeof ping_reply) ==
+           -FLOSS_ATT_ERR_INSUFFICIENT_AUTHEN);
+    assert(!_secure_channel.session.active);
+    _secure_exit(false);
+    assert(!_secure_reply_pending);
     return 0;
 }

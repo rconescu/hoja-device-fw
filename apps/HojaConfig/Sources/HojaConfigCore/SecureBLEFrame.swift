@@ -4,6 +4,7 @@ public enum HojaSecureBLE {
     public static let service = UUID(uuidString: "b4c1f0a0-3e6d-4c5a-9f2e-6d1a7c8b9e20")!
     public static let nonce = UUID(uuidString: "b4c1f0a0-3e6d-4c5a-9f2e-6d1a7c8b9e21")!
     public static let command = UUID(uuidString: "b4c1f0a0-3e6d-4c5a-9f2e-6d1a7c8b9e22")!
+    public static let result = UUID(uuidString: "b4c1f0a0-3e6d-4c5a-9f2e-6d1a7c8b9e23")!
 }
 
 // Codec for the isolated GCU secure-service proposal. No live BLE path uses
@@ -18,6 +19,7 @@ public struct HojaSecureBLEFrame: Sendable {
         case invalidNonce
         case invalidPacket
         case sequenceExhausted
+        case invalidReply
     }
 
     private var nonce: Data
@@ -53,5 +55,10 @@ public struct HojaSecureBLEFrame: Sendable {
         bytes += payload
         nextSequence += 1
         return bytes
+    }
+
+    public static func verifyPingReply(_ reply: Data, matches request: Data) throws {
+        guard request.count == 14, request[0] == 1, request[1] == 1,
+              reply == request else { throw Failure.invalidReply }
     }
 }
