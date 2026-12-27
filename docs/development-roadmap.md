@@ -82,16 +82,21 @@ source work. It must not modify the protected installed wake path or claim
 deployment readiness while this regression and GCU-05 physical acceptance
 remain unresolved.
 
-**GCU-05 closed-case installation, pending console acceptance:** The owner
+**GCU-05 closed-case installation, failed wake acceptance:** The owner
 subsequently authorized one RP2040 application write through the existing
 HOJA USB updater with the case closed. The exact `1798360005` package preserved
 the installed bootloader and private top area, verified the complete
 application by readback, and returned in normal USB mode as `1798360005 /
 0xB005` with all nine settings blocks unchanged. ESP32 was not written.
-The owner deferred the Switch 2 wireless test. GCU-05 therefore remains
-**Blocked** on repeated wake and automatic gameplay reconnection, HHL app
-recognition, and physical power behavior; do not treat the Mac readback as
-wireless acceptance. See [the installation receipt](qualification/closed-case-hotfix.md).
+On multiple subsequent battery starts, the GCU connected for gameplay,
+including when started before the console woke, but did not wake the sleeping
+Switch 2. The prior yellow indication was absent; source inspection shows
+white is requested during the wake exchange, so color alone does not identify
+the failure stage. GCU-05 remains **Blocked** on a discriminating passive RF
+capture, defect correction, repeated wake and automatic gameplay reconnection,
+HHL app recognition, and physical power behavior. Do not treat the Mac readback
+or improved gameplay connection as wake acceptance. See [the installation
+receipt and failure record](qualification/closed-case-hotfix.md).
 
 ### GCU-01 — Repeatable checkpoint and continuity gate
 
@@ -137,4 +142,4 @@ wireless acceptance. See [the installation receipt](qualification/closed-case-ho
 
 At creation, the new sequential roadmap was **0% completed**. GCU-01 through GCU-04 and GCU-06's offline increments are closed; GCU-05 has a qualified source correction but remains **Blocked** on physical acceptance. The completed planned-effort share is about **34%** (19.25 of 56.75 midpoint engineering days), without assigning invented fractional credit to the blocked chunk. The effort ranges were planning estimates, not measured time spent; substantial functionality predated this roadmap. This percentage is *closed roadmap increment scope*, not physical feature readiness, deployment readiness or actual hours consumed. Update the ledger and percentage after every completed chunk rather than treating ten chunks as ten equal units.
 
-GCU-06 is **Completed as an offline opt-in source increment** under the owner's explicit direction; GCU-05 remains **Blocked** on physical acceptance. The controlled GCU-05 A/B physical test reproduced a successful yellow-blink wake followed by a white-only startup with neither wake nor gameplay reconnection on `1798120004`. The exact-installed-source minimal patch is now installed as RP2040 `1798360005`; the sealed-case Mac installer verified its application readback, preserved bootloader and settings, and running firmware identity. See [the sealed-case qualification](qualification/closed-case-hotfix.md). This does not remove the fallback need for board-button recovery if a structurally valid application hangs before USB starts. GCU-07 remains **Not started**. To resume the outstanding GCU-05 gate, perform the pending Switch 2 and HHL physical acceptance sequence. Do not mark GCU-05 completed until repeated wake and automatic gameplay reconnection pass on the installed candidate.
+GCU-06 is **Completed as an offline opt-in source increment** under the owner's explicit direction; GCU-05 remains **Blocked**. The controlled GCU-05 A/B physical test reproduced a successful yellow-blink wake followed by a white-only startup with neither wake nor gameplay reconnection on `1798120004`. The exact-installed-source minimal patch is installed as RP2040 `1798360005`; the sealed-case Mac installer verified its application readback, preserved bootloader and settings, and running firmware identity. The owner's subsequent multiple battery-start tests found improved gameplay connection but no Switch 2 wake. See [the sealed-case qualification and failure record](qualification/closed-case-hotfix.md). This does not remove the fallback need for board-button recovery if a structurally valid application hangs before USB starts. GCU-07 remains **Not started**. To resume the outstanding GCU-05 gate, capture the transient wake radio signal, isolate the failed startup stage, correct it and repeat physical Switch 2 and HHL acceptance. Do not mark GCU-05 completed until repeated wake and automatic gameplay reconnection pass on the installed candidate.
