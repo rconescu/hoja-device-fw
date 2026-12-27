@@ -4,13 +4,25 @@ set -eu
 root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 work=${GCU_BUILD_DIR:-$(git -C "$root" rev-parse --absolute-git-dir)/gcu-v1-build}
 bond_patch_mode=${GCU_FLOSS_BOND_DURABILITY:-0}
+le_bond_patch_mode=${GCU_FLOSS_LE_BOND_DURABILITY:-0}
 if [ "$bond_patch_mode" != 0 ] && [ "$bond_patch_mode" != 1 ]; then
     printf '%s\n' 'GCU_FLOSS_BOND_DURABILITY must be 0 or 1.' >&2
+    exit 1
+fi
+if [ "$le_bond_patch_mode" != 0 ] && [ "$le_bond_patch_mode" != 1 ]; then
+    printf '%s\n' 'GCU_FLOSS_LE_BOND_DURABILITY must be 0 or 1.' >&2
+    exit 1
+fi
+if [ "$le_bond_patch_mode" = 1 ] && [ "$bond_patch_mode" != 1 ]; then
+    printf '%s\n' 'LE bond durability requires the Classic bond patch.' >&2
     exit 1
 fi
 # Keep patched and stock objects apart even when the caller reuses GCU_BUILD_DIR.
 if [ "$bond_patch_mode" = 1 ]; then
     work="$work/floss-bond-durability"
+fi
+if [ "$le_bond_patch_mode" = 1 ]; then
+    work="$work/le-bond-durability"
 fi
 mkdir -p "$work"
 work=$(cd "$work" && pwd)
@@ -31,6 +43,16 @@ if [ "$bond_patch_mode" = 1 ]; then
     rsync -a --delete --exclude='.git' "$library/" "$library_source/"
     git -C "$library_source/external/floss" apply --check "$patch"
     git -C "$library_source/external/floss" apply "$patch"
+    if [ "$le_bond_patch_mode" = 1 ]; then
+        le_patch="$root/patches/floss/0002-le-bond-durability.patch"
+        le_expected=a80b17e158cde69193e2a89b41021ea0fe1bd3613f5a5c6e2991b34d56caf8c9
+        if [ "$(shasum -a 256 "$le_patch" | cut -d ' ' -f 1)" != "$le_expected" ]; then
+            printf '%s\n' 'Pinned LE bond patch changed; review before building.' >&2
+            exit 1
+        fi
+        git -C "$library_source/external/floss" apply --check "$le_patch"
+        git -C "$library_source/external/floss" apply "$le_patch"
+    fi
 fi
 : "${PICO_SDK_PATH:?Set PICO_SDK_PATH to a Pico SDK 2.2.0 checkout with TinyUSB and BTstack initialized}"
 sdk=$(cd "$PICO_SDK_PATH" && pwd)

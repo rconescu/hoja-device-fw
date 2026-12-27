@@ -1,0 +1,110 @@
+diff --git a/src/le/floss_smp.c b/src/le/floss_smp.c
+index fced015..9fbcb90 100644
+--- a/src/le/floss_smp.c
++++ b/src/le/floss_smp.c
+@@ -239,2 +239,3 @@ static floss_smp_bond_t s_bonds[FLOSS_MAX_BONDS];
+ static bool s_bond_valid[FLOSS_MAX_BONDS];
++static bool s_bond_quarantined[FLOSS_MAX_BONDS];
+ static uint32_t s_bond_seq; /* highest seq in use */
+@@ -569,10 +570,17 @@ static bool smp_bond_parse(const uint8_t *rec, int len, floss_smp_bond_t *b) {
+ 
+-static void smp_bond_write(unsigned idx) {
++static bool smp_bond_write(unsigned idx, const floss_smp_bond_t *bond) {
+     uint8_t rec[SMP_BOND_REC_LEN];
+-    smp_bond_serialize(&s_bonds[idx], rec);
++    uint8_t check[SMP_BOND_REC_LEN + 1];
++    smp_bond_serialize(bond, rec);
+     floss_err_t err = floss_hal_store_write((uint16_t)(FLOSS_SMP_STORE_KEY_BOND_BASE + idx), rec, sizeof rec);
+-    if (err != FLOSS_OK) {
++    bool saved = err == FLOSS_OK &&
++        floss_hal_store_read((uint16_t)(FLOSS_SMP_STORE_KEY_BOND_BASE + idx), check, sizeof check) == (int)sizeof rec &&
++        memcmp(check, rec, sizeof rec) == 0;
++    if (err != FLOSS_OK)
+         FLOSS_LOGW(SMP, "SMP: bond %u store failed: %s", idx, floss_err_str(err));
+-    }
++    else if (!saved)
++        FLOSS_LOGW(SMP, "SMP: bond %u store readback failed", idx);
+     memset(rec, 0, sizeof rec);
++    memset(check, 0, sizeof check);
++    return saved;
+ }
+@@ -582,2 +590,3 @@ static void smp_bonds_load(void) {
+     s_bond_seq = 0;
++    memset(s_bond_quarantined, 0, sizeof s_bond_quarantined);
+     for (unsigned i = 0; i < FLOSS_MAX_BONDS; i++) {
+@@ -637,3 +646,16 @@ static void smp_bond_remove(unsigned idx) {
+ 
+-/** Store a new bond: replaces the peer's old bond, else a free slot, else the least recently used. */
++/** Do not use a bond whose flash sector might have been partially written. */
++static void smp_bond_quarantine(unsigned idx) {
++    s_bond_valid[idx] = false;
++    s_bond_quarantined[idx] = true;
++    memset(&s_bonds[idx], 0, sizeof s_bonds[idx]);
++    for (unsigned i = 0; i < FLOSS_MAX_CONNECTIONS; i++) {
++        if (s_conns[i].used && s_conns[i].bond == (int8_t)idx)
++            s_conns[i].bond = -1;
++        if (s_conns[i].used && s_conns[i].enc_bond == (int8_t)idx)
++            s_conns[i].enc_bond = -1;
++    }
++}
++
++/** Store a new bond only after the flash record has been read back intact. */
+ static int smp_bond_save(const floss_smp_bond_t *nb) {
+@@ -642,3 +664,3 @@ static int smp_bond_save(const floss_smp_bond_t *nb) {
+         for (unsigned i = 0; i < FLOSS_MAX_BONDS; i++) {
+-            if (!s_bond_valid[i]) {
++            if (!s_bond_valid[i] && !s_bond_quarantined[i]) {
+                 idx = (int)i;
+@@ -649,15 +671,17 @@ static int smp_bond_save(const floss_smp_bond_t *nb) {
+     if (idx < 0) {
+-        idx = 0;
+-        for (unsigned i = 1; i < FLOSS_MAX_BONDS; i++) {
+-            if (s_bonds[i].seq < s_bonds[idx].seq) {
+-                idx = (int)i;
+-            }
+-        }
+-        FLOSS_LOGI(SMP, "SMP: bond table full, evicting slot %d", idx);
+-        smp_bond_remove((unsigned)idx);
+-    }
+-    s_bonds[idx] = *nb;
+-    s_bonds[idx].seq = ++s_bond_seq;
++        /* A failed replacement must not erase a different peer's old bond. */
++        FLOSS_LOGW(SMP, "SMP: bond table full; explicit deletion required");
++        return -1;
++    }
++    floss_smp_bond_t next = *nb;
++    next.seq = s_bond_seq + 1u;
++    if (!smp_bond_write((unsigned)idx, &next)) {
++        /* A reported failure may still leave a partial flash sector. Do not
++         * advertise a RAM-only bond or reuse the suspect slot this boot. */
++        smp_bond_quarantine((unsigned)idx);
++        return -1;
++    }
++    s_bonds[idx] = next;
++    s_bond_seq = next.seq;
+     s_bond_valid[idx] = true;
+-    smp_bond_write((unsigned)idx);
+     return idx;
+@@ -668,4 +692,9 @@ static void smp_bond_touch(unsigned idx) {
+     if (s_bonds[idx].seq != s_bond_seq) {
+-        s_bonds[idx].seq = ++s_bond_seq;
+-        smp_bond_write(idx);
++        floss_smp_bond_t next = s_bonds[idx];
++        next.seq = s_bond_seq + 1u;
++        if (smp_bond_write(idx, &next)) {
++            s_bonds[idx] = next;
++            s_bond_seq = next.seq;
++        } else
++            smp_bond_quarantine(idx);
+     }
+@@ -1511,4 +1540,8 @@ static void smp_pairing_complete(smp_conn_t *c) {
+         int idx = smp_bond_save(b);
+-        c->bond = (int8_t)idx;
+-        bonded = true;
++        if (idx >= 0) {
++            c->bond = (int8_t)idx;
++            bonded = true;
++        } else {
++            c->bond = -1;
++        }
+     }

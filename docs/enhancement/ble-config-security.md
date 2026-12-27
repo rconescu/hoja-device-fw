@@ -29,3 +29,16 @@ The FLOSS store now reconciles its RAM image with XIP after **any** failed secto
 The v1 store has exactly sixteen slots. A production-source virtual-flash boundary test fills all sixteen, verifies the seventeenth write returns `FLOSS_ERR_NOMEM` without evicting another key, deletes one, then verifies replacement survives a simulated reboot. The current possible consumers include four Classic bonds, four LE bonds, four per-bond CCCD records, an IRK, a static LE address, the last Classic host and the HHL token record. That can consume all sixteen slots before a future secure-service record is added. A new record must be budgeted explicitly; changing the store layout or version requires migration and rollback qualification.
 
 One higher-layer gap remains in the pinned FLOSS submodule: `floss_gap_bond_save()` updates its RAM bond table and reports a bond before checking whether `bond_persist()` succeeded; `bond_persist()` only logs the storage error. LE `smp_bond_save()` has the same pattern, and `smp_pairing_complete()` then reports `bonded=true`. Therefore a failed durable write can still look like a paired host for the current power cycle. The corrected HAL store prevents stale **store** reads but cannot change these FLOSS cache/events. This requires a separate FLOSS change and fault-injection test before claiming bond persistence under flash failure. Normal pairing persistence on the installed controller has been physically observed, but this failure path has not.
+
+An isolated, **opt-in** LE SMP patch now addresses the second higher-layer
+gap. It requires the existing Classic durability patch and does not change
+the pinned FLOSS submodule or installed image. A targeted test includes the
+production SMP source, injects rejected and falsely successful writes, checks
+that the pairing completion event reports `bonded=false`, verifies cache
+quarantine and reboot recovery, and preserves all four existing bonds on a
+full table. The original source fails the injected-write negative control.
+The patched target links and the eleven FLOSS nonperformance suites pass; see
+[patch qualification](../../patches/floss/README.md). The Classic deletion
+path, LE deletion persistence, physical partial writes, SMP pairing on Apple
+devices and a secure GATT service remain unqualified. The existing HHL
+characteristic is still an unencrypted bearer-token path.
