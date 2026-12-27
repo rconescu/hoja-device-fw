@@ -78,9 +78,12 @@ parser fault coverage, not a substitute for live Bluetooth security testing.
 A second LE central arriving while a secure client is connected is now
 explicitly disconnected rather than silently left outside the tracked session.
 The production callback sanitizer harness checks the rejection and that the
-first handle is not replaced. If the HCI disconnect command itself is refused,
-the secure mode closes; a live radio test is still needed to characterize that
-failure path and confirm the extra link clears. The Apple probe now ignores
+first handle is not replaced. The task retries a refused HCI disconnect at
+most once per second while the second FLOSS slot remains open, including after
+the secure mode closes; it bars a new secure mode until that slot clears. The
+sanitizer harness injects a refused command, retry and eventual disconnect.
+A live radio test is still needed to verify actual controller event timing.
+The Apple probe now ignores
 stale callbacks from a canceled or previous peripheral instead of failing the
 active attempt. Mac and unsigned iPhone release builds pass this change; live
 CoreBluetooth callback ordering is not emulated by those builds.
@@ -96,11 +99,11 @@ byte-identical opt-in GCU 1 UF2s, SHA-256
 `017cd7a0d2d0818d87a6e523c5d18c65f8138a9a59ce6a5d1f1e0ee5fbb8754e`.
 Their BIN checksums both matched the value above. Build products remain in
 ignored local qualification directories; they are not an approved release.
-After the second-central rejection change, an incremental opt-in target build
-at the same source-date epoch passed with GCU 1 UF2 SHA-256
-`5aa2109fdd83607945d09544962f0670aca006127392104fd64f640b69b5329b`
+After the second-central rejection and bounded retry changes, an incremental
+opt-in target build at the same source-date epoch passed with GCU 1 UF2
+SHA-256 `fe84f0d2b9ed8bf15b2d07c0dae049aeb02909d82af91f699e1329511e71e40f`
 and BIN SHA-256
-`c8e9a25738c07958a7d74eb7a084e19d835d14a4d6daf7b83b91f00ab3e898d4`.
+`6e0b76435042df3a004ff9c3f6703ce5cd5c1f75e9a87c96882ffd515434eb6d`.
 This later build supersedes the earlier hash for source comparison. It has not
 been staged as an installer image or physically validated.
 The preceding default-off target build passed at GCU 1 BIN SHA-256

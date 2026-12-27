@@ -17,6 +17,7 @@ static unsigned advertising_stops;
 static unsigned disconnections;
 static uint16_t last_disconnected;
 static floss_err_t disconnect_result = FLOSS_OK;
+static uint16_t tracked_extra = 0xFFFFu;
 static userConfig_s test_user;
 userConfig_s *user_config = &test_user;
 
@@ -69,7 +70,7 @@ const floss_le_link_t *floss_le_link(uint16_t handle)
     (void)handle;
     return NULL;
 }
-int floss_le_link_index(uint16_t handle) { (void)handle; return -1; }
+int floss_le_link_index(uint16_t handle) { return handle == tracked_extra ? 1 : -1; }
 void mapper_app_heard(void) {}
 const webusb_sink_s *webusb_get_sink(void) { return NULL; }
 void webusb_set_sink(const webusb_sink_s *sink) { (void)sink; }
@@ -382,13 +383,46 @@ int main(void)
     _ble_cfg_conn = 1;
     unsigned before_disconnections = disconnections;
     floss_le_evt_t extra_link = {.type = FLOSS_LE_EVT_CONNECTED, .handle = 2};
+    tracked_extra = 2;
     _ble_cfg_le_event(&extra_link, NULL);
     assert(disconnections == before_disconnections + 1u);
-    assert(last_disconnected == 2 && _secure_conn == 1 && _ble_cfg_conn == 1);
+    assert(last_disconnected == 2 && _secure_rejected_conn == 2 &&
+           _secure_conn == 1 && _ble_cfg_conn == 1);
     assert(!_secure_close);
     disconnect_result = FLOSS_ERR_BUSY;
-    extra_link.handle = 3;
-    _ble_cfg_le_event(&extra_link, NULL);
-    assert(last_disconnected == 3 && _secure_close);
+    _secure_mode_since = now_us;
+    mapper_input_s no_buttons = {0};
+    _secure_task(now_us + BLE_SECURE_REJECT_RETRY_US, &no_buttons);
+    assert(disconnections == before_disconnections + 2u &&
+           last_disconnected == 2 && _secure_rejected_conn == 2);
+    disconnect_result = FLOSS_OK;
+    _secure_task(now_us + 2u * BLE_SECURE_REJECT_RETRY_US, &no_buttons);
+    assert(disconnections == before_disconnections + 3u && _secure_rejected_conn == 2);
+    floss_le_evt_t extra_ended = {.type = FLOSS_LE_EVT_DISCONNECTED, .handle = 2};
+    _ble_cfg_le_event(&extra_ended, NULL);
+    tracked_extra = 0xFFFFu;
+    assert(_secure_rejected_conn == 0xFFFFu && _secure_conn == 1);
+    _secure_task(now_us + 3u * BLE_SECURE_REJECT_RETRY_US, &no_buttons);
+    assert(disconnections == before_disconnections + 3u);
+
+    // A mode cannot be reopened while a rejected link still occupies the
+    // second FLOSS slot; the hold starts only after its disconnect event.
+    _secure_mode = false;
+    _secure_conn = _ble_cfg_conn = 0xFFFFu;
+    _secure_rejected_conn = tracked_extra = 2;
+    uint64_t retry_time = now_us + 4u * BLE_SECURE_REJECT_RETRY_US;
+    _secure_reject_last_us = retry_time;
+    mapper_input_s chord_input = {0};
+    chord_input.presses[INPUT_CODE_HOME] = 1;
+    chord_input.presses[INPUT_CODE_START] = 1;
+    chord_input.presses[INPUT_CODE_SELECT] = 1;
+    _secure_task(retry_time, &chord_input);
+    assert(!_secure_mode && !_secure_hold_since);
+    _ble_cfg_le_event(&extra_ended, NULL);
+    tracked_extra = 0xFFFFu;
+    _secure_task(retry_time + 1u, &chord_input);
+    assert(!_secure_mode);
+    _secure_task(retry_time + 1u + BLE_SECURE_HOLD_US, &chord_input);
+    assert(_secure_mode);
     return 0;
 }
