@@ -37,6 +37,14 @@ boot_update_status_t boot_update_data(uint32_t offset, const uint8_t *data, uint
     return BOOT_UPDATE_UNSUPPORTED;
 }
 uint32_t boot_update_written(void) { return 0; }
+bool boot_update_active(void) { return false; }
+void mapper_hold_neutral(bool hold) { (void)hold; }
+floss_err_t floss_hci_cmd(uint16_t opcode, const void *params, uint8_t len,
+                          floss_hci_cmd_cb cb, void *ctx)
+{
+    (void)opcode; (void)params; (void)len; (void)cb; (void)ctx;
+    return FLOSS_OK;
+}
 floss_err_t floss_gatt_notify(uint16_t conn, uint16_t handle,
                               const uint8_t *data, uint16_t len)
 {
@@ -206,7 +214,15 @@ int main(void)
            memcmp(&policy, &previous, sizeof policy) == 0);
     _ble_cfg_game = false;
     const uint8_t legacy_pair[] = {BLE_CFG_TO_PAD_PAIR};
-    assert(_ble_cfg_rx_write(1, 0, NULL, 0, legacy_pair, sizeof legacy_pair, 0) == 0);
+    assert(_secure_retiring_conn == 1);
+    assert(_ble_cfg_rx_write(1, 0, NULL, 0, legacy_pair, sizeof legacy_pair, 0) ==
+           FLOSS_ATT_ERR_WRITE_NOT_PERMITTED);
+    floss_le_evt_t ended = {.type = FLOSS_LE_EVT_DISCONNECTED, .handle = 1};
+    _ble_cfg_le_event(&ended, NULL);
+    assert(_secure_retiring_conn == 0xFFFFu);
+    floss_le_evt_t hhl_link = {.type = FLOSS_LE_EVT_CONNECTED, .handle = 2};
+    _ble_cfg_le_event(&hhl_link, NULL);
+    assert(_ble_cfg_rx_write(2, 0, NULL, 0, legacy_pair, sizeof legacy_pair, 0) == 0);
     assert(_ble_cfg_code_wanted);
     return 0;
 }

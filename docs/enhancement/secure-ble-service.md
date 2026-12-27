@@ -26,21 +26,24 @@ nonce; a level-4 read returns it, and a write must then contain that nonce
 and a strictly increasing sequence. The only accepted command is PING.
 WebUSB configuration packets and firmware updates are rejected; there is no
 secure reply/notification path or native client exchange yet.
+The secure connection also remains barred from legacy HHL writes until its
+asynchronous disconnect event, even if the secure-mode timeout has elapsed.
 
 `test-secure-gatt-source.sh` compiles the production GATT callbacks with
 ASan/UBSan and virtual radio/policy hooks. It verifies level-3 rejection,
 level-4 nonce read and PING, replay rejection, refusal of a sensitive WebUSB
 packet, HHL write refusal during secure mode, chord separation, timed policy
-restoration, gameplay conflict shutdown, and HHL pairing availability after
-exit. The pinned FLOSS simulator separately verifies unauthenticated ATT
+restoration, gameplay conflict shutdown, rejection of HHL writes during the
+disconnect window, and HHL pairing availability after that link closes. The
+pinned FLOSS simulator separately verifies unauthenticated ATT
 rejection before the handler. An opt-in RP2040 target build with patches 1–3
 passes. These tests do not emulate actual Apple pairing, radio concurrency,
 LED feedback or the ESP32's live HCI random result.
 
-The final opt-in target build and the default-off target build both pass from
-the same source revision. The opt-in GCU 1 BIN SHA-256 is
-`941708a3c4ff328087c61a9768f2c9e0137b41bda995f3329b72c4c87643f35b`;
-the default-off GCU 1 BIN SHA-256 is
+The final opt-in target build passes with the asynchronous-disconnect guard.
+Its GCU 1 BIN SHA-256 is
+`c21f6fdbed015178ec3655b660717dd59ffe285a065a18ae9634dd869a0e43b1`.
+The preceding default-off target build passed at GCU 1 BIN SHA-256
 `afeccdfbe2d364c9bbdb6535264065dd7d454b3189303e6b0cf0330f35acdf42`.
 These are local qualification artifacts, not release or installation images.
 
