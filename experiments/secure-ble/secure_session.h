@@ -34,5 +34,11 @@ bool gcu_secure_session_write_allowed(gcu_secure_session_t *session,
                                       uint8_t current_security_level,
                                       uint64_t now_us, bool gameplay_active,
                                       bool legacy_config_active);
+bool gcu_secure_session_check_write(gcu_secure_session_t *session,
+                                    uint16_t connection, uint64_t link_epoch,
+                                    uint8_t current_security_level,
+                                    uint64_t now_us, bool gameplay_active,
+                                    bool legacy_config_active,
+                                    bool refresh_activity);
 
 #endif

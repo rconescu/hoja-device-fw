@@ -67,6 +67,19 @@ bool gcu_secure_session_write_allowed(gcu_secure_session_t *session,
                                       uint64_t now_us, bool gameplay_active,
                                       bool legacy_config_active)
 {
+    return gcu_secure_session_check_write(session, connection, link_epoch,
+                                          current_security_level, now_us,
+                                          gameplay_active, legacy_config_active,
+                                          true);
+}
+
+bool gcu_secure_session_check_write(gcu_secure_session_t *session,
+                                    uint16_t connection, uint64_t link_epoch,
+                                    uint8_t current_security_level,
+                                    uint64_t now_us, bool gameplay_active,
+                                    bool legacy_config_active,
+                                    bool refresh_activity)
+{
     if (!session || !session->active || session->connection != connection ||
         session->link_epoch != link_epoch)
         return false;
@@ -76,6 +89,7 @@ bool gcu_secure_session_write_allowed(gcu_secure_session_t *session,
         gcu_secure_session_close(session);
         return false;
     }
-    session->last_activity_us = now_us;
+    if (refresh_activity)
+        session->last_activity_us = now_us;
     return true;
 }
