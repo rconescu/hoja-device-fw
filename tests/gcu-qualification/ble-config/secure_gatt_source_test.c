@@ -39,6 +39,7 @@ boot_update_status_t boot_update_data(uint32_t offset, const uint8_t *data, uint
 uint32_t boot_update_written(void) { return 0; }
 bool boot_update_active(void) { return false; }
 void mapper_hold_neutral(bool hold) { (void)hold; }
+void hover_access_safe(mapper_input_s *out) { memset(out, 0, sizeof *out); }
 floss_err_t floss_hci_cmd(uint16_t opcode, const void *params, uint8_t len,
                           floss_hci_cmd_cb cb, void *ctx)
 {
@@ -140,6 +141,13 @@ int main(void)
            -FLOSS_ATT_ERR_INSUFFICIENT_AUTHEN);
     assert(_secure_nonce.ready && !_secure_channel.session.active);
     security_level = 4;
+    assert(_secure_nonce_read(1, 0, NULL, 0, readback, sizeof readback) ==
+           -FLOSS_ATT_ERR_INSUFFICIENT_AUTHEN);
+    assert(_secure_nonce.ready && !_secure_channel.session.active);
+    floss_smp_evt_t bonded = {.type = FLOSS_SMP_EVT_PAIRING_COMPLETE,
+                              .handle = 1, .bonded = true, .level = 4};
+    _secure_smp_event(&bonded, NULL);
+    assert(_secure_bond_confirmed);
     assert(_secure_nonce_read(1, 0, NULL, 0, readback, sizeof readback) == 8);
     assert(memcmp(readback, nonce, sizeof nonce) == 0);
     assert(_secure_channel.session.active && !_secure_nonce.ready);
@@ -224,5 +232,20 @@ int main(void)
     _ble_cfg_le_event(&hhl_link, NULL);
     assert(_ble_cfg_rx_write(2, 0, NULL, 0, legacy_pair, sizeof legacy_pair, 0) == 0);
     assert(_ble_cfg_code_wanted);
+
+    _secure_mode = true;
+    _secure_conn = 1;
+    _secure_bond_confirmed = false;
+    bonded.bonded = false;
+    _secure_smp_event(&bonded, NULL);
+    assert(_secure_close && !_secure_bond_confirmed);
+    _secure_close = false;
+    bonded.type = FLOSS_SMP_EVT_SECURITY_CHANGED;
+    bonded.level = 4;
+    _secure_smp_event(&bonded, NULL);
+    assert(_secure_bond_confirmed);
+    bonded.level = 2;
+    _secure_smp_event(&bonded, NULL);
+    assert(_secure_close && !_secure_bond_confirmed);
     return 0;
 }

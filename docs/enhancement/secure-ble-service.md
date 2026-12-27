@@ -24,6 +24,10 @@ input flow with the original ESP32 remains a physical test, not an offline
 conclusion. The separate HCI `LE_Rand` request supplies a nonzero eight-byte
 nonce; a level-4 read returns it, and a write must then contain that nonce
 and a strictly increasing sequence. The only accepted command is PING.
+The callback refuses the nonce until FLOSS reports a durably saved level-4
+new bond or a level-4 reconnect with an existing bond. Encryption during
+first-pair key distribution alone does not pass this gate. A failed bond save
+or later security downgrade closes the mode.
 WebUSB configuration packets and firmware updates are rejected; there is no
 secure reply/notification path or native client exchange yet.
 The secure connection also remains barred from legacy HHL writes until its
@@ -49,7 +53,7 @@ LED feedback or the ESP32's live HCI random result.
 
 The final opt-in target build passes with the asynchronous-disconnect guard.
 Its GCU 1 BIN SHA-256 is
-`c21f6fdbed015178ec3655b660717dd59ffe285a065a18ae9634dd869a0e43b1`.
+`6f11e8d58c8dac67e1773e6c5d6966e5d440f76dd9fead185e968c952298bd49`.
 The preceding default-off target build passed at GCU 1 BIN SHA-256
 `afeccdfbe2d364c9bbdb6535264065dd7d454b3189303e6b0cf0330f35acdf42`.
 These are local qualification artifacts, not release or installation images.
