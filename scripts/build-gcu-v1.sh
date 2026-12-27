@@ -5,6 +5,7 @@ root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 work=${GCU_BUILD_DIR:-$(git -C "$root" rev-parse --absolute-git-dir)/gcu-v1-build}
 bond_patch_mode=${GCU_FLOSS_BOND_DURABILITY:-0}
 le_bond_patch_mode=${GCU_FLOSS_LE_BOND_DURABILITY:-0}
+smp_getter_mode=${GCU_FLOSS_SMP_CONFIG_GETTER:-0}
 if [ "$bond_patch_mode" != 0 ] && [ "$bond_patch_mode" != 1 ]; then
     printf '%s\n' 'GCU_FLOSS_BOND_DURABILITY must be 0 or 1.' >&2
     exit 1
@@ -13,8 +14,16 @@ if [ "$le_bond_patch_mode" != 0 ] && [ "$le_bond_patch_mode" != 1 ]; then
     printf '%s\n' 'GCU_FLOSS_LE_BOND_DURABILITY must be 0 or 1.' >&2
     exit 1
 fi
+if [ "$smp_getter_mode" != 0 ] && [ "$smp_getter_mode" != 1 ]; then
+    printf '%s\n' 'GCU_FLOSS_SMP_CONFIG_GETTER must be 0 or 1.' >&2
+    exit 1
+fi
 if [ "$le_bond_patch_mode" = 1 ] && [ "$bond_patch_mode" != 1 ]; then
     printf '%s\n' 'LE bond durability requires the Classic bond patch.' >&2
+    exit 1
+fi
+if [ "$smp_getter_mode" = 1 ] && [ "$le_bond_patch_mode" != 1 ]; then
+    printf '%s\n' 'SMP config snapshot requires both bond durability patches.' >&2
     exit 1
 fi
 # Keep patched and stock objects apart even when the caller reuses GCU_BUILD_DIR.
@@ -23,6 +32,9 @@ if [ "$bond_patch_mode" = 1 ]; then
 fi
 if [ "$le_bond_patch_mode" = 1 ]; then
     work="$work/le-bond-durability"
+fi
+if [ "$smp_getter_mode" = 1 ]; then
+    work="$work/smp-config-snapshot"
 fi
 mkdir -p "$work"
 work=$(cd "$work" && pwd)
@@ -52,6 +64,16 @@ if [ "$bond_patch_mode" = 1 ]; then
         fi
         git -C "$library_source/external/floss" apply --check "$le_patch"
         git -C "$library_source/external/floss" apply "$le_patch"
+    fi
+    if [ "$smp_getter_mode" = 1 ]; then
+        getter_patch="$root/patches/floss/0003-smp-config-snapshot.patch"
+        getter_expected=731c21b891c8249d08ac8c51e48fa39c7818771ec64fd27469b7b143d76a0e43
+        if [ "$(shasum -a 256 "$getter_patch" | cut -d ' ' -f 1)" != "$getter_expected" ]; then
+            printf '%s\n' 'Pinned SMP config snapshot patch changed; review before building.' >&2
+            exit 1
+        fi
+        git -C "$library_source/external/floss" apply --check "$getter_patch"
+        git -C "$library_source/external/floss" apply "$getter_patch"
     fi
 fi
 : "${PICO_SDK_PATH:?Set PICO_SDK_PATH to a Pico SDK 2.2.0 checkout with TinyUSB and BTstack initialized}"

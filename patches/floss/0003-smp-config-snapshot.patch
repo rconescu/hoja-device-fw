@@ -1,0 +1,30 @@
+diff --git a/include/floss/floss_smp.h b/include/floss/floss_smp.h
+index cf5d5b7..13c56e1 100644
+--- a/include/floss/floss_smp.h
++++ b/include/floss/floss_smp.h
+@@ -90,6 +90,8 @@ typedef struct {
+ void floss_smp_config_defaults(floss_smp_config_t *cfg);
+ /** Apply a configuration (takes effect for the next pairing). */
+ floss_err_t floss_smp_set_config(const floss_smp_config_t *cfg);
++/** Copy the effective global SMP policy so an isolated mode can restore it. */
++void floss_smp_get_config(floss_smp_config_t *out);
+ 
+ /**
+  * Our own LE address as used on the air AND as identity address (type 0
+diff --git a/src/le/floss_smp.c b/src/le/floss_smp.c
+index 4179ee1..7516908 100644
+--- a/src/le/floss_smp.c
++++ b/src/le/floss_smp.c
+@@ -1829,6 +1829,12 @@ floss_err_t floss_smp_set_config(const floss_smp_config_t *cfg) {
+     return FLOSS_OK;
+ }
+ 
++void floss_smp_get_config(floss_smp_config_t *out) {
++    if (out) {
++        *out = s_cfg;
++    }
++}
++
+ void floss_smp_set_local_addr(uint8_t type, const floss_addr_t *addr) {
+     s_local_addr_set = true;
+     s_local_type = type & 1u;

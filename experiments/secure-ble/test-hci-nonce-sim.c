@@ -77,8 +77,42 @@ TEST(unauthenticated_att_cannot_reach_handler)
     floss_tc_assert_sim_clean();
 }
 
+#if defined(GCU_SMP_GETTER_TEST)
+TEST(smp_policy_snapshot_and_restore)
+{
+    floss_transport_t *transport = floss_tc_sim_init(NULL);
+    floss_tc_stack_start(transport, NULL);
+    floss_smp_config_t previous;
+    floss_smp_get_config(&previous);
+    floss_smp_config_t isolated = previous;
+    isolated.io_capability = FLOSS_SMP_IO_KEYBOARD_ONLY;
+    isolated.pairable = true;
+    isolated.mitm = true;
+    isolated.secure_connections = false;
+    isolated.secure_connections_only = true;
+    isolated.min_key_size = 6;
+    ASSERT_EQ(floss_smp_set_config(&isolated), FLOSS_OK);
+    floss_smp_config_t effective;
+    floss_smp_get_config(&effective);
+    ASSERT_EQ(effective.io_capability, FLOSS_SMP_IO_KEYBOARD_ONLY);
+    ASSERT_TRUE(effective.mitm);
+    ASSERT_TRUE(effective.secure_connections);
+    ASSERT_TRUE(effective.secure_connections_only);
+    ASSERT_EQ(effective.min_key_size, 7);
+    effective.pairable = false;
+    floss_smp_get_config(&effective);
+    ASSERT_TRUE(effective.pairable);
+    ASSERT_EQ(floss_smp_set_config(&previous), FLOSS_OK);
+    floss_smp_get_config(&effective);
+    ASSERT_MEM_EQ(&effective, &previous, sizeof previous);
+}
+#endif
+
 static const floss_test_case_t tests[] = {
     TEST_CASE(hci_rand_callback_and_cancellation),
     TEST_CASE(unauthenticated_att_cannot_reach_handler),
+#if defined(GCU_SMP_GETTER_TEST)
+    TEST_CASE(smp_policy_snapshot_and_restore),
+#endif
 };
 FLOSS_TEST_MAIN("gcu-hci-nonce", tests)

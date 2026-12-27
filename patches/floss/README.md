@@ -46,3 +46,23 @@ Physical LE pairing,
 unexpected power loss during flash and Mac/iPhone interoperability remain
 unverified. This extension is a prerequisite for a future authenticated BLE
 configuration service, not that service itself.
+
+## Optional SMP policy snapshot prerequisite
+
+`0003-smp-config-snapshot.patch` adds a read-only copy of FLOSS's effective
+global SMP configuration, including `set_config` normalization. It applies
+after patches 1 and 2 when `GCU_FLOSS_SMP_CONFIG_GETTER=1`; the build script
+rejects this flag without both durability patches. SHA-256:
+`731c21b891c8249d08ac8c51e48fa39c7818771ec64fd27469b7b143d76a0e43`.
+An explicit secure configuration mode could snapshot the prior policy, set
+keyboard-only LE Secure Connections with MITM and a 16-byte key, then restore
+that exact policy on exit. A getter alone does not serialize another mode's
+policy changes; a mode ownership gate remains necessary.
+
+`scripts/test-floss-smp-getter.sh` applies all three patches to a disposable
+clone. Its simulator case verifies snapshot isolation, effective-value
+normalization and restoration; two HCI/GATT simulator cases and all eleven
+FLOSS nonperformance suites pass. A patched source-only RP2040 target build
+passed at UF2 SHA-256
+`f6841a653cbcb46453d172f0b3f82ab1a8130d409e3d9603fb41937a17e527a8`.
+The service is not integrated or installed.
