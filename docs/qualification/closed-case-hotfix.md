@@ -62,7 +62,10 @@ Unix reset path used a file-descriptor operation unavailable to the direct
 CH340 USB adapter. The isolated wrapper now sends esptool's paired DTR/RTS
 changes as CH340 control requests. Its non-writing ROM `flash_id` command
 passed through the exact packaged wrapper, mocked USB transfers and ESP32 ROM
-emulator; the disposable flash image stayed byte-identical. The existing
+emulator; the disposable flash image stayed byte-identical. A separate
+corrupted disposable ESP32 image was then restored with the exact packaged
+auto-reset wrapper and verified against all three `0xB005` image regions.
+The existing
 manual-button CH340 recovery adapter separately passed its original full
 restore emulation after the shared fixture change. The emulator selects the
 ROM strap in advance, so these tests do not prove the physical R4K mux or
@@ -96,6 +99,13 @@ reset wiring works through the closed case.
   reboot, normal USB reported RP2040 `1798360005`, ESP32 `0xB005`, and nine
   settings blocks identical to the private before snapshot. A private
   64 KiB top-area copy and installation receipt were saved outside Git.
+  The exact at-install package is preserved owner-locally as
+  `GCU-R4K-Enhancement-Installed-Hotfix-1798360005-At-Install` with SHA-256
+  `9c61891bfd2990529e422154b398277a1e42d634cd71d8c4ee1a95fcc460d2ec`
+  for its `SHA256SUMS`. The active owner package was later refreshed only for
+  the offline ESP32 diagnostic wrapper (manifest SHA-256
+  `f9be7040c9015cc51c1a199a572237fa70b83b58f985d8ca95574939a2eb7e69`);
+  no further firmware write occurred.
 
 The HOJA bootloader checks that an application has plausible vectors and
 binary info. It does not detect every possible hang in an otherwise valid
