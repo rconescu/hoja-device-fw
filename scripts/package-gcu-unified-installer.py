@@ -81,6 +81,9 @@ fi
 cd "$here"
 shasum -a 256 -c SHA256SUMS >/dev/null
 (cd "$kit" && shasum -a 256 -c SHA256SUMS >/dev/null)
+if (( $# == 0 )); then
+  set -- probe
+fi
 exec "$python" -E -s -B "$here/tools/gcu-closed-shell-install.py" "$@" --root "$root"
 """
 TURBO_LAUNCHER = """#!/bin/zsh
@@ -232,6 +235,8 @@ def main():
     source_paths.append("scripts/package-gcu-unified-installer.py")
     source_paths.append("docs/enhancement/private-top-restoration.md")
     source_paths.append("docs/enhancement/recovery-plan.md")
+    if is_hotfix:
+        source_paths.append("docs/qualification/closed-case-owner.md")
     dirty = subprocess.check_output(["git", "status", "--porcelain", "--", *source_paths],
                                     cwd=ROOT, text=True)
     if dirty:
@@ -259,6 +264,8 @@ def main():
         closed_launcher = output / "ClosedCaseRP2040.command"
         closed_launcher.write_text(CLOSED_CASE_LAUNCHER)
         closed_launcher.chmod(0o755)
+        shutil.copyfile(ROOT / "docs/qualification/closed-case-owner.md",
+                        output / "READ-ME-FIRST-CLOSED-CASE.md")
     turbo_launcher = output / "TurboSettings.command"
     turbo_launcher.write_text(TURBO_LAUNCHER)
     turbo_launcher.chmod(0o755)
@@ -312,7 +319,7 @@ def main():
              "SOURCE-REVISIONS.json"] + \
             ["tools/" + name for name in source_names] + ["rom/" + name for name in PICOTOOL_FILES]
     if is_hotfix:
-        paths.append("ClosedCaseRP2040.command")
+        paths.extend(("ClosedCaseRP2040.command", "READ-ME-FIRST-CLOSED-CASE.md"))
     checksums = []
     for relative in paths:
         path = output / relative

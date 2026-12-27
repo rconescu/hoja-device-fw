@@ -58,6 +58,7 @@ class PackagerTests(unittest.TestCase):
         launcher = PACKAGER.CLOSED_CASE_LAUNCHER
         self.assertIn('shasum -a 256 -c SHA256SUMS >/dev/null', launcher)
         self.assertIn('gcu-closed-shell-install.py', launcher)
+        self.assertIn('set -- probe', launcher)
         self.assertIn('"$@" --root "$root"', launcher)
         self.assertNotIn(' install ', launcher)
 

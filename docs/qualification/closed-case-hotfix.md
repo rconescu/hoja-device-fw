@@ -29,7 +29,9 @@ the update begins and buffers its replacement until a successful reboot. A
 cut-short transfer therefore leaves the application structurally invalid so
 the existing bootloader can return to update mode after USB reconnect.
 
-The package provides `ClosedCaseRP2040.command probe` and `install`. `probe`
+The package provides `ClosedCaseRP2040.command probe` and `install` plus an
+owner-facing `READ-ME-FIRST-CLOSED-CASE.md`. Opening the command without an
+argument defaults to the read-only probe. `probe`
 is read-only and returns to the original firmware. `install` requires a typed
 `INSTALL`, privately saves the RP2040 top 64 KiB and a receipt before writing,
 then checks the application, protected bootloader and private area by readback.
