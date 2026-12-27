@@ -28,10 +28,33 @@ MAGIC = 0x431FD10B
 LAYOUT = (1, FLASH_SIZE, BOOT_SIZE, 0, APP_OFFSET, STAGE_OFFSET, TOP_OFFSET)
 SOURCE_PAIR = "installed-1798120004-b005"
 TARGET_PAIR = "experimental-installed-hotfix-1798360005-b005"
+SOURCE_VERSION = 1798120004
+TARGET_VERSION = 1798360005
+PACKAGE_DIR = "GCU-R4K-Enhancement-Installed-Hotfix-1798360005"
+CANDIDATE_DIR = "GCU-R4K-Installed-Hotfix-1798360005"
 EXPECTED_UF2 = "d05dbd061eea7fcfa8e5f77dcaeca3f10632780e7209f4f199e691ff3792acf0"
 EXPECTED_BIN = "e8c1887cdd2eda86d86fe25ceb5657ff6fcfddc243b9023aaa9b047bfa34bcb7"
 EXPECTED_INSTALLED_BOOT = "ce38fd7b51d65dbb7cdcc287925514b7924ef41d38e3ff4ab9c460903bf08c48"
 PRIVATE_BEFORE = "Private Before 1798360005"
+
+
+def select_release(name):
+    """Select only a reviewed, hash-pinned closed-case application transition."""
+    if name == "installed-hotfix-1798360005":
+        return
+    if name != "wake-repair-1798360006":
+        raise ValueError("Unknown reviewed application transition")
+    global SOURCE_PAIR, TARGET_PAIR, SOURCE_VERSION, TARGET_VERSION
+    global PACKAGE_DIR, CANDIDATE_DIR, EXPECTED_UF2, EXPECTED_BIN, PRIVATE_BEFORE
+    SOURCE_PAIR = "experimental-installed-hotfix-1798360005-b005"
+    TARGET_PAIR = "wake-repair-1798360006-b005"
+    SOURCE_VERSION = 1798360005
+    TARGET_VERSION = 1798360006
+    PACKAGE_DIR = "GCU-R4K-Enhancement-Wake-Repair-1798360006"
+    CANDIDATE_DIR = "GCU-R4K-Wake-Repair-1798360006"
+    EXPECTED_UF2 = "7a74f7167fe5a240d31a40ed71ff6248326d05764e0149f683b098dd4b7d9c5a"
+    EXPECTED_BIN = "efa91b414f38462d0e13ed3359a640847830919ac91a84c0953a99b6956cdbb8"
+    PRIVATE_BEFORE = "Private Before 1798360006"
 
 
 def digest(data):
@@ -113,13 +136,13 @@ def load_receipt(root):
 
 
 def candidate_image(root):
-    directory = root / "GCU-R4K-Installed-Hotfix-1798360005"
+    directory = root / CANDIDATE_DIR
     info = directory / "candidate.json"
     if directory.is_symlink() or info.is_symlink():
         raise ValueError("Candidate path must not be a symlink")
     meta = json.loads(info.read_text())
     if (meta.get("hardware"), meta.get("rp2040_version"), meta.get("esp32_version")) != \
-            ("GCU-R4K", 1798360005, "0xB005"):
+            ("GCU-R4K", TARGET_VERSION, "0xB005"):
         raise ValueError("Unexpected candidate identity")
     if (meta.get("rp2040_uf2_sha256"), meta.get("rp2040_bin_sha256")) != \
             (EXPECTED_UF2, EXPECTED_BIN):
@@ -245,11 +268,14 @@ def wait_device(backend, topology, timeout=15):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=('probe', 'install', 'resume'))
+    parser.add_argument('--release', default='installed-hotfix-1798360005',
+                        choices=('installed-hotfix-1798360005', 'wake-repair-1798360006'))
     parser.add_argument('--root', required=True, type=Path,
                         help='Owner-local folder containing candidate, recovery kit and installer')
     args = parser.parse_args()
+    select_release(args.release)
     root = args.root.resolve()
-    package = root / 'GCU-R4K-Enhancement-Installed-Hotfix-1798360005'
+    package = root / PACKAGE_DIR
     kit = root / 'GCU-R4K-Recovery'
     if package.is_symlink() or kit.is_symlink() or not package.is_dir() or not kit.is_dir():
         raise ValueError("Missing owner-local installation or recovery package")
@@ -271,7 +297,7 @@ def main():
     else:
         before_version, before_radio, before_blocks = preflight.read_device_snapshot(root, manifest, SOURCE_PAIR)
         before_blocks = tuple(before_blocks)
-        if (before_version, before_radio) != (1798120004, 0xB005):
+        if (before_version, before_radio) != (SOURCE_VERSION, 0xB005):
             raise ValueError("Installed firmware pair changed")
         if args.action == 'install':
             snapshot = load_local('gcu_snapshot_closed', package / 'tools/gcu-config-snapshot.py')
@@ -303,7 +329,7 @@ def main():
             wrote = True
             link.write_app(app)
         elif args.action == 'install':
-            if input('Install RP2040 1798360005 through the closed-case updater? Type INSTALL: ').strip() != 'INSTALL':
+            if input(f'Install RP2040 {TARGET_VERSION} through the closed-case updater? Type INSTALL: ').strip() != 'INSTALL':
                 print('Canceled before flash write.')
             else:
                 if link.read(TOP_OFFSET, FLASH_SIZE - TOP_OFFSET) != top_data:
@@ -340,7 +366,7 @@ def main():
     if not wrote:
         print('Probe finished; original firmware and all nine blocks returned unchanged.')
     else:
-        print('RP2040 1798360005 / ESP32 0xB005 and all nine configuration blocks verified.')
+        print(f'RP2040 {TARGET_VERSION} / ESP32 0xB005 and all nine configuration blocks verified.')
 
 
 if __name__ == '__main__':

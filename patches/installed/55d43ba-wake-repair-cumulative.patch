@@ -1,0 +1,306 @@
+diff --git a/recovery/ram-standby/radio_probe.c b/recovery/ram-standby/radio_probe.c
+index f361426..d7dc066 100644
+--- a/recovery/ram-standby/radio_probe.c
++++ b/recovery/ram-standby/radio_probe.c
+@@ -802,6 +802,7 @@ static void probe_peripheral(probe_t *probe, radio_probe_mode_t mode)
+ 
+ #if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
+ extern void gcu_poweron_wake_rgb_tick(void);
++extern void gcu_poweron_wake_advertising_started(void);
+ #endif
+ 
+ static void probe_ns2_wake(probe_t *probe)
+@@ -836,6 +837,9 @@ static void probe_ns2_wake(probe_t *probe)
+     result->advertising_enable_status = command(probe, HCI_LE_SET_ADVERTISING_ENABLE, &enable, 1);
+     if (result->advertising_enable_status != HCI_STATUS_OK)
+         return;
++#if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
++    gcu_poweron_wake_advertising_started();
++#endif
+ 
+     absolute_time_t deadline = make_timeout_time_ms(GCU_NS2_WAKE_ADVERTISE_MS);
+     absolute_time_t power_check = make_timeout_time_ms(100);
+@@ -951,7 +955,7 @@ uint16_t radio_probe(i2c_inst_t *bus, uint8_t address, bool (*power_source_valid
+     hlink_init(&probe.link, probe.queue, sizeof(probe.queue), session ? session : 1, on_packet, &probe);
+     const uint8_t hello[] = {HLINK_CTRL_HELLO, HLINK_PROTOCOL_VERSION};
+     hlink_send(&probe.link, HLINK_CH_CTRL, hello, sizeof(hello));
+-    absolute_time_t deadline = make_timeout_time_ms(300);
++    absolute_time_t deadline = make_timeout_time_ms(1500);
+     while (!probe.bridge && !time_reached(deadline))
+         exchange(&probe);
+     printf("GCU-HCI bridge=0x%04x exchanges=%u good_frames=%u\n",
+@@ -1016,7 +1020,7 @@ bool radio_probe_ns2_wake(i2c_inst_t *bus, uint8_t address, bool (*power_source_
+     hlink_init(&probe.link, probe.queue, sizeof(probe.queue), session ? session : 1, on_packet, &probe);
+     const uint8_t hello[] = {HLINK_CTRL_HELLO, HLINK_PROTOCOL_VERSION};
+     hlink_send(&probe.link, HLINK_CH_CTRL, hello, sizeof(hello));
+-    absolute_time_t deadline = make_timeout_time_ms(300);
++    absolute_time_t deadline = make_timeout_time_ms(1500);
+     while (!probe.bridge && !time_reached(deadline))
+         exchange(&probe);
+     if (probe.bridge == 0xb005)
+diff --git a/rp2040/gcu_1/ns2_poweron_wake.c b/rp2040/gcu_1/ns2_poweron_wake.c
+index 5de2785..cf1e80f 100644
+--- a/rp2040/gcu_1/ns2_poweron_wake.c
++++ b/rp2040/gcu_1/ns2_poweron_wake.c
+@@ -24,6 +24,7 @@
+ #include "transport/transport_bt.h"
+ #include "utilities/boot.h"
+ #include "utilities/ns2_pairing_store.h"
++#include "utilities/settings.h"
+ #endif
+ 
+ enum { PMIC_ADDR = 0x6a, RADIO_ADDR = 0x76, MIN_WAKE_SOC = 20 };
+@@ -40,6 +41,15 @@ void gcu_poweron_wake_rgb_tick(void)
+         rgb_task(now);
+     }
+ }
++
++// The yellow indication means the controller accepted HCI advertising enable,
++// rather than merely entering the startup hook. Classic reconnection remains white.
++void gcu_poweron_wake_advertising_started(void)
++{
++    rgb_set_pulsing(COLOR_YELLOW);
++    last_rgb_tick_us = time_us_32() - RGB_TASK_INTERVAL;
++    gcu_poweron_wake_rgb_tick();
++}
+ #endif
+ 
+ static int power_source(void)
+@@ -82,14 +92,29 @@ static bool radio_release(void)
+ void cb_hoja_poweron_wake(void)
+ {
+     const boot_info_s *boot = boot_get_info();
+-    battery_status_s power = {0};
+-    battery_get_status(&power);
+-    // An explicit Switch Bluetooth startup is the only path here. USB,
+-    // pairing, Auto, recovery, and all other modes keep their normal boot.
++    // USB, pairing, recovery, and other modes keep their normal boot. A saved
++    // Switch wireless default is also eligible: the boot button sample can
++    // miss A even though the user started in Switch mode.
+     if (!boot || boot->reportformat != CORE_REPORTFORMAT_SWPRO ||
+         boot->transport != GAMEPAD_TRANSPORT_BLUETOOTH ||
+-        !boot->mode_chosen || boot->pairing || boot->flags ||
+-        !power.connected || power.plugged ||
++        boot->pairing || boot->flags)
++        return;
++
++    battery_status_s power = {0};
++    battery_get_status(&power);
++    // A single missed charger status read can leave the initial snapshot
++    // disconnected. Retry briefly only after charger initialization succeeds.
++    // The independent PMIC and voltage checks below still fail closed.
++    if (!power.connected && battery_init_complete())
++    {
++        for (unsigned attempt = 0; attempt < 3 && !power.connected; ++attempt)
++        {
++            sleep_ms(10);
++            watchdog_update();
++            (void)battery_peek_status(&power);
++        }
++    }
++    if (!power.connected || power.plugged ||
+         !transport_bt_host_paired(CORE_REPORTFORMAT_SWPRO))
+         return;
+ 
+@@ -97,7 +122,11 @@ void cb_hoja_poweron_wake(void)
+     transport_mode_mac(own_mac, CORE_REPORTFORMAT_SLIPPI);
+     bool enrolled = ns2_pairing_store_load(own_mac, host_mac, key);
+     memset(key, 0, sizeof(key));
+-    if (!enrolled || !battery_only())
++    // A later Switch 1 USB pairing can replace the Classic host slot. Never
++    // send a stored Switch 2 beacon for a different active Classic host.
++    if (!enrolled || !gamepad_config ||
++        memcmp(host_mac, gamepad_config->host_mac_switch, sizeof(host_mac)) != 0 ||
++        !battery_only())
+         return;
+ 
+ #if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
+diff --git a/tests/gcu-qualification/native-wake/poweron-wake-linked.mjs b/tests/gcu-qualification/native-wake/poweron-wake-linked.mjs
+index db6c258..8f6d9d1 100644
+--- a/tests/gcu-qualification/native-wake/poweron-wake-linked.mjs
++++ b/tests/gcu-qualification/native-wake/poweron-wake-linked.mjs
+@@ -16,7 +16,8 @@ const symbols = Object.fromEntries(execFileSync('arm-none-eabi-nm', [elf], { enc
+   }));
+ const earlyRgb = symbols.gcu_poweron_wake_rgb_tick !== undefined;
+ 
+-function exercise({ mode = 0, transport = 4, bonded = true, nativeBond = true,
++function exercise({ mode = 0, transport = 4, modeChosen = true, bonded = true,
++                    nativeBond = true, hostMatches = true,
+                     battery = true, plugged = false, pmic = 0, millivolts = 4200 } = {}) {
+   const mcu = new RP2040();
+   mcu.loadBootrom(bootromB1);
+@@ -38,7 +39,10 @@ function exercise({ mode = 0, transport = 4, bonded = true, nativeBond = true,
+   // mode_chosen. battery_status_s: connected at 0, plugged at 3.
+   mcu.writeUint8(boot, mode);
+   mcu.writeUint8(boot + 1, transport);
+-  mcu.writeUint8(boot + 5, 1);
++  mcu.writeUint8(boot + 5, Number(modeChosen));
++  const config = 0x20041000;
++  mcu.writeUint32(address('gamepad_config'), config);
++  mcu.writeUint8(config + 24, hostMatches ? 3 : 4);
+   let samples = 0, wakes = 0, finalBusHz = 0, rgbInits = 0, rgbTicks = 0;
+   const stubs = new Map([
+     [address('boot_get_info'), () => boot],
+@@ -89,6 +93,10 @@ function exercise({ mode = 0, transport = 4, bonded = true, nativeBond = true,
+ const noRgb = { rgbInits: 0, rgbTicks: 0 };
+ const yesRgb = { rgbInits: Number(earlyRgb), rgbTicks: Number(earlyRgb) };
+ assert.deepEqual(exercise(), { samples: 1, wakes: 1, finalBusHz: 400000, ...yesRgb });
++assert.deepEqual(exercise({ modeChosen: false }),
++                 { samples: 1, wakes: 1, finalBusHz: 400000, ...yesRgb });
++assert.deepEqual(exercise({ hostMatches: false }),
++                 { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
+ assert.deepEqual(exercise({ bonded: false }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
+ assert.deepEqual(exercise({ nativeBond: false }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
+ assert.deepEqual(exercise({ mode: 2 }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
+diff --git a/tests/gcu-qualification/native-wake/poweron-wake.c b/tests/gcu-qualification/native-wake/poweron-wake.c
+index ff115b5..51d21a1 100644
+--- a/tests/gcu-qualification/native-wake/poweron-wake.c
++++ b/tests/gcu-qualification/native-wake/poweron-wake.c
+@@ -8,25 +8,38 @@
+ 
+ static i2c_inst_t bus;
+ i2c_inst_t *i2c1 = &bus;
++static gamepadConfig_s gamepad;
++gamepadConfig_s *gamepad_config = &gamepad;
+ static boot_info_s boot;
+ static battery_status_s battery;
+ static bool classic_bond, native_bond, pmic_valid, external_power;
++static bool battery_initialized;
++static unsigned peek_calls, peek_succeeds_at;
+ static bool power_lost_after_sample, advertise_ok;
+ static uint16_t mv;
+ static unsigned wake_calls, samples, holds, releases, bus_hz;
+ #if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
+ static unsigned mapper_inits, rgb_inits, rgb_ticks, pulses, clears;
++static int pulse_colors[2];
+ static uint32_t fake_time_us;
+ uint32_t time_us_32(void) { return fake_time_us; }
+ void mapper_init(void) { ++mapper_inits; }
+ void rgb_init(int mode, int brightness) { assert(mode == -1 && brightness == -1); ++rgb_inits; }
+ void rgb_task(uint64_t timestamp) { assert(timestamp == fake_time_us); ++rgb_ticks; }
+-void rgb_set_pulsing(int color) { assert(color == COLOR_WHITE); ++pulses; }
++void rgb_set_pulsing(int color) { assert(pulses < 2); pulse_colors[pulses++] = color; }
+ void rgb_clear_pulsing(void) { ++clears; }
+ #endif
+ 
+ const boot_info_s *boot_get_info(void) { return &boot; }
+ void battery_get_status(battery_status_s *out) { *out = battery; }
++bool battery_init_complete(void) { return battery_initialized; }
++bool battery_peek_status(battery_status_s *out)
++{
++    ++peek_calls;
++    out->connected = peek_calls >= peek_succeeds_at;
++    out->plugged = external_power;
++    return out->connected;
++}
+ bool transport_bt_host_paired(int format) { assert(format == CORE_REPORTFORMAT_SWPRO); return classic_bond; }
+ void transport_mode_mac(uint8_t out[6], int format)
+ { assert(format == CORE_REPORTFORMAT_SLIPPI); const uint8_t mac[6] = {2, 1, 2, 3, 4, 7}; memcpy(out, mac, 6); }
+@@ -40,7 +53,7 @@ int i2c_read_timeout_us(i2c_inst_t *b, uint8_t addr, uint8_t *data, unsigned len
+ void gpio_put(unsigned pin, bool level) { assert(pin == 26 && !level); }
+ void gpio_set_dir(unsigned pin, unsigned direction)
+ { assert(pin == 26); if (direction == GPIO_IN) ++releases; else { assert(direction == GPIO_OUT); ++holds; } }
+-void sleep_ms(unsigned delay) { assert(delay == 100); }
++void sleep_ms(unsigned delay) { assert(delay == 10 || delay == 100); }
+ void watchdog_update(void) {}
+ uint16_t radio_probe(i2c_inst_t *b, uint8_t addr, bool (*valid)(void), int mode)
+ { assert(b == i2c1 && addr == 0x76 && mode == RADIO_PROBE_BATTERY && valid()); ++samples; if (power_lost_after_sample) external_power = true; return mv; }
+@@ -53,6 +66,10 @@ bool radio_probe_ns2_wake(i2c_inst_t *b, uint8_t addr, bool (*valid)(void),
+     gcu_poweron_wake_rgb_tick();
+ #endif
+     ++wake_calls;
++#if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
++    if (advertise_ok)
++        gcu_poweron_wake_advertising_started();
++#endif
+     result->radio_identity_matches = advertise_ok;
+     return advertise_ok;
+ }
+@@ -65,6 +82,11 @@ static void reset_case(void)
+     boot = (boot_info_s){.reportformat = CORE_REPORTFORMAT_SWPRO,
+                          .transport = GAMEPAD_TRANSPORT_BLUETOOTH, .mode_chosen = true};
+     battery = (battery_status_s){.connected = true};
++    gamepad = (gamepadConfig_s){.host_mac_switch = {3, 3, 3, 3, 3, 3}};
++    gamepad_config = &gamepad;
++    battery_initialized = true;
++    peek_calls = 0;
++    peek_succeeds_at = 1;
+     classic_bond = native_bond = pmic_valid = true;
+     advertise_ok = true; power_lost_after_sample = false;
+     external_power = false;
+@@ -80,15 +102,26 @@ int main(void)
+     reset_case(); cb_hoja_poweron_wake();
+     assert(wake_calls == 1 && samples == 1 && holds >= 2 && releases == 2 && bus_hz == 400000);
+ #if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
+-    assert(mapper_inits == 1 && rgb_inits == 1 && rgb_ticks == 2 && pulses == 1 && clears == 1);
++    assert(mapper_inits == 1 && rgb_inits == 1 && rgb_ticks == 3 && pulses == 2 && clears == 1);
++    assert(pulse_colors[0] == COLOR_WHITE && pulse_colors[1] == COLOR_YELLOW);
+ #endif
+-    reset_case(); boot.mode_chosen = false; cb_hoja_poweron_wake(); assert(wake_calls == 0);
++    reset_case(); boot.mode_chosen = false; cb_hoja_poweron_wake(); assert(wake_calls == 1);
+     reset_case(); boot.reportformat = CORE_REPORTFORMAT_SLIPPI; cb_hoja_poweron_wake(); assert(wake_calls == 0);
+     reset_case(); boot.pairing = true; cb_hoja_poweron_wake(); assert(wake_calls == 0);
+     reset_case(); boot.flags = 1; cb_hoja_poweron_wake(); assert(wake_calls == 0);
++    reset_case(); battery.connected = false; cb_hoja_poweron_wake();
++    assert(peek_calls == 1 && wake_calls == 1 && samples == 1);
++    reset_case(); battery.connected = false; battery_initialized = false;
++    cb_hoja_poweron_wake(); assert(peek_calls == 0 && wake_calls == 0);
++    reset_case(); battery.connected = false; peek_succeeds_at = 4;
++    cb_hoja_poweron_wake(); assert(peek_calls == 3 && wake_calls == 0);
++    reset_case(); battery.connected = false; external_power = true;
++    cb_hoja_poweron_wake(); assert(peek_calls == 1 && wake_calls == 0);
+     reset_case(); battery.plugged = true; cb_hoja_poweron_wake(); assert(wake_calls == 0);
+     reset_case(); classic_bond = false; cb_hoja_poweron_wake(); assert(wake_calls == 0);
+     reset_case(); native_bond = false; cb_hoja_poweron_wake(); assert(wake_calls == 0);
++    reset_case(); gamepad.host_mac_switch[0] = 4; cb_hoja_poweron_wake(); assert(wake_calls == 0);
++    reset_case(); gamepad_config = NULL; cb_hoja_poweron_wake(); assert(wake_calls == 0);
+     reset_case(); external_power = true; cb_hoja_poweron_wake(); assert(wake_calls == 0);
+     reset_case(); pmic_valid = false; cb_hoja_poweron_wake(); assert(wake_calls == 0);
+     reset_case(); mv = 3550; cb_hoja_poweron_wake(); assert(wake_calls == 0 && bus_hz == 400000);
+@@ -100,6 +133,9 @@ int main(void)
+     assert(wake_calls == 0 && bus_hz == 400000);
+     reset_case(); advertise_ok = false; cb_hoja_poweron_wake();
+     assert(wake_calls == 1 && bus_hz == 400000);
++#if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
++    assert(pulses == 1 && pulse_colors[0] == COLOR_WHITE && clears == 1);
++#endif
+     puts("PASS power-on wake startup safety gates");
+     return 0;
+ }
+diff --git a/tests/gcu-qualification/native-wake/poweron_wake_host_shim.h b/tests/gcu-qualification/native-wake/poweron_wake_host_shim.h
+index 75df509..782b3a7 100644
+--- a/tests/gcu-qualification/native-wake/poweron_wake_host_shim.h
++++ b/tests/gcu-qualification/native-wake/poweron_wake_host_shim.h
+@@ -21,12 +21,16 @@ typedef struct {
+     unsigned flags;
+ } boot_info_s;
+ typedef struct { bool connected, plugged; } battery_status_s;
++typedef struct { uint8_t host_mac_switch[6]; } gamepadConfig_s;
++extern gamepadConfig_s *gamepad_config;
+ typedef struct {
+     bool power_interrupted, radio_identity_matches;
+ } radio_wake_result_t;
+ 
+ const boot_info_s *boot_get_info(void);
+ void battery_get_status(battery_status_s *);
++bool battery_init_complete(void);
++bool battery_peek_status(battery_status_s *);
+ bool transport_bt_host_paired(int);
+ void transport_mode_mac(uint8_t[6], int);
+ bool ns2_pairing_store_load(const uint8_t[6], uint8_t[6], uint8_t[16]);
+@@ -45,6 +49,7 @@ unsigned esp32_battery_percent(uint16_t);
+ #if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
+ #define RGB_TASK_INTERVAL 11111u
+ #define COLOR_WHITE 1
++#define COLOR_YELLOW 2
+ uint32_t time_us_32(void);
+ void mapper_init(void);
+ void rgb_init(int mode, int brightness);
+@@ -52,6 +57,7 @@ void rgb_task(uint64_t timestamp);
+ void rgb_set_pulsing(int color);
+ void rgb_clear_pulsing(void);
+ void gcu_poweron_wake_rgb_tick(void);
++void gcu_poweron_wake_advertising_started(void);
+ #endif
+ 
+ #endif

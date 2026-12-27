@@ -95,6 +95,26 @@ def link_for(device):
 
 
 class ClosedShellTests(unittest.TestCase):
+    def test_reviewed_repair_transition_is_pinned(self):
+        original = (installer.SOURCE_PAIR, installer.TARGET_PAIR, installer.SOURCE_VERSION,
+                    installer.TARGET_VERSION, installer.EXPECTED_UF2, installer.EXPECTED_BIN,
+                    installer.PACKAGE_DIR, installer.CANDIDATE_DIR, installer.PRIVATE_BEFORE)
+        try:
+            installer.select_release('wake-repair-1798360006')
+            self.assertEqual((installer.SOURCE_VERSION, installer.TARGET_VERSION),
+                             (1798360005, 1798360006))
+            self.assertEqual(installer.SOURCE_PAIR,
+                             'experimental-installed-hotfix-1798360005-b005')
+            self.assertEqual(installer.TARGET_PAIR, 'wake-repair-1798360006-b005')
+            self.assertEqual(len(installer.EXPECTED_UF2), 64)
+            self.assertEqual(len(installer.EXPECTED_BIN), 64)
+            with self.assertRaises(ValueError):
+                installer.select_release('unknown')
+        finally:
+            (installer.SOURCE_PAIR, installer.TARGET_PAIR, installer.SOURCE_VERSION,
+             installer.TARGET_VERSION, installer.EXPECTED_UF2, installer.EXPECTED_BIN,
+             installer.PACKAGE_DIR, installer.CANDIDATE_DIR, installer.PRIVATE_BEFORE) = original
+
     def test_readback_and_protected_regions(self):
         device = FlashDevice()
         link = link_for(device)
