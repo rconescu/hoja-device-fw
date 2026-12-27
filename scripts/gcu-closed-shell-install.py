@@ -1,0 +1,334 @@
+#!/usr/bin/env python3
+"""GCU-R4K RP2040-only update through the existing HOJA USB bootloader.
+
+The default probe enters and exits update mode without changing flash. Install
+requires an explicit local confirmation and writes only the application slot.
+The immutable ROM and the existing HOJA bootloader are never written here.
+"""
+
+import argparse
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import struct
+import sys
+import time
+
+
+FLASH_BASE = 0x10000000
+FLASH_SIZE = 0x100000
+BOOT_SIZE = 0x8000
+APP_OFFSET = 0x8000
+STAGE_OFFSET = 0xEF000
+TOP_OFFSET = 0xF0000
+SECTOR = 4096
+MAGIC = 0x431FD10B
+LAYOUT = (1, FLASH_SIZE, BOOT_SIZE, 0, APP_OFFSET, STAGE_OFFSET, TOP_OFFSET)
+SOURCE_PAIR = "installed-1798120004-b005"
+TARGET_PAIR = "experimental-installed-hotfix-1798360005-b005"
+EXPECTED_UF2 = "d05dbd061eea7fcfa8e5f77dcaeca3f10632780e7209f4f199e691ff3792acf0"
+EXPECTED_BIN = "e8c1887cdd2eda86d86fe25ceb5657ff6fcfddc243b9023aaa9b047bfa34bcb7"
+PRIVATE_BEFORE = "Private Before 1798360005"
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def load_local(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def safe_file(path, expected):
+    if path.is_symlink() or not path.is_file() or digest(path.read_bytes()) != expected:
+        raise ValueError(f"Image integrity failed: {path.name}")
+    return path.read_bytes()
+
+
+def private_file(path, data):
+    if path.exists() or path.is_symlink() or path.parent.is_symlink():
+        raise ValueError("Private installation receipt already exists")
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(descriptor, 'wb') as file:
+            file.write(data)
+            file.flush()
+            os.fsync(file.fileno())
+        if path.read_bytes() != data:
+            raise ValueError("Private installation receipt failed disk readback")
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+
+
+def save_receipt(root, topology, boot, top):
+    directory = root / PRIVATE_BEFORE
+    if directory.is_symlink() or not directory.is_dir() or directory.stat().st_mode & 0o077:
+        raise ValueError("Fresh private configuration directory is absent or accessible to others")
+    if (directory / 'closed-shell-receipt.json').exists() or (directory / 'top.bin').exists():
+        raise ValueError("An installation receipt already exists; review it before retrying")
+    private_file(directory / 'top.bin', top)
+    receipt = {
+        'schema': 1, 'source_pair': SOURCE_PAIR, 'target_pair': TARGET_PAIR,
+        'usb_bus': topology[0], 'usb_ports': list(topology[1]),
+        'bootloader_sha256': digest(boot), 'private_top_sha256': digest(top),
+        'candidate_bin_sha256': EXPECTED_BIN,
+    }
+    private_file(directory / 'closed-shell-receipt.json',
+                 (json.dumps(receipt, indent=2) + '\n').encode())
+    return receipt
+
+
+def load_receipt(root):
+    directory = root / PRIVATE_BEFORE
+    path = directory / 'closed-shell-receipt.json'
+    top = directory / 'top.bin'
+    if directory.is_symlink() or path.is_symlink() or top.is_symlink() or \
+            directory.stat().st_mode & 0o077 or not path.is_file() or not top.is_file():
+        raise ValueError("Verified private installation receipt is missing")
+    receipt = json.loads(path.read_text())
+    if receipt.get('schema') != 1 or receipt.get('source_pair') != SOURCE_PAIR or \
+            receipt.get('target_pair') != TARGET_PAIR or \
+            receipt.get('candidate_bin_sha256') != EXPECTED_BIN or \
+            len(top.read_bytes()) != FLASH_SIZE - TOP_OFFSET or \
+            digest(top.read_bytes()) != receipt.get('private_top_sha256'):
+        raise ValueError("Private installation receipt failed integrity checks")
+    bus, ports = receipt.get('usb_bus'), receipt.get('usb_ports')
+    if type(bus) is not int or type(ports) is not list or not ports or \
+            any(type(port) is not int for port in ports):
+        raise ValueError("Invalid original USB port in installation receipt")
+    return receipt, (bus, tuple(ports))
+
+
+def candidate_image(root):
+    directory = root / "GCU-R4K-Installed-Hotfix-1798360005"
+    info = directory / "candidate.json"
+    if directory.is_symlink() or info.is_symlink():
+        raise ValueError("Candidate path must not be a symlink")
+    meta = json.loads(info.read_text())
+    if (meta.get("hardware"), meta.get("rp2040_version"), meta.get("esp32_version")) != \
+            ("GCU-R4K", 1798360005, "0xB005"):
+        raise ValueError("Unexpected candidate identity")
+    if (meta.get("rp2040_uf2_sha256"), meta.get("rp2040_bin_sha256")) != \
+            (EXPECTED_UF2, EXPECTED_BIN):
+        raise ValueError("Candidate hashes differ from the reviewed build")
+    uf2 = safe_file(directory / "gcu_r4k.uf2", meta["rp2040_uf2_sha256"])
+    binary = safe_file(directory / "gcu_r4k.bin", meta["rp2040_bin_sha256"])
+    if not BOOT_SIZE + SECTOR <= len(binary) < STAGE_OFFSET or len(uf2) % 512:
+        raise ValueError("Candidate image is outside the application flash range")
+    # Reject a mislabeled BIN. Every UF2 payload must match the exact BIN.
+    chunks = {}
+    for index in range(0, len(uf2), 512):
+        block = uf2[index:index + 512]
+        start0, start1, flags, address, length, number, total, family = struct.unpack_from('<8I', block)
+        if ((start0, start1) != (0x0A324655, 0x9E5D5157) or
+                struct.unpack_from('<I', block, 508)[0] != 0x0AB16F30 or
+                not flags & 0x2000 or flags & 0x1 or length != 256 or
+                total != len(uf2) // 512 or number != index // 512 or
+                family != 0xE48BFF56 or address != FLASH_BASE + number * 256 or
+                address - FLASH_BASE >= len(binary)):
+            raise ValueError("Invalid or noncontiguous RP2040 UF2")
+        chunks[number] = block[32:288]
+    if b''.join(chunks[i] for i in range(len(chunks)))[:len(binary)] != binary:
+        raise ValueError("UF2 and BIN contents differ")
+    return binary[APP_OFFSET:]
+
+
+class HojaLink:
+    def __init__(self, device):
+        import usb.util
+        self.device = device
+        interfaces = [interface for interface in device.get_active_configuration()
+                      if interface.bInterfaceClass == 0xFF and interface.bInterfaceNumber == 0
+                      and {ep.bEndpointAddress for ep in interface} == {0x01, 0x81}]
+        if len(interfaces) != 1:
+            raise ValueError("Unexpected HOJA update USB interface")
+        usb.util.claim_interface(device, 0)
+        self.token = 1
+
+    def close(self):
+        import usb.util
+        usb.util.dispose_resources(self.device)
+
+    def out(self, data):
+        if self.device.write(0x01, data, timeout=5000) != len(data):
+            raise ValueError("Short HOJA update write")
+
+    def incoming(self, size):
+        return bytes(self.device.read(0x81, size, timeout=5000))
+
+    def command(self, opcode, address=0, length=0, data=None):
+        transferred = length if opcode == 0x84 else len(data) if data is not None else 0
+        args = (struct.pack('<III', 0, 0x20042000, length) if opcode == 0x02
+                else struct.pack('<II', address, length)).ljust(16, b'\0')
+        packet = struct.pack('<IIBBHI', MAGIC, self.token, opcode,
+                             12 if opcode == 0x02 else 8, 0, transferred) + args
+        self.token += 1
+        self.out(packet)
+        if opcode == 0x84:
+            result = bytearray()
+            while len(result) < length:
+                part = self.incoming(length - len(result))
+                if not part:
+                    raise ValueError("Short HOJA update read")
+                result.extend(part)
+            self.out(b'')  # The bootloader requires a zero-length OUT acknowledgement.
+            return bytes(result)
+        if data is not None:
+            self.out(data)
+        if self.incoming(64):
+            raise ValueError("Unexpected HOJA update acknowledgement data")
+        return b''
+
+    def read(self, offset, length):
+        if offset % SECTOR or length % SECTOR or offset < 0 or offset + length > FLASH_SIZE:
+            raise ValueError("Unaligned HOJA read")
+        return b''.join(self.command(0x84, FLASH_BASE + at, SECTOR)
+                        for at in range(offset, offset + length, SECTOR))
+
+    def write_app(self, app):
+        if not app or len(app) > STAGE_OFFSET - APP_OFFSET:
+            raise ValueError("Application does not fit the protected slot")
+        padded = app + b'\xff' * (-len(app) % SECTOR)
+        if APP_OFFSET + len(padded) > STAGE_OFFSET:
+            raise ValueError("Application crosses the stage header")
+        for off in range(0, len(padded), SECTOR):
+            address = FLASH_BASE + APP_OFFSET + off
+            block = padded[off:off + SECTOR]
+            self.command(0x03, address, SECTOR)
+            self.command(0x05, address, SECTOR, block)
+            if self.command(0x84, address, SECTOR) != block:
+                raise ValueError(f"Application readback failed at 0x{APP_OFFSET + off:05x}")
+        if self.read(APP_OFFSET, len(padded)) != padded:
+            raise ValueError("Complete application readback failed")
+
+    def reboot(self):
+        self.command(0x02, 0, 100)
+
+
+def update_device(backend, topology):
+    import usb.core
+    devices = [d for d in usb.core.find(find_all=True, idVendor=0x2E8A,
+                                        idProduct=0x10C6, backend=backend)
+               if d.product == "GCU 1 Update" and d.manufacturer == "Hand Held Legend"]
+    if len(devices) != 1 or (devices[0].bus, tuple(devices[0].port_numbers or ())) != topology:
+        raise ValueError("Expected one GCU 1 Update on the original Mac USB port")
+    raw = bytes(devices[0].ctrl_transfer(0xC1, 0x49, 0, 0, 28, timeout=1000))
+    if len(raw) != 28 or struct.unpack('<B3xIIIIII', raw) != LAYOUT:
+        raise ValueError("HOJA update flash layout does not match GCU-R4K")
+    return devices[0]
+
+
+def wait_device(backend, topology, timeout=15):
+    import usb.core
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        try:
+            return update_device(backend, topology)
+        except (ValueError, usb.core.USBError):
+            time.sleep(0.2)
+    raise ValueError("GCU 1 Update did not appear on the same USB port")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('action', choices=('probe', 'install', 'resume'))
+    parser.add_argument('--root', required=True, type=Path,
+                        help='Owner-local folder containing candidate, recovery kit and installer')
+    args = parser.parse_args()
+    root = args.root.resolve()
+    package = root / 'GCU-R4K-Enhancement-Installed-Hotfix-1798360005'
+    kit = root / 'GCU-R4K-Recovery'
+    if package.is_symlink() or kit.is_symlink() or not package.is_dir() or not kit.is_dir():
+        raise ValueError("Missing owner-local installation or recovery package")
+    preflight = load_local('gcu_preflight_closed', package / 'tools/gcu-release-preflight.py')
+    manifest = json.loads((package / 'compatibility.json').read_text())
+    preflight.verify_manifest(root, manifest)
+    app = candidate_image(root)
+    sys.path.insert(0, str(kit / 'tools'))
+    from calibration import COMMAND, StockUSB
+    from ch340.protocol_ch340 import usb_backend
+    if args.action == 'resume':
+        receipt, topology = load_receipt(root)
+        snapshot = load_local('gcu_snapshot_closed', package / 'tools/gcu-config-snapshot.py')
+        snapshot.verify_private_snapshot(root / PRIVATE_BEFORE, preflight.CONFIG_SIZES)
+        before_blocks = tuple((root / PRIVATE_BEFORE / f'block-{i}.bin').read_bytes()
+                              for i in range(9))
+        if input('Resume the same RP2040 application install from HOJA update mode? Type RESUME: ').strip() != 'RESUME':
+            raise ValueError('Canceled before any resumed flash write')
+    else:
+        before_version, before_radio, before_blocks = preflight.read_device_snapshot(root, manifest, SOURCE_PAIR)
+        if (before_version, before_radio) != (1798120004, 0xB005):
+            raise ValueError("Installed firmware pair changed")
+        if args.action == 'install':
+            snapshot = load_local('gcu_snapshot_closed', package / 'tools/gcu-config-snapshot.py')
+            snapshot.verify_private_snapshot(root / PRIVATE_BEFORE, preflight.CONFIG_SIZES)
+            saved = tuple((root / PRIVATE_BEFORE / f'block-{i}.bin').read_bytes()
+                          for i in range(9))
+            if saved != before_blocks:
+                raise ValueError('Private configuration backup differs from the attached controller')
+        with StockUSB(('GCU 1',)) as pad:
+            topology = pad.device.bus, tuple(pad.device.port_numbers or ())
+            if not topology[1]:
+                raise ValueError("Use the original direct Mac USB port")
+            print('Normal GCU verified; switching to its existing HOJA USB updater.', flush=True)
+            pad.write(bytes((COMMAND, 0, 1)))
+    device = wait_device(usb_backend(), topology)
+    link = HojaLink(device)
+    wrote = False
+    try:
+        original_boot_data = link.read(0, BOOT_SIZE)
+        original_boot = digest(original_boot_data)
+        top_data = link.read(TOP_OFFSET, FLASH_SIZE - TOP_OFFSET)
+        original_top = digest(top_data)
+        print('HOJA updater layout, bootloader, and private settings area read without writing.', flush=True)
+        if args.action == 'resume':
+            if original_boot != receipt['bootloader_sha256'] or \
+                    original_top != receipt['private_top_sha256']:
+                raise ValueError('Protected flash differs from the original installation receipt')
+            wrote = True
+            link.write_app(app)
+        elif args.action == 'install':
+            if input('Install RP2040 1798360005 through the closed-case updater? Type INSTALL: ').strip() != 'INSTALL':
+                print('Canceled before flash write.')
+            else:
+                if link.read(TOP_OFFSET, FLASH_SIZE - TOP_OFFSET) != top_data:
+                    raise ValueError('Private settings changed during the updater preflight')
+                save_receipt(root, topology, original_boot_data, top_data)
+                wrote = True
+                link.write_app(app)
+        if wrote:
+            if digest(link.read(0, BOOT_SIZE)) != original_boot or \
+                    digest(link.read(TOP_OFFSET, FLASH_SIZE - TOP_OFFSET)) != original_top:
+                raise ValueError("Protected bootloader or private settings changed")
+            print('Application readback matched. Bootloader and private settings unchanged.', flush=True)
+        link.reboot()
+    except BaseException:
+        if wrote:
+            print('Stopped in HOJA update mode. Do not disconnect during an active transfer; '
+                  'the sealed-case updater can be used to resume the application write.', file=sys.stderr)
+        raise
+    finally:
+        link.close()
+    time.sleep(1)
+    after_version, after_radio, after_blocks = preflight.read_device_snapshot(
+        root, manifest, TARGET_PAIR if wrote else SOURCE_PAIR)
+    if after_radio != 0xB005 or after_blocks != before_blocks:
+        raise ValueError("Post-install radio version or configuration changed")
+    if not wrote:
+        print('Probe finished; original firmware and all nine blocks returned unchanged.')
+    else:
+        print('RP2040 1798360005 / ESP32 0xB005 and all nine configuration blocks verified.')
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        sys.exit(f'Closed-case update stopped: {error}')

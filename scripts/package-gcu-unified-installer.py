@@ -68,6 +68,21 @@ shasum -a 256 -c SHA256SUMS
 (cd "$root/GCU-R4K-Recovery" && shasum -a 256 -c SHA256SUMS >/dev/null)
 exec "$python" -E -s -B "$here/tools/gcu-owner-update.py" --package "$here"
 """
+CLOSED_CASE_LAUNCHER = """#!/bin/zsh
+set -euo pipefail
+here=${0:A:h}
+root=${here:h}
+kit="$root/GCU-R4K-Recovery"
+python="$kit/runtime/bin/python3.13"
+if [[ ! -x "$python" ]]; then
+  print -u2 'Bundled recovery Python is missing.'
+  exit 1
+fi
+cd "$here"
+shasum -a 256 -c SHA256SUMS >/dev/null
+(cd "$kit" && shasum -a 256 -c SHA256SUMS >/dev/null)
+exec "$python" -E -s -B "$here/tools/gcu-closed-shell-install.py" "$@" --root "$root"
+"""
 TURBO_LAUNCHER = """#!/bin/zsh
 set -euo pipefail
 here=${0:A:h}
@@ -209,9 +224,11 @@ def main():
                         help="Existing owner-local package directory to update")
     args = parser.parse_args()
     output = args.output.resolve()
+    is_hotfix = output.name == "GCU-R4K-Enhancement-Installed-Hotfix-1798360005"
+    source_names = SOURCES + (("gcu-closed-shell-install.py",) if is_hotfix else ())
     if output.parent != LOCAL.resolve() or not output.is_dir() or output.is_symlink():
         raise ValueError("Output must be an existing direct child of GCU-R4K-Local")
-    source_paths = ["scripts/" + name for name in SOURCES]
+    source_paths = ["scripts/" + name for name in source_names]
     source_paths.append("scripts/package-gcu-unified-installer.py")
     source_paths.append("docs/enhancement/private-top-restoration.md")
     source_paths.append("docs/enhancement/recovery-plan.md")
@@ -230,7 +247,7 @@ def main():
     preflight.verify_manifest(LOCAL, manifest)
     tools = output / "tools"
     tools.mkdir(exist_ok=True)
-    for name in SOURCES:
+    for name in source_names:
         shutil.copyfile(ROOT / "scripts" / name, tools / name)
     launcher = output / "Installer.command"
     launcher.write_text(LAUNCHER)
@@ -238,6 +255,10 @@ def main():
     guided_launcher = output / "GuidedUpdate.command"
     guided_launcher.write_text(GUIDED_UPDATE_LAUNCHER)
     guided_launcher.chmod(0o755)
+    if is_hotfix:
+        closed_launcher = output / "ClosedCaseRP2040.command"
+        closed_launcher.write_text(CLOSED_CASE_LAUNCHER)
+        closed_launcher.chmod(0o755)
     turbo_launcher = output / "TurboSettings.command"
     turbo_launcher.write_text(TURBO_LAUNCHER)
     turbo_launcher.chmod(0o755)
@@ -264,10 +285,24 @@ def main():
                     output / "PRIVATE-TOP-RESTORE.md")
     shutil.copyfile(ROOT / "docs/enhancement/recovery-plan.md",
                     output / "RECOVERY-PLAN.md")
-    (output / "SOURCE-REVISIONS.json").write_text(json.dumps({
-        "schema": 1, "device_commit": source_revision, "library_commit": library_revision,
-        "recovery_manifest_sha256": manifest["recovery"]["manifest_sha256"],
-    }, indent=2) + "\n")
+    source_record = {"schema": 1, "device_commit": source_revision,
+                     "library_commit": library_revision,
+                     "recovery_manifest_sha256": manifest["recovery"]["manifest_sha256"]}
+    if is_hotfix:
+        candidate = LOCAL / "GCU-R4K-Installed-Hotfix-1798360005" / "candidate.json"
+        meta = json.loads(candidate.read_text())
+        patch = ROOT / meta["patch_file"]
+        if meta["rp2040_version"] != 1798360005 or \
+                hashlib.sha256(patch.read_bytes()).hexdigest() != meta["patch_sha256"]:
+            raise ValueError("Installed-source candidate provenance changed")
+        source_record = {"schema": 1,
+                         "candidate_device_base": meta["installed_device_base"],
+                         "candidate_library_base": meta["installed_library_base"],
+                         "candidate_patch": meta["patch_file"],
+                         "candidate_patch_sha256": meta["patch_sha256"],
+                         "installer_tool_commit": source_revision,
+                         "recovery_manifest_sha256": manifest["recovery"]["manifest_sha256"]}
+    (output / "SOURCE-REVISIONS.json").write_text(json.dumps(source_record, indent=2) + "\n")
     paths = ["compatibility.json", "Installer.command", "GuidedUpdate.command",
              "TurboSettings.command", "RGBSettings.command",
              "SequenceSettings.command", "PrivateTopBackup.command", "PrivateTopRestorePlan.command",
@@ -275,7 +310,9 @@ def main():
              "PrivateTopRestoreExperimental.command", "PRIVATE-TOP-RESTORE.md",
              "RECOVERY-PLAN.md",
              "SOURCE-REVISIONS.json"] + \
-            ["tools/" + name for name in SOURCES] + ["rom/" + name for name in PICOTOOL_FILES]
+            ["tools/" + name for name in source_names] + ["rom/" + name for name in PICOTOOL_FILES]
+    if is_hotfix:
+        paths.append("ClosedCaseRP2040.command")
     checksums = []
     for relative in paths:
         path = output / relative

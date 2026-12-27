@@ -1,0 +1,152 @@
+"""Exercise the production closed-case update commands with modeled flash faults."""
+
+import importlib.util
+from pathlib import Path
+import struct
+import tempfile
+import unittest
+
+
+path = Path(__file__).resolve().parents[2] / "scripts/gcu-closed-shell-install.py"
+spec = importlib.util.spec_from_file_location("gcu_closed_shell", path)
+installer = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(installer)
+
+
+class FlashDevice:
+    def __init__(self, fail_after=None):
+        self.flash = bytearray(b'\xff' * installer.FLASH_SIZE)
+        self.flash[:installer.BOOT_SIZE] = b'B' * installer.BOOT_SIZE
+        self.flash[installer.TOP_OFFSET:] = b'P' * (installer.FLASH_SIZE - installer.TOP_OFFSET)
+        self.flash[installer.APP_OFFSET:installer.APP_OFFSET + installer.SECTOR] = b'A' * installer.SECTOR
+        self.first = bytearray(self.flash[installer.APP_OFFSET:installer.APP_OFFSET + installer.SECTOR])
+        self.pending = None
+        self.inbox = bytearray()
+        self.ack = False
+        self.written = []
+        self.fail_after = fail_after
+        self.rebooted = False
+
+    def write(self, endpoint, data, timeout):
+        assert endpoint == 0x01 and timeout == 5000
+        data = bytes(data)
+        if self.pending:
+            address, length = self.pending
+            assert len(data) == length
+            offset = address - installer.FLASH_BASE
+            if offset == installer.APP_OFFSET:
+                self.first[:] = data
+            else:
+                self.flash[offset:offset + length] = data
+            self.written.append(offset)
+            self.pending = None
+            self.ack = True
+            return len(data)
+        if not data:
+            return 0
+        assert len(data) == 32
+        magic, _, opcode, _, _, transfer = struct.unpack_from('<IIBBHI', data)
+        assert magic == installer.MAGIC
+        address, length = struct.unpack_from('<II', data, 16)
+        offset = address - installer.FLASH_BASE
+        if opcode == 0x84:
+            if offset == installer.APP_OFFSET:
+                self.inbox = self.first[:length]
+            else:
+                self.inbox = self.flash[offset:offset + length]
+            assert transfer == length
+        elif opcode == 0x03:
+            assert installer.APP_OFFSET <= offset < installer.STAGE_OFFSET
+            if self.fail_after is not None and len(self.written) >= self.fail_after:
+                raise OSError('injected power loss')
+            self.flash[offset:offset + length] = b'\xff' * length
+            if offset == installer.APP_OFFSET:
+                self.first = bytearray(b'\xff' * length)
+            self.ack = True
+        elif opcode == 0x05:
+            assert installer.APP_OFFSET <= offset < installer.STAGE_OFFSET
+            assert transfer == length
+            self.pending = (address, length)
+        elif opcode == 0x02:
+            self.flash[installer.APP_OFFSET:installer.APP_OFFSET + installer.SECTOR] = self.first
+            self.rebooted = True
+            self.ack = True
+        else:
+            raise AssertionError(f'unexpected command {opcode}')
+        return len(data)
+
+    def read(self, endpoint, size, timeout):
+        assert endpoint == 0x81 and timeout == 5000
+        if self.inbox:
+            result = self.inbox[:min(size, 64)]
+            del self.inbox[:len(result)]
+            return result
+        if self.ack:
+            self.ack = False
+            return b''
+        raise AssertionError('unexpected read')
+
+
+def link_for(device):
+    link = installer.HojaLink.__new__(installer.HojaLink)
+    link.device = device
+    link.token = 1
+    return link
+
+
+class ClosedShellTests(unittest.TestCase):
+    def test_readback_and_protected_regions(self):
+        device = FlashDevice()
+        link = link_for(device)
+        app = bytes(range(256)) * 33
+        boot = installer.digest(link.read(0, installer.BOOT_SIZE))
+        top = installer.digest(link.read(installer.TOP_OFFSET,
+                                         installer.FLASH_SIZE - installer.TOP_OFFSET))
+        link.write_app(app)
+        self.assertTrue(all(installer.APP_OFFSET <= at < installer.STAGE_OFFSET
+                            for at in device.written))
+        self.assertEqual(installer.digest(link.read(0, installer.BOOT_SIZE)), boot)
+        self.assertEqual(installer.digest(link.read(installer.TOP_OFFSET,
+                                                    installer.FLASH_SIZE - installer.TOP_OFFSET)), top)
+        self.assertEqual(device.flash[installer.APP_OFFSET], 0xff)
+        link.reboot()
+        self.assertTrue(device.rebooted)
+        self.assertEqual(device.flash[installer.APP_OFFSET:installer.APP_OFFSET + len(app)], app)
+
+    def test_interrupted_write_leaves_bootloader_and_private_area(self):
+        device = FlashDevice(fail_after=2)
+        link = link_for(device)
+        with self.assertRaisesRegex(OSError, 'injected power loss'):
+            link.write_app(b'W' * (installer.SECTOR * 4))
+        self.assertEqual(device.flash[:installer.BOOT_SIZE], b'B' * installer.BOOT_SIZE)
+        self.assertEqual(device.flash[installer.TOP_OFFSET:],
+                         b'P' * (installer.FLASH_SIZE - installer.TOP_OFFSET))
+        self.assertEqual(device.flash[installer.APP_OFFSET], 0xff)
+        self.assertFalse(device.rebooted)
+
+    def test_rejects_image_past_stage_header(self):
+        device = FlashDevice()
+        with self.assertRaises(ValueError):
+            link_for(device).write_app(b'X' * (installer.STAGE_OFFSET - installer.APP_OFFSET + 1))
+        self.assertEqual(device.written, [])
+
+    def test_private_resume_receipt_detects_tampering(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            directory = root / installer.PRIVATE_BEFORE
+            directory.mkdir(mode=0o700)
+            boot = b'B' * installer.BOOT_SIZE
+            top = b'P' * (installer.FLASH_SIZE - installer.TOP_OFFSET)
+            expected = installer.save_receipt(root, (0, (1, 1)), boot, top)
+            actual, topology = installer.load_receipt(root)
+            self.assertEqual((actual, topology), (expected, (0, (1, 1))))
+            self.assertEqual((directory / 'top.bin').stat().st_mode & 0o777, 0o600)
+            with self.assertRaises(ValueError):
+                installer.save_receipt(root, (0, (1, 1)), boot, top)
+            (directory / 'top.bin').write_bytes(top[:-1] + b'Q')
+            with self.assertRaisesRegex(ValueError, 'integrity'):
+                installer.load_receipt(root)
+
+
+if __name__ == '__main__':
+    unittest.main()

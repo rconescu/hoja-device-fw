@@ -54,6 +54,13 @@ class PackagerTests(unittest.TestCase):
         self.assertNotIn("--execute", PACKAGER.GUIDED_UPDATE_LAUNCHER)
         self.assertIn("gcu-owner-update.py", PACKAGER.SOURCES)
 
+    def test_closed_case_launcher_requires_checked_packages_and_explicit_action(self):
+        launcher = PACKAGER.CLOSED_CASE_LAUNCHER
+        self.assertIn('shasum -a 256 -c SHA256SUMS >/dev/null', launcher)
+        self.assertIn('gcu-closed-shell-install.py', launcher)
+        self.assertIn('"$@" --root "$root"', launcher)
+        self.assertNotIn(' install ', launcher)
+
     def test_recovery_plan_launcher_has_no_execute_path(self):
         self.assertIn("gcu-release-plan.py", PACKAGER.RECOVERY_PLAN_LAUNCHER)
         self.assertIn("shasum -a 256 -c SHA256SUMS", PACKAGER.RECOVERY_PLAN_LAUNCHER)
