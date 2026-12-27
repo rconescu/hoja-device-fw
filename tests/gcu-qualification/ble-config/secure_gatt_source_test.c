@@ -15,6 +15,7 @@ static unsigned policy_sets;
 static unsigned advertisements;
 static unsigned advertising_stops;
 static unsigned disconnections;
+static unsigned passkey_replies;
 static uint16_t last_disconnected;
 static floss_err_t disconnect_result = FLOSS_OK;
 static uint16_t tracked_extra = 0xFFFFu;
@@ -118,6 +119,7 @@ floss_err_t floss_le_disconnect(uint16_t handle, uint8_t reason)
 floss_err_t floss_smp_passkey_reply(uint16_t handle, uint32_t passkey)
 {
     (void)handle; (void)passkey;
+    ++passkey_replies;
     return FLOSS_OK;
 }
 
@@ -446,8 +448,13 @@ int main(void)
     assert(_secure_rx_write(1, 0, NULL, 0, ping, sizeof ping, 0) ==
            FLOSS_ATT_ERR_WRITE_NOT_PERMITTED);
     assert(_secure_close);
-    _secure_task(retry_time + 2u + BLE_SECURE_HOLD_US, &no_buttons);
+    gcu_passkey_input_start(&_secure_passkey, 1, retry_time, 0);
+    mapper_input_s cancel_input = {0};
+    cancel_input.presses[INPUT_CODE_HOME] = 1;
+    unsigned before_passkey = passkey_replies;
+    _secure_task(retry_time + 2u + BLE_SECURE_HOLD_US, &cancel_input);
     assert(!_secure_mode && !_secure_smp_saved);
+    assert(!_secure_passkey.active && passkey_replies == before_passkey);
     assert(_secure_policy_equal(&policy, &external_policy));
     return 0;
 }

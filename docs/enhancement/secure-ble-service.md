@@ -94,7 +94,8 @@ one it installed before admitting any nonce read, command write or reply
 read. A changed policy closes the mode. Exit restores the prior snapshot only
 if the secure mode still owns the effective policy, so it does not overwrite
 a newer SInput setting. The production callback harness injects that policy
-change and checks both request refusal and non-overwrite under ASan/UBSan.
+change and checks request refusal, immediate closure without another passkey
+reply, and non-overwrite under ASan/UBSan.
 This is a source-level ownership check, not an atomic compare-and-swap across
 tasks; concurrent real-radio ordering still needs hardware qualification.
 
@@ -118,7 +119,11 @@ The policy-ownership follow-up target build passed with GCU 1 UF2 SHA-256
 `394a6a5e869d935ba2406049a8d9b48989f81305413171ad04be8eefcd485035`
 and BIN SHA-256
 `467d88fe61fc6dbca03f150842977d1f5caee614a38a7a86658b93d6afb4219d`.
-The latest build supersedes the earlier hashes for source comparison. None
+After immediate policy-loss closure, the opt-in GCU 1 target build passed with
+UF2 SHA-256 `d8b1a220a6215fac8ecdb0a2de597d8022d002c23738eba4b65c0b22478974d0`
+and BIN SHA-256
+`cff39ab6ac3564da4992dd4426b8efd6076e53466f713a999708331c66ed2ddd`.
+The final build supersedes the earlier hashes for source comparison. None
 has been staged as an installer image or physically validated.
 The preceding default-off target build passed at GCU 1 BIN SHA-256
 `afeccdfbe2d364c9bbdb6535264065dd7d454b3189303e6b0cf0330f35acdf42`.
