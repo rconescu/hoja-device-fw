@@ -270,5 +270,57 @@ int main(void)
     bonded.type = FLOSS_SMP_EVT_PAIRING_STARTED;
     _secure_smp_event(&bonded, NULL);
     assert(!_secure_bond_confirmed && !_secure_channel.session.active);
+
+    // Deterministic malformed-frame campaign through the production GATT
+    // callback. Only exact in-sequence PINGs may advance the session, and no
+    // secure frame may enter the manufacturer's WebUSB receive queue.
+    _secure_mode = true;
+    _secure_close = false;
+    _secure_conn = 1;
+    _secure_bond_confirmed = true;
+    _secure_link_epoch = 11;
+    _ble_cfg_allowed = false;
+    _ble_cfg_game = false;
+    security_level = 4;
+    _ble_cfg_rx_head = _ble_cfg_rx_tail = 0;
+    gcu_secure_channel_close(&_secure_channel);
+    assert(gcu_secure_channel_open(&_secure_channel, 1, 11, 0x0807060504030201ULL,
+                                   now_us, false, false));
+    gcu_secure_channel_security(&_secure_channel, 1, 11, 4);
+    uint32_t random = 0x8d3f12c7u;
+    uint8_t frame[80];
+    for (unsigned iteration = 0; iteration < 50000; ++iteration)
+    {
+        uint32_t before_sequence = _secure_channel.next_sequence;
+        uint16_t size = (uint16_t)(random % (sizeof frame + 1u));
+        for (unsigned j = 0; j < sizeof frame; ++j)
+        {
+            random ^= random << 13;
+            random ^= random >> 17;
+            random ^= random << 5;
+            frame[j] = (uint8_t)random;
+        }
+        if (iteration % 1000u == 0)
+        {
+            size = 14;
+            frame[0] = 1;
+            frame[1] = GCU_SECURE_OP_PING;
+            memcpy(&frame[2], nonce, sizeof nonce);
+            for (unsigned j = 0; j < 4; ++j)
+                frame[10 + j] = (uint8_t)(before_sequence >> (8u * j));
+        }
+        uint8_t status = _secure_rx_write(1, 0, NULL, 0, frame, size, 0);
+        if (iteration % 1000u == 0)
+        {
+            assert(status == 0);
+            assert(_secure_channel.next_sequence == before_sequence + 1u);
+        }
+        else
+        {
+            assert(status != 0);
+            assert(_secure_channel.next_sequence == before_sequence);
+        }
+        assert(_ble_cfg_rx_head == _ble_cfg_rx_tail);
+    }
     return 0;
 }

@@ -58,6 +58,10 @@ pinned FLOSS simulator separately verifies unauthenticated ATT
 rejection before the handler. An opt-in RP2040 target build with patches 1–3
 passes. These tests do not emulate actual Apple pairing, radio concurrency,
 LED feedback or the ESP32's live HCI random result.
+The callback test now also runs 50,000 deterministic mutated frames under
+ASan/UBSan. Only the inserted exact, in-sequence PINGs advance the session;
+none of the secure traffic enters the manufacturer WebUSB queue. This is
+parser fault coverage, not a substitute for live Bluetooth security testing.
 
 The final opt-in target build passes with the asynchronous-disconnect guard.
 Its GCU 1 BIN SHA-256 is
