@@ -15,6 +15,8 @@ static unsigned policy_sets;
 static unsigned advertisements;
 static unsigned advertising_stops;
 static unsigned disconnections;
+static uint16_t last_disconnected;
+static floss_err_t disconnect_result = FLOSS_OK;
 static userConfig_s test_user;
 userConfig_s *user_config = &test_user;
 
@@ -107,9 +109,10 @@ floss_err_t floss_le_adv_start(void) { ++advertisements; return FLOSS_OK; }
 floss_err_t floss_le_adv_stop(void) { ++advertising_stops; return FLOSS_OK; }
 floss_err_t floss_le_disconnect(uint16_t handle, uint8_t reason)
 {
-    (void)handle; (void)reason;
+    (void)reason;
+    last_disconnected = handle;
     ++disconnections;
-    return FLOSS_OK;
+    return disconnect_result;
 }
 floss_err_t floss_smp_passkey_reply(uint16_t handle, uint32_t passkey)
 {
@@ -371,5 +374,21 @@ int main(void)
     assert(!_secure_reply_pending && !_secure_bond_confirmed);
     _secure_exit(false);
     assert(!_secure_reply_pending);
+
+    // A second central can connect before the first is fully torn down.
+    // Reject that link without replacing the authenticated session handle.
+    _secure_mode = true;
+    _secure_conn = 1;
+    _ble_cfg_conn = 1;
+    unsigned before_disconnections = disconnections;
+    floss_le_evt_t extra_link = {.type = FLOSS_LE_EVT_CONNECTED, .handle = 2};
+    _ble_cfg_le_event(&extra_link, NULL);
+    assert(disconnections == before_disconnections + 1u);
+    assert(last_disconnected == 2 && _secure_conn == 1 && _ble_cfg_conn == 1);
+    assert(!_secure_close);
+    disconnect_result = FLOSS_ERR_BUSY;
+    extra_link.handle = 3;
+    _ble_cfg_le_event(&extra_link, NULL);
+    assert(last_disconnected == 3 && _secure_close);
     return 0;
 }

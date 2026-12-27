@@ -75,6 +75,16 @@ ASan/UBSan. Only the inserted exact, in-sequence PINGs advance the session;
 none of the secure traffic enters the manufacturer WebUSB queue. This is
 parser fault coverage, not a substitute for live Bluetooth security testing.
 
+A second LE central arriving while a secure client is connected is now
+explicitly disconnected rather than silently left outside the tracked session.
+The production callback sanitizer harness checks the rejection and that the
+first handle is not replaced. If the HCI disconnect command itself is refused,
+the secure mode closes; a live radio test is still needed to characterize that
+failure path and confirm the extra link clears. The Apple probe now ignores
+stale callbacks from a canceled or previous peripheral instead of failing the
+active attempt. Mac and unsigned iPhone release builds pass this change; live
+CoreBluetooth callback ordering is not emulated by those builds.
+
 The current opt-in target build passes with the single-slot PING readback.
 Its GCU 1 BIN SHA-256 is
 `c4921a71363113537547f1ad03983cf09096f820c5f337b9e76456fe0da7b7b4`.
@@ -86,6 +96,13 @@ byte-identical opt-in GCU 1 UF2s, SHA-256
 `017cd7a0d2d0818d87a6e523c5d18c65f8138a9a59ce6a5d1f1e0ee5fbb8754e`.
 Their BIN checksums both matched the value above. Build products remain in
 ignored local qualification directories; they are not an approved release.
+After the second-central rejection change, an incremental opt-in target build
+at the same source-date epoch passed with GCU 1 UF2 SHA-256
+`5aa2109fdd83607945d09544962f0670aca006127392104fd64f640b69b5329b`
+and BIN SHA-256
+`c8e9a25738c07958a7d74eb7a084e19d835d14a4d6daf7b83b91f00ab3e898d4`.
+This later build supersedes the earlier hash for source comparison. It has not
+been staged as an installer image or physically validated.
 The preceding default-off target build passed at GCU 1 BIN SHA-256
 `afeccdfbe2d364c9bbdb6535264065dd7d454b3189303e6b0cf0330f35acdf42`.
 These are local qualification artifacts, not release or installation images.

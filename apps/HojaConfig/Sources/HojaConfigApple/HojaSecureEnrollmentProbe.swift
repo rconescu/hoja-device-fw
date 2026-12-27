@@ -100,12 +100,13 @@ extension HojaSecureEnrollmentProbe: CBCentralManagerDelegate {
     }
 
     public func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
-        guard self.peripheral === peripheral else { return }
+        guard self.peripheral === peripheral, state == .connecting else { return }
         peripheral.discoverServices([service])
     }
 
     public func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral,
                                error: Error?) {
+        guard self.peripheral === peripheral, state == .connecting else { return }
         fail("Secure BLE connection failed: \(error?.localizedDescription ?? "unknown error")")
     }
 
@@ -121,7 +122,8 @@ extension HojaSecureEnrollmentProbe: CBCentralManagerDelegate {
 
 extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
     public func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
-        guard self.peripheral === peripheral, error == nil,
+        guard self.peripheral === peripheral, state == .connecting else { return }
+        guard error == nil,
               let found = peripheral.services?.first(where: { $0.uuid == service }) else {
             fail("Secure BLE service not found"); return
         }
@@ -130,7 +132,9 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
 
     public func peripheral(_ peripheral: CBPeripheral,
                            didDiscoverCharacteristicsFor service: CBService, error: Error?) {
-        guard self.peripheral === peripheral, error == nil,
+        guard self.peripheral === peripheral, state == .connecting,
+              service.uuid == self.service else { return }
+        guard error == nil,
               let n = service.characteristics?.first(where: { $0.uuid == nonce }),
               let c = service.characteristics?.first(where: { $0.uuid == command }),
               let r = service.characteristics?.first(where: { $0.uuid == result }),
@@ -145,9 +149,9 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
 
     public func peripheral(_ peripheral: CBPeripheral,
                            didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
-        if characteristic.uuid == result {
-            guard self.peripheral === peripheral, state == .readingResult,
-                  error == nil, let value = characteristic.value,
+        guard self.peripheral === peripheral else { return }
+        if state == .readingResult && characteristic.uuid == result {
+            guard error == nil, let value = characteristic.value,
                   let expectedPing else {
                 fail("Authenticated PING readback failed"); return
             }
@@ -163,9 +167,8 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
             } catch { fail("Authenticated PING readback did not match") }
             return
         }
-        guard self.peripheral === peripheral, state == .readingNonce,
-              characteristic.uuid == nonce,
-              error == nil, let value = characteristic.value else {
+        guard state == .readingNonce, characteristic.uuid == nonce else { return }
+        guard error == nil, let value = characteristic.value else {
             fail("Authenticated nonce read failed: \(error?.localizedDescription ?? "unknown error")")
             return
         }
