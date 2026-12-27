@@ -264,6 +264,7 @@ def main():
             raise ValueError('Canceled before any resumed flash write')
     else:
         before_version, before_radio, before_blocks = preflight.read_device_snapshot(root, manifest, SOURCE_PAIR)
+        before_blocks = tuple(before_blocks)
         if (before_version, before_radio) != (1798120004, 0xB005):
             raise ValueError("Installed firmware pair changed")
         if args.action == 'install':
@@ -319,7 +320,7 @@ def main():
     time.sleep(1)
     after_version, after_radio, after_blocks = preflight.read_device_snapshot(
         root, manifest, TARGET_PAIR if wrote else SOURCE_PAIR)
-    if after_radio != 0xB005 or after_blocks != before_blocks:
+    if after_radio != 0xB005 or tuple(after_blocks) != before_blocks:
         raise ValueError("Post-install radio version or configuration changed")
     if not wrote:
         print('Probe finished; original firmware and all nine blocks returned unchanged.')
