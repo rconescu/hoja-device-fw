@@ -145,6 +145,8 @@ int main(void)
                             sizeof preactivation_ping, 0) == FLOSS_ATT_ERR_WRITE_NOT_PERMITTED);
     _secure_mode = true;
     _secure_conn = 1;
+    _secure_active_smp = policy;
+    _secure_smp_saved = true;
     _secure_link_epoch = 3;
     _secure_nonce.ready = true;
     const uint8_t nonce[8] = {1, 2, 3, 4, 5, 6, 7, 8};
@@ -300,6 +302,8 @@ int main(void)
     _secure_mode = true;
     _secure_close = false;
     _secure_conn = 1;
+    _secure_active_smp = policy;
+    _secure_smp_saved = true;
     _secure_bond_confirmed = true;
     _secure_link_epoch = 11;
     _ble_cfg_allowed = false;
@@ -381,6 +385,8 @@ int main(void)
     _secure_mode = true;
     _secure_conn = 1;
     _ble_cfg_conn = 1;
+    _secure_active_smp = policy;
+    _secure_smp_saved = true;
     unsigned before_disconnections = disconnections;
     floss_le_evt_t extra_link = {.type = FLOSS_LE_EVT_CONNECTED, .handle = 2};
     tracked_extra = 2;
@@ -424,5 +430,24 @@ int main(void)
     assert(!_secure_mode);
     _secure_task(retry_time + 1u + BLE_SECURE_HOLD_US, &chord_input);
     assert(_secure_mode);
+
+    // Another mode can own FLOSS's global SMP policy. The secure service
+    // must reject requests and close without restoring an obsolete snapshot.
+    _secure_conn = _ble_cfg_conn = 1;
+    _secure_bond_confirmed = true;
+    security_level = 4;
+    floss_smp_config_t external_policy = policy;
+    external_policy.pairable = false;
+    external_policy.io_capability = FLOSS_SMP_IO_NO_INPUT_NO_OUTPUT;
+    assert(floss_smp_set_config(&external_policy) == FLOSS_OK);
+    assert(!_secure_policy_owned());
+    assert(_secure_nonce_read(1, 0, NULL, 0, readback, sizeof readback) ==
+           -FLOSS_ATT_ERR_READ_NOT_PERMITTED);
+    assert(_secure_rx_write(1, 0, NULL, 0, ping, sizeof ping, 0) ==
+           FLOSS_ATT_ERR_WRITE_NOT_PERMITTED);
+    assert(_secure_close);
+    _secure_task(retry_time + 2u + BLE_SECURE_HOLD_US, &no_buttons);
+    assert(!_secure_mode && !_secure_smp_saved);
+    assert(_secure_policy_equal(&policy, &external_policy));
     return 0;
 }

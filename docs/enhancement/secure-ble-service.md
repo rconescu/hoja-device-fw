@@ -88,6 +88,16 @@ stale callbacks from a canceled or previous peripheral instead of failing the
 active attempt. Mac and unsigned iPhone release builds pass this change; live
 CoreBluetooth callback ordering is not emulated by those builds.
 
+FLOSS's SMP policy is global; SInput can change it when its pairing state
+changes. The secure mode now checks that its effective policy is still the
+one it installed before admitting any nonce read, command write or reply
+read. A changed policy closes the mode. Exit restores the prior snapshot only
+if the secure mode still owns the effective policy, so it does not overwrite
+a newer SInput setting. The production callback harness injects that policy
+change and checks both request refusal and non-overwrite under ASan/UBSan.
+This is a source-level ownership check, not an atomic compare-and-swap across
+tasks; concurrent real-radio ordering still needs hardware qualification.
+
 The current opt-in target build passes with the single-slot PING readback.
 Its GCU 1 BIN SHA-256 is
 `c4921a71363113537547f1ad03983cf09096f820c5f337b9e76456fe0da7b7b4`.
@@ -104,8 +114,12 @@ opt-in target build at the same source-date epoch passed with GCU 1 UF2
 SHA-256 `fe84f0d2b9ed8bf15b2d07c0dae049aeb02909d82af91f699e1329511e71e40f`
 and BIN SHA-256
 `6e0b76435042df3a004ff9c3f6703ce5cd5c1f75e9a87c96882ffd515434eb6d`.
-This later build supersedes the earlier hash for source comparison. It has not
-been staged as an installer image or physically validated.
+The policy-ownership follow-up target build passed with GCU 1 UF2 SHA-256
+`394a6a5e869d935ba2406049a8d9b48989f81305413171ad04be8eefcd485035`
+and BIN SHA-256
+`467d88fe61fc6dbca03f150842977d1f5caee614a38a7a86658b93d6afb4219d`.
+The latest build supersedes the earlier hashes for source comparison. None
+has been staged as an installer image or physically validated.
 The preceding default-off target build passed at GCU 1 BIN SHA-256
 `afeccdfbe2d364c9bbdb6535264065dd7d454b3189303e6b0cf0330f35acdf42`.
 These are local qualification artifacts, not release or installation images.
