@@ -8,8 +8,14 @@ firmware write or physical radio test has occurred for this candidate.
 The candidate registers a second GATT service before radio start, preserving
 the legacy HHL service's UUID, attributes and handle order. Its service UUID
 ends in `9e20`; a nonce read ends in `9e21`; a command write ends in `9e22`.
-Both characteristic values require authenticated GATT access, and their
-callbacks additionally require FLOSS security level 4. The build exposes
+Both characteristic callbacks require a confirmed durable level-4 link when
+mode is active. Their attribute table permissions are plain read/write so
+FLOSS reaches the callbacks first: outside explicit mode they return
+read/write-not-permitted, which does not trigger SMP pairing. Inside mode,
+unauthenticated access returns an authentication error and FLOSS requests
+security. This follows the pinned FLOSS ATT dispatcher and passes a three-case
+FLOSS simulator suite; actual Apple retry behavior remains unverified. The
+build advertises
 this service for 30 seconds after HOME + Start + Select are held for two
 seconds with no gameplay link, HHL beacon or configuration client. The HHL
 Start + Select chord remains available without HOME. The candidate snapshots
@@ -54,8 +60,9 @@ level-4 nonce read and PING, replay rejection, refusal of a sensitive WebUSB
 packet, HHL write refusal during secure mode, chord separation, timed policy
 restoration, gameplay conflict shutdown, rejection of HHL writes during the
 disconnect window, and HHL pairing availability after that link closes. The
-pinned FLOSS simulator separately verifies unauthenticated ATT
-rejection before the handler. An opt-in RP2040 target build with patches 1–3
+pinned FLOSS simulator separately verifies pre-handler authenticated attribute
+rejection and the explicit-mode callback admission policy. An opt-in RP2040
+target build with patches 1–3
 passes. These tests do not emulate actual Apple pairing, radio concurrency,
 LED feedback or the ESP32's live HCI random result.
 The callback test now also runs 50,000 deterministic mutated frames under
@@ -65,7 +72,7 @@ parser fault coverage, not a substitute for live Bluetooth security testing.
 
 The final opt-in target build passes with the asynchronous-disconnect guard.
 Its GCU 1 BIN SHA-256 is
-`209667fb4d7a5f7828d013654966565f3362485990125b2d342cb2318bdb0433`.
+`c54edeb10fe1dba235e4679728528a6219376f77b22a4df1986a58f0da567034`.
 The preceding default-off target build passed at GCU 1 BIN SHA-256
 `afeccdfbe2d364c9bbdb6535264065dd7d454b3189303e6b0cf0330f35acdf42`.
 These are local qualification artifacts, not release or installation images.

@@ -127,15 +127,20 @@ uint64_t sys_hal_now_us(void) { return now_us; }
 
 int main(void)
 {
-    assert(_secure_service[2].perms & FLOSS_GATT_P_READ_AUTHEN);
-    assert(_secure_service[4].perms & FLOSS_GATT_P_WRITE_AUTHEN);
+    assert(_secure_service[2].perms == FLOSS_GATT_P_READ);
+    assert(_secure_service[4].perms == FLOSS_GATT_P_WRITE);
+    uint8_t readback[8] = {0};
+    assert(_secure_nonce_read(1, 0, NULL, 0, readback, sizeof readback) ==
+           -FLOSS_ATT_ERR_READ_NOT_PERMITTED);
+    uint8_t preactivation_ping[14] = {1, GCU_SECURE_OP_PING};
+    assert(_secure_rx_write(1, 0, NULL, 0, preactivation_ping,
+                            sizeof preactivation_ping, 0) == FLOSS_ATT_ERR_WRITE_NOT_PERMITTED);
     _secure_mode = true;
     _secure_conn = 1;
     _secure_link_epoch = 3;
     _secure_nonce.ready = true;
     const uint8_t nonce[8] = {1, 2, 3, 4, 5, 6, 7, 8};
     memcpy(_secure_nonce.value, nonce, sizeof nonce);
-    uint8_t readback[8] = {0};
     security_level = 3;
     assert(_secure_nonce_read(1, 0, NULL, 0, readback, sizeof readback) ==
            -FLOSS_ATT_ERR_INSUFFICIENT_AUTHEN);
