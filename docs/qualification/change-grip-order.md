@@ -1,0 +1,59 @@
+# Change Grip/Order disconnect regression (E14)
+
+The owner observed that the installed RP2040 `1798360006` / ESP32 `0xB005`
+pair takes player 1 again after entering the Switch 2 Change Grip/Order menu.
+Expected behavior is LED fade and battery shutdown, leaving another controller
+free to claim that player slot. This is a physical observation; no firmware was
+installed during this investigation.
+
+The current Switch HID disconnect callback discards its HCI reason and enters
+the bounded saved-host reconnect grace. A later GAP disconnect can arrive after
+that grace has already armed its first page. These paths explain how an
+intentional host disconnect *could* trigger the observed re-page, but the
+menu's actual HID control and HCI disconnect reason have not been captured.
+In particular, a remote-user termination (`0x13`) is a candidate, not a
+verified console signal.
+
+An opt-in `GCU_GRIP_SHUTDOWN=ON` source candidate cancels grace on remote-user
+termination (`0x13`) or remote-power-off (`0x15`), both in the HID callback and
+when GAP reports the reason later. Supervision timeout and an unspecified HID
+closure retain the existing bounded reconnect policy. The option defaults to
+**OFF** and is not included in the installed firmware or a deployment package.
+Do not enable it in a release until a physical event capture identifies the
+menu signal and confirms that normal console sleep, transient RF loss and
+startup still behave correctly. If Change Grip/Order uses the same signal as a
+transient loss, use a distinct observed protocol event or an owner control;
+do not silently turn every disconnect into shutdown.
+
+## Offline qualification
+
+- The RP2040 opt-in target built as source-only version `1798360007` at
+  `.git/qualification/grip-shutdown-candidate`; UF2 SHA-256:
+  `e232b7de5a1b5d7389fc93a177c6dd532e443c1eedd3c6b3975b09e837b35f17`.
+- The same source with the option off built at
+  `.git/qualification/grip-shutdown-flag-off`; UF2 SHA-256:
+  `41f146c5ff4ac44386a8eca17ab4118540755ed15c8b7a15a6965b4a16bae9a1`.
+- `rp2040-switch-reconnect.mjs` executed the linked target callbacks through
+  RP2040 instruction emulation: 19 opt-in cases and 17 option-off cases
+  passed. Cases cover explicit remote termination, remote power-off, a late
+  GAP reason after grace starts, transient link loss, HID suspend/resume,
+  battery reserve, stale telemetry, manual shutdown and invalid bonds. The
+  emulator stubs radio, charger and physical power hardware. Its GAP event
+  fixture uses the target's short-enum layout, verified against disassembly.
+- `git diff --check` passed in both source repositories.
+
+## Required physical evidence before release
+
+1. Capture the GCU-side HID control event, GAP reason and timing when the
+   owner opens Change Grip/Order. Capture the same fields for console sleep
+   and a transient out-of-range event. A volatile diagnostic or a temporary
+   read-only trace is acceptable; do not install this candidate just to infer
+   the event from LEDs.
+2. If the menu uses `0x13` or `0x15`, review and separately authorize one
+   candidate installation. Repeat Change Grip/Order with another controller
+   ready. Confirm no re-page, LED fade and battery shutdown.
+3. Recheck Switch 2 wake, automatic gameplay return, ordinary sleep shutdown,
+   transient link recovery, battery indication, HHL configuration and power
+   consumption. Preserve private settings and the installed recovery pair.
+
+Status: **source candidate only; physical signal and acceptance unresolved**.

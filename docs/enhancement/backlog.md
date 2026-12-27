@@ -1,8 +1,8 @@
 # Persistent enhancement backlog and blocker ledger
 
-For the current pause/resume order, start with [docs/development-roadmap.md](../development-roadmap.md). This file retains the detailed historical evidence and blocker ledger.
+For execution order, start with [docs/development-roadmap.md](../development-roadmap.md). This file retains the detailed evidence and blocker ledger. The owner has authorized continued offline development through the remaining backlog; persistent firmware writes still require separate authorization.
 
-Status values: `done`, `active`, `queued`, `physical`, `blocked`. Each item remains open until its listed evidence exists. The installed `1798120004 / 0xB005` pair is protected.
+Status values: `done`, `active`, `queued`, `physical`, `blocked`. Each item remains open until its listed evidence exists. Preserve the installed `1798360006 / 0xB005` pair and private settings; do not install this backlog's fixes without separate authorization.
 
 | ID | Status | Work and evidence needed |
 | --- | --- | --- |
@@ -19,6 +19,7 @@ Status values: `done`, `active`, `queued`, `physical`, `blocked`. Each item rema
 | E11 | physical | Repeat installed Switch 2 wake trials, actual power/current measurement, multi-console tests and HHL app regression on hardware. No persistent write without separate approval. |
 | E12 | active | Unified release/recovery qualification, reproducible images, exact package tests and source review before asking for any deployment. A source-level XInput output bounds defect was fixed in the library and passed an exact-length ASan/UBSan production-callback test plus the combined GCU-R4K target build; see [XInput output bounds](xinput-output-bounds.md). Complete report-mode, physical and package regressions remain. |
 | E13 | active | Qualify a separate encrypted, owner-authenticated BLE path for optional host/profile controls and any future wireless update. The HHL-compatible token path is unencrypted. FLOSS supports LE Secure Connections, passkey input, authenticated GATT permissions and security-level checks, but its SMP configuration is global and the SInput BLE mode changes it for gameplay. A vendor path must isolate configuration mode, preserve HHL and Switch 2 radio behavior, survive reconnect/replay/failure tests, and then pass physical Mac/iPhone interoperability before sensitive wireless writes are release-ready. See [BLE security boundary](ble-config-security.md). |
+| E14 | physical | **Change Grip/Order disconnect regression.** On the installed pair, opening the Switch 2's Change Grip/Order menu disconnects controllers, but the GCU promptly pages its saved host and claims player 1 again. The desired behavior is LED fade and battery shutdown. An opt-in, default-off candidate now cancels reconnect grace on modeled remote-user termination or remote-power-off, including a late GAP event; 19 compiled-target emulator cases pass, with 17 flag-off controls. The menu's actual event is not captured, so this is not yet a proven fix or a deployable image. Capture menu/sleep/transient events, then qualify physical behavior under separate flash authorization. See [E14 qualification](../qualification/change-grip-order.md). |
 
 The main blockers are unverified Switch 1 radio behavior on the installed ESP32 revision; no physical timing/current baseline; and no safe way to declare multi-console wake until a host identity is confirmed. These do not block storage, UI, RGB, update and test development.
 

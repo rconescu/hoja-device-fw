@@ -1,6 +1,6 @@
 # GC Ultimate V1 sequential development roadmap
 
-This is the authoritative execution ledger for the enhancement Goal. Execute **one chunk per explicit owner request**. Stable IDs are `GCU-01` through `GCU-10`; do not renumber them. An individual chunk is not completion of the Goal. The physically working installed RP2040 `1798120004` and ESP32 `0xB005` pair remains protected. Persistent firmware writes always require separate owner authorization.
+This is the authoritative execution ledger for the enhancement Goal. The owner has now authorized continuous offline work through the remaining backlog, superseding the earlier one-chunk pause rule. Stable IDs are `GCU-01` through `GCU-10`; do not renumber them. An individual chunk is not completion of the Goal. The installed RP2040 `1798360006` and ESP32 `0xB005` pair remains protected. Persistent firmware writes always require separate owner authorization.
 
 ## Current-state inventory
 
@@ -24,7 +24,7 @@ The historical [enhancement roadmap](enhancement/ROADMAP.md), [backlog](enhancem
 3. Run the chunk's affected tests and integration build; investigate failures. Record actual target execution, production-handler emulation, protocol simulation and physical evidence separately. When configuration behavior changes, run the actual HHL app against the production-handler virtual controller.
 4. Commit the library first if changed, update the device submodule pin, commit device source/tests/docs, and push only to each personal `origin`. Never push to manufacturer `upstream`, publish pairing/calibration/credential data, or flash without owner consent.
 5. End with one local and one remote canonical branch per personal repo; archive unique abandoned branches before pruning. Verify clean worktrees, exact local/remote commit equality, submodule pin, private-artifact ignore, and independent recovery integrity. Use `python3 scripts/gcu-checkpoint.py --full` after pushing.
-6. Change the ledger entry to `Completed` only after the acceptance criteria and remote gate pass. If physical evidence is indispensable, record `Blocked`, the exact missing experiment and completed offline work; stop before the next chunk. Pause after each chunk.
+6. Change the ledger entry to `Completed` only after the acceptance criteria and remote gate pass. If physical evidence is indispensable, record `Blocked`, the exact missing experiment and completed offline work; continue with independent offline work in the next chunk under the owner's current authorization.
 
 ## Chunk ledger
 
@@ -139,6 +139,8 @@ receipt and failure record](qualification/closed-case-hotfix.md).
 **Objective and deliverable:** one reproducible, recovery-backed integrated candidate with measured input/power performance and explicit manufacturer/platform acceptance. **Prerequisites:** GCU-02–09 results and separate deployment authorization. **Implementation:** optimize only measured bottlenecks; pin RP2040/ESP32/app revisions, release manifest, checksums and owner acceptance sequence. **Tests:** affected unit suites, complete target/app builds, virtual HHL, all supported report modes, sustained/fault/stress regression and exact package recovery. **Emulation/physical:** USB/BT latency distribution, current, wake persistence, supported consoles and owner recovery paths require physical tests. **Acceptance:** four release gates and physical acceptance are reported pass/fail/conditional with evidence; no untested feature is labeled production-ready. **Effort:** 5–12 days plus physical validation, high uncertainty. **Hygiene/publication:** global rules; final release and source must match. **Stopping point:** consolidated release qualification and Goal decision; pause unless the Goal is actually complete.
 
 ## Progress accounting and next invocation
+
+**New GCU-05/GCU-10 regression, E14:** On the installed `1798360006 / 0xB005` pair, the Switch 2 Change Grip/Order menu disconnects the GCU, which then reconnects and takes player 1. The owner expects the same LED fade and shutdown as console sleep. Preserve the installed pair. Capture the menu's actual HID/GAP event before changing the reconnect policy; qualify an isolated source fix with sleep, transient-loss and startup controls, then include it in final physical acceptance. See [E14](enhancement/backlog.md).
 
 At creation, the new sequential roadmap was **0% completed**. GCU-01 through GCU-04 and GCU-06's offline increments are closed; GCU-05 has a qualified source correction but remains **Blocked** on physical acceptance. The completed planned-effort share is about **34%** (19.25 of 56.75 midpoint engineering days), without assigning invented fractional credit to the blocked chunk. The effort ranges were planning estimates, not measured time spent; substantial functionality predated this roadmap. This percentage is *closed roadmap increment scope*, not physical feature readiness, deployment readiness or actual hours consumed. Update the ledger and percentage after every completed chunk rather than treating ten chunks as ten equal units.
 

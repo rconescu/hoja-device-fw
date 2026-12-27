@@ -5,7 +5,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const [modulePath, romPath, uf2, elf] = process.argv.slice(2);
+const [modulePath, romPath, uf2, elf, gripOption] = process.argv.slice(2);
+const gripShutdown = gripOption === '--grip-shutdown';
 const { RP2040 } = await import(pathToFileURL(resolve(modulePath)));
 const { bootromB1 } = await import(pathToFileURL(resolve(romPath)));
 const firmware = readFileSync(uf2);
@@ -18,6 +19,11 @@ const nativeStandby = symbols._native_standby_pending !== undefined;
 
 const cases = [
   { name: 'saved Switch host is paged', page: true },
+  ...(gripShutdown ? [
+    { name: 'host-terminated Switch HID closes without a page', reason: 0x13, noGrace: true },
+    { name: 'host power-off closes without a page', reason: 0x15, noGrace: true },
+    { name: 'late GAP termination cancels an armed grace page', gapLate: true, noGrace: true },
+  ] : [{ name: 'flag-off host termination retains existing grace policy', reason: 0x13, page: true }]),
   ...(symbols._bt_hal_switch_acl_down !== undefined
     ? [{ name: 'GAP-only link loss starts the saved-host path', gapOnly: true, page: true }]
     : []),
@@ -159,7 +165,20 @@ for (const scenario of cases) {
   }
   invoke(scenario.gapOnly ? '_bt_hal_switch_acl_down'
     : scenario.hidStale ? '_bt_hal_switch_hid_liveness_poll' : '_bt_hal_on_disconnected',
-    scenario.gapOnly ? 1 : 0x08);
+    scenario.gapOnly ? 1 : scenario.reason ?? 0x08);
+  if (scenario.gapLate) {
+    assert.equal(flag('_switch_resume_active'), true, scenario.name);
+    const event = 0x20041000;
+    // The target uses a short enum: type at 0, handle at 2, address at 4,
+    // status at 10. Host clang's default enum layout is different.
+    mcu.writeUint32(event, 4); // FLOSS_GAP_EVT_DISCONNECTED
+    mcu.writeUint16(event + 2, 0x40);
+    mcu.writeUint8(event + 10, 0x13); // remote user terminated
+    mcu.writeUint16(address('_wii_acl_handle'), 0x40);
+    assert.equal(mcu.readUint16(address('_wii_acl_handle')), 0x40);
+    assert.equal(mcu.readUint8(event + 10), 0x13);
+    invoke('_bt_hal_gap_event', event);
+  }
   assert.equal(flag('_connected'), false, scenario.name);
   if (scenario.noGrace) {
     assert.equal(flag('_switch_resume_active'), false, scenario.name);
