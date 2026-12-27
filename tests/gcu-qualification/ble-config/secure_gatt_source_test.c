@@ -236,6 +236,17 @@ int main(void)
     _ble_cfg_le_event(&hhl_link, NULL);
     assert(_ble_cfg_rx_write(2, 0, NULL, 0, legacy_pair, sizeof legacy_pair, 0) == 0);
     assert(_ble_cfg_code_wanted);
+    _ble_cfg_allowed = true;
+    uint8_t vendor_extension[] = {BLE_CFG_TO_PAD_DATA, 0xB2u, 1u, 0u};
+    for (uint8_t id = 0xB2u; id <= 0xB7u; ++id)
+    {
+        vendor_extension[1] = id;
+        assert(_ble_cfg_rx_write(2, 0, NULL, 0, vendor_extension,
+                                 sizeof vendor_extension, 0) == FLOSS_ATT_ERR_WRITE_NOT_PERMITTED);
+    }
+    const uint8_t hhl_read[] = {BLE_CFG_TO_PAD_DATA, WEBUSB_ID_READ_CONFIG_BLOCK, 0u};
+    assert(_ble_cfg_rx_write(2, 0, NULL, 0, hhl_read, sizeof hhl_read, 0) == 0);
+    assert(_ble_cfg_rx_head != _ble_cfg_rx_tail);
 
     _secure_mode = true;
     _secure_conn = 1;

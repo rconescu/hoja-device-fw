@@ -30,6 +30,10 @@ first-pair key distribution alone does not pass this gate. A failed bond save
 or later security downgrade closes the mode.
 WebUSB configuration packets and firmware updates are rejected; there is no
 secure reply/notification path or native client exchange yet.
+When this experimental build flag is enabled, vendor extension packets
+`0xB2`–`0xB7` are refused on the legacy token BLE channel and remain available
+over USB. Manufacturer HHL packet IDs still use the legacy channel; that
+channel's token is not BLE link encryption and must not be described as such.
 The secure connection also remains barred from legacy HHL writes until its
 asynchronous disconnect event, even if the secure-mode timeout has elapsed.
 An isolated CoreBluetooth probe in the shared Apple app library scans only the
@@ -53,7 +57,7 @@ LED feedback or the ESP32's live HCI random result.
 
 The final opt-in target build passes with the asynchronous-disconnect guard.
 Its GCU 1 BIN SHA-256 is
-`7ad1e5207fbb4bedb5b49871511476b93a92dcd5460ac5bacafe025fb4eb3f3a`.
+`209667fb4d7a5f7828d013654966565f3362485990125b2d342cb2318bdb0433`.
 The preceding default-off target build passed at GCU 1 BIN SHA-256
 `afeccdfbe2d364c9bbdb6535264065dd7d454b3189303e6b0cf0330f35acdf42`.
 These are local qualification artifacts, not release or installation images.
