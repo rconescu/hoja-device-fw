@@ -30,11 +30,17 @@ SOURCE_PAIR = "installed-1798120004-b005"
 TARGET_PAIR = "experimental-installed-hotfix-1798360005-b005"
 EXPECTED_UF2 = "d05dbd061eea7fcfa8e5f77dcaeca3f10632780e7209f4f199e691ff3792acf0"
 EXPECTED_BIN = "e8c1887cdd2eda86d86fe25ceb5657ff6fcfddc243b9023aaa9b047bfa34bcb7"
+EXPECTED_INSTALLED_BOOT = "ce38fd7b51d65dbb7cdcc287925514b7924ef41d38e3ff4ab9c460903bf08c48"
 PRIVATE_BEFORE = "Private Before 1798360005"
 
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def verify_installed_bootloader(boot):
+    if len(boot) != BOOT_SIZE or digest(boot) != EXPECTED_INSTALLED_BOOT:
+        raise ValueError("Attached HOJA bootloader differs from the preserved installed image")
 
 
 def load_local(name, path):
@@ -285,6 +291,7 @@ def main():
     wrote = False
     try:
         original_boot_data = link.read(0, BOOT_SIZE)
+        verify_installed_bootloader(original_boot_data)
         original_boot = digest(original_boot_data)
         top_data = link.read(TOP_OFFSET, FLASH_SIZE - TOP_OFFSET)
         original_top = digest(top_data)
@@ -314,6 +321,14 @@ def main():
         if wrote:
             print('Stopped in HOJA update mode. Do not disconnect during an active transfer; '
                   'the sealed-case updater can be used to resume the application write.', file=sys.stderr)
+        elif args.action != 'resume':
+            # A failed identity or integrity check must not strand an otherwise
+            # healthy controller in update mode after a read-only probe.
+            try:
+                link.reboot()
+            except BaseException:
+                print('Could not confirm return to normal USB mode; reconnect the cable.',
+                      file=sys.stderr)
         raise
     finally:
         link.close()

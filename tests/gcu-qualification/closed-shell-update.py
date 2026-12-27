@@ -114,15 +114,35 @@ class ClosedShellTests(unittest.TestCase):
         self.assertEqual(device.flash[installer.APP_OFFSET:installer.APP_OFFSET + len(app)], app)
 
     def test_interrupted_write_leaves_bootloader_and_private_area(self):
-        device = FlashDevice(fail_after=2)
-        link = link_for(device)
-        with self.assertRaisesRegex(OSError, 'injected power loss'):
-            link.write_app(b'W' * (installer.SECTOR * 4))
-        self.assertEqual(device.flash[:installer.BOOT_SIZE], b'B' * installer.BOOT_SIZE)
-        self.assertEqual(device.flash[installer.TOP_OFFSET:],
-                         b'P' * (installer.FLASH_SIZE - installer.TOP_OFFSET))
-        self.assertEqual(device.flash[installer.APP_OFFSET], 0xff)
-        self.assertFalse(device.rebooted)
+        app = b'W' * (installer.SECTOR * 4)
+        for cut_after in range(4):
+            with self.subTest(cut_after=cut_after):
+                device = FlashDevice(fail_after=cut_after)
+                link = link_for(device)
+                with self.assertRaisesRegex(OSError, 'injected power loss'):
+                    link.write_app(app)
+                self.assertEqual(device.flash[:installer.BOOT_SIZE],
+                                 b'B' * installer.BOOT_SIZE)
+                self.assertEqual(device.flash[installer.TOP_OFFSET:],
+                                 b'P' * (installer.FLASH_SIZE - installer.TOP_OFFSET))
+                self.assertEqual(device.flash[installer.APP_OFFSET],
+                                 ord('A') if cut_after == 0 else 0xff)
+                self.assertFalse(device.rebooted)
+                # A reconnect can restart the same app-only transfer, without
+                # needing the old application or touching protected flash.
+                device.fail_after = None
+                link_for(device).write_app(app)
+                link_for(device).reboot()
+                self.assertEqual(device.flash[installer.APP_OFFSET:
+                                              installer.APP_OFFSET + len(app)], app)
+                self.assertEqual(device.flash[:installer.BOOT_SIZE],
+                                 b'B' * installer.BOOT_SIZE)
+                self.assertEqual(device.flash[installer.TOP_OFFSET:],
+                                 b'P' * (installer.FLASH_SIZE - installer.TOP_OFFSET))
+
+    def test_installed_bootloader_fingerprint(self):
+        with self.assertRaisesRegex(ValueError, 'differs'):
+            installer.verify_installed_bootloader(b'B' * installer.BOOT_SIZE)
 
     def test_rejects_image_past_stage_header(self):
         device = FlashDevice()

@@ -14,7 +14,10 @@ on the original Mac port, reported a 1 MiB flash with application offset
 rebooted back to `1798120004 / 0xB005`. All nine configuration blocks matched
 before and after. The normal and updater USB modes share VID/PID `2E8A:10C6`;
 the installer also checks product string, manufacturer, vendor interface,
-layout and Mac port.
+layout and Mac port. A further read-only comparison showed the physically
+installed 32 KiB HOJA bootloader exactly matches the preserved `1798120004`
+image (SHA-256 `ce38fd7b51d65dbb7cdcc287925514b7924ef41d38e3ff4ab9c460903bf08c48`).
+The installer now refuses an unexpected bootloader before any flash write.
 
 The earlier closed-case workflow copied a complete UF2 into RP2040 ROM USB.
 The prepared `1798360005` BIN has different first 32 KiB bytes from the
@@ -40,9 +43,14 @@ The standard recovery kit and original firmware remain untouched.
 - Real hardware, no flash write: entered HOJA update mode twice through normal
   USB, read layout and protected regions, rebooted and verified
   `1798120004 / 0xB005` plus all nine blocks.
-- Fake flash/USB: four tests cover application-only writes and readback,
-  protected ranges, interrupted transfer, image overflow, receipt mode and
-  tamper rejection. The exact production command builder is exercised.
+- Fake flash/USB: five tests cover application-only writes and readback,
+  protected ranges, interruption before the first sector and after each of
+  three completed sectors, same-slot resumption, image overflow, bootloader
+  mismatch, receipt mode and tamper rejection. The exact production command
+  builder is exercised. The exact packaged installer also completed a
+  canceled-install run on the real controller: it entered update mode, read
+  the protected ranges, made no flash write, returned to normal firmware and
+  found all nine settings blocks unchanged.
 - Candidate source: `55d43ba` plus
   `patches/installed/55d43ba-wake-startup-reliability.patch`, library
   `1993ebf`; two target builds matched UF2 SHA-256
