@@ -27,6 +27,29 @@ class ClosedCaseRadioTests(unittest.TestCase):
         self.assertEqual(auto.modem_value(False, True), 0xbf)
         self.assertEqual(auto.modem_value(True, True), 0x9f)
 
+    def test_serial_modem_updates_use_the_documented_usb_request(self):
+        controls = []
+
+        class Base:
+            pass
+
+        class Device:
+            def ctrl_transfer(self, *args, **kwargs):
+                controls.append((args, kwargs))
+
+        serial_type = auto.auto_serial_class(SimpleNamespace(Serial=Base))
+        port = serial_type()
+        port.device = Device()
+        port._dtr_state = True
+        port._rts_state = False
+        port._update_dtr_state()
+        port._rts_state = True
+        port._update_rts_state()
+        self.assertEqual([args[2] for args, _ in controls], [0xdf, 0x9f])
+        self.assertTrue(all(args[:2] == (0x40, 0xA4) and
+                            args[3:] == (0, b'') and kwargs == {'timeout': 1000}
+                            for args, kwargs in controls))
+
     def test_only_same_port_onboard_ch340_is_accepted(self):
         device = SimpleNamespace(bus=0, port_numbers=(1, 1))
         ch340 = SimpleNamespace(devices=lambda: [device])

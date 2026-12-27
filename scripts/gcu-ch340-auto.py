@@ -16,17 +16,7 @@ def modem_value(dtr, rts):
     return (~((0x20 if dtr else 0) | (0x40 if rts else 0))) & 0xff
 
 
-def main():
-    if len(sys.argv) < 3:
-        raise ValueError('Expected the verified recovery kit path and esptool arguments')
-    kit = Path(sys.argv[1]).resolve()
-    if kit.is_symlink() or not (kit / 'tools/ch340/protocol_ch340.py').is_file():
-        raise ValueError('Verified recovery-kit CH340 transport is missing')
-    sys.path.insert(0, str(kit / 'tools'))
-    import ch340.protocol_ch340 as ch340
-    import esptool
-    import serial
-
+def auto_serial_class(ch340):
     class AutoResetSerial(ch340.Serial):
         def _modem(self):
             self.device.ctrl_transfer(0x40, 0xA4,
@@ -46,7 +36,21 @@ def main():
                 self._modem()
             super().close()
 
-    ch340.Serial = AutoResetSerial
+    return AutoResetSerial
+
+
+def main():
+    if len(sys.argv) < 3:
+        raise ValueError('Expected the verified recovery kit path and esptool arguments')
+    kit = Path(sys.argv[1]).resolve()
+    if kit.is_symlink() or not (kit / 'tools/ch340/protocol_ch340.py').is_file():
+        raise ValueError('Verified recovery-kit CH340 transport is missing')
+    sys.path.insert(0, str(kit / 'tools'))
+    import ch340.protocol_ch340 as ch340
+    import esptool
+    import serial
+
+    ch340.Serial = auto_serial_class(ch340)
     serial.protocol_handler_packages.append('ch340')
     sys.argv = [sys.argv[0], *sys.argv[2:]]
     esptool._main()
