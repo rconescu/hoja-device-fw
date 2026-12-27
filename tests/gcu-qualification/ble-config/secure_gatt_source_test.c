@@ -160,6 +160,10 @@ int main(void)
     assert(_secure_rx_write(1, 0, NULL, 0, ping, sizeof ping, 0) == 0);
     assert(_secure_rx_write(1, 0, NULL, 0, ping, sizeof ping, 0) ==
            FLOSS_ATT_ERR_UNLIKELY);
+    _secure_bond_confirmed = false;
+    assert(_secure_rx_write(1, 0, NULL, 0, ping, sizeof ping, 0) ==
+           FLOSS_ATT_ERR_INSUFFICIENT_AUTHEN);
+    _secure_bond_confirmed = true;
     ping[1] = GCU_SECURE_OP_WEBUSB;
     ping[10] = 2;
     uint8_t sensitive[15];
@@ -247,5 +251,13 @@ int main(void)
     bonded.level = 2;
     _secure_smp_event(&bonded, NULL);
     assert(_secure_close && !_secure_bond_confirmed);
+    _secure_close = false;
+    bonded.type = FLOSS_SMP_EVT_SECURITY_CHANGED;
+    bonded.level = 4;
+    _secure_smp_event(&bonded, NULL);
+    assert(_secure_bond_confirmed);
+    bonded.type = FLOSS_SMP_EVT_PAIRING_STARTED;
+    _secure_smp_event(&bonded, NULL);
+    assert(!_secure_bond_confirmed && !_secure_channel.session.active);
     return 0;
 }

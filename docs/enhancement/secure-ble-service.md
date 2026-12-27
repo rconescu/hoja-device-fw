@@ -53,7 +53,7 @@ LED feedback or the ESP32's live HCI random result.
 
 The final opt-in target build passes with the asynchronous-disconnect guard.
 Its GCU 1 BIN SHA-256 is
-`6f11e8d58c8dac67e1773e6c5d6966e5d440f76dd9fead185e968c952298bd49`.
+`7ad1e5207fbb4bedb5b49871511476b93a92dcd5460ac5bacafe025fb4eb3f3a`.
 The preceding default-off target build passed at GCU 1 BIN SHA-256
 `afeccdfbe2d364c9bbdb6535264065dd7d454b3189303e6b0cf0330f35acdf42`.
 These are local qualification artifacts, not release or installation images.
