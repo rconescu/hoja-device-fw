@@ -4,6 +4,7 @@
 
 #include "floss/floss.h"
 #include "hci_nonce.h"
+#include "secure_channel.h"
 
 static floss_hci_cmd_cb pending_cb;
 static void *pending_ctx;
@@ -67,5 +68,22 @@ int main(void)
     complete(FLOSS_HCI_LE_RAND, 0, number, 8);
     gcu_hci_nonce_cancel(&state);
     assert(!gcu_hci_nonce_take(&state, out));
+
+    assert(gcu_hci_nonce_request(&state));
+    complete(FLOSS_HCI_LE_RAND, 0, number, 8);
+    assert(gcu_hci_nonce_take(&state, out));
+    uint64_t nonce = 0;
+    for (unsigned i = 0; i < 8; ++i)
+        nonce |= (uint64_t)out[i] << (8 * i);
+    gcu_secure_channel_t channel = {0};
+    assert(gcu_secure_channel_open(&channel, 9, 7, nonce, 100, false, false));
+    gcu_secure_channel_security(&channel, 9, 7, 4);
+    uint8_t ping[14] = {1, GCU_SECURE_OP_PING};
+    memcpy(&ping[2], out, 8);
+    ping[10] = 1;
+    assert(gcu_secure_channel_write(&channel, 9, 7, 4, 101, false, false,
+                                    ping, sizeof ping, NULL, NULL) == GCU_SECURE_ACCEPTED);
+    gcu_secure_channel_disconnected(&channel, 9, 7);
+    assert(!channel.session.active && !channel.nonce);
     return 0;
 }
