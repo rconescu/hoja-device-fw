@@ -1,5 +1,11 @@
 import Foundation
 
+public enum HojaSecureBLE {
+    public static let service = UUID(uuidString: "b4c1f0a0-3e6d-4c5a-9f2e-6d1a7c8b9e20")!
+    public static let nonce = UUID(uuidString: "b4c1f0a0-3e6d-4c5a-9f2e-6d1a7c8b9e21")!
+    public static let command = UUID(uuidString: "b4c1f0a0-3e6d-4c5a-9f2e-6d1a7c8b9e22")!
+}
+
 // Codec for the isolated GCU secure-service proposal. No live BLE path uses
 // this until the firmware exposes an authenticated nonce characteristic.
 public struct HojaSecureBLEFrame: Sendable {

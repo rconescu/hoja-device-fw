@@ -3,6 +3,13 @@ import XCTest
 @testable import HojaConfigCore
 
 final class SecureBLEFrameTests: XCTestCase {
+    func testServiceUUIDsAreDistinctFromManufacturerService() {
+        XCTAssertNotEqual(HojaSecureBLE.service, HojaBLE.service)
+        XCTAssertNotEqual(HojaSecureBLE.nonce, HojaSecureBLE.command)
+        XCTAssertEqual(HojaSecureBLE.service.uuidString,
+                       "B4C1F0A0-3E6D-4C5A-9F2E-6D1A7C8B9E20")
+    }
+
     func testWireFormatAndMonotonicSequence() throws {
         let nonce = Data([0x81, 0xc3, 0x74, 0xf0, 0x1a, 0x2d, 0x65, 0x9d])
         var codec = try HojaSecureBLEFrame(authenticatedNonce: nonce)

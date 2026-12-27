@@ -1,0 +1,172 @@
+import CoreBluetooth
+import Foundation
+import HojaConfigCore
+
+// A separate, read-only enrollment diagnostic for the opt-in service. It
+// never enters the manufacturer configuration session or sends WebUSB data.
+public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
+    public enum State: String {
+        case unavailable, idle, scanning, connecting, readingNonce, sendingPing, passed, failed
+    }
+
+    @Published public private(set) var state: State = .unavailable
+    @Published public private(set) var message: String?
+    @Published public private(set) var discovered: [UUID: String] = [:]
+
+    private var central: CBCentralManager!
+    private var peripheral: CBPeripheral?
+    private var candidates: [UUID: CBPeripheral] = [:]
+    private var timer: Timer?
+    private let service = CBUUID(nsuuid: HojaSecureBLE.service)
+    private let nonce = CBUUID(nsuuid: HojaSecureBLE.nonce)
+    private let command = CBUUID(nsuuid: HojaSecureBLE.command)
+
+    public override init() {
+        super.init()
+        central = CBCentralManager(delegate: self, queue: .main)
+    }
+
+    public func scan() {
+        guard central.state == .poweredOn, peripheral == nil else { return }
+        stopScan()
+        discovered = [:]
+        candidates = [:]
+        message = nil
+        state = .scanning
+        central.scanForPeripherals(withServices: [service], options: nil)
+        armTimeout(15, expected: .scanning)
+    }
+
+    public func connect(_ id: UUID) {
+        guard state == .scanning, let found = candidates[id] else { return }
+        stopScan()
+        peripheral = found
+        found.delegate = self
+        state = .connecting
+        central.connect(found)
+        armTimeout(20, expected: .connecting)
+    }
+
+    public func disconnect() {
+        stopScan()
+        timer?.invalidate()
+        timer = nil
+        if let peripheral { central.cancelPeripheralConnection(peripheral) }
+        peripheral = nil
+        state = central.state == .poweredOn ? .idle : .unavailable
+    }
+
+    private func stopScan() {
+        central.stopScan()
+        timer?.invalidate()
+        timer = nil
+        if state == .scanning { state = .idle }
+    }
+
+    private func armTimeout(_ seconds: TimeInterval, expected: State) {
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in
+            guard let self, self.state == expected else { return }
+            self.fail("Secure BLE probe timed out")
+        }
+    }
+
+    private func fail(_ reason: String) {
+        central.stopScan()
+        timer?.invalidate()
+        timer = nil
+        if let peripheral { central.cancelPeripheralConnection(peripheral) }
+        peripheral = nil
+        message = reason
+        state = .failed
+    }
+}
+
+extension HojaSecureEnrollmentProbe: CBCentralManagerDelegate {
+    public func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        if central.state != .poweredOn { disconnect() }
+        else if state == .unavailable { state = .idle }
+    }
+
+    public func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
+                               advertisementData: [String: Any], rssi RSSI: NSNumber) {
+        guard state == .scanning else { return }
+        candidates[peripheral.identifier] = peripheral
+        discovered[peripheral.identifier] = "\(peripheral.name ?? "GCU") (RSSI \(RSSI))"
+    }
+
+    public func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        guard self.peripheral === peripheral else { return }
+        peripheral.discoverServices([service])
+    }
+
+    public func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral,
+                               error: Error?) {
+        fail("Secure BLE connection failed: \(error?.localizedDescription ?? "unknown error")")
+    }
+
+    public func centralManager(_ central: CBCentralManager,
+                               didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
+        guard self.peripheral === peripheral else { return }
+        self.peripheral = nil
+        if state != .passed && state != .failed {
+            fail("Secure BLE link closed before PING acknowledgement")
+        }
+    }
+}
+
+extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
+    public func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
+        guard self.peripheral === peripheral, error == nil,
+              let found = peripheral.services?.first(where: { $0.uuid == service }) else {
+            fail("Secure BLE service not found"); return
+        }
+        peripheral.discoverCharacteristics([nonce, command], for: found)
+    }
+
+    public func peripheral(_ peripheral: CBPeripheral,
+                           didDiscoverCharacteristicsFor service: CBService, error: Error?) {
+        guard self.peripheral === peripheral, error == nil,
+              let n = service.characteristics?.first(where: { $0.uuid == nonce }),
+              let c = service.characteristics?.first(where: { $0.uuid == command }),
+              n.properties.contains(.read), c.properties.contains(.write) else {
+            fail("Secure BLE attributes are missing or have wrong permissions"); return
+        }
+        state = .readingNonce
+        peripheral.readValue(for: n)
+        armTimeout(20, expected: .readingNonce)
+    }
+
+    public func peripheral(_ peripheral: CBPeripheral,
+                           didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
+        guard self.peripheral === peripheral, characteristic.uuid == nonce,
+              error == nil, let value = characteristic.value else {
+            fail("Authenticated nonce read failed: \(error?.localizedDescription ?? "unknown error")")
+            return
+        }
+        guard let write = characteristic.service?.characteristics?.first(where: { $0.uuid == command }) else {
+            fail("Secure BLE command attribute disappeared"); return
+        }
+        do {
+            var frame = try HojaSecureBLEFrame(authenticatedNonce: value)
+            let ping = try frame.encode(.ping)
+            state = .sendingPing
+            peripheral.writeValue(ping, for: write, type: .withResponse)
+            armTimeout(10, expected: .sendingPing)
+        } catch { fail("Invalid secure BLE nonce") }
+    }
+
+    public func peripheral(_ peripheral: CBPeripheral,
+                           didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
+        guard self.peripheral === peripheral, characteristic.uuid == command else { return }
+        if let error {
+            fail("Secure BLE PING rejected: \(error.localizedDescription)"); return
+        }
+        timer?.invalidate()
+        timer = nil
+        state = .passed
+        message = "Authenticated nonce read and sequenced PING acknowledged. No settings changed."
+        central.cancelPeripheralConnection(peripheral)
+        self.peripheral = nil
+    }
+}

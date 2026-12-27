@@ -28,6 +28,13 @@ WebUSB configuration packets and firmware updates are rejected; there is no
 secure reply/notification path or native client exchange yet.
 The secure connection also remains barred from legacy HHL writes until its
 asynchronous disconnect event, even if the secure-mode timeout has elapsed.
+An isolated CoreBluetooth probe in the shared Apple app library scans only the
+new service, reads its nonce (allowing the OS to request pairing), sends one
+sequenced PING with a response, and disconnects. It is deliberately not wired
+into the normal HHL configuration view while the secure service is absent from
+installed firmware. A successful future PING would establish a narrow live
+transport check, not full settings interoperability or level-4 security by
+client-side observation alone.
 
 `test-secure-gatt-source.sh` compiles the production GATT callbacks with
 ASan/UBSan and virtual radio/policy hooks. It verifies level-3 rejection,
