@@ -65,7 +65,8 @@ packet, HHL write refusal during secure mode, chord separation, timed policy
 restoration, gameplay conflict shutdown, rejection of HHL writes during the
 disconnect window, and HHL pairing availability after that link closes. The
 pinned FLOSS simulator separately verifies pre-handler authenticated attribute
-rejection and the explicit-mode callback admission policy. An opt-in RP2040
+rejection, explicit-mode callback admission and a 14-byte ATT read response at
+the default MTU. An opt-in RP2040
 target build with patches 1–3 passes. Four focused Swift codec tests and
 debug/release Mac and iPhone builds pass. These tests do not emulate actual Apple pairing, radio concurrency,
 LED feedback or the ESP32's live HCI random result.
@@ -76,7 +77,10 @@ parser fault coverage, not a substitute for live Bluetooth security testing.
 
 The current opt-in target build passes with the single-slot PING readback.
 Its GCU 1 BIN SHA-256 is
-`6b7f04f086a6e44fb0502019dc3313c53a218681893208d00c21c02a094dc7c8`.
+`c4921a71363113537547f1ad03983cf09096f820c5f337b9e76456fe0da7b7b4`.
+The opt-in GCU 1 link uses 436,236 bytes of application flash and 131,124
+bytes of RAM according to the RP2040 target build; these are linker estimates,
+not runtime high-water measurements.
 The preceding default-off target build passed at GCU 1 BIN SHA-256
 `afeccdfbe2d364c9bbdb6535264065dd7d454b3189303e6b0cf0330f35acdf42`.
 These are local qualification artifacts, not release or installation images.

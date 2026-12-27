@@ -356,6 +356,19 @@ int main(void)
     assert(_secure_reply_read(1, 0, NULL, 0, ping_reply, sizeof ping_reply) ==
            -FLOSS_ATT_ERR_INSUFFICIENT_AUTHEN);
     assert(!_secure_channel.session.active);
+    assert(!_secure_reply_pending);
+    now_us = 100;
+    assert(gcu_secure_channel_open(&_secure_channel, 1, 11, 0x0807060504030201ULL,
+                                   now_us, false, false));
+    gcu_secure_channel_security(&_secure_channel, 1, 11, 4);
+    frame[10] = 1;
+    frame[11] = frame[12] = frame[13] = 0;
+    assert(_secure_rx_write(1, 0, NULL, 0, frame, 14, 0) == 0);
+    assert(_secure_reply_pending);
+    bonded.type = FLOSS_SMP_EVT_PAIRING_STARTED;
+    bonded.handle = 1;
+    _secure_smp_event(&bonded, NULL);
+    assert(!_secure_reply_pending && !_secure_bond_confirmed);
     _secure_exit(false);
     assert(!_secure_reply_pending);
     return 0;

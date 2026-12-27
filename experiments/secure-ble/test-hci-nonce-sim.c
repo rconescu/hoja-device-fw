@@ -26,12 +26,28 @@ static uint8_t gated_write(uint16_t conn, uint16_t handle,
                          : FLOSS_ATT_ERR_WRITE_NOT_PERMITTED;
 }
 
+static int gated_result_read(uint16_t conn, uint16_t handle,
+                             const floss_gatt_attr_t *attr, uint16_t offset,
+                             uint8_t *out, uint16_t cap)
+{
+    (void)conn; (void)handle; (void)attr;
+    if (!explicit_mode)
+        return -FLOSS_ATT_ERR_READ_NOT_PERMITTED;
+    if (offset || cap < 14)
+        return -FLOSS_ATT_ERR_INVALID_OFFSET;
+    for (unsigned i = 0; i < 14; ++i)
+        out[i] = (uint8_t)i;
+    return 14;
+}
+
 static const floss_gatt_attr_t gated_service[] = {
     FLOSS_GATT_PRIMARY_SERVICE16(0xffe0),
     FLOSS_GATT_CHARACTERISTIC(FLOSS_GATT_PROP_READ),
     {.type = 0xffe1, .perms = FLOSS_GATT_P_READ, .read = gated_read, .max_len = 8},
     FLOSS_GATT_CHARACTERISTIC(FLOSS_GATT_PROP_WRITE),
     {.type = 0xffe2, .perms = FLOSS_GATT_P_WRITE, .write = gated_write, .max_len = 16},
+    FLOSS_GATT_CHARACTERISTIC(FLOSS_GATT_PROP_READ),
+    {.type = 0xffe3, .perms = FLOSS_GATT_P_READ, .read = gated_result_read, .max_len = 14},
 };
 
 static uint8_t protected_write(uint16_t conn, uint16_t handle,
@@ -147,6 +163,15 @@ TEST(explicit_mode_gates_att_before_security_request)
     ASSERT_EQ(floss_sim_att_recv(link, response, sizeof response), 5);
     ASSERT_EQ(response[4], FLOSS_ATT_ERR_INSUFFICIENT_AUTHEN);
     ASSERT_EQ(gated_reads, 2);
+    const uint16_t result_handle = (uint16_t)(base + 6);
+    const uint8_t result_request[] = {0x0a, (uint8_t)result_handle,
+                                      (uint8_t)(result_handle >> 8)};
+    ASSERT_EQ(floss_sim_att_send(link, result_request, sizeof result_request), FLOSS_OK);
+    floss_sim_pump(20);
+    ASSERT_EQ(floss_sim_att_recv(link, response, sizeof response), 15);
+    ASSERT_EQ(response[0], FLOSS_ATT_READ_RSP);
+    for (unsigned i = 0; i < 14; ++i)
+        ASSERT_EQ(response[i + 1], i);
     floss_tc_assert_sim_clean();
 }
 
