@@ -81,6 +81,11 @@ Its GCU 1 BIN SHA-256 is
 The opt-in GCU 1 link uses 436,236 bytes of application flash and 131,124
 bytes of RAM according to the RP2040 target build; these are linker estimates,
 not runtime high-water measurements.
+Two independent staged builds at `SOURCE_DATE_EPOCH=1798412810` produced
+byte-identical opt-in GCU 1 UF2s, SHA-256
+`017cd7a0d2d0818d87a6e523c5d18c65f8138a9a59ce6a5d1f1e0ee5fbb8754e`.
+Their BIN checksums both matched the value above. Build products remain in
+ignored local qualification directories; they are not an approved release.
 The preceding default-off target build passed at GCU 1 BIN SHA-256
 `afeccdfbe2d364c9bbdb6535264065dd7d454b3189303e6b0cf0330f35acdf42`.
 These are local qualification artifacts, not release or installation images.
