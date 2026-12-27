@@ -10,6 +10,17 @@ The macOS target builds into an ad hoc signed `.app` with `NSBluetoothAlwaysUsag
 
 The same view and BLE client also compiled as an arm64 iOS 17+ SwiftUI executable against the iPhoneOS 27.3 SDK, and its iOS Bluetooth usage plist passed validation. It is not yet an installable signed iPhone app: Xcode app packaging, provisioning and on-device BLE qualification remain. The Mac app has a separate [firmware plan and owner-guided update](native-installer-plan.md) tab that reuses the standalone kit's checksum and compatibility checks and can open its independent Terminal update and recovery launchers. App-driven physical updates and recovery still need independent qualification. The official HHL configuration path remains the normal configuration method until the native clients are physically qualified.
 
+The active CoreBluetooth client now ignores connect, disconnect, discovery,
+notification and write-acknowledgement callbacks unless they belong to its
+current peripheral and expected characteristic. A late acknowledgement from
+an earlier connection must not advance a guarded settings or profile restore
+on a different connection. The full shared Swift suite passed 59 tests with
+one owner-local package test skipped; the ad hoc Mac and unsigned iPhone
+release bundles compiled. These tests compile the client but do not simulate
+CoreBluetooth's real callback ordering; live disconnect/reconnect during an
+in-progress edit is still an app qualification case. The installed controller
+was not accessed for this change.
+
 ## Optional host metadata extension
 
 The GCU build option `GCU_HOST_CONFIG=ON` enables WebUSB command `0xB1` in the existing configuration transport. A three-byte request `[0xB1, 1, index]` returns 17 bytes: ID, version, status, count, selected slot, requested index, six-byte host address, confirmed console type, wake strategy, associated profile, priority and evidence type. Index `0xFF` requests only the header; an absent or invalid database returns status 1 with zeroed data. Invalid indexes return status 2. The Classic link key and native Switch 2 bond are never included. Trailing request bytes and unsupported versions receive no reply. The command does not change the manufacturer's nine config blocks, pairing state, selection or gameplay path, and the build option is off by default.

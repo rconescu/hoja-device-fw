@@ -1190,16 +1190,19 @@ extension HojaBluetoothClient: CBCentralManagerDelegate {
     }
 
     public func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        guard self.peripheral === peripheral, state == .connecting else { return }
         peripheral.discoverServices([CBUUID(nsuuid: HojaBLE.service)])
     }
 
     public func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral,
                                error: Error?) {
+        guard self.peripheral === peripheral, state == .connecting else { return }
         fail("Bluetooth connection failed")
     }
 
     public func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral,
                                error: Error?) {
+        guard self.peripheral === peripheral else { return }
         if restore != nil {
             lastError = "Settings restore interrupted; reconnect and read current settings before another write"
         } else if profileSnapshot != nil {
@@ -1211,6 +1214,7 @@ extension HojaBluetoothClient: CBCentralManagerDelegate {
 
 extension HojaBluetoothClient: CBPeripheralDelegate {
     public func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
+        guard self.peripheral === peripheral, state == .connecting else { return }
         guard error == nil,
               let service = peripheral.services?.first(where: { $0.uuid == CBUUID(nsuuid: HojaBLE.service) })
         else { fail("Configuration service unavailable"); return }
@@ -1220,6 +1224,8 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
 
     public func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService,
                            error: Error?) {
+        guard self.peripheral === peripheral, state == .connecting,
+              service.uuid == CBUUID(nsuuid: HojaBLE.service) else { return }
         guard error == nil else { fail("Configuration characteristics unavailable"); return }
         writes = service.characteristics?.first(where: { $0.uuid == CBUUID(nsuuid: HojaBLE.appWrites) })
         notifies = service.characteristics?.first(where: { $0.uuid == CBUUID(nsuuid: HojaBLE.padNotifies) })
@@ -1231,6 +1237,8 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
 
     public func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic,
                            error: Error?) {
+        guard self.peripheral === peripheral, state == .connecting,
+              characteristic === notifies else { return }
         guard error == nil, characteristic.isNotifying else {
             fail("Configuration notifications unavailable"); return
         }
@@ -1251,7 +1259,9 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
 
     public func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic,
                            error: Error?) {
-        guard error == nil, characteristic.uuid == CBUUID(nsuuid: HojaBLE.padNotifies),
+        guard self.peripheral === peripheral, characteristic === notifies,
+              state == .ready || state == .pairing || state == .authenticating else { return }
+        guard error == nil,
               let data = characteristic.value else { fail("Invalid configuration notification"); return }
         do {
             switch try session.receive(data) {
@@ -1860,6 +1870,8 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
 
     public func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic,
                            error: Error?) {
+        guard self.peripheral === peripheral, characteristic === writes,
+              outstandingWrites > 0 else { return }
         outstandingWrites = max(0, outstandingWrites - 1)
         if error != nil {
             fail(restore == nil ? "Configuration request was not acknowledged" :
