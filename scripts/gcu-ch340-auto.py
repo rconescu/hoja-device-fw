@@ -48,9 +48,21 @@ def main():
     sys.path.insert(0, str(kit / 'tools'))
     import ch340.protocol_ch340 as ch340
     import esptool
+    from esptool import loader
     import serial
 
     ch340.Serial = auto_serial_class(ch340)
+
+    # esptool's UnixTightReset normally uses ioctl(fileno), which a direct
+    # libusb URL does not have. Send the same two-line change in one CH340
+    # control request instead; ClassicReset remains its later fallback.
+    class CH340TightReset(loader.UnixTightReset):
+        def _setDTRandRTS(self, dtr=False, rts=False):
+            self.port._dtr_state = bool(dtr)
+            self.port._rts_state = bool(rts)
+            self.port._modem()
+
+    loader.UnixTightReset = CH340TightReset
     serial.protocol_handler_packages.append('ch340')
     sys.argv = [sys.argv[0], *sys.argv[2:]]
     esptool._main()

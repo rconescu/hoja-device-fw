@@ -27,6 +27,7 @@ class Device:
     def __init__(self):
         self.link = socket.create_connection(("127.0.0.1", int(port)), 5)
         self.controls = []
+        self.modem = []
         self.configured = False
 
     def __getitem__(self, index):
@@ -49,8 +50,14 @@ class Device:
 
     def ctrl_transfer(self, direction, request, value, index, data, timeout):
         assert direction == 0x40 and data == b"" and timeout > 0
-        self.controls.append((request, value, index))
-        assert self.controls == CONTROL[:len(self.controls)]
+        if len(self.controls) < len(CONTROL):
+            self.controls.append((request, value, index))
+            assert self.controls == CONTROL[:len(self.controls)]
+        else:
+            assert arguments and arguments[0] == "--auto-entry"
+            assert (request, index) == (0xA4, 0)
+            assert value in (0xff, 0xdf, 0xbf, 0x9f)
+            self.modem.append(value)
 
     def read(self, endpoint, size, timeout):
         assert endpoint == 0x82 and self.controls == CONTROL
@@ -87,10 +94,24 @@ if arguments and arguments[0] == "--kit-recovery":
     with patch.object(recover.subprocess, "run", side_effect=run):
         recover.main()
 else:
-    with patch.object(protocol_ch340, "devices", lambda: [Device()]), \
+    opened = []
+
+    def one_device():
+        device = Device()
+        opened.append(device)
+        return [device]
+
+    with patch.object(protocol_ch340, "devices", one_device), \
             patch.object(protocol_ch340.usb.util, "claim_interface"), \
             patch.object(protocol_ch340.usb.util, "dispose_resources", lambda usb: usb.link.close()):
-        if arguments and arguments[0] == "--kit-entry":
+        if arguments and arguments[0] == "--auto-entry":
+            _, wrapper, *options = arguments
+            sys.argv = [wrapper, str(Path(tools).parent), *options]
+            runpy.run_path(wrapper, run_name="__main__")
+            modem_count = sum(len(device.modem) for device in opened)
+            assert modem_count >= 3
+            print(f"auto modem controls: {modem_count}")
+        elif arguments and arguments[0] == "--kit-entry":
             wrapper = str(Path(tools) / "esp_usb.py")
             sys.argv = [wrapper, *arguments[1:]]
             runpy.run_path(wrapper, run_name="__main__")

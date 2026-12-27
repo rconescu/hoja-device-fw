@@ -1,6 +1,9 @@
 # GCU-05 intermittent installed wake: read-only investigation
 
-**Status: reproduced physical wake failure, cause unresolved, no flash.** The owner reported one
+**Historical investigation of the `1798120004` failure.** The owner later
+installed the minimal `1798360005` correction through the closed-case updater;
+its wireless result is pending. See [the installation receipt](closed-case-hotfix.md).
+The owner reported one
 battery-powered A + Power startup on RP2040 `1798120004` / ESP32 `0xB005`
 that showed a white reconnect pulse but did not visibly send the usual
 yellow/orange startup indication or wake the Switch 2. A subsequent controlled

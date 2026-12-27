@@ -1,9 +1,11 @@
 # Sealed-case RP2040 hotfix route
 
-**Status:** HOJA update-mode entry, flash-layout read, protected-region read and
-return to installed firmware were physically verified with the case closed.
-The `1798360005` application write has not been performed. ESP32 `0xB005`
-does not need an update.
+**Status:** The owner authorized one closed-case RP2040 application write.
+The exact packaged command installed `1798360005` and verified its application
+readback, the preserved HOJA bootloader, the private top area, the running
+`1798360005 / 0xB005` versions and all nine active configuration blocks.
+The controller returned as `GCU 1` in normal USB mode. ESP32 `0xB005` was not
+written. Wireless wake and gameplay acceptance remain pending.
 
 ## Why this route
 
@@ -55,6 +57,17 @@ on that probe and separate owner authorization. The current hotfix does not
 write ESP32. A nonfunctional RP2040 application would first need repair through
 the preserved HOJA USB updater, if it still enumerates.
 
+The first emulator trial exposed an actual tooling defect: esptool 4.14's
+Unix reset path used a file-descriptor operation unavailable to the direct
+CH340 USB adapter. The isolated wrapper now sends esptool's paired DTR/RTS
+changes as CH340 control requests. Its non-writing ROM `flash_id` command
+passed through the exact packaged wrapper, mocked USB transfers and ESP32 ROM
+emulator; the disposable flash image stayed byte-identical. The existing
+manual-button CH340 recovery adapter separately passed its original full
+restore emulation after the shared fixture change. The emulator selects the
+ROM strap in advance, so these tests do not prove the physical R4K mux or
+reset wiring works through the closed case.
+
 ## Qualification
 
 - Real hardware, no flash write: entered HOJA update mode twice through normal
@@ -75,6 +88,14 @@ the preserved HOJA USB updater, if it still enumerates.
 - Package: the owner-local `GCU-R4K-Enhancement-Installed-Hotfix-1798360005`
   installer verifies its own files, the recovery kit, firmware image, original
   pair, and calibration archive before entering update mode.
+- Authorized installation: the exact 39-file package at installer-tool commit
+  `114a80c` passed the normal-USB source-pair and private-backup checks, read
+  the installed bootloader and private top area, and received the owner's
+  typed `INSTALL`. Every application sector and the complete image matched
+  readback. Bootloader and private top-area hashes stayed unchanged. After
+  reboot, normal USB reported RP2040 `1798360005`, ESP32 `0xB005`, and nine
+  settings blocks identical to the private before snapshot. A private
+  64 KiB top-area copy and installation receipt were saved outside Git.
 
 The HOJA bootloader checks that an application has plausible vectors and
 binary info. It does not detect every possible hang in an otherwise valid
@@ -83,22 +104,20 @@ still require the board-button recovery route. The current hotfix is a
 minimal change to the installed application; no claim of zero recovery risk or
 physically reliable wake follows from these tests.
 
-## Physical acceptance after authorized installation
+## Physical acceptance still needed
 
-1. Connect the GCU to the same Mac USB port in normal mode. Verify installed
-   `1798120004 / 0xB005`, package hashes and the fresh nine-block backup.
-2. Run the package's closed-case probe, which must return to the original pair
-   with all nine blocks unchanged. Then run `install` and enter `INSTALL` only
-   after the printed identity, layout and protected-region checks pass.
-3. Verify `1798360005 / 0xB005`, all nine blocks, HHL recognition and awake
-   Switch 2 menu control. Stop on any mismatch.
-4. Sleep the Switch until the GCU is dark and a face button is inert. Start
+1. With the Switch 2 awake, start the unplugged GCU using A + Power. Confirm
+   it controls a menu and shows a battery indicator.
+2. Sleep the Switch until the GCU is dark and a face button is inert. Start
    the GCU once with A held through illumination. Record yellow/white LED,
    screen wake and menu control. Repeat immediately after the next console
    sleep; the earlier installed build failed on this second cycle.
-5. Repeat after a longer sleep and after manual GCU power-off. Record time to
+3. Repeat after a longer sleep and after manual GCU power-off. Record time to
    controller light, screen wake and menu control separately. A screen wake
    without gameplay reconnection does not pass.
+4. Confirm HHL recognition and calibration on the installed build. The Mac
+   installer verified all nine raw settings blocks; the app workflow and
+   console behavior have not yet been checked after installation.
 
 Do not close GCU-05 or advance the installed baseline on a single successful
 wake. Preserve the owner-local private receipt and backup outside public Git.
