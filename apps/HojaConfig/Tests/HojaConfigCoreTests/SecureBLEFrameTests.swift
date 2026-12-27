@@ -29,6 +29,8 @@ final class SecureBLEFrameTests: XCTestCase {
         XCTAssertEqual(try codec.encode(.ping), Data([1, 1]) + nonce + Data([1, 0, 0, 0]))
         XCTAssertEqual(try codec.encode(.webPacket(Data([0xa5]))),
                        Data([1, 2]) + nonce + Data([2, 0, 0, 0, 0xa5]))
+        XCTAssertEqual(try codec.encode(.acknowledge(1)),
+                       Data([1, 3]) + nonce + Data([3, 0, 0, 0, 1, 0, 0, 0]))
     }
 
     func testBadValuesDoNotAdvanceSequence() throws {
@@ -39,7 +41,12 @@ final class SecureBLEFrameTests: XCTestCase {
         var codec = try HojaSecureBLEFrame(authenticatedNonce: nonce)
         XCTAssertThrowsError(try codec.encode(.webPacket(Data())))
         XCTAssertThrowsError(try codec.encode(.webPacket(Data(repeating: 1, count: 65))))
+        XCTAssertThrowsError(try codec.encode(.acknowledge(0)))
+        XCTAssertThrowsError(try codec.encode(.acknowledge(1)))
         XCTAssertEqual(try codec.encode(.webPacket(Data(repeating: 7, count: 64))).count, 78)
+        XCTAssertThrowsError(try codec.encode(.acknowledge(2)))
         XCTAssertEqual(try codec.encode(.ping), Data([1, 1]) + nonce + Data([2, 0, 0, 0]))
+        XCTAssertEqual(try codec.encode(.acknowledge(1)),
+                       Data([1, 3]) + nonce + Data([3, 0, 0, 0, 1, 0, 0, 0]))
     }
 }

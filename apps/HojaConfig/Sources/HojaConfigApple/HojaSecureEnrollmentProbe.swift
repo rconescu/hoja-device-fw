@@ -6,7 +6,7 @@ import HojaConfigCore
 // never enters the manufacturer configuration session or sends WebUSB data.
 public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     public enum State: String {
-        case unavailable, idle, scanning, connecting, readingNonce, sendingPing, readingResult, passed, failed
+        case unavailable, idle, scanning, connecting, readingNonce, sendingPing, readingResult, sendingAck, passed, failed
     }
 
     @Published public private(set) var state: State = .unavailable
@@ -17,6 +17,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     private var peripheral: CBPeripheral?
     private var candidates: [UUID: CBPeripheral] = [:]
     private var expectedPing: Data?
+    private var codec: HojaSecureBLEFrame?
     private var timer: Timer?
     private let service = CBUUID(nsuuid: HojaSecureBLE.service)
     private let nonce = CBUUID(nsuuid: HojaSecureBLE.nonce)
@@ -56,6 +57,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         if let peripheral { central.cancelPeripheralConnection(peripheral) }
         peripheral = nil
         expectedPing = nil
+        codec = nil
         state = central.state == .poweredOn ? .idle : .unavailable
     }
 
@@ -81,6 +83,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         if let peripheral { central.cancelPeripheralConnection(peripheral) }
         peripheral = nil
         expectedPing = nil
+        codec = nil
         message = reason
         state = .failed
     }
@@ -157,13 +160,14 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
             }
             do {
                 try HojaSecureBLEFrame.verifyPingReply(value, matches: expectedPing)
-                timer?.invalidate()
-                timer = nil
-                state = .passed
-                message = "Authenticated nonce, PING and exact readback passed. No settings changed."
-                central.cancelPeripheralConnection(peripheral)
-                self.peripheral = nil
-                self.expectedPing = nil
+                guard var codec,
+                      let write = characteristic.service?.characteristics?.first(where: { $0.uuid == command })
+                else { fail("Secure BLE ACK could not start"); return }
+                let acknowledgement = try codec.encode(.acknowledge(1))
+                self.codec = codec
+                state = .sendingAck
+                peripheral.writeValue(acknowledgement, for: write, type: .withResponse)
+                armTimeout(10, expected: .sendingAck)
             } catch { fail("Authenticated PING readback did not match") }
             return
         }
@@ -178,6 +182,7 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
         do {
             var frame = try HojaSecureBLEFrame(authenticatedNonce: value)
             let ping = try frame.encode(.ping)
+            codec = frame
             expectedPing = ping
             state = .sendingPing
             peripheral.writeValue(ping, for: write, type: .withResponse)
@@ -187,10 +192,22 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
 
     public func peripheral(_ peripheral: CBPeripheral,
                            didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
-        guard self.peripheral === peripheral, state == .sendingPing,
+        guard self.peripheral === peripheral,
+              state == .sendingPing || state == .sendingAck,
               characteristic.uuid == command else { return }
         if let error {
-            fail("Secure BLE PING rejected: \(error.localizedDescription)"); return
+            fail("Secure BLE command rejected: \(error.localizedDescription)"); return
+        }
+        if state == .sendingAck {
+            timer?.invalidate()
+            timer = nil
+            state = .passed
+            message = "Authenticated nonce, PING, exact readback and ACK passed. No settings changed."
+            central.cancelPeripheralConnection(peripheral)
+            self.peripheral = nil
+            self.expectedPing = nil
+            self.codec = nil
+            return
         }
         guard let readback = characteristic.service?.characteristics?.first(where: { $0.uuid == result }) else {
             fail("Secure BLE result attribute disappeared"); return

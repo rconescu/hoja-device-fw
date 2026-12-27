@@ -13,6 +13,7 @@ public struct HojaSecureBLEFrame: Sendable {
     public enum Command: Sendable {
         case ping
         case webPacket(Data)
+        case acknowledge(UInt32)
     }
 
     public enum Failure: Error, Equatable {
@@ -20,6 +21,7 @@ public struct HojaSecureBLEFrame: Sendable {
         case invalidPacket
         case sequenceExhausted
         case invalidReply
+        case invalidAcknowledgement
     }
 
     private var nonce: Data
@@ -47,6 +49,12 @@ public struct HojaSecureBLEFrame: Sendable {
             guard !packet.isEmpty, packet.count <= 64 else { throw Failure.invalidPacket }
             operation = 2
             payload = packet
+        case .acknowledge(let responseSequence):
+            guard responseSequence > 0, responseSequence < nextSequence else {
+                throw Failure.invalidAcknowledgement
+            }
+            operation = 3
+            payload = Data((0..<4).map { UInt8(truncatingIfNeeded: responseSequence >> ($0 * 8)) })
         }
         var bytes = Data([1, operation]) + nonce
         for shift in stride(from: 0, to: 32, by: 8) {

@@ -5,6 +5,7 @@ static unsigned protected_writes;
 static bool explicit_mode;
 static unsigned gated_reads;
 static unsigned gated_writes;
+static uint16_t gated_result_length = 14;
 
 static int gated_read(uint16_t conn, uint16_t handle, const floss_gatt_attr_t *attr,
                       uint16_t offset, uint8_t *out, uint16_t cap)
@@ -33,11 +34,13 @@ static int gated_result_read(uint16_t conn, uint16_t handle,
     (void)conn; (void)handle; (void)attr;
     if (!explicit_mode)
         return -FLOSS_ATT_ERR_READ_NOT_PERMITTED;
-    if (offset || cap < 14)
+    if (offset > gated_result_length)
         return -FLOSS_ATT_ERR_INVALID_OFFSET;
-    for (unsigned i = 0; i < 14; ++i)
-        out[i] = (uint8_t)i;
-    return 14;
+    uint16_t remaining = (uint16_t)(gated_result_length - offset);
+    uint16_t count = remaining < cap ? remaining : cap;
+    for (unsigned i = 0; i < count; ++i)
+        out[i] = (uint8_t)(offset + i);
+    return count;
 }
 
 static const floss_gatt_attr_t gated_service[] = {
@@ -47,7 +50,7 @@ static const floss_gatt_attr_t gated_service[] = {
     FLOSS_GATT_CHARACTERISTIC(FLOSS_GATT_PROP_WRITE),
     {.type = 0xffe2, .perms = FLOSS_GATT_P_WRITE, .write = gated_write, .max_len = 16},
     FLOSS_GATT_CHARACTERISTIC(FLOSS_GATT_PROP_READ),
-    {.type = 0xffe3, .perms = FLOSS_GATT_P_READ, .read = gated_result_read, .max_len = 14},
+    {.type = 0xffe3, .perms = FLOSS_GATT_P_READ, .read = gated_result_read, .max_len = 78},
 };
 
 static uint8_t protected_write(uint16_t conn, uint16_t handle,
@@ -172,6 +175,32 @@ TEST(explicit_mode_gates_att_before_security_request)
     ASSERT_EQ(response[0], FLOSS_ATT_READ_RSP);
     for (unsigned i = 0; i < 14; ++i)
         ASSERT_EQ(response[i + 1], i);
+    gated_result_length = 44;
+    ASSERT_EQ(floss_sim_att_send(link, result_request, sizeof result_request), FLOSS_OK);
+    floss_sim_pump(20);
+    ASSERT_EQ(floss_sim_att_recv(link, response, sizeof response), 23);
+    for (unsigned i = 0; i < 22; ++i)
+        ASSERT_EQ(response[i + 1], i);
+    const uint8_t blob_at_22[] = {0x0c, (uint8_t)result_handle,
+                                  (uint8_t)(result_handle >> 8), 22, 0};
+    ASSERT_EQ(floss_sim_att_send(link, blob_at_22, sizeof blob_at_22), FLOSS_OK);
+    floss_sim_pump(20);
+    ASSERT_EQ(floss_sim_att_recv(link, response, sizeof response), 23);
+    for (unsigned i = 0; i < 22; ++i)
+        ASSERT_EQ(response[i + 1], i + 22);
+    const uint8_t blob_at_44[] = {0x0c, (uint8_t)result_handle,
+                                  (uint8_t)(result_handle >> 8), 44, 0};
+    ASSERT_EQ(floss_sim_att_send(link, blob_at_44, sizeof blob_at_44), FLOSS_OK);
+    floss_sim_pump(20);
+    ASSERT_EQ(floss_sim_att_recv(link, response, sizeof response), 1);
+    ASSERT_EQ(response[0], FLOSS_ATT_READ_BLOB_RSP);
+    gated_result_length = 22;
+    ASSERT_EQ(floss_sim_att_send(link, result_request, sizeof result_request), FLOSS_OK);
+    floss_sim_pump(20);
+    ASSERT_EQ(floss_sim_att_recv(link, response, sizeof response), 23);
+    ASSERT_EQ(floss_sim_att_send(link, blob_at_22, sizeof blob_at_22), FLOSS_OK);
+    floss_sim_pump(20);
+    ASSERT_EQ(floss_sim_att_recv(link, response, sizeof response), 1);
     floss_tc_assert_sim_clean();
 }
 

@@ -131,6 +131,30 @@ uint8_t floss_smp_security_level(uint16_t handle)
 
 uint64_t sys_hal_now_us(void) { return now_us; }
 
+static void make_ack(uint8_t ack[18], uint32_t response_sequence)
+{
+    memset(ack, 0, 18);
+    ack[0] = 1;
+    ack[1] = GCU_SECURE_OP_ACK;
+    for (unsigned i = 0; i < 8; ++i)
+        ack[2 + i] = (uint8_t)(_secure_channel.nonce >> (8u * i));
+    uint32_t sequence = _secure_channel.next_sequence;
+    for (unsigned i = 0; i < 4; ++i)
+    {
+        ack[10 + i] = (uint8_t)(sequence >> (8u * i));
+        ack[14 + i] = (uint8_t)(response_sequence >> (8u * i));
+    }
+}
+
+static void ack_reply(uint32_t response_sequence)
+{
+    uint8_t ack[18];
+    make_ack(ack, response_sequence);
+    assert(_secure_reply_pending && _secure_reply_sequence == response_sequence);
+    assert(_secure_rx_write(1, 0, NULL, 0, ack, sizeof ack, 0) == 0);
+    assert(!_secure_reply_pending);
+}
+
 int main(void)
 {
     assert(_secure_service[2].perms == FLOSS_GATT_P_READ);
@@ -139,7 +163,7 @@ int main(void)
     uint8_t readback[8] = {0};
     assert(_secure_nonce_read(1, 0, NULL, 0, readback, sizeof readback) ==
            -FLOSS_ATT_ERR_READ_NOT_PERMITTED);
-    uint8_t ping_reply[BLE_SECURE_PING_REPLY_LEN] = {0};
+    uint8_t ping_reply[GCU_SECURE_FRAME_HEADER] = {0};
     assert(_secure_reply_read(1, 0, NULL, 0, ping_reply, sizeof ping_reply) ==
            -FLOSS_ATT_ERR_READ_NOT_PERMITTED);
     uint8_t preactivation_ping[14] = {1, GCU_SECURE_OP_PING};
@@ -179,12 +203,20 @@ int main(void)
     assert(_secure_rx_write(1, 0, NULL, 0, ping, sizeof ping, 0) == 0);
     assert(_secure_rx_write(1, 0, NULL, 0, ping, sizeof ping, 0) ==
            FLOSS_ATT_ERR_INSUFFICIENT_RESOURCES);
-    assert(_secure_reply_read(1, 0, NULL, 1, ping_reply, sizeof ping_reply) ==
+    assert(_secure_reply_read(1, 0, NULL, 15, ping_reply, sizeof ping_reply) ==
            -FLOSS_ATT_ERR_INVALID_OFFSET);
-    assert(_secure_reply_read(1, 0, NULL, 0, ping_reply, sizeof ping_reply) ==
-           BLE_SECURE_PING_REPLY_LEN);
+    assert(_secure_reply_read(1, 0, NULL, 0, ping_reply, 5) == 5);
+    assert(_secure_reply_read(1, 0, NULL, 5, ping_reply + 5, 9) == 9);
     assert(memcmp(ping_reply, ping, sizeof ping_reply) == 0);
-    assert(!_secure_reply_pending);
+    assert(_secure_reply_read(1, 0, NULL, 14, ping_reply, sizeof ping_reply) == 0);
+    assert(_secure_reply_pending);
+    uint8_t bad_ack[18];
+    make_ack(bad_ack, 2);
+    assert(_secure_rx_write(1, 0, NULL, 0, bad_ack, sizeof bad_ack, 0) ==
+           FLOSS_ATT_ERR_INVALID_VALUE_LEN);
+    assert(_secure_channel.next_sequence == 2);
+    ack_reply(1);
+    assert(_secure_channel.next_sequence == 3);
     assert(_secure_rx_write(1, 0, NULL, 0, ping, sizeof ping, 0) ==
            FLOSS_ATT_ERR_UNLIKELY);
     _secure_bond_confirmed = false;
@@ -192,13 +224,13 @@ int main(void)
            FLOSS_ATT_ERR_INSUFFICIENT_AUTHEN);
     _secure_bond_confirmed = true;
     ping[1] = GCU_SECURE_OP_WEBUSB;
-    ping[10] = 2;
+    ping[10] = 3;
     uint8_t sensitive[15];
     memcpy(sensitive, ping, sizeof ping);
     sensitive[14] = WEBUSB_ID_WRITE_CONFIG_BLOCK;
     assert(_secure_rx_write(1, 0, NULL, 0, sensitive, sizeof sensitive, 0) ==
            FLOSS_ATT_ERR_INVALID_VALUE_LEN);
-    assert(_secure_channel.next_sequence == 2);
+    assert(_secure_channel.next_sequence == 3);
     ping[1] = GCU_SECURE_OP_PING;
     assert(_secure_rx_write(1, 0, NULL, 0, ping, sizeof ping,
                             FLOSS_GATT_WRITE_F_CMD) == FLOSS_ATT_ERR_WRITE_NOT_PERMITTED);
@@ -344,8 +376,10 @@ int main(void)
             assert(status == 0);
             assert(_secure_channel.next_sequence == before_sequence + 1u);
             assert(_secure_reply_read(1, 0, NULL, 0, ping_reply, sizeof ping_reply) ==
-                   BLE_SECURE_PING_REPLY_LEN);
-            assert(memcmp(ping_reply, frame, BLE_SECURE_PING_REPLY_LEN) == 0);
+                   GCU_SECURE_FRAME_HEADER);
+            assert(memcmp(ping_reply, frame, GCU_SECURE_FRAME_HEADER) == 0);
+            ack_reply(before_sequence);
+            assert(_secure_channel.next_sequence == before_sequence + 2u);
         }
         else
         {
