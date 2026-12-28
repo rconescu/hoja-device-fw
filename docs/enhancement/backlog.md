@@ -32,7 +32,14 @@ check, focused/full Swift tests and app release builds pass. Firmware and
 settings were untouched; live HHL comparison and wake regression remain
 physical gates. See [qualification](../qualification/native-switch-face-editor.md).
 
-Latest E12 report qualification: the Wii production adapter and vendor
+Latest E12 report qualification: the Switch adapter now keeps signed mapper
+stick values until after its 12-bit clamp, preventing an invalid negative
+value from wrapping to the positive edge. The production `0x30` packet test
+covers every ordinary button and stick extremes; all eight ASan/UBSan report
+mode cases and a flag-off GCU-R4K target build pass. Normal mapped input
+behavior and the installed pair are unchanged. See [report tests](report-serializer-tests.md).
+
+The Wii production adapter and vendor
 encoder pass deterministic Sideways motion `0x31`, IR-enable `0x33` and
 stick-driven pointer movement tests under
 ASan/UBSan, alongside the other seven report-mode cases. Physical IMU/IR and

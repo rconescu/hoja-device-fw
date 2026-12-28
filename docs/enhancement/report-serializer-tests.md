@@ -36,6 +36,18 @@ disabled for the Wii format. A live Bluetooth session, physical IR pointer
 aiming and hardware latency remain open. This harness
 does not imply physical gameplay qualification.
 
+The Switch case also checks every ordinary face, shoulder, system and D-pad
+button as a separate production `0x30` packet, plus centered and opposing
+stick extremes. This exposed a signed-to-unsigned conversion before the
+Switch adapter's 12-bit clamp: an out-of-range negative mapper result wrapped
+to the opposite edge. The adapter now retains the signed result through the
+clamp. The test injects a damaged-input magnitude to cover that boundary;
+normal mapped magnitudes retain their previous packet bytes. The focused
+Switch test and all eight ASan/UBSan report-mode tests pass. Two independent
+flag-off GCU-R4K target builds at `SOURCE_DATE_EPOCH=1798360008` match at UF2 SHA-256
+`946c34baeb38be286232caf92fd8c92b6b213d2c72ba379ef3b8d480b00e1891`.
+This is source-only qualification; the installed firmware was not changed.
+
 A later test-only extension injects deterministic IMU samples into the actual
 Wii input adapter after the short Power tap selects Sideways mode. It checks
 all three transformed accelerometer axes, three MotionPlus rate axes and the

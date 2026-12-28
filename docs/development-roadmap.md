@@ -656,6 +656,13 @@ passes neutral, nominal and saturated stick-axis cases under ASan/UBSan while
 preserving button fields. The eight-mode report suite passes. Physical ADC,
 calibration and N64 bus acceptance remain open; no firmware was installed.
 
+**GCU-10 Switch input boundary regression:** A production `0x30` packet test
+now covers all ordinary buttons, centered/opposing stick axes and an invalid
+mapper magnitude. It exposed a signed-to-unsigned conversion before the
+Switch 12-bit clamp. The source fix preserves normal mapped bytes; the focused
+and eight-mode ASan/UBSan suites and flag-off target build pass. Source and
+tests only; physical stick calibration and Switch gameplay remain to verify.
+
 **GCU-08 native manufacturer RGB editor:** Both apps now guard the HHL base
 animation, speed, brightness and idle-glow fields through the existing private-backup/verified
 restore flow. The C layout guard, two focused Swift tests, 106 Core tests
