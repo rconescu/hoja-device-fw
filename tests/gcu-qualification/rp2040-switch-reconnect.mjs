@@ -34,7 +34,17 @@ const cases = [
       channelClose: true, staleHandle: true, reason: 0x16, page: true },
     { name: 'peer channel close followed by ACL timeout retains reconnect grace',
       channelClose: true, reason: 0x08, page: true },
+    { name: 'host virtual-cable unplug shuts down before local link close',
+      virtualUnplug: true, reason: 0x16, noGrace: true },
+    { name: 'other-mode virtual-cable unplug retains its existing shutdown',
+      virtualUnplug: true, mode: 1, reason: 0x16, noGrace: true },
+    { name: 'stale virtual-cable unplug cannot stop a later session',
+      virtualUnplugOnly: true },
   ] : [{ name: 'flag-off host termination retains existing grace policy', reason: 0x13, page: true }]),
+  ...(!gripShutdown && symbols._bt_hal_on_control !== undefined
+    ? [{ name: 'flag-off virtual-cable unplug retains existing grace policy',
+         virtualUnplug: true, reason: 0x16, page: true }]
+    : []),
   ...(symbols._bt_hal_switch_acl_down !== undefined
     ? [{ name: 'GAP-only link loss starts the saved-host path', gapOnly: true, page: true }]
     : []),
@@ -68,7 +78,7 @@ for (const scenario of cases) {
     assert.ok(target >= 0 && target + length <= mcu.flash.length);
     mcu.flash.set(firmware.subarray(offset + 32, offset + 32 + length), target);
   }
-  const core = mcu.core[0];
+  const core = Array.isArray(mcu.core) ? mcu.core[0] : mcu.core;
   let config = false, fresh = true, mv = 4050, hidState = 0, nativeAllowed = false;
   let pages = 0, cancellations = 0, haptics = 0;
   const trace = [];
@@ -175,6 +185,13 @@ for (const scenario of cases) {
   if (!scenario.missingBond) mcu.writeUint8(switchPairBlock + 1, 0xa5);
   writeFlag('_connected', true);
   writeFlag('_shutdown_pending', Boolean(scenario.manualShutdown));
+  if (scenario.virtualUnplugOnly) {
+    writeFlag('_connected', false);
+    invoke('_bt_hal_on_control', 5);
+    assert.equal(flag('_shutdown_pending'), false, scenario.name);
+    console.log('PASS compiled R4K reconnect grace', scenario.name);
+    continue;
+  }
   if (gripShutdown)
     mcu.writeUint16(address('_grip_peer_channel_handle'), 0xffff); // boot init
   if (scenario.channelClose) {
@@ -211,6 +228,10 @@ for (const scenario of cases) {
     }
     console.log('PASS compiled R4K reconnect grace', scenario.name);
     continue;
+  }
+  if (scenario.virtualUnplug) {
+    invoke('_bt_hal_on_control', 5);
+    assert.equal(flag('_shutdown_pending'), gripShutdown && scenario.mode !== 1, scenario.name);
   }
   if (scenario.gapChannel) {
     const event = 0x20041000;

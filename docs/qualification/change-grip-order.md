@@ -1,5 +1,35 @@
 # Change Grip/Order disconnect regression (E14)
 
+## Isolated virtual-cable-unplug candidate
+
+The pinned FLOSS HID implementation also accepts a host-originated HID
+virtual-cable-unplug control message. It deletes that radio bond, calls the
+application's `on_control` hook, then closes the HID link locally. The earlier
+default-off E14 candidate would see only the eventual local `0x16` teardown
+and could resume paging from the separate HHL saved-pair record. A new
+`GCU_GRIP_SHUTDOWN=ON` branch stops the Switch reconnection grace and requests
+shutdown when the connected Switch host sends this explicit control message.
+The branch is still OFF in normal and installed firmware. It does not erase
+the manufacturer's pair record, and it leaves the existing suspend/resume,
+other-mode and flag-off behavior intact.
+
+The pinned FLOSS simulator now confirms callback order, bond deletion and
+local `0x16` close for a synthetic virtual-cable-unplug message: 9/9 cases
+pass both with and without the isolated HID-channel patch. Compiled RP2040
+callback emulation passes 27 option-on cases in both minimal and combined
+builds, and 18 option-off controls, including the new event, a stale event
+and an unrelated operating mode. Two isolated option-on builds at source date
+`1798360010` match at UF2 SHA-256
+`b729718d4b0540e0ff62449eaea5bae40ccb8ba21140b9b300c5a496bc61549a`.
+The combined source-only build links with host routing, RGB, automation and
+secure BLE at UF2 SHA-256
+`cba7b236615b9fecf584abe1329f1e46be9585a15d26da85610295c040e20744`
+(475,036 B FLASH, 137,468 B RAM). The synthetic
+command is **not evidence** that the Switch 2 Change Grip/Order menu sends
+it. Physical menu, sleep and transient-loss traces are still required before
+the rule can enter a release. If the host actually removes its bond, a later
+manual startup may require legitimate re-pairing; this has not been tested.
+
 The owner observed that the installed RP2040 `1798360006` / ESP32 `0xB005`
 pair takes player 1 again after entering the Switch 2 Change Grip/Order menu.
 Expected behavior is LED fade and battery shutdown, leaving another controller

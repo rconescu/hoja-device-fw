@@ -34,6 +34,9 @@ static unsigned hid_disconnect_count;
 static uint8_t gap_disconnect_reason;
 static uint8_t hid_disconnect_reason;
 static uint16_t gap_disconnect_handle;
+static unsigned control_count;
+static uint8_t control_op;
+static bool bond_at_control, link_at_control;
 #if defined(GCU_FLOSS_GRIP_CHANNEL_TRACE)
 static unsigned channel_close_count;
 static bool first_channel_control;
@@ -89,10 +92,19 @@ static void on_disconnected(uint8_t reason)
     hid_disconnect_reason = reason;
 }
 
+static void on_control(uint8_t op)
+{
+    ++control_count;
+    control_op = op;
+    bond_at_control = floss_gap_bond_find(&floss_tc_host) != NULL;
+    link_at_control = floss_hid_connected();
+}
+
 static const floss_hid_callbacks_t callbacks = {
     .on_connected = on_connected,
     .on_connect_failed = on_connect_failed,
     .on_disconnected = on_disconnected,
+    .on_control = on_control,
 #if defined(GCU_FLOSS_GRIP_CHANNEL_TRACE)
     .on_channel_close = on_channel_close,
 #endif
@@ -122,6 +134,9 @@ static void start(floss_transport_t *transport)
     gap_disconnect_reason = 0;
     hid_disconnect_reason = 0;
     gap_disconnect_handle = 0;
+    control_count = 0;
+    control_op = 0;
+    bond_at_control = link_at_control = false;
 #if defined(GCU_FLOSS_GRIP_CHANNEL_TRACE)
     channel_close_count = 0;
     first_channel_control = false;
@@ -329,6 +344,30 @@ TEST(remote_hid_channel_close_eventually_reports_a_link_reason)
     floss_tc_assert_sim_clean();
 }
 
+TEST(host_virtual_cable_unplug_reaches_control_before_local_close)
+{
+    start(floss_tc_sim_init(NULL));
+    floss_sim_chan_t *control, *interrupt;
+    uint16_t handle = floss_tc_hid_session(&control, &interrupt);
+    ASSERT_TRUE(floss_hid_connected());
+    ASSERT_NOT_NULL(floss_gap_bond_find(&floss_tc_host));
+    // HIDP HID_CONTROL transaction (0x1) and virtual cable unplug (0x5).
+    const uint8_t unplug = 0x15;
+    ASSERT_EQ(floss_sim_l2cap_send(control, &unplug, 1), FLOSS_OK);
+    floss_sim_pump_us(1500000);
+    ASSERT_EQ(control_count, 1);
+    ASSERT_EQ(control_op, FLOSS_HID_CTRL_VIRTUAL_CABLE_UNPLUG);
+    ASSERT_FALSE(bond_at_control);
+    ASSERT_TRUE(link_at_control);
+    ASSERT_EQ(gap_disconnect_count, 1);
+    ASSERT_EQ(gap_disconnect_reason, FLOSS_HCI_ERR_LOCAL_HOST_TERMINATED);
+    ASSERT_EQ(gap_disconnect_handle, handle);
+    ASSERT_EQ(hid_disconnect_count, 1);
+    ASSERT_EQ(hid_disconnect_reason, gap_disconnect_reason);
+    ASSERT_NULL(floss_gap_bond_find(&floss_tc_host));
+    floss_tc_assert_sim_clean();
+}
+
 #if defined(GCU_FLOSS_BOND_TEST)
 TEST(undurable_pair_can_connect_but_cannot_claim_saved_host)
 {
@@ -359,6 +398,7 @@ static const floss_test_case_t tests[] = {
     TEST_CASE(remote_power_off_reason_reaches_hid_and_gap),
     TEST_CASE(link_timeout_reason_reaches_hid_and_gap),
     TEST_CASE(remote_hid_channel_close_eventually_reports_a_link_reason),
+    TEST_CASE(host_virtual_cable_unplug_reaches_control_before_local_close),
 #if defined(GCU_FLOSS_BOND_TEST)
     TEST_CASE(undurable_pair_can_connect_but_cannot_claim_saved_host),
 #endif

@@ -1,5 +1,12 @@
 # GC Ultimate V1 sequential development roadmap
 
+**GCU-10/E14 uninstalled disconnect candidate continuation:** The optional
+shutdown rule now covers an explicit host HID virtual-cable-unplug ahead of
+FLOSS's local ACL close. Nine pinned FLOSS simulator cases and 27 option-on /
+18 flag-off compiled RP2040 callback cases pass. The real Switch 2 menu event
+has not been captured, so this rule remains off and physically unqualified.
+See [E14 qualification](qualification/change-grip-order.md).
+
 **GCU-03/E04 optional Auto-slot continuation:** The source-only HAL now
 includes secondary Switch hosts in the manufacturer Auto-mode Switch turn,
 including when the legacy HHL pair is absent, and advances to the next mode
