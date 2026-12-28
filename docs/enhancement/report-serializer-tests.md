@@ -49,8 +49,14 @@ calibration, radio transmission, Wii console acceptance or IR aiming.
 The same production encoder now passes an IR report boundary check: a `0x33`
 report hides all four dots until the console enables IR, then carries the two
 synthetic aim dots while leaving the unused two invisible. The eight
-sanitizer-backed mode tests pass. Dot movement, real camera geometry and
-on-console cursor behavior still require separate physical qualification.
+sanitizer-backed mode tests pass. A further right-stick nudge moves the first
+encoded dot toward lower X, following the production aim helper. The first
+nudge test produced NaN because the older fixture initialized only the vendor
+packet layer and skipped `core_wii_init`, which initializes the aim state.
+The fixture now calls the production core initializer and supplies a resting
+1 g IMU sample; the sanitizer run passes. This was a test setup defect, not
+an observed firmware defect. Real camera geometry and on-console cursor
+behavior still require separate physical qualification.
 
 The production N64 serializer also now covers neutral stick, nominal
 half-axis movement and both saturation limits through the actual stick

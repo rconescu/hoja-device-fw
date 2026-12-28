@@ -21,7 +21,8 @@ installed firmware and settings were not changed. Live startup and official
 HHL coexistence remain physical gates. See [qualification](../qualification/native-default-mode-editor.md).
 
 Latest E12 report qualification: the Wii production adapter and vendor
-encoder pass deterministic Sideways motion `0x31` and IR-enable `0x33` packet tests under
+encoder pass deterministic Sideways motion `0x31`, IR-enable `0x33` and
+stick-driven pointer movement tests under
 ASan/UBSan, alongside the other seven report-mode cases. Physical IMU/IR and
 console acceptance remain unverified. See [report tests](report-serializer-tests.md).
 

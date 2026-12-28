@@ -20,7 +20,9 @@
 static mapper_input_s mapped;
 static mapper_input_s physical;
 static mapper_wii_profile_t active_wii_profile = WII_PROFILE_NUNCHUK;
-static imu_data_s motion;
+// A motion sensor at rest observes gravity; zero on all axes is not a valid
+// resting pose for the aim fusion helper.
+static imu_data_s motion = {.az = 4096};
 static uint64_t now_us = 1000000;
 static hoja_config_s controller_config = {
     .shipping_macro_code = {INPUT_CODE_MISC3, INPUT_CODE_UNUSED},
@@ -40,11 +42,15 @@ void imu_gesture_set(const bool pressed[MOTION_GESTURE_MAX]) { (void)pressed; }
 void hover_access_safe(mapper_input_s *out) { *out = physical; }
 void rgb_send_notification(rgb_s color) { (void)color; }
 void transport_evt_cb(tp_evt_s event) { (void)event; }
+bool transport_init(core_params_s *params) { (void)params; return true; }
+void imu_set_read_mode(imu_mode_t mode) { (void)mode; }
 const char *fuelgauge_driver_part_code(void) { return NULL; }
 void fuelgauge_get_status(fuelgauge_status_s *out) { *out = (fuelgauge_status_s){0}; }
 
 int main(void)
 {
+    core_params_s params = {.transport_type = GAMEPAD_TRANSPORT_BLUETOOTH};
+    assert(core_wii_init(&params)); // initializes production aim state
     // Wii's first four mapped slots have remote/extension meanings. The
     // optional face engines must never synthesize these outputs.
     assert(!face_automation_supported(CORE_REPORTFORMAT_WII));
@@ -123,7 +129,7 @@ int main(void)
             assert(length == 6 && packet[0] == 0x31);
             assert(packet[3] == 0x92 && packet[4] == 0x7E && packet[5] == 0x9F);
             assert((packet[2] & 0x60) == 0x60); // Y/Z low bits in button byte
-            motion = (imu_data_s){0};
+            motion = (imu_data_s){.az = 4096};
             nwii_api_output_tunnel(mode, sizeof(mode));
         }
     }
@@ -176,6 +182,12 @@ int main(void)
     assert(length == 18 && packet[0] == 0x33);
     assert(packet[6] != 0xFF && packet[9] != 0xFF);
     for (int i = 12; i < 18; ++i) assert(packet[i] == 0xFF);
+    const uint8_t first_x = packet[6];
+    mapped.inputs[WII_CODE_POINTER_RIGHT] = 512;
+    for (int move = 0; move < 20; ++move)
+        assert(nwii_api_generate_inputreport(packet, &length));
+    assert(packet[0] == 0x33 && packet[6] < first_x);
+    mapped.inputs[WII_CODE_POINTER_RIGHT] = 0;
 
     const uint8_t interleaved[] = {0x12, 0x04, 0x3E};
     nwii_api_output_tunnel(interleaved, sizeof(interleaved));
