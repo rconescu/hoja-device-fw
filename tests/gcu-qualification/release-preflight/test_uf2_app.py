@@ -1,10 +1,12 @@
 """Closed-case application extraction rejects unsafe or incomplete UF2 images."""
 
 import importlib.util
+import copy
 import hashlib
 import json
 from pathlib import Path
 import struct
+import tempfile
 import unittest
 
 
@@ -12,6 +14,10 @@ SOURCE = Path(__file__).resolve().parents[3] / "scripts/gcu-uf2-app.py"
 SPEC = importlib.util.spec_from_file_location("gcu_uf2_app", SOURCE)
 UF2 = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(UF2)
+PREFLIGHT_SPEC = importlib.util.spec_from_file_location(
+    "gcu_uf2_preflight", SOURCE.with_name("gcu-release-preflight.py"))
+PREFLIGHT = importlib.util.module_from_spec(PREFLIGHT_SPEC)
+PREFLIGHT_SPEC.loader.exec_module(PREFLIGHT)
 
 
 def image_for(raw):
@@ -45,7 +51,7 @@ class UF2AppTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "without a reviewed"):
             UF2.application_from_uf2(self.image, b"C" * UF2.BOOT_SIZE,
                                      exact_binary=self.binary)
-        with self.assertRaisesRegex(ValueError, "without a reviewed"):
+        with self.assertRaisesRegex(ValueError, "reviewed target hash"):
             UF2.application_from_uf2(self.image, b"C" * UF2.BOOT_SIZE,
                                      exact_binary=self.binary,
                                      reviewed_target_bootloader_sha256="0" * 64)
@@ -117,6 +123,48 @@ class UF2AppTests(unittest.TestCase):
                     reviewed_target_bootloader_sha256=
                     "4a0cdb7fb5b0957255ba3cd46b65d9f6d1094698bbd01245c5f9e55ebed98847"),
                     binary[UF2.BOOT_SIZE:])
+                if directory.endswith("0005"):
+                    pair = copy.deepcopy(next(item for item in manifest["pairs"]
+                                              if item["name"] ==
+                                              "experimental-installed-hotfix-1798360005-b005"))
+                    pair["rp2040"].update(
+                        app_binary={"path": str((candidate / "gcu_r4k.bin").relative_to(local)),
+                                    "sha256": metadata["rp2040_bin_sha256"]},
+                        installed_bootloader_sha256=hashlib.sha256(boot).hexdigest(),
+                        reviewed_embedded_bootloader_sha256=
+                        "4a0cdb7fb5b0957255ba3cd46b65d9f6d1094698bbd01245c5f9e55ebed98847")
+                    PREFLIGHT.verify_pair(
+                        local, pair,
+                        lambda _: (UF2.FLASH_BASE, UF2.FLASH_BASE + len(binary)))
+                    self.assertEqual(PREFLIGHT.verified_closed_case_application(
+                        local, pair, boot), binary[UF2.BOOT_SIZE:])
+
+    def test_manifest_gate_binds_exact_images_to_installed_bootloader(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "target.uf2").write_bytes(self.image)
+            (root / "target.bin").write_bytes(self.binary)
+            rp = {
+                "version": 1,
+                "image": {"path": "target.uf2", "sha256": hashlib.sha256(self.image).hexdigest()},
+                "app_binary": {"path": "target.bin",
+                               "sha256": hashlib.sha256(self.binary).hexdigest()},
+                "installed_bootloader_sha256": hashlib.sha256(self.boot).hexdigest(),
+                "reviewed_embedded_bootloader_sha256": hashlib.sha256(self.boot).hexdigest(),
+            }
+            pair = {"rp2040": rp}
+            self.assertEqual(PREFLIGHT.verified_closed_case_application(root, pair, self.boot),
+                             self.app)
+            with self.assertRaisesRegex(ValueError, "Live bootloader differs"):
+                PREFLIGHT.verified_closed_case_application(root, pair,
+                                                           b"C" * UF2.BOOT_SIZE)
+            rp["reviewed_embedded_bootloader_sha256"] = "0" * 64
+            with self.assertRaisesRegex(ValueError, "reviewed target hash"):
+                PREFLIGHT.verified_closed_case_application(root, pair, self.boot)
+            rp["reviewed_embedded_bootloader_sha256"] = hashlib.sha256(self.boot).hexdigest()
+            (root / "target.bin").write_bytes(self.binary[:-1])
+            with self.assertRaisesRegex(ValueError, "integrity"):
+                PREFLIGHT.verified_closed_case_application(root, pair, self.boot)
 
 
 if __name__ == "__main__":

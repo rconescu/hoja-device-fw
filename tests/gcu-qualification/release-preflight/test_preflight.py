@@ -4,6 +4,7 @@ import copy
 import hashlib
 import importlib.util
 from pathlib import Path
+import struct
 import tempfile
 import unittest
 
@@ -38,6 +39,44 @@ class PreflightTests(unittest.TestCase):
 
     def test_valid_pair(self):
         self.verify(self.pair)
+
+    def test_closed_case_pair_requires_complete_checked_binary_and_hashes(self):
+        pair = copy.deepcopy(self.pair)
+        pair["rp2040"]["app_binary"] = {"path": "rp-app.bin", "sha256": "0" * 64}
+        with self.assertRaisesRegex(ValueError, "RP2040 identity"):
+            self.verify(pair)
+        pair["rp2040"].update(installed_bootloader_sha256="a" * 64,
+                              reviewed_embedded_bootloader_sha256="b" * 64)
+        binary = self.root / "rp-app.bin"
+        binary.write_bytes(b"B" * (0x8000 + 256))
+        pair["rp2040"]["app_binary"]["sha256"] = hashlib.sha256(binary.read_bytes()).hexdigest()
+        chunks = []
+        data = binary.read_bytes()
+        for index in range(len(data) // 256):
+            block = bytearray(512)
+            struct.pack_into("<8I", block, 0, 0x0A324655, 0x9E5D5157, 0x2000,
+                             0x10000000 + index * 256, 256, index,
+                             len(data) // 256, 0xE48BFF56)
+            block[32:288] = data[index * 256:(index + 1) * 256]
+            struct.pack_into("<I", block, 508, 0x0AB16F30)
+            chunks.append(block)
+        uf2 = self.root / "controller.uf2"
+        uf2.write_bytes(b"".join(chunks))
+        pair["rp2040"]["image"]["sha256"] = hashlib.sha256(uf2.read_bytes()).hexdigest()
+        boot_hash = hashlib.sha256(data[:0x8000]).hexdigest()
+        pair["rp2040"]["reviewed_embedded_bootloader_sha256"] = boot_hash
+        pair["rp2040"]["installed_bootloader_sha256"] = boot_hash
+        self.verify(pair)
+        pair["rp2040"]["reviewed_embedded_bootloader_sha256"] = "wrong"
+        with self.assertRaisesRegex(ValueError, "compatibility hashes"):
+            self.verify(pair)
+        pair["rp2040"]["reviewed_embedded_bootloader_sha256"] = "b" * 64
+        with self.assertRaisesRegex(ValueError, "reviewed target hash"):
+            self.verify(pair)
+        pair["rp2040"]["reviewed_embedded_bootloader_sha256"] = boot_hash
+        binary.write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "integrity"):
+            self.verify(pair)
 
     def test_explicit_record_capacity_matches_optional_features(self):
         pair = copy.deepcopy(self.pair)

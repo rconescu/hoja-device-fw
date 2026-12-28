@@ -140,7 +140,10 @@ def verify_pair(root, pair, uf2_span):
             "Record ID capacity is invalid or below a declared optional record")
     rp = pair["rp2040"]
     radio = pair["esp32"]
-    require(set(rp) == {"version", "image"} and type(rp["version"]) is int and
+    closed_case = {"app_binary", "installed_bootloader_sha256",
+                   "reviewed_embedded_bootloader_sha256"}
+    require(set(rp) in ({"version", "image"}, {"version", "image"} | closed_case) and
+            type(rp["version"]) is int and
             rp["version"] > 0, "Invalid RP2040 identity")
     require(set(radio) == {"version", "segments"} and
             isinstance(radio["version"], str) and
@@ -148,6 +151,22 @@ def verify_pair(root, pair, uf2_span):
     uf2 = verified_file(root, rp["image"])
     first, last = uf2_span(uf2)
     require(first == 0x10000000 and last <= 0x100EF000, "UF2 exceeds GCU-R4K application range")
+    if closed_case <= set(rp):
+        binary = verified_file(root, rp["app_binary"])
+        require(0x8000 < binary.stat().st_size <= 0xEF000,
+                "Closed-case RP2040 BIN exceeds the application slot")
+        require(all(isinstance(rp[name], str) and HEX_SHA256.fullmatch(rp[name])
+                    for name in ("installed_bootloader_sha256",
+                                 "reviewed_embedded_bootloader_sha256")),
+                "Closed-case bootloader compatibility hashes are invalid")
+        spec = importlib.util.spec_from_file_location(
+            "gcu_preflight_uf2_app", Path(__file__).with_name("gcu-uf2-app.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        binary_data = binary.read_bytes()
+        module.application_from_uf2(
+            uf2.read_bytes(), binary_data[:0x8000], exact_binary=binary_data,
+            reviewed_target_bootloader_sha256=rp["reviewed_embedded_bootloader_sha256"])
     require(len(radio["segments"]) == len(ESP_OFFSETS), "Incomplete ESP32 image set")
     for index, (segment, offset) in enumerate(zip(radio["segments"], ESP_OFFSETS)):
         require(set(segment) == {"offset", "image"} and segment["offset"] == offset,
@@ -156,6 +175,34 @@ def verify_pair(root, pair, uf2_span):
         limit = ESP_OFFSETS[index + 1] if index + 1 < len(ESP_OFFSETS) else 0x800000
         require(0 < image.stat().st_size <= limit - offset,
                 "ESP32 image exceeds flash bounds")
+
+
+def verified_closed_case_application(root, pair, installed_bootloader):
+    """Bind a reviewed pair's exact UF2/BIN to the live HOJA bootloader.
+
+    This is a prewrite gate only. The running updater must still verify its
+    protected regions and require separate owner consent before writing.
+    """
+    rp = pair["rp2040"]
+    required = {"version", "image", "app_binary", "installed_bootloader_sha256",
+                "reviewed_embedded_bootloader_sha256"}
+    require(set(rp) == required, "Pair lacks reviewed closed-case application metadata")
+    require(isinstance(installed_bootloader, bytes) and len(installed_bootloader) == 0x8000 and
+            hashlib.sha256(installed_bootloader).hexdigest() ==
+            rp["installed_bootloader_sha256"],
+            "Live bootloader differs from the reviewed closed-case pair")
+    uf2 = verified_file(root, rp["image"]).read_bytes()
+    binary = verified_file(root, rp["app_binary"]).read_bytes()
+    spec = importlib.util.spec_from_file_location(
+        "gcu_preflight_uf2_app", Path(__file__).with_name("gcu-uf2-app.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    app = module.application_from_uf2(
+        uf2, installed_bootloader, exact_binary=binary,
+        reviewed_target_bootloader_sha256=rp["reviewed_embedded_bootloader_sha256"])
+    require(0 < len(app) <= 0xEF000 - 0x8000,
+            "Closed-case application exceeds the protected update slot")
+    return app
 
 
 def require_optional_declarations(pairs):

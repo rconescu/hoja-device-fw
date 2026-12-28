@@ -55,9 +55,11 @@ def application_from_uf2(image: bytes, installed_bootloader: bytes, *,
             any(raw[len(exact_binary):]):
         raise ValueError("Exact BIN differs from the UF2 or has invalid padding")
     embedded_boot = bytes(raw[:BOOT_SIZE])
-    if embedded_boot != installed_bootloader and (
+    if reviewed_target_bootloader_sha256 is not None and (
             not isinstance(reviewed_target_bootloader_sha256, str) or
             not re.fullmatch(r"[0-9a-f]{64}", reviewed_target_bootloader_sha256) or
             hashlib.sha256(embedded_boot).hexdigest() != reviewed_target_bootloader_sha256):
+        raise ValueError("UF2 bootloader differs from the reviewed target hash")
+    if embedded_boot != installed_bootloader and reviewed_target_bootloader_sha256 is None:
         raise ValueError("UF2 bootloader differs without a reviewed compatibility hash")
     return exact_binary[BOOT_SIZE:]

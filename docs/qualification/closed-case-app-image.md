@@ -4,6 +4,14 @@
 BIN before extracting the application bytes for a future closed-case pair
 installer. It rejects gaps, reordered blocks, another chip family, writes
 crossing the staging boundary, mismatched BIN data and nonzero UF2 padding.
+The release preflight now accepts all-or-none `app_binary`,
+`installed_bootloader_sha256` and
+`reviewed_embedded_bootloader_sha256` fields on an RP2040 pair. When supplied,
+package verification checks the BIN hash, UF2/BIN correspondence, embedded
+bootloader hash and application bounds. The later prewrite gate also compares
+the attached bootloader against the reviewed installed hash. A pair without
+these fields remains usable for historical planning but is rejected by the
+closed-case application prewrite gate.
 The existing HOJA updater remains the only intended RP2040 write backend for
 a booting controller; the validator performs no USB or flash operation.
 
@@ -19,10 +27,11 @@ images. A target with different embedded boot bytes requires an explicitly
 reviewed, pinned hash; that hash alone does **not** prove application/bootloader
 ABI compatibility for an untested release.
 
-The six focused validator tests, including both exact owner-local target
-images and their pinned UF2/BIN SHA-256 values, passed. The existing six
+The seven focused validator tests, including both exact owner-local target
+images, their pinned UF2/BIN SHA-256 values and a full manifest gate for
+`1798360005`, passed. The existing six
 closed-case HOJA updater emulation tests passed. Future release packaging
-still needs to bind an exact BIN and reviewed bootloader compatibility to its
-manifest, then integrate this gate with private backup, per-processor consent,
+still needs to include the new fields for its target pair and integrate this
+gate with private backup, per-processor consent,
 app-only write/readback and physical acceptance. No firmware was flashed for
 this qualification.

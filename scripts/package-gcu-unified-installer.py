@@ -21,6 +21,7 @@ LOCAL = ROOT / "GCU-R4K-Local"
 OUTPUT = LOCAL / "GCU-R4K-Enhancement"
 SOURCES = (
     "gcu-release-preflight.py",
+    "gcu-uf2-app.py",
     "gcu-release-plan.py",
     "gcu-config-snapshot.py",
     "gcu-update-sequence.py",
