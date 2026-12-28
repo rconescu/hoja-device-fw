@@ -28,6 +28,15 @@ change; the 103-test source preflight suite now passes (one optional package
 test skipped). This signature check is deliberately conservative and cannot
 identify a record whose header ID and payload magic are both destroyed. It
 does not open the physical `hosts-v1` restore gate.
+An ignored owner-local qualification package,
+`GCU-R4K-Local/GCU-R4K-Enhancement-Guard-c2aa693`, was built from committed
+device source `c2aa693` with the existing 1798360006 compatibility manifest.
+Its 35 packaged files passed the exact `Installer.command` checksum and
+plan-only launch; `SHA256SUMS` SHA-256 is
+`c207a1a481e00daebb5a1930ae9953533cae23ef6be755c8764c0a951d956f60`.
+The packaged guard rejected synthetic damaged-ID and damaged-magic records.
+The plan reported no controller operation. This package reuses existing image
+references and is qualification evidence, not a new deployment candidate.
 Source commit `75977c0` produced the separate ignored owner-local
 `GCU-R4K-Enhancement-Guard-75977c0` qualification package. Its 35 files
 passed the exact `Installer.command` checksum check; `SHA256SUMS` hashes to
