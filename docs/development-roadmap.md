@@ -1,5 +1,13 @@
 # GC Ultimate V1 sequential development roadmap
 
+**GCU-07 manufacturer mapper app regression:** The pinned HHL browser app
+passed 27 expanded virtual-controller operations with the real mapper linked,
+including its Switch/GameCube default-reset commands and fresh readbacks.
+The test now resolves generated enum name/value entries correctly, so its
+left-trigger slot assertion runs instead of being skipped. Physical HHL
+mapping remains open. See [qualification](qualification/mapper-default-output-types.md).
+The installed controller and E14 Change Grip/Order flag were unchanged.
+
 **GCU-07/GCU-08 secure native disconnect fence:** The isolated authenticated
 probe now waits for the exact Core Bluetooth terminal callback after manual
 stop, failure or success before another scan. The app preserves its result

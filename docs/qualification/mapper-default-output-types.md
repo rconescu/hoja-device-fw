@@ -25,3 +25,14 @@ not deployment packages.
 This is an uninstalled source correction. Physical manufacturer mapper
 round trips, reboot persistence, all controller modes and game feel remain
 release checks. It does not alter the protected installed firmware pair.
+
+The pinned official HHL app was subsequently run against the production
+virtual mapper instead of the fixture stub. Its expanded browser workflow
+passed 27 checks, including the app's `DEFAULT_SWITCH` and
+`DEFAULT_GAMECUBE` commands and fresh reads of the affected output modes.
+The generated enum layout is an array of name/value entries; correcting the
+test's lookup also made its previously conditional left-trigger calibration
+slot check execute and pass. The virtual controller uses synthetic input
+samples and a small test default map; this is app-to-production-handler
+interoperability evidence, not proof of the owner's physical map or live USB
+timing. No controller firmware or settings were changed.

@@ -1,5 +1,13 @@
 # Persistent enhancement backlog and blocker ledger
 
+E13 official manufacturer mapper reset follow-up: the pinned HHL browser app
+now passes 27 operations against production mapper/configuration handlers,
+including Switch/GameCube default reset and readback. The generated-enum
+lookup in the test was corrected so its left-trigger calibration slot check
+actually runs. This remains virtual, not physical HHL acceptance. See
+[qualification](../qualification/mapper-default-output-types.md). No device
+write ran; E14 Change Grip/Order is still OFF and uninstalled.
+
 E07 secure native probe lifecycle: its manual stop, failure and success paths
 now hold the same matching-peripheral disconnect fence as the ordinary Mac/
 iPhone client. Reconnect stays blocked until Core Bluetooth closes the old
@@ -52,8 +60,9 @@ E13 immediate manufacturer commands: analog, hover and mapper commands now
 use the dispatcher's original WebUSB session for admission and confirmation.
 Production analog/hover stale-session tests, compiled reply routing, HHL's
 21-operation virtual workflow and ordinary/optional target builds pass.
-The virtual mapper is stubbed; live mapping and transport handoff remain
-unverified. See [qualification](../qualification/webusb-immediate-command-admission.md).
+That original 21-operation virtual run used a mapper stub; the later
+production-mapper run covers 27 operations. Live mapping and transport handoff
+remain unverified. See [qualification](../qualification/webusb-immediate-command-admission.md).
 No device write ran; E14 Change Grip/Order stays default-off.
 
 E13 manufacturer block-write admission: queued HHL settings slices now carry

@@ -30,3 +30,9 @@ Live Bluetooth handoff, physical calibration and mapping behavior still need
 device tests. A session replacement concurrent with a command that has
 already passed its admission check is outside this fault test. No controller
 firmware or settings were changed.
+
+Follow-up: the virtual mapper stub has since been replaced in a separately
+selected production-mapper build. The official HHL app passed 27 expanded
+operations, including two mapper default commands and their readbacks. See
+[mapper default qualification](mapper-default-output-types.md). The original
+21-operation result above remains historical evidence for this earlier test.

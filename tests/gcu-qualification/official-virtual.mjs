@@ -134,7 +134,25 @@ try {
     check(profiles.active === 1 && profiles.names[1] === 'Arcade', 'Selected profile and name persisted');
 
     const field = LAYOUT.enums.mapper_input_code_t;
-    const trigger = Object.entries(field ?? {}).find(([name]) => name.endsWith('LT_ANALOG'))?.[1];
+    const code = name => field.find(entry => entry.name === name)?.value;
+    const trigger = code('INPUT_CODE_LT_ANALOG');
+    const lxLeft = code('INPUT_CODE_LX_LEFT');
+    const lyUp = code('INPUT_CODE_LY_UP');
+    const rxRight = code('INPUT_CODE_RX_RIGHT');
+    check([trigger, lxLeft, lyUp, rxRight].every(Number.isInteger),
+      'Official firmware layout identifies mapped analog inputs');
+    check((await device.sendConfigCommand('input', 'DEFAULT_SWITCH')).status,
+      'Official app reset Switch mapping through the production mapper');
+    await device.requestBlock('input');
+    check(device.config.input.input_profile_switch[lxLeft].output_mode === 2 &&
+      device.config.input.input_profile_switch[lyUp].output_mode === 1 &&
+      device.config.input.input_profile_switch[rxRight].output_mode === 0,
+      'Official app read back Switch stick, D-pad and digital default modes');
+    check((await device.sendConfigCommand('input', 'DEFAULT_GAMECUBE')).status,
+      'Official app reset GameCube mapping through the production mapper');
+    await device.requestBlock('input');
+    check(device.config.input.input_profile_gamecube[trigger].output_mode === 2,
+      'Official app read back GameCube analog-trigger default mode');
     // The app's hover command packs an operation in the high two bits, with 0x3f meaning all.
     check((await device.sendConfigCommand('hover', 0x7f)).status, 'Production trigger calibration starts');
     await run('H 100 200');
@@ -145,7 +163,7 @@ try {
     check(ranges.some(range => range.min === 100 && range.max === 3800) &&
       ranges.some(range => range.min === 200 && range.max === 3900) &&
       !(await device.sendConfigCommand('hover', 0x7e)).status, 'Trigger calibration ranges and invalid channel rejection');
-    if (typeof trigger === 'number') check(ranges[trigger].min === 100, 'Left trigger calibration stored in its proper slot');
+    check(ranges[trigger].min === 100, 'Left trigger calibration stored in its proper slot');
 
     check((await device.sendConfigCommand('analog', 'CALIBRATE_START')).status, 'Production stick calibration starts');
     await run('S 2058 2031 2070 2020');
