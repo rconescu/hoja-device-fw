@@ -17,6 +17,8 @@ final class SecureConfigurationReadTests: XCTestCase {
         let expected = blocks()
         var reader = HojaSecureConfigurationRead()
         XCTAssertEqual(reader.nextBlock, .gamepad)
+        XCTAssertEqual(reader.completedBlocks, 0)
+        XCTAssertEqual(HojaSecureConfigurationRead.totalBlocks, 18)
         XCTAssertThrowsError(try reader.archive(firmware: firmware))
         for pass in 0..<2 {
             for block in HojaConfigBlock.allCases {
@@ -24,6 +26,7 @@ final class SecureConfigurationReadTests: XCTestCase {
                 try reader.accept(block: block, bytes: expected[block]!)
             }
             XCTAssertEqual(reader.complete, pass == 1)
+            XCTAssertEqual(reader.completedBlocks, (pass + 1) * 9)
         }
         XCTAssertNil(reader.nextBlock)
         let archive = try reader.archive(firmware: firmware)

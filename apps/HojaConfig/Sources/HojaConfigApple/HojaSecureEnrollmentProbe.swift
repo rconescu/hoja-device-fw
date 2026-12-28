@@ -32,6 +32,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     @Published public private(set) var turboBackupData: Data?
     @Published public private(set) var faceBackupData: Data?
     @Published public private(set) var settingsBackupData: Data?
+    @Published public private(set) var settingsBlocksVerified = 0
 
     private var central: CBCentralManager!
     private var peripheral: CBPeripheral?
@@ -87,6 +88,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         turboBackupData = nil
         faceBackupData = nil
         settingsBackupData = nil
+        settingsBlocksVerified = 0
         fullSettingsRequested = includeAllSettings
         settingsReader = nil
         completedBlockData = nil
@@ -150,6 +152,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         turboBackupData = nil
         faceBackupData = nil
         settingsBackupData = nil
+        settingsBlocksVerified = 0
         settingsReader = nil
         completedBlockData = nil
         state = central.state == .poweredOn ? .idle : .unavailable
@@ -204,6 +207,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         turboBackupData = nil
         faceBackupData = nil
         settingsBackupData = nil
+        settingsBlocksVerified = 0
         settingsReader = nil
         completedBlockData = nil
         message = reason
@@ -553,6 +557,7 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                         try settingsReader.accept(block: block, bytes: completedBlockData)
                     } catch { fail("Secure BLE settings blocks changed or were out of order"); return }
                     self.settingsReader = settingsReader
+                    settingsBlocksVerified = settingsReader.completedBlocks
                     self.completedBlockData = nil
                     verifiedBlockLength = nil
                     if let next = settingsReader.nextBlock {

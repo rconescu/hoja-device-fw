@@ -10,6 +10,8 @@ existing one-block diagnostic remains the default. No settings write is added.
 
 The archive contains calibration and device identity. The app offers a local
 export sheet only; no archive or pairing material is committed or uploaded.
+The debug UI displays completed blocks out of 18 during the two passes so a
+long transfer is visibly progressing; the stop control remains available.
 Stopping the probe, losing the link, a changed block, wrong length/order or an
 invalid device MAC discards the incomplete read. The secure service is opt-in
 source code and is not installed on the owner's controller.

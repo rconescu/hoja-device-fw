@@ -153,6 +153,9 @@ public struct HojaConfigView: View {
                 Text("Only for an authorized opt-in firmware candidate. Hold HOME, Plus and Minus for two seconds, then scan. This checks encrypted readback; it changes no settings.")
                 Toggle("Also read all manufacturer settings twice", isOn: $secureAllSettings)
                 Text("The settings backup contains private calibration and device identity. Save it in a private location.")
+                if secureAllSettings && secureProbe.state != .idle {
+                    Text("Settings blocks verified: \(secureProbe.settingsBlocksVerified) of \(HojaSecureConfigurationRead.totalBlocks)")
+                }
                 Button("Export verified secure settings backup") {
                     guard let data = secureProbe.settingsBackupData else { return }
                     do {

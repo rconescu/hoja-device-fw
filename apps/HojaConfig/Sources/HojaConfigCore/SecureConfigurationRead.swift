@@ -24,6 +24,8 @@ public struct HojaSecureConfigurationRead: Sendable {
     }
 
     public var complete: Bool { nextBlock == nil }
+    public var completedBlocks: Int { index }
+    public static var totalBlocks: Int { HojaConfigBlock.allCases.count * 2 }
 
     public mutating func accept(block: HojaConfigBlock, bytes: Data) throws {
         guard nextBlock == block else { throw Failure.unexpectedBlock }
