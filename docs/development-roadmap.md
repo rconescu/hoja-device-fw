@@ -142,6 +142,14 @@ profile save still completes after disconnect; live HHL/transport behavior
 and other manufacturer reply paths remain open. See [source ownership
 qualification](qualification/webusb-source-ownership.md).
 
+**GCU-07 asynchronous confirmation continuation (library `f046843`):** The
+manufacturer IMU calibration and haptic test now tie their delayed replies
+to the link that started them. Production IMU/WebUSB virtual and extracted
+haptic callbacks pass ASan/UBSan reconnect cases; both target builds and 21
+official-HHL virtual checks pass. No image was installed. Immediate replies,
+send/handoff overlap and physical BLE/HHL coexistence remain open. See
+[source ownership qualification](qualification/webusb-source-ownership.md).
+
 **GCU-05 offline continuation (candidate prepared; status remains Blocked):**
 An ignored owner-local, single-host powered-standby RP2040 candidate and a
 33-file guided installer package are pinned to device source `b36d7fd` and

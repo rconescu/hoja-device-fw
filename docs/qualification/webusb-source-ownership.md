@@ -244,3 +244,28 @@ and `684572dc5f656ecb9468bf8ae4e8f403f219ae3e3d3993090bd1ed558197a023`.
 The source is uninstalled. This change binds the reply; it does not cancel a
 profile write already running when the link closes, and other manufacturer
 reply paths still need the same audit.
+
+## Long-running calibration and haptic confirmations
+
+The manufacturer IMU calibration and one-second haptic test now capture the
+requesting WebUSB session when they start. Their completion callbacks use
+that ticket; a same-endpoint reconnect cannot receive the earlier success or
+failure response. Other callers with their own callback retain the existing
+callback path.
+
+The production IMU/WebUSB/virtual-flash fixture passed two ASan/UBSan cases:
+success, failed sensor reads, stale reply suppression and a fresh calibration
+after reconnect. A separate ASan/UBSan host fixture mechanically extracted
+the production haptic command and task bodies and passed stale, current,
+duplicate-completion and non-WebUSB callback checks. The official HHL app
+passed 21 production-handler virtual-controller operations, including IMU
+success and failure. Default-off and combined opt-in RP2040 target builds
+passed at `SOURCE_DATE_EPOCH=1798412810`; UF2 SHA-256 values are
+`50bd883e06e8833ce277699ad48726834fc576e65acfef30c0c793c6e423f707`
+and `f0d9dc6a022b4fdf34eca883e46924327c49323365fb76f20246f75c2812b949`.
+These qualification images were not installed.
+
+The operations themselves can still run to completion after the requesting
+link closes. Immediate manufacturer read and command replies, transport
+send/handoff overlap and live HHL Bluetooth interoperability remain separate
+qualification work. This does not enable sensitive wireless writes.
