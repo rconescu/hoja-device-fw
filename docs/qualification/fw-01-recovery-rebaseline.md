@@ -1,8 +1,8 @@
 # FW-01 recovery rebaseline and open physical gate
 
-The protected reference pair is RP2040 `1798360006` and ESP32 `0xB005` at
-the last read-only physical verification. The pair has not been rechecked
-on 2026-12-28 because macOS USB inventory does not currently show the GCU.
+The protected reference pair is RP2040 `1798360006` and ESP32 `0xB005`.
+On 2026-12-28 macOS enumerated `GCU 1` and the production USB reader verified
+that pair and two identical reads of all nine active settings blocks.
 Historical RP2040 BOOTSEL and ESP32 ROM entry checks remain evidence of
 entry, not of full private-data restoration after a failed release.
 
@@ -26,15 +26,38 @@ from device commit `4273bb431efd77c804e6e257f1c4885accd57878`.
 `shasum -a 256 -c SHA256SUMS` verified all 45 package files, the packaged
 `PrivateClosedCaseCapture.command` completed its no-argument plan, and the
 referenced 2,480-file recovery kit and installed-pair references verified.
-The owner package's `SHA256SUMS` SHA-256 is
+The initial owner package's `SHA256SUMS` SHA-256 was
 `ebd5014f0d340b9beebb72c21308840f6f35cb7fff428e607e1b1940d7dd7be6`.
 These tests are simulation, source and offline package checks, not
 target-binary emulation or a physical restore.
 
-**FW-01 status: blocked on physical qualification.** With the same identified
-controller, obtain a fresh private
-capture and independently verify RP2040 BOOTSEL and ESP32 ROM return to
-normal operation. A consented changed-sector private top-area restoration,
+The first live closed-case capture double-read the installed bootloader and
+64 KiB private top area, saved an owner-only snapshot, then returned the
+controller to normal USB. Its immediate post-reboot check ran before USB
+enumeration completed and exited with a transient device-not-found error.
+A subsequent read-only check verified both versions and nine blocks; the
+saved snapshot and top-area SHA-256 verified. The captured 64 KiB top area
+matches the private pre-`0006` installation image byte for byte, and all nine
+active blocks match the pre-install snapshot. The older original calibration
+backup is a different calibration state; keep both private copies. A bounded
+normal-USB reconnect retry now addresses the observed tool defect, with a
+test that still fails immediately on a firmware identity mismatch. The
+affected suite passed 119 tests with one existing owner-package skip after
+this correction. This fix has not required another physical capture.
+
+The packaged `ClosedCaseESP32.command probe` also passed on the installed
+`0006 / B005` pair. It switched normal USB through the RP2040 application to
+the onboard CH340, received an ESP32 ROM flash-ID response without a write,
+then returned to normal USB on the same Mac port after the owner power cycle.
+The RP2040 version and all nine blocks still matched. This verifies the
+closed-case, **application-dependent** radio route, not independent ESP32 ROM
+access after a dead RP2040 application.
+
+**FW-01 status: physical restoration gate open.** The current application-
+dependent USB backup and radio ROM probe passed. Historical board-button
+BOOTSEL and ESP32 ROM entry evidence still needs a current independent
+restoration trial. A consented
+changed-sector private top-area restoration,
 full readback, reboot, nine-block comparison and legitimate pairing/host
 record verification must pass before enabling `hosts-v1` migration. A
 nonbooting RP2040 can still require board-button access. No persistent flash

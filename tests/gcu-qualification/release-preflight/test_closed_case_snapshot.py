@@ -6,6 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -39,6 +40,33 @@ class ReadOnlyLink:
 
 
 class ClosedCaseSnapshotTests(unittest.TestCase):
+    def test_post_reboot_waits_for_normal_usb_but_rejects_identity_mismatch(self):
+        attempts = []
+
+        def late_snapshot(*_):
+            attempts.append(1)
+            if len(attempts) < 3:
+                raise ValueError(CAPTURE.NORMAL_USB_NOT_READY)
+            return (CAPTURE.VERSION, CAPTURE.RADIO, [])
+
+        with patch.object(CAPTURE.time, "sleep") as sleep:
+            self.assertEqual(CAPTURE.read_after_reboot(
+                SimpleNamespace(read_device_snapshot=late_snapshot), None, None),
+                (CAPTURE.VERSION, CAPTURE.RADIO, []))
+        self.assertEqual(len(attempts), 3)
+        self.assertEqual(sleep.call_count, 2)
+        with self.assertRaisesRegex(ValueError, "firmware does not match"):
+            CAPTURE.read_after_reboot(SimpleNamespace(
+                read_device_snapshot=lambda *_: (_ for _ in ()).throw(
+                    ValueError("Attached controller firmware does not match"))), None, None)
+        with patch.object(CAPTURE.time, "monotonic", side_effect=(0, 16)), \
+                patch.object(CAPTURE.time, "sleep") as sleep:
+            with self.assertRaisesRegex(ValueError, "Connect exactly one"):
+                CAPTURE.read_after_reboot(SimpleNamespace(
+                    read_device_snapshot=lambda *_: (_ for _ in ()).throw(
+                        ValueError(CAPTURE.NORMAL_USB_NOT_READY))), None, None)
+            sleep.assert_not_called()
+
     def test_reads_both_protected_regions_twice_and_rejects_change(self):
         boot = b"B" * UPDATER.BOOT_SIZE
         top = b"T" * (UPDATER.FLASH_SIZE - UPDATER.TOP_OFFSET)

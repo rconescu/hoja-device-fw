@@ -7,11 +7,10 @@ firmware-completion Goal. The detailed historical evidence remains in
 ledgers, not additional work queues. Package IDs `FW-01` through `FW-05` are
 stable. Complete a package's acceptance gate before marking it complete.
 
-The physically installed reference is RP2040 `1798360006` with ESP32 `0xB005`
-at the last read-only verification. Its working Switch compatibility, battery
-display, manufacturer settings, private calibration and recovery images are
-protected. The Mac did not enumerate a GCU during this rebaseline, so present
-physical state has not been rechecked. The Change Grip/Order candidate remains
+The physically installed reference is RP2040 `1798360006` with ESP32 `0xB005`,
+rechecked over normal USB on 2026-12-28. Its working Switch compatibility,
+battery display, manufacturer settings, private calibration and recovery
+images are protected. The Change Grip/Order candidate remains
 disabled and uninstalled. No new firmware may be flashed without separate
 owner authorization.
 
@@ -84,7 +83,7 @@ promise that software can overcome a hardware limitation.
 
 | ID | Status | Evidence and next gate |
 | --- | --- | --- |
-| FW-01 | Blocked | Source and 45-file owner package from `4273bb4` pass the 118-test affected suite (one skip), SHA-256 checks and plan-only launch. Mac USB inventory did not show the GCU. Fresh private capture, current ROM preflight and consented top-area restoration remain the physical gate; `hosts-v1` stays blocked. See [FW-01 qualification](qualification/fw-01-recovery-rebaseline.md). |
+| FW-01 | In progress | Normal USB verified installed `0006 / B005` and nine unchanged settings blocks. Fresh closed-case private top capture matches the pre-install image byte for byte. The owner-attended closed-case ESP32 ROM flash-ID probe passed and returned to normal USB. Current independent ROM restoration remains open; `hosts-v1` stays blocked. See [FW-01 qualification](qualification/fw-01-recovery-rebaseline.md). |
 | FW-02 | Not started | Use installed `1798360006 / 0xB005` as protected wake control. |
 | FW-03 | Not started | Reuse opt-in source and existing targeted tests. |
 | FW-04 | Not started | Resume isolated ESP32 evidence; do not substitute speculative code in the integrated image. |

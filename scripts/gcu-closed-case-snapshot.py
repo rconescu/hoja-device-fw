@@ -15,12 +15,16 @@ from pathlib import Path
 import shutil
 import sys
 import tempfile
+import time
 
 
 PAIR = "wake-repair-1798360006-b005"
 VERSION = 1798360006
 RADIO = 0xB005
 PACKAGE = "GCU-R4K-Enhancement-Wake-Repair-1798360006"
+NORMAL_USB_NOT_READY = (
+    "Connect exactly one matching GCU-R4K by USB in Switch mode and close HHL Gamepad Config"
+)
 
 
 def load(name, path):
@@ -41,6 +45,18 @@ def checked_flash_reads(link, updater):
     if link.read(updater.TOP_OFFSET, updater.FLASH_SIZE - updater.TOP_OFFSET) != top:
         raise ValueError("Private flash changed during backup")
     return boot, top
+
+
+def read_after_reboot(preflight, root, manifest, timeout=15):
+    """Allow normal USB enumeration, but never retry identity or data mismatch."""
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            return preflight.read_device_snapshot(root, manifest, PAIR)
+        except ValueError as error:
+            if str(error) != NORMAL_USB_NOT_READY or time.monotonic() >= deadline:
+                raise
+            time.sleep(0.2)
 
 
 def save_private_capture(destination, root, snapshot, updater, blocks,
@@ -141,7 +157,7 @@ def main():
             link.reboot()
         finally:
             link.close()
-    after = preflight.read_device_snapshot(root, manifest, PAIR)
+    after = read_after_reboot(preflight, root, manifest)
     if after[:2] != before[:2] or after[2] != before[2]:
         raise ValueError("Controller versions or configuration changed after backup")
     print(f"Private top area and nine blocks saved at {output}; normal firmware verified.")
