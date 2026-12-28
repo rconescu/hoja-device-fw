@@ -497,6 +497,13 @@ firmware or controller settings. HHL comparison, save persistence and
 Switch 2 wake/input regression require physical validation. See
 [qualification](qualification/native-switch-face-editor.md).
 
+The GCU-08/E07 native views now also edit the six existing HHL IMU sensitivity
+bytes through a current private backup and guarded restore. The C layout
+guard, two focused Swift tests, 110 shared Swift tests (one owner-kit skip),
+two Apple tests and both app release builds pass. No firmware or settings were
+written. Live BLE, HHL and motion response remain physical gates; see
+[qualification](qualification/native-imu-sensitivity-editor.md).
+
 **GCU-04 installer guard continuation:** The guided installer now checks the
 fresh ROM top-area backup for a private ID 5 host-record header, even if the
 selected manifest declares no `hosts-v1` record. A whole or torn header stops

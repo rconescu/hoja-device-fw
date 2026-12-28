@@ -76,6 +76,12 @@ public struct HojaConfigView: View {
     @State private var hapticTriggers = true
     @State private var confirmingHapticEdit = false
     @State private var hapticError: String?
+    @State private var imuSensitivitySnapshot: HojaIMUSensitivitySnapshot?
+    @State private var imuSensitivitySourceArchive: Data?
+    @State private var imuGyro = [100, 100, 100]
+    @State private var imuAccelerometer = [100, 100, 100]
+    @State private var confirmingIMUSensitivityEdit = false
+    @State private var imuSensitivityError: String?
     @State private var defaultModeSnapshot: HojaDefaultModeSnapshot?
     @State private var defaultModeSourceArchive: Data?
     @State private var defaultModeWired: HojaDefaultMode = .automatic
@@ -836,6 +842,44 @@ public struct HojaConfigView: View {
                 }
                 if let hapticError { Text(hapticError).foregroundStyle(.red) }
                 Text("Only the changed haptic bytes are written. Motor strength is initialized at controller startup, so restart after a verified save to apply it. The official HHL app remains available.")
+            }
+            Section("Motion sensitivity") {
+                Text("Export a current private active-settings backup first. These are the manufacturer's 50–200% per-axis gyro and accelerometer values.")
+                Button("Load motion sensitivity from verified backup") {
+                    guard let data = exportedBackup, data == client.backupData else { return }
+                    do {
+                        let snapshot = try HojaIMUSensitivitySnapshot(archive: data)
+                        imuSensitivitySnapshot = snapshot
+                        imuSensitivitySourceArchive = data
+                        imuGyro = snapshot.settings.gyro
+                        imuAccelerometer = snapshot.settings.accelerometer
+                        imuSensitivityError = nil
+                    } catch {
+                        imuSensitivitySnapshot = nil
+                        imuSensitivitySourceArchive = nil
+                        imuSensitivityError = "IMU block layout or values need the official HHL editor"
+                    }
+                }.disabled(client.state != .ready || exportedBackup == nil ||
+                           exportedBackup != client.backupData)
+                if let imuSensitivitySnapshot,
+                   imuSensitivitySourceArchive == exportedBackup,
+                   exportedBackup == client.backupData {
+                    ForEach(0..<3, id: \.self) { axis in
+                        Stepper("Gyro \(["X", "Y", "Z"][axis]): \(imuGyro[axis])%",
+                                value: $imuGyro[axis], in: 50...200)
+                        Stepper("Accelerometer \(["X", "Y", "Z"][axis]): \(imuAccelerometer[axis])%",
+                                value: $imuAccelerometer[axis], in: 50...200)
+                    }
+                    Button("Apply and verify motion sensitivity") {
+                        confirmingIMUSensitivityEdit = true
+                    }.disabled(client.state != .ready || exportedBackup == nil ||
+                               exportedBackup != client.backupData ||
+                               imuSensitivitySourceArchive != exportedBackup ||
+                               (imuGyro == imuSensitivitySnapshot.settings.gyro &&
+                                imuAccelerometer == imuSensitivitySnapshot.settings.accelerometer))
+                }
+                if let imuSensitivityError { Text(imuSensitivityError).foregroundStyle(.red) }
+                Text("Only changed sensitivity bytes are written. Calibration and the motion-disable mask keep their exact bytes. The official HHL editor remains available.")
             }
             Section("Manufacturer RGB") {
                 Text("Export a current private active-settings backup first. These are the existing HHL animation, speed, brightness and idle-glow settings.")
@@ -1615,6 +1659,28 @@ public struct HojaConfigView: View {
             }
         } message: {
             Text("The app will re-read current settings twice before changing only the haptic block, then verify all nine blocks after save. Keep your exported backup. Restart the controller for a motor-strength change.")
+        }
+        .confirmationDialog("Change motion sensitivity?",
+                            isPresented: $confirmingIMUSensitivityEdit) {
+            Button("Write, save and verify motion settings") {
+                guard let current = exportedBackup, current == client.backupData,
+                      current == imuSensitivitySourceArchive,
+                      let imuSensitivitySnapshot else { return }
+                do {
+                    let desired = try HojaIMUSensitivities(
+                        gyro: imuGyro, accelerometer: imuAccelerometer)
+                    let target = try imuSensitivitySnapshot.targetArchive(desired)
+                    try client.restoreActiveSettings(targetArchive: target,
+                                                     exportedCurrentBackup: current)
+                    self.imuSensitivitySnapshot = nil
+                    imuSensitivitySourceArchive = nil
+                    imuSensitivityError = nil
+                } catch {
+                    imuSensitivityError = "Motion edit could not start; read and export current settings again"
+                }
+            }
+        } message: {
+            Text("The app will re-read current settings twice before changing the IMU block and verify all nine blocks after save. Keep your exported backup. Recheck motion controls after a physical change.")
         }
         .confirmationDialog("Change default operating modes?",
                             isPresented: $confirmingDefaultModeEdit) {

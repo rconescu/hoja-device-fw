@@ -32,6 +32,13 @@ check, focused/full Swift tests and app release builds pass. Firmware and
 settings were untouched; live HHL comparison and wake regression remain
 physical gates. See [qualification](../qualification/native-switch-face-editor.md).
 
+Latest E07 motion editor: both native views now guard the HHL IMU block's six
+per-axis gyro and accelerometer sensitivity bytes through the existing
+private-backup/verified-restore flow. The production layout guard, two focused
+tests, full Swift suite and both app release builds pass. Calibration and
+firmware were untouched; live motion and HHL compatibility remain physical
+gates. See [qualification](../qualification/native-imu-sensitivity-editor.md).
+
 Latest E12 report qualification: the Switch adapter now keeps signed mapper
 stick values until after its 12-bit clamp, preventing an invalid negative
 value from wrapping to the positive edge. The production `0x30` packet test
