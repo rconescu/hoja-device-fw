@@ -36,3 +36,10 @@ write durability, HHL coexistence, battery behavior and radio handoff have
 **not** been physically tested. This debug-only app path and opt-in firmware
 are not a deployable release feature. It does not change Switch 2 wake or the
 Change Grip/Order reconnect candidate.
+
+The app now builds every secure ACK from the exact request it just verified,
+including PING and STATUS. The shared codec rejects a different nonce, a
+malformed request, a non-reply operation, and any sequence other than the most
+recent outgoing request. The affected 11 codec tests and full 77-test Swift
+suite passed (one owner-local skip), and both release app bundles built. This
+is source-level callback hardening; it does not establish live BLE behavior.

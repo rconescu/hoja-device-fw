@@ -102,6 +102,26 @@ public struct HojaSecureBLEFrame: Sendable {
         return bytes
     }
 
+    // Acknowledge the exact request whose result was just verified. This
+    // avoids assuming a fixed command order and rejects another session's
+    // request even when its sequence number happens to match.
+    public mutating func acknowledge(_ request: Data) throws -> Data {
+        guard request.count >= 14, request.count <= 78,
+              request[0] == 1, request[2..<10] == nonce else {
+            throw Failure.invalidAcknowledgement
+        }
+        switch request[1] {
+        case 1, 4, 6: guard request.count == 14 else { throw Failure.invalidAcknowledgement }
+        case 5: guard request.count == 16 else { throw Failure.invalidAcknowledgement }
+        case 2: guard request.count >= 17 else { throw Failure.invalidAcknowledgement }
+        default: throw Failure.invalidAcknowledgement
+        }
+        let sequence = UInt32(request[10]) | UInt32(request[11]) << 8 |
+                       UInt32(request[12]) << 16 | UInt32(request[13]) << 24
+        guard sequence == nextSequence - 1 else { throw Failure.invalidAcknowledgement }
+        return try encode(.acknowledge(sequence))
+    }
+
     public static func verifyPingReply(_ reply: Data, matches request: Data) throws {
         guard request.count == 14, request[0] == 1, request[1] == 1,
               reply == request else { throw Failure.invalidReply }

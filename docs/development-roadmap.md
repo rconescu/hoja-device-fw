@@ -264,6 +264,13 @@ ASan/UBSan and Mac/iPhone app bundles pass. Live level-4 pairing, CoreBluetooth
 ordering, durable settings and HHL coexistence remain physical gates; no
 image was installed. See [edit qualification](qualification/secure-turbo-edit.md).
 
+**GCU-07 secure ACK hardening:** The debug client now acknowledges the exact
+latest request on its authenticated session for every secure operation,
+including PING and STATUS. The shared codec rejects stale, malformed or
+cross-session requests. Eleven focused codec cases, the 77-test Core suite
+(one owner-local skip), one Apple test and both release app builds passed;
+live BLE timing remains unverified. The protected installed pair is unchanged.
+
 **GCU-05 offline continuation (candidate prepared; status remains Blocked):**
 
 An ignored owner-local, single-host powered-standby RP2040 candidate and a

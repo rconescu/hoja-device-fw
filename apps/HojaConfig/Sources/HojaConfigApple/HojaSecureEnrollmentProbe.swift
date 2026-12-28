@@ -340,7 +340,7 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                 guard var codec,
                       let write = characteristic.service?.characteristics?.first(where: { $0.uuid == command })
                 else { fail("Secure BLE ACK could not start"); return }
-                let acknowledgement = try codec.encode(.acknowledge(1))
+                let acknowledgement = try codec.acknowledge(expectedPing)
                 self.codec = codec
                 state = .sendingAck
                 peripheral.writeValue(acknowledgement, for: write, type: .withResponse)
@@ -356,7 +356,7 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                 guard var codec,
                       let write = characteristic.service?.characteristics?.first(where: { $0.uuid == command })
                 else { fail("Secure BLE status ACK could not start"); return }
-                let acknowledgement = try codec.encode(.acknowledge(3))
+                let acknowledgement = try codec.acknowledge(expectedStatus)
                 self.codec = codec
                 state = .sendingStatusAck
                 peripheral.writeValue(acknowledgement, for: write, type: .withResponse)
@@ -379,9 +379,7 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                 guard var codec,
                       let write = characteristic.service?.characteristics?.first(where: { $0.uuid == command })
                 else { fail("Secure BLE configuration ACK could not start"); return }
-                let sequence = UInt32(expectedChunk[10]) | UInt32(expectedChunk[11]) << 8 |
-                               UInt32(expectedChunk[12]) << 16 | UInt32(expectedChunk[13]) << 24
-                let acknowledgement = try codec.encode(.acknowledge(sequence))
+                let acknowledgement = try codec.acknowledge(expectedChunk)
                 self.codec = codec
                 state = .sendingChunkAck
                 peripheral.writeValue(acknowledgement, for: write, type: .withResponse)
@@ -399,9 +397,7 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                 guard var codec,
                       let write = characteristic.service?.characteristics?.first(where: { $0.uuid == command })
                 else { fail("Secure BLE identity ACK could not start"); return }
-                let sequence = UInt32(expectedIdentity[10]) | UInt32(expectedIdentity[11]) << 8 |
-                               UInt32(expectedIdentity[12]) << 16 | UInt32(expectedIdentity[13]) << 24
-                let acknowledgement = try codec.encode(.acknowledge(sequence))
+                let acknowledgement = try codec.acknowledge(expectedIdentity)
                 self.codec = codec
                 state = .sendingIdentityAck
                 peripheral.writeValue(acknowledgement, for: write, type: .withResponse)
@@ -450,11 +446,7 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                 guard var codec,
                       let write = characteristic.service?.characteristics?.first(where: { $0.uuid == command })
                 else { fail("Secure BLE RGB ACK could not start"); return }
-                let sequence = UInt32(expected[10]) |
-                               UInt32(expected[11]) << 8 |
-                               UInt32(expected[12]) << 16 |
-                               UInt32(expected[13]) << 24
-                let acknowledgement = try codec.encode(.acknowledge(sequence))
+                let acknowledgement = try codec.acknowledge(expected)
                 self.codec = codec
                 state = state == .readingRGBHeader ? .sendingRGBHeaderAck :
                         state == .readingRGBRule ? .sendingRGBRuleAck : .sendingRGBThresholdAck
@@ -492,11 +484,7 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                 guard var codec,
                       let write = characteristic.service?.characteristics?.first(where: { $0.uuid == command })
                 else { fail("Secure BLE turbo write ACK could not start"); return }
-                let sequence = UInt32(expectedTurboWrite[10]) |
-                               UInt32(expectedTurboWrite[11]) << 8 |
-                               UInt32(expectedTurboWrite[12]) << 16 |
-                               UInt32(expectedTurboWrite[13]) << 24
-                let acknowledgement = try codec.encode(.acknowledge(sequence))
+                let acknowledgement = try codec.acknowledge(expectedTurboWrite)
                 self.codec = codec
                 state = .sendingTurboWriteAck
                 peripheral.writeValue(acknowledgement, for: write, type: .withResponse)
@@ -536,9 +524,7 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                 guard var codec,
                       let write = characteristic.service?.characteristics?.first(where: { $0.uuid == command })
                 else { fail("Secure BLE turbo ACK could not start"); return }
-                let sequence = UInt32(expectedTurbo[10]) | UInt32(expectedTurbo[11]) << 8 |
-                               UInt32(expectedTurbo[12]) << 16 | UInt32(expectedTurbo[13]) << 24
-                let acknowledgement = try codec.encode(.acknowledge(sequence))
+                let acknowledgement = try codec.acknowledge(expectedTurbo)
                 self.codec = codec
                 state = .sendingTurboAck
                 peripheral.writeValue(acknowledgement, for: write, type: .withResponse)
@@ -576,9 +562,7 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                 guard var codec,
                       let write = characteristic.service?.characteristics?.first(where: { $0.uuid == command })
                 else { fail("Secure BLE face-sequence ACK could not start"); return }
-                let sequence = UInt32(expectedFace[10]) | UInt32(expectedFace[11]) << 8 |
-                               UInt32(expectedFace[12]) << 16 | UInt32(expectedFace[13]) << 24
-                let acknowledgement = try codec.encode(.acknowledge(sequence))
+                let acknowledgement = try codec.acknowledge(expectedFace)
                 self.codec = codec
                 state = .sendingFaceAck
                 peripheral.writeValue(acknowledgement, for: write, type: .withResponse)

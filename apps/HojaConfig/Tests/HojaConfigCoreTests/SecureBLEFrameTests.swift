@@ -33,6 +33,30 @@ final class SecureBLEFrameTests: XCTestCase {
                        Data([1, 3]) + nonce + Data([3, 0, 0, 0, 1, 0, 0, 0]))
     }
 
+    func testAcknowledgementUsesExactRequestAndSession() throws {
+        let nonce = Data([1, 2, 3, 4, 5, 6, 7, 8])
+        var codec = try HojaSecureBLEFrame(authenticatedNonce: nonce)
+        let ping = try codec.encode(.ping)
+        XCTAssertEqual(try codec.acknowledge(ping),
+                       Data([1, 3]) + nonce + Data([2, 0, 0, 0, 1, 0, 0, 0]))
+        let status = try codec.encode(.status)
+        XCTAssertThrowsError(try codec.acknowledge(ping))
+        XCTAssertEqual(try codec.acknowledge(status),
+                       Data([1, 3]) + nonce + Data([4, 0, 0, 0, 3, 0, 0, 0]))
+        var otherSession = status
+        otherSession[2] ^= 0xff
+        XCTAssertThrowsError(try codec.acknowledge(otherSession))
+        XCTAssertThrowsError(try codec.acknowledge(Data(status.dropLast())))
+        var wrongOperation = status
+        wrongOperation[1] = 3
+        XCTAssertThrowsError(try codec.acknowledge(wrongOperation))
+        var future = status
+        future[10] = 5
+        XCTAssertThrowsError(try codec.acknowledge(future))
+        XCTAssertEqual(try codec.encode(.ping),
+                       Data([1, 1]) + nonce + Data([5, 0, 0, 0]))
+    }
+
     func testBadValuesDoNotAdvanceSequence() throws {
         XCTAssertThrowsError(try HojaSecureBLEFrame(authenticatedNonce: Data()))
         XCTAssertThrowsError(try HojaSecureBLEFrame(authenticatedNonce: Data(repeating: 0, count: 8)))
