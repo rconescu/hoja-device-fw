@@ -19,5 +19,6 @@ let package = Package(
         .executableTarget(name: "HojaConfigIOS", dependencies: ["HojaConfigApple"],
                           swiftSettings: [.swiftLanguageMode(.v5)]),
         .testTarget(name: "HojaConfigCoreTests", dependencies: ["HojaConfigCore"]),
+        .testTarget(name: "HojaConfigAppleTests", dependencies: ["HojaConfigApple"]),
     ]
 )

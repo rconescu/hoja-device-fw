@@ -5,6 +5,12 @@ import HojaConfigCore
 // A separate, read-only enrollment diagnostic for the opt-in service. Its
 // optional WebUSB request reads an RGB header; it never writes settings.
 public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
+    static func shouldRetryPendingRGBResult(_ error: Error, attempts: Int) -> Bool {
+        let att = error as NSError
+        return attempts < 30 && att.domain == CBATTErrorDomain &&
+               att.code == CBATTError.Code.insufficientResources.rawValue
+    }
+
     public enum State: String {
         case unavailable, idle, scanning, connecting, readingNonce, sendingPing, readingResult, sendingAck
         case sendingStatus, readingStatus, sendingStatusAck, passed, failed
@@ -245,10 +251,7 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
         }
         if state == .readingRGBHeader && characteristic.uuid == result {
             if let error {
-                let att = error as NSError
-                if att.domain == CBATTErrorDomain &&
-                   att.code == CBATTError.Code.insufficientResources.rawValue &&
-                   rgbReadAttempts < 30 {
+                if Self.shouldRetryPendingRGBResult(error, attempts: rgbReadAttempts) {
                     rgbReadAttempts += 1
                     replyRetryTimer?.invalidate()
                     replyRetryTimer = Timer.scheduledTimer(withTimeInterval: 0.2,

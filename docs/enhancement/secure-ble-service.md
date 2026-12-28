@@ -82,6 +82,12 @@ restricted WebUSB route, retrying only ATT "insufficient resources" responses
 while a delayed result is pending. It ACKs the verified response and never
 sends a settings write. The live Apple retry sequence is not yet simulated or
 physically tested.
+An Apple-specific unit test now confirms that the diagnostic retries only
+ATT `insufficient resources`, stops after 30 attempts, and fails promptly on
+permission or unrelated errors. The full Swift suite passed 63 core tests
+(one owner-local package test skipped) plus this Apple test. Both release app
+bundles rebuilt. This tests the retry decision, not CoreBluetooth scheduling
+against an actual peripheral.
 It is deliberately not wired
 into the normal HHL configuration view while the secure service is absent from
 installed firmware. A successful future PING would establish a narrow live
