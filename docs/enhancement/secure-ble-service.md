@@ -216,3 +216,11 @@ and `7ccf5cd44b64bc94f8f652b804cc6b128bc54f8cf0b30faf5da9d4b926efc528`.
 These are ignored source qualification artifacts, not approved installer
 images. Live CoreBluetooth behavior, actual command completion timing and
 simultaneous USB/radio ownership require physical qualification.
+
+A later send-site guard pins direct and deferred replies to their captured
+sink instead of rereading the global sink pointer. The latest ordinary and
+combined GCU 1 UF2 hashes are
+`2278c9b80481ad92feb4c6bee11496132d502060ebfd2edfe3a1755d4ae1c315`
+and `60559343f9f300b8d5e3ff04b916744ede070e22312b0fee87574f8d7cc21a8f`.
+This is still a source-only candidate; a same-sink connection reuse and
+concurrent ownership change remain unqualified.

@@ -17,6 +17,8 @@
 
 extern uint8_t _webusb_focused_hover;
 static unsigned analog_reinits, config_commands, static_reads, sends, sink_changes;
+static unsigned foreign_sends, newer_sends;
+static bool handoff_direct_send;
 static uint8_t last_reply[64];
 static uint16_t reply_size;
 static _Thread_local uint32_t fixture_core = 1u;
@@ -77,14 +79,34 @@ bool hhl_tusb_webusb_report_send(const uint8_t *data, uint16_t size)
     return true;
 }
 
+static bool foreign_send(const uint8_t *data, uint16_t size)
+{
+    ++foreign_sends;
+    return hhl_tusb_webusb_report_send(data, size);
+}
+
+static bool newer_send(const uint8_t *data, uint16_t size)
+{
+    ++newer_sends;
+    return hhl_tusb_webusb_report_send(data, size);
+}
+
+static const webusb_sink_s newer_sink;
+void webusb_test_before_direct_send(void)
+{
+    if (!handoff_direct_send) return;
+    handoff_direct_send = false;
+    webusb_set_sink(&newer_sink);
+}
+
 static const webusb_sink_s foreign_sink = {
-    .send = hhl_tusb_webusb_report_send,
+    .send = foreign_send,
     .send_input = hhl_tusb_webusb_report_send,
     .ready = hhl_tusb_webusb_report_ready_blocking,
 };
 
 static const webusb_sink_s newer_sink = {
-    .send = hhl_tusb_webusb_report_send,
+    .send = newer_send,
     .send_input = hhl_tusb_webusb_report_send,
     .ready = hhl_tusb_webusb_report_ready_blocking,
 };
@@ -279,6 +301,15 @@ int main(void)
     assert(webusb_get_sink() == &foreign_sink);
     assert(webusb_set_sink_if_session(webusb_session_capture(), NULL));
     assert(webusb_get_sink() == NULL);
+    webusb_set_sink(&foreign_sink);
+    webusb_session_s handoff_ticket = webusb_session_capture();
+    unsigned old_count = foreign_sends;
+    unsigned new_count = newer_sends;
+    handoff_direct_send = true;
+    assert(webusb_send_bulk_session(handoff_ticket, old_reply, sizeof old_reply));
+    assert(webusb_get_sink() == &newer_sink);
+    assert(foreign_sends == old_count + 1u && newer_sends == new_count);
+    assert(!webusb_session_current(handoff_ticket));
     webusb_set_sink(NULL);
     puts("PASS compiled WebUSB dispatch, session replies and cross-core deferred queue");
 }

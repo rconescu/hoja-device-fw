@@ -294,3 +294,20 @@ see [the service record](../enhancement/secure-ble-service.md) for hashes.
 No new firmware was installed. Atomic sink claiming, live SMP/CoreBluetooth
 pairing, cross-core send/handoff overlap, real HHL coexistence and a normal
 native-app settings workflow remain unqualified.
+
+## Captured-sink send continuation
+
+Direct and deferred WebUSB replies now call the sink captured in their
+session ticket. A handoff after the last session check can send to the old
+static sink but cannot redirect that packet through a different transport's
+new sink. A deterministic production WebUSB hook forced a handoff immediately
+before direct send; the old sink received the packet, the new sink did not,
+and the old generation became invalid. The WebUSB fixture passed ASan/UBSan
+and ThreadSanitizer. Default-off and combined opt-in GCU 1 builds at
+`SOURCE_DATE_EPOCH=1798412810` passed with UF2 SHA-256
+`2278c9b80481ad92feb4c6bee11496132d502060ebfd2edfe3a1755d4ae1c315`
+and `60559343f9f300b8d5e3ff04b916744ede070e22312b0fee87574f8d7cc21a8f`.
+The pinned official HHL app again passed 21 virtual operations with the
+rebuilt production handler. This does not make sink handoff atomic and does
+not prove that a late call through an old BLE sink is harmless if that sink
+reuses a mutable connection handle. No image was installed.
