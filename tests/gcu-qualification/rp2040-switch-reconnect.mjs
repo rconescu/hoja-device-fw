@@ -16,6 +16,7 @@ const symbols = Object.fromEntries(execFileSync('arm-none-eabi-nm', [elf], { enc
     return [name, parseInt(address, 16)];
   }));
 const nativeStandby = symbols._native_standby_pending !== undefined;
+const hostAuto = symbols._host_last_valid !== undefined;
 
 const cases = [
   { name: 'saved Switch host is paged', page: true },
@@ -106,6 +107,25 @@ for (const scenario of cases) {
     });
   stub('pcm_direct_set', pointer => { assert.equal(mcu.readUint32(pointer), 0); ++haptics; });
   stub('_bt_hal_reconnect_saved_host', () => { ++pages; });
+  // This callback test does not execute boot initialization, which normally
+  // fills the wrapped libc function table. Model only the relevant memset.
+  if (symbols.__wrap_memset !== undefined)
+    stub('__wrap_memset', destination => {
+      for (let offset = 0; offset < core.registers[2]; ++offset)
+        mcu.writeUint8(destination + offset, core.registers[1]);
+      return destination;
+    });
+  if (symbols.profiles_cancel_host_profile !== undefined)
+    stub('profiles_cancel_host_profile', () => 0);
+  if (symbols.rgb_rules_set_console_type !== undefined)
+    stub('rgb_rules_set_console_type', () => 0);
+  if (hostAuto) {
+    // The full multi-host build requires its last connected host and an exact
+    // bond. Other fixtures exercise that matcher; isolate reconnect policy here.
+    writeFlag('_host_last_valid', true);
+    stub('_bt_hal_host_last_paired', () => Number(!scenario.missingBond && !scenario.erasedHost));
+    stub('_bt_hal_host_page', () => { ++pages; return 1; });
+  }
 
   function invoke(name, arg = 0) {
     const exitPc = 0x20041f80;

@@ -52,6 +52,33 @@ do not silently turn every disconnect into shutdown.
   fixture uses the target's short-enum layout, verified against disassembly.
 - `git diff --check` passed in both source repositories.
 
+## Combined option regression
+
+The original callback fixture expected the single saved Switch host. The
+combined multi-host build instead requires a confirmed last host and exact
+bond before reconnect. The callback fixture now supplies that established
+precondition and models only its paired result; the separate host-record tests
+remain responsible for bond matching. It also models `memset` because this
+isolated callback run does not execute the boot code that initializes the
+RP2040's wrapped libc function table. An initial combined-test failure came
+from these missing fixture prerequisites, not evidence of a target failure.
+
+At `SOURCE_DATE_EPOCH=1798412810`, two uninstalled combinations compiled:
+
+| Wake variant | GCU 1 UF2 SHA-256 | Target use | Callback cases |
+| --- | --- | --- | --- |
+| Battery power-on wake | `2505153ca5acf9e645e5d5e64f6f644b8445d6849ad7465479c77857c1ee4193` | 473,100 B flash, 137,448 B RAM | 19 passed |
+| Powered HOME standby | `5a0f2768e45dab7fcc7cbb812ac11e64bd14de21e4b69b6ca98ea7eab6b548e0` | 476,492 B flash, 137,460 B RAM | 19 passed |
+| Battery power-on wake, grip flag off | `32037fd5a4e2f6cc58438e407bed5d95e6a980061af4ff4651aca2e4a5924a73` | control build | 17 passed |
+
+Both combine the opt-in grip policy with host selection/profile, RGB,
+automation and authenticated configuration flags and the three pinned FLOSS
+patches. The two wake variants are intentionally mutually exclusive in the
+board build; neither combination is a release candidate. The 19-case legacy
+opt-in and 17-case flag-off callbacks also still pass with the updated
+fixture. These checks model the Bluetooth stack and power peripherals and
+cannot establish the menu's actual event or physical shutdown behavior.
+
 ## Required physical evidence before release
 
 1. Capture the GCU-side HID control event, GAP reason and timing when the
