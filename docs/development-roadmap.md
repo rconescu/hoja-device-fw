@@ -1,5 +1,14 @@
 # GC Ultimate V1 sequential development roadmap
 
+**GCU-07 manufacturer mapper default types:** A production virtual mapper
+test revealed that the default helper indexed enum arrays as bytes. The
+source-only correction preserves the wire and storage format and sets
+joystick, D-pad and digital default modes correctly. The prior source failed
+the fault test; the corrected source passes ASan/UBSan, virtual calibration,
+WebUSB regression and a default target build. Physical HHL mapping remains
+open. See [qualification](qualification/mapper-default-output-types.md).
+E14 Change Grip/Order remains OFF and uninstalled.
+
 **GCU-08 native Bluetooth disconnect fence:** The Mac/iPhone configuration
 client now waits for Core Bluetooth's terminal callback after disconnect
 before allowing another scan or connection. A missing callback leaves an

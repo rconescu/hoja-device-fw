@@ -10,6 +10,7 @@
 #include "hardware/flash.h"
 #include "hoja.h"
 #include "input/imu.h"
+#include "input/mapper.h"
 #include "input/hover.h"
 #include "usb/webusb.h"
 #include "utilities/settings.h"
@@ -182,11 +183,16 @@ void cb_hoja_read_input(mapper_input_s *input)
 }
 
 bool hhl_tusb_webusb_report_ready_blocking(int timeout) { (void)timeout; return true; }
+#if defined(GCU_VIRTUAL_MAPPER) && GCU_VIRTUAL_MAPPER
+static hoja_config_s virtual_hoja_config;
+const hoja_config_s *hoja_config_get(void) { return &virtual_hoja_config; }
+#else
 void mapper_app_heard(void) {}
 void mapper_webusb_remap_preview_end(void) {}
 void mapper_hold_game_inputs(bool hold) { virtual_game_hold = hold; }
 bool mapper_game_inputs_held(void) { return virtual_game_hold; }
 void mapper_init(void) {}
+#endif
 bool haptics_init(void) { return true; }
 void rgb_init(int mode, int brightness) { (void)mode; (void)brightness; }
 void anm_authentic_refresh(void) {}
@@ -213,12 +219,14 @@ core_reportformat_t core_current_reportformat(void) { return CORE_REPORTFORMAT_S
 uint32_t tasks_sent_count(void) { return 0; }
 void macro_tourney_set(bool enabled) { (void)enabled; }
 bool macro_tourney_check(void) { return false; }
-void mapper_config_command(uint8_t cmd, webreport_cmd_confirm_t cb) { cb(CFG_BLOCK_INPUT, cmd, false, NULL, 0); }
-void mapper_config_command_session(uint8_t cmd, webreport_cmd_confirm_t cb,
+#if !defined(GCU_VIRTUAL_MAPPER) || !GCU_VIRTUAL_MAPPER
+void mapper_config_command(mapper_cmd_t cmd, webreport_cmd_confirm_t cb) { cb(CFG_BLOCK_INPUT, cmd, false, NULL, 0); }
+void mapper_config_command_session(mapper_cmd_t cmd, webreport_cmd_confirm_t cb,
                                    webusb_session_s session)
 {
     if (webusb_session_current(session)) mapper_config_command(cmd, cb);
 }
+#endif
 void haptic_config_cmd(haptic_cmd_t cmd, webreport_cmd_confirm_t cb) { cb(CFG_BLOCK_HAPTIC, cmd, false, NULL, 0); }
 void haptic_config_cmd_session(haptic_cmd_t cmd, webreport_cmd_confirm_t cb,
                                webusb_session_s session)
@@ -267,6 +275,25 @@ int main(int argc, char **argv)
     input_static.input_info[INPUT_CODE_LT_ANALOG].input_type = MAPPER_INPUT_TYPE_HOVER;
     input_static.input_info[INPUT_CODE_RT_ANALOG].input_type = MAPPER_INPUT_TYPE_HOVER;
     settings_init();
+#if defined(GCU_VIRTUAL_MAPPER) && GCU_VIRTUAL_MAPPER
+    for (unsigned i = 0; i < HOJA_INPUT_MAX_DEFAULT_MAPS; ++i)
+    {
+        virtual_hoja_config.defaults_switch.maps[i].input = INPUT_CODE_MAX;
+        virtual_hoja_config.defaults_gamecube.maps[i].input = INPUT_CODE_MAX;
+    }
+    virtual_hoja_config.defaults_switch.maps[0].input = INPUT_CODE_LX_LEFT;
+    virtual_hoja_config.defaults_switch.maps[0].output = SWITCH_CODE_LX_LEFT;
+    virtual_hoja_config.defaults_switch.maps[1].input = INPUT_CODE_LY_UP;
+    virtual_hoja_config.defaults_switch.maps[1].output = SWITCH_CODE_UP;
+    virtual_hoja_config.defaults_switch.maps[2].input = INPUT_CODE_RX_RIGHT;
+    virtual_hoja_config.defaults_switch.maps[2].output = SWITCH_CODE_A;
+    virtual_hoja_config.defaults_gamecube.maps[0].input = INPUT_CODE_LT_ANALOG;
+    virtual_hoja_config.defaults_gamecube.maps[0].output = GAMECUBE_CODE_L_ANALOG;
+    input_static.input_info[INPUT_CODE_LX_LEFT].input_type = MAPPER_INPUT_TYPE_JOYSTICK;
+    input_static.input_info[INPUT_CODE_LY_UP].input_type = MAPPER_INPUT_TYPE_JOYSTICK;
+    input_static.input_info[INPUT_CODE_RX_RIGHT].input_type = MAPPER_INPUT_TYPE_JOYSTICK;
+    mapper_init();
+#endif
 #if defined(HOJA_GCU_R4K_RGB_RULES) && HOJA_GCU_R4K_RGB_RULES
     rgb_rules_init();
 #endif
@@ -403,6 +430,41 @@ int main(int argc, char **argv)
                        _calibration_ch_active == 0xffu);
                 break;
             }
+#if defined(GCU_VIRTUAL_MAPPER) && GCU_VIRTUAL_MAPPER
+            case 'm':
+            {
+                inputConfigSlot_s *slots = input_config->input_profile_switch;
+                slots[INPUT_CODE_LX_LEFT].output_mode = 7u;
+                slots[INPUT_CODE_LY_UP].output_mode = 7u;
+                slots[INPUT_CODE_RX_RIGHT].output_mode = 7u;
+                const webusb_session_s old = webusb_session_capture();
+                webusb_set_sink(NULL);
+                mapper_config_command_session(MAPPER_CMD_DEFAULT_SWITCH,
+                                              webusb_command_confirm_cb, old);
+                printf("stale-mapper-unchanged %u\n",
+                       slots[INPUT_CODE_LX_LEFT].output_mode == 7u &&
+                       slots[INPUT_CODE_LY_UP].output_mode == 7u &&
+                       slots[INPUT_CODE_RX_RIGHT].output_mode == 7u);
+                const webusb_session_s current = webusb_session_capture();
+                mapper_config_command_session(MAPPER_CMD_DEFAULT_SWITCH,
+                                              webusb_command_confirm_cb, current);
+                printf("fresh-mapper-output-modes %u\n",
+                       slots[INPUT_CODE_LX_LEFT].output_code == SWITCH_CODE_LX_LEFT &&
+                       slots[INPUT_CODE_LX_LEFT].output_mode == 2u &&
+                       slots[INPUT_CODE_LY_UP].output_code == SWITCH_CODE_UP &&
+                       slots[INPUT_CODE_LY_UP].output_mode == 1u &&
+                       slots[INPUT_CODE_RX_RIGHT].output_code == SWITCH_CODE_A &&
+                       slots[INPUT_CODE_RX_RIGHT].output_mode == 0u);
+                inputConfigSlot_s *gc = &input_config->input_profile_gamecube[INPUT_CODE_LT_ANALOG];
+                gc->output_mode = 7u;
+                mapper_config_command_session(MAPPER_CMD_DEFAULT_GAMECUBE,
+                                              webusb_command_confirm_cb, current);
+                printf("fresh-gamecube-trigger-mode %u\n",
+                       gc->output_code == GAMECUBE_CODE_L_ANALOG &&
+                       gc->output_mode == 2u);
+                break;
+            }
+#endif
             case 'g':
             {
                 // The stale gamepad command must neither hold gameplay nor

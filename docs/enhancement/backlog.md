@@ -1,5 +1,13 @@
 # Persistent enhancement backlog and blocker ledger
 
+E13 manufacturer mapper defaults: production handler fault testing exposed a
+four-byte enum array read through a byte pointer. The default helper now uses
+the enum pointer type, and the production virtual test checks stale-session
+rejection plus joystick/D-pad/digital defaults. This is an uninstalled source
+correction requiring physical HHL mapping regression. See
+[qualification](../qualification/mapper-default-output-types.md). E14 remains
+default-off and uninstalled.
+
 E07 native app connection lifecycle: Mac/iPhone Core Bluetooth disconnect now
 waits for the matching terminal callback before another scan or connect; an
 overdue cancellation fails closed with a restart instruction. Full Swift
