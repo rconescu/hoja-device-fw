@@ -244,6 +244,15 @@ callback passed 8,192 deterministic congestion ticks under ASan/UBSan, with
 current input on successful sends and no false delivery on `BUSY`. This is not
 a physical input-to-console latency result. See [report qualification](report-busy-retry.md).
 
+Latest E09 USB report freshness: protected-source and current production SOF
+and transport callbacks are byte-identical. A new ASan/UBSan callback fixture
+covers readiness delays, unfinished input work, a rejected HID send, fresh
+retry, configuration-stream coexistence and 8,192 deterministic fault ticks.
+The modeled 8/8/9 schedule delivered 720 reports in 6,000 SOFs; the fault
+fixture's delivered-report gap min/median/p95/p99/max was 1/1/3/4/5 ms for
+both source versions. This establishes no physical latency gain and justifies
+no polling change. See [USB qualification](../qualification/usb-report-freshness.md).
+
 Latest E07/GCU-08 saved-profile copy: the native apps now expose HHL's COPY
 only between two inactive profiles, after exported private backups and two
 fresh raw reads of each record. The exact deferred ACK and two complete

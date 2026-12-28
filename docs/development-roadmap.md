@@ -579,3 +579,9 @@ the prewrite backup is invalidated after success. The full Swift suite and
 both app release builds pass. This is source qualification only: live Apple
 BLE, actual durable restore and HHL coexistence remain physical gates. The
 installed controller was not modified. See [app qualification](qualification/secure-profile-restore-app.md).
+
+**E09 USB report freshness:** An extracted-production-callback ASan/UBSan
+fixture now compares the protected USB SOF/send path with current source under
+identical modeled readiness, task and HID-send faults. Both callback bodies
+and results match. No USB polling or input behavior changed; physical
+input-to-console latency and jitter remain open. See [qualification](qualification/usb-report-freshness.md).
