@@ -32,6 +32,12 @@ features off and both features on pass a settings-startup smoke check.
 Default and turbo-plus-face RP2040 target builds
 pass with the same fixed layout. All tests use synthetic flash, not the
 owner's controller.
+The pinned official HHL Gamepad Config app also passed its 21
+browser-to-production-handler checks against the combined optional virtual
+controller. Those checks include calibration, profiles, backup/restore,
+failed saves, torn writes and 64 saves across record-pool wrap followed by a
+restart. This is manufacturer-app interoperability in a virtual USB
+environment; it does not establish physical app compatibility.
 
 With `SOURCE_DATE_EPOCH=1798360011`, the default UF2 SHA-256 is
 `ab774b568f7093aada06376202d775617b59f1842189950483a4ba67df5d7e7a`;
