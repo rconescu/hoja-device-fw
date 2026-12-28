@@ -9,6 +9,9 @@ Source-extracted routing
 ASan/UBSan, pinned FLOSS callback/simulator and ordinary, combined optional
 and manual-only target builds pass. No new image was installed. Physical
 multi-console handoff remains open; see [host selection](host-selection.md).
+Before enabling multi-host Auto in a release, include the E14 Change
+Grip/Order player-slot check alongside ordinary sleep and transient-loss
+reconnection. Its physical disconnect signal remains uncaptured.
 
 For execution order, start with [docs/development-roadmap.md](../development-roadmap.md). This file retains the detailed evidence and blocker ledger. The owner has authorized continued offline development through the remaining backlog; persistent firmware writes still require separate authorization.
 
