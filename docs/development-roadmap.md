@@ -623,7 +623,8 @@ retention and HHL editor coexistence remain open. See
 [qualification](qualification/native-default-mode-editor.md).
 
 **GCU-10 Wii motion report regression:** The production Wii adapter and vendor
-packet encoder now pass a deterministic Sideways IMU-to-`0x31` report test
+packet encoder now pass deterministic Sideways IMU-to-`0x31` and IR-enable
+`0x33` report tests
 under ASan/UBSan. The eight-mode report suite passes; no firmware source or
 installed image changed. Physical motion, IR and radio acceptance remain open.
 See [report qualification](enhancement/report-serializer-tests.md).

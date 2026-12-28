@@ -32,8 +32,8 @@ short Power tap selects Classic through the production mode handler. The harness
 also selects `0x31`, `0x33`–`0x37` and `0x3D`, checks each encoded report ID and
 length and confirms remote A survives every layout that contains remote buttons.
 The interleaved `0x3E`/`0x3F` pair alternates as expected. Automation remains
-disabled for the Wii format. A live Bluetooth session, detailed IR packet
-fields and hardware latency remain open. This harness
+disabled for the Wii format. A live Bluetooth session, physical IR pointer
+aiming and hardware latency remain open. This harness
 does not imply physical gameplay qualification.
 
 A later test-only extension injects deterministic IMU samples into the actual
@@ -45,3 +45,9 @@ mode-change response rather than a data report; the fixture now waits through
 the existing 50-report settle interval before checking the packet. All eight
 sanitizer-backed report-mode tests pass. This does not validate physical IMU
 calibration, radio transmission, Wii console acceptance or IR aiming.
+
+The same production encoder now passes an IR report boundary check: a `0x33`
+report hides all four dots until the console enables IR, then carries the two
+synthetic aim dots while leaving the unused two invisible. The eight
+sanitizer-backed mode tests pass. Dot movement, real camera geometry and
+on-console cursor behavior still require separate physical qualification.

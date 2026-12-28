@@ -160,6 +160,23 @@ int main(void)
         if (layouts[i].mode != 0x3D)
             assert((packet[2] & 0x08) == 0x08); // Remote A survives each layout.
     }
+    // The production aim helper synthesizes two sensor-bar dots. The vendor
+    // encoder must hide them until IR is enabled and then serialize both in
+    // extended mode, without inventing a third or fourth dot.
+    const uint8_t ir_mode[] = {0x12, 0x04, 0x33};
+    nwii_api_output_tunnel(ir_mode, sizeof(ir_mode));
+    for (int settle = 0; settle < 50; ++settle)
+        assert(nwii_api_generate_inputreport(packet, &length));
+    assert(length == 18 && packet[0] == 0x33);
+    for (int i = 6; i < 18; ++i) assert(packet[i] == 0xFF);
+    const uint8_t ir_on[] = {0x13, 0x04};
+    nwii_api_output_tunnel(ir_on, sizeof(ir_on));
+    for (int settle = 0; settle < 50; ++settle)
+        assert(nwii_api_generate_inputreport(packet, &length));
+    assert(length == 18 && packet[0] == 0x33);
+    assert(packet[6] != 0xFF && packet[9] != 0xFF);
+    for (int i = 12; i < 18; ++i) assert(packet[i] == 0xFF);
+
     const uint8_t interleaved[] = {0x12, 0x04, 0x3E};
     nwii_api_output_tunnel(interleaved, sizeof(interleaved));
     assert(nwii_api_generate_inputreport(packet, &length));
