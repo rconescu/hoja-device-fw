@@ -78,7 +78,7 @@ option(HOJA_GCU_R4K_RECONNECT_GRACE "Bench: keep Switch compatibility reconnect 
 if(HOJA_GCU_R4K_RECONNECT_GRACE)
     target_compile_definitions(${PROJECT_NAME} PRIVATE HOJA_GCU_R4K_RECONNECT_GRACE=1)
 endif()
-option(HOJA_GCU_R4K_GRIP_SHUTDOWN "Experimental: shut down after an explicit host-terminated Switch ACL" OFF)
+option(HOJA_GCU_R4K_GRIP_SHUTDOWN "Experimental: stop reconnect after selected Switch disconnect paths" OFF)
 if(HOJA_GCU_R4K_GRIP_SHUTDOWN)
     if(NOT HOJA_GCU_R4K_RECONNECT_GRACE)
         message(FATAL_ERROR "Grip shutdown requires reconnect grace")

@@ -1,8 +1,9 @@
 # Pinned FLOSS Classic bond durability patch
 
-`0006-grip-channel-trace.patch` is a separate, diagnostic-only callback for
-owned HID channel closures. `GCU_GRIP_TRACE=ON` applies it to an isolated copy
-of the pinned FLOSS source; the ordinary build does not apply it. The callback
+`0006-grip-channel-trace.patch` is a separate callback for owned HID channel
+closures. `GCU_GRIP_TRACE=ON` or the isolated `GCU_GRIP_SHUTDOWN=ON` candidate
+applies it to an isolated copy of the pinned FLOSS source; the ordinary build
+does not apply it. The callback
 reports control versus interrupt, whether local teardown had begun, and the
 ACL handle. It records no host address or pairing material. See
 [Change Grip/Order qualification](../../docs/qualification/change-grip-order.md).

@@ -244,10 +244,11 @@ unchanged; physical flash-loss and private recovery checks remain. See
 **E14 Change Grip/Order backlog:** The owner reports that the installed GCU
 reconnects immediately when this Switch 2 menu disconnects controllers. The
 desired behavior is LED fade followed by shutdown, while an intentional
-startup must continue to reconnect. The current default-off candidate passed
-19 modeled callback cases. Pinned FLOSS simulation also shows that a peer
-HID-channel close ends in local ACL reason `0x16`, which this candidate would
-miss. The actual menu disconnect path has not been captured. Keep the fix
+startup must continue to reconnect. An earlier candidate passed 19 modeled
+callback cases but missed a peer HID-channel close that ends in local ACL
+reason `0x16`. The current default-off source candidate covers that modeled
+channel-first path and passes 24 cases; the actual menu disconnect path has
+not been captured. Keep the fix
 uninstalled and collect physical HID-channel, control and GAP evidence
 before qualifying it. See [E14 qualification](qualification/change-grip-order.md).
 
@@ -481,6 +482,12 @@ isolated pinned FLOSS callback, distinguishing the modeled channel-first
 sanitized trace ring, four client tests and two matching integrated target
 builds pass. No firmware was installed. The actual menu event, RAM retention
 after shutdown and behavior with a second controller remain physical gates.
+
+The E14 shutdown candidate now uses that isolated FLOSS callback to cover a
+peer-first HID channel close followed by local ACL `0x16` on the same Switch
+handle. Twenty-four linked callback cases pass in the standalone and combined
+opt-in builds; the flag-off and trace controls pass 17 each. The candidate
+remains default-off, uninstalled and blocked on a real menu-event capture.
 
 The GCU-08/E07 native views now offer a guarded A/X/B/Y remap editor for the
 manufacturer's existing Switch input profile. It passed a production layout

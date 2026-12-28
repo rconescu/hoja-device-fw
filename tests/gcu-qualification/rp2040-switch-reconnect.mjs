@@ -24,6 +24,16 @@ const cases = [
     { name: 'host-terminated Switch HID closes without a page', reason: 0x13, noGrace: true },
     { name: 'host power-off closes without a page', reason: 0x15, noGrace: true },
     { name: 'late GAP termination cancels an armed grace page', gapLate: true, noGrace: true },
+    { name: 'peer HID channel close then local ACL close shuts down',
+      channelClose: true, reason: 0x16, noGrace: true },
+    { name: 'peer HID channel close with missed HID callback shuts down at GAP',
+      channelClose: true, gapChannel: true, reason: 0x16, noGrace: true },
+    { name: 'local HID channel close retains reconnect grace',
+      channelClose: true, localClose: true, reason: 0x16, page: true },
+    { name: 'stale-handle channel close retains reconnect grace',
+      channelClose: true, staleHandle: true, reason: 0x16, page: true },
+    { name: 'peer channel close followed by ACL timeout retains reconnect grace',
+      channelClose: true, reason: 0x08, page: true },
   ] : [{ name: 'flag-off host termination retains existing grace policy', reason: 0x13, page: true }]),
   ...(symbols._bt_hal_switch_acl_down !== undefined
     ? [{ name: 'GAP-only link loss starts the saved-host path', gapOnly: true, page: true }]
@@ -134,13 +144,14 @@ for (const scenario of cases) {
     stub('_bt_hal_host_page', () => { ++pages; return 1; });
   }
 
-  function invoke(name, arg = 0) {
+  function invoke(name, arg = 0, second = 0, third = 0) {
     const exitPc = 0x20041f80;
     core.PC = address(name) & ~1;
     core.SP = 0x20041f00;
     core.LR = exitPc | 1;
     core.registers[0] = arg;
-    core.registers[1] = 0;
+    core.registers[1] = second;
+    core.registers[2] = third;
     for (let step = 0; step < 20000; ++step) {
       if (core.PC === exitPc) return;
       const mock = stubs.get(core.PC);
@@ -164,6 +175,15 @@ for (const scenario of cases) {
   if (!scenario.missingBond) mcu.writeUint8(switchPairBlock + 1, 0xa5);
   writeFlag('_connected', true);
   writeFlag('_shutdown_pending', Boolean(scenario.manualShutdown));
+  if (gripShutdown)
+    mcu.writeUint16(address('_grip_peer_channel_handle'), 0xffff); // boot init
+  if (scenario.channelClose) {
+    mcu.writeUint16(address('_wii_acl_handle'), 0x40);
+    invoke('_bt_hal_on_channel_close', 0, Number(Boolean(scenario.localClose)),
+      scenario.staleHandle ? 0x41 : 0x40);
+    const expected = scenario.localClose || scenario.staleHandle ? 0xffff : 0x40;
+    assert.equal(mcu.readUint16(address('_grip_peer_channel_handle')), expected, scenario.name);
+  }
   if (scenario.suspend) {
     const timer = address('_switch_suspend_timer');
     invoke('_bt_hal_on_control', 3);
@@ -192,9 +212,17 @@ for (const scenario of cases) {
     console.log('PASS compiled R4K reconnect grace', scenario.name);
     continue;
   }
-  invoke(scenario.gapOnly ? '_bt_hal_switch_acl_down'
-    : scenario.hidStale ? '_bt_hal_switch_hid_liveness_poll' : '_bt_hal_on_disconnected',
-    scenario.gapOnly ? 1 : scenario.reason ?? 0x08);
+  if (scenario.gapChannel) {
+    const event = 0x20041000;
+    mcu.writeUint32(event, 4); // FLOSS_GAP_EVT_DISCONNECTED
+    mcu.writeUint16(event + 2, 0x40);
+    mcu.writeUint8(event + 10, scenario.reason);
+    invoke('_bt_hal_gap_event', event);
+  } else {
+    invoke(scenario.gapOnly ? '_bt_hal_switch_acl_down'
+      : scenario.hidStale ? '_bt_hal_switch_hid_liveness_poll' : '_bt_hal_on_disconnected',
+      scenario.gapOnly ? 1 : scenario.reason ?? 0x08);
+  }
   if (scenario.gapLate) {
     assert.equal(flag('_switch_resume_active'), true, scenario.name);
     const event = 0x20041000;

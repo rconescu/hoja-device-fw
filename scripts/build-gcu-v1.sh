@@ -10,9 +10,18 @@ smp_getter_mode=${GCU_FLOSS_SMP_CONFIG_GETTER:-0}
 att_mtu_mode=${GCU_FLOSS_ATT_MTU_GUARD:-0}
 secure_ble_mode=${GCU_SECURE_BLE_CONFIG:-0}
 grip_trace_mode=${GCU_GRIP_TRACE:-OFF}
+grip_shutdown_mode=${GCU_GRIP_SHUTDOWN:-OFF}
 if [ "$grip_trace_mode" != OFF ] && [ "$grip_trace_mode" != ON ]; then
     printf '%s\n' 'GCU_GRIP_TRACE must be OFF or ON.' >&2
     exit 1
+fi
+if [ "$grip_shutdown_mode" != OFF ] && [ "$grip_shutdown_mode" != ON ]; then
+    printf '%s\n' 'GCU_GRIP_SHUTDOWN must be OFF or ON.' >&2
+    exit 1
+fi
+grip_channel_mode=OFF
+if [ "$grip_trace_mode" = ON ] || [ "$grip_shutdown_mode" = ON ]; then
+    grip_channel_mode=ON
 fi
 if [ "$bond_patch_mode" != 0 ] && [ "$bond_patch_mode" != 1 ]; then
     printf '%s\n' 'GCU_FLOSS_BOND_DURABILITY must be 0 or 1.' >&2
@@ -74,14 +83,14 @@ fi
 if [ "$att_mtu_mode" = 1 ]; then
     work="$work/att-mtu-guard"
 fi
-if [ "$grip_trace_mode" = ON ]; then
-    work="$work/grip-channel-trace"
+if [ "$grip_channel_mode" = ON ]; then
+    work="$work/grip-channel-events"
 fi
 mkdir -p "$work"
 work=$(cd "$work" && pwd)
 library="$root/library/HOJA-LIB-RP2040"
 library_source="$library"
-if [ "$grip_trace_mode" = ON ] && [ "$bond_patch_mode" != 1 ]; then
+if [ "$grip_channel_mode" = ON ] && [ "$bond_patch_mode" != 1 ]; then
     floss="$library/external/floss"
     if [ "$(git -C "$floss" rev-parse HEAD)" != 02cd2e3a9a93a3ae9c731c7627510ad70e322efb ]; then
         printf '%s\n' 'Pinned FLOSS source changed; review before building.' >&2
@@ -147,7 +156,7 @@ if [ "$bond_patch_mode" = 1 ]; then
         git -C "$library_source/external/floss" apply "$att_patch"
     fi
 fi
-if [ "$grip_trace_mode" = ON ]; then
+if [ "$grip_channel_mode" = ON ]; then
     trace_patch="$root/patches/floss/0006-grip-channel-trace.patch"
     trace_expected=2b5ae89dc08472a26b5e464be0a8dd7a9087413dc5a408f66b9ac8db527b8cdc
     if [ "$(shasum -a 256 "$trace_patch" | cut -d ' ' -f 1)" != "$trace_expected" ]; then

@@ -50,19 +50,22 @@ callbacks receive `FLOSS_HCI_ERR_LOCAL_HOST_TERMINATED` (`0x16`). The Classic
 bond remains intact in all four cases. All eight GCU host-sweep simulator
 cases pass, including four existing connection and buffer tests.
 
-This matters for the proposed shutdown rule: it handles a direct remote ACL
-`0x13` or `0x15`, but **would not stop reconnect** after the modeled
-channel-only close, because its eventual reason is `0x16`. Neither path has
-been observed on the Switch 2 Change Grip/Order menu. A host closing a HID
-channel can also occur during other session changes, so accepting `0x16`
-unconditionally would risk breaking ordinary reconnection. A physical trace
-must distinguish direct ACL termination, HID-channel closure, HID control
-messages and console sleep before the rule is changed or installed.
+This exposed a gap in the first shutdown candidate: it handled a direct
+remote ACL `0x13` or `0x15`, but missed the modeled channel-only close whose
+eventual reason is `0x16`. The later isolated candidate described below
+records a peer-first HID channel close for the current ACL handle and stops
+reconnect only if that same link then reports local `0x16`. An unconditional
+`0x16` shutdown would risk breaking ordinary reconnection. Neither path has
+been observed on the Switch 2 Change Grip/Order menu. A physical trace must
+distinguish direct ACL termination, HID-channel closure, HID control messages
+and console sleep before any shutdown rule is installed.
 
 An opt-in `GCU_GRIP_SHUTDOWN=ON` source candidate cancels grace on remote-user
 termination (`0x13`) or remote-power-off (`0x15`), both in the HID callback and
-when GAP reports the reason later. Supervision timeout and an unspecified HID
-closure retain the existing bounded reconnect policy. The option defaults to
+when GAP reports the reason later. It also recognizes a peer-first HID channel
+close on the active Switch ACL followed by local termination (`0x16`), even if
+only the later GAP callback runs. Local teardown, a different ACL handle and
+supervision timeout retain the existing bounded reconnect policy. The option defaults to
 **OFF** and is not included in the installed firmware or a deployment package.
 Do not enable it in a release until a physical event capture identifies the
 menu signal and confirms that normal console sleep, transient RF loss and
@@ -124,7 +127,8 @@ cannot establish the menu's actual event or physical shutdown behavior.
    the existing SRAM-only helpers cannot run alongside the installed gameplay
    application. Do not install the shutdown candidate just to infer the event
    from LEDs.
-2. If the menu uses `0x13` or `0x15`, review and separately authorize one
+2. If the menu uses direct `0x13`/`0x15` or the captured channel-first `0x16`
+   sequence, review and separately authorize one
    candidate installation. Repeat Change Grip/Order with another controller
    ready. Confirm no re-page, LED fade and battery shutdown.
 3. Recheck Switch 2 wake, automatic gameplay return, ordinary sleep shutdown,
@@ -203,3 +207,33 @@ The exact FLOSS patch SHA-256 is
 `2b5ae89dc08472a26b5e464be0a8dd7a9087413dc5a408f66b9ac8db527b8cdc`.
 These images were built under `/tmp` for qualification, not packaged or
 installed as a release.
+
+### Isolated channel-first shutdown candidate
+
+The opt-in shutdown policy now remembers only a peer-first HID channel close
+for the active Switch ACL handle. On the HID or fallback GAP disconnect it
+stops reconnect for that marked handle only when the final reason is local
+termination `0x16`; it clears the marker on a new connection, disconnect or
+firmware initialization. The existing direct `0x13`/`0x15` rule remains.
+The patch is applied to an isolated FLOSS source copy whenever the diagnostic
+or shutdown option is enabled. Both options remain disabled by default and
+cannot be enabled together. The installed controller is unchanged.
+
+The linked RP2040 callback emulator passes 24 opt-in cases, including
+channel-first HID/GAP paths, local channel close, stale handle, ACL timeout,
+sleep, low battery and manual shutdown. The flag-off control passes 17 cases.
+Two opt-in target builds at `SOURCE_DATE_EPOCH=1798360007` match at UF2
+SHA-256 `1ea1992187f903ee62a81ef914c150b1bee7b62668248a7faee8bd72fb032e9a`.
+The flag-off control built at UF2 SHA-256
+`0d3cf45ae4b544cc78f025a784e4a3ddf9d9ea23a84882a0c557273eaaee987e`.
+The previously qualified trace variant still builds at UF2 SHA-256
+`9c195ecb24176e5fb7b190d2439de169702d5c3580125da01ff028392d3f354f`
+and passes 17 linked flag-off callback cases. A combined opt-in build with
+host routing, RGB, automation, secure BLE and the pinned FLOSS durability/MTU
+patches uses 474,556 bytes of application flash and 137,464 bytes of RAM;
+its 24 linked callback cases pass. Its UF2 SHA-256 is
+`a171d8ecec4c4124a40cc23f89391a12663e7c6012c7457dd02264d07a5234e1`.
+These modeled callbacks and build checks cannot identify the actual menu
+event or prove the shutdown behavior on hardware. Leave the candidate off
+until the separately authorized diagnostic or external link capture records
+menu, ordinary sleep and transient-loss sequences.
