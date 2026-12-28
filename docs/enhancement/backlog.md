@@ -284,6 +284,12 @@ transition if it contains an ID 5 host-record header, even if an older manifest
 omits `hosts-v1`. Torn headers also stop the transition. The check repeats
 before processor consent; 101 release-preflight tests pass. Private host
 restoration and the physical recovery gate remain open.
+
+E06 closed-case radio maintenance: the owner-attended CH340 helper now admits
+the installed RP2040 `1798360006` and selects the separately verified private
+snapshot from before its installation. Five focused helper tests and a local
+nine-block snapshot integrity check pass. Its `1798360006` USB mux and ESP32
+ROM probe still require physical qualification. No controller flash ran.
 The exact 35-file owner-local package also passed a synthetic interrupted
 two-host top-area restore and fresh-consent retry through its packaged Python
 entry point. Physical ROM restoration and the `hosts-v1` gate remain open.

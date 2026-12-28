@@ -16,7 +16,25 @@ import sys
 import time
 
 
-VERSIONS = (1798120004, 1798360005)
+BACKUP_BY_VERSION = {
+    1798120004: ('Private Before 1798360005', 1798120004),
+    1798360005: ('Private Before 1798360005', 1798120004),
+    # This snapshot was taken immediately before installing 0006. Its source
+    # version is 0005, but the nine settings blocks were verified afterward.
+    1798360006: ('Private Before 1798360006', 1798360005),
+}
+
+
+def checked_backup(root, version, snapshot, config_sizes):
+    """Read only the owner snapshot for this installed application version."""
+    if version not in BACKUP_BY_VERSION:
+        raise ValueError('Unexpected RP2040 firmware')
+    directory, source_version = BACKUP_BY_VERSION[version]
+    backup = root / directory
+    metadata = snapshot.verify_private_snapshot(backup, config_sizes)
+    if metadata['rp2040'] != source_version or metadata['esp32'] != 0xB005:
+        raise ValueError('Private backup firmware pair does not match this transition')
+    return tuple((backup / f'block-{i}.bin').read_bytes() for i in range(9))
 
 
 def load(path, name):
@@ -86,7 +104,7 @@ def main():
     with StockUSB(('GCU 1',)) as pad:
         identity = read_block(pad, READ_STATIC, 0, 802)
         version = int.from_bytes(identity[704:708], 'little')
-        if identity[:16].split(b'\0', 1)[0] != b'GCU 1' or version not in VERSIONS:
+        if identity[:16].split(b'\0', 1)[0] != b'GCU 1' or version not in BACKUP_BY_VERSION:
             raise ValueError('Unexpected RP2040 firmware')
         topology = pad.device.bus, tuple(pad.device.port_numbers or ())
         if not topology[1]:
@@ -98,9 +116,7 @@ def main():
             raise ValueError('Configuration changed during preflight')
         if args.action == 'install':
             snapshot = load(package / 'tools/gcu-config-snapshot.py', 'gcu_radio_snapshot')
-            backup = root / 'Private Before 1798360005'
-            snapshot.verify_private_snapshot(backup, preflight.CONFIG_SIZES)
-            saved = tuple((backup / f'block-{i}.bin').read_bytes() for i in range(9))
+            saved = checked_backup(root, version, snapshot, preflight.CONFIG_SIZES)
             if first != saved:
                 raise ValueError('Private nine-block backup differs from attached controller')
         print(f'RP2040 {version} and all nine blocks read; switching to onboard CH340.')

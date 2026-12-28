@@ -13,6 +13,12 @@ button and reconnect USB to return to normal mode. This route must pass that
 owner-attended physical probe before its `install` command may be used. The
 radio `install` command requires its own explicit authorization and a typed
 `WRITE ESP32 B005`. It is not part of the current RP2040 hotfix installation.
+The radio helper recognizes the separately installed RP2040 `1798360006` for
+probe and restoration planning. An actual radio restoration on that version
+requires the verified private snapshot from immediately before its installation
+and a fresh match against all nine live configuration blocks. The CH340 probe
+with `1798360006` has not yet been physically qualified. It depends on a
+working RP2040 application and does not replace independent ROM recovery.
 
 1. Connect the GCU directly to the same Mac USB port with a data cable in
    normal `GCU 1` mode. Close the HHL configuration browser tab.

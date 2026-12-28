@@ -2,6 +2,7 @@
 
 import importlib.util
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 
@@ -21,6 +22,32 @@ radio = load('gcu_closed_shell_radio', 'gcu-closed-shell-radio.py')
 
 
 class ClosedCaseRadioTests(unittest.TestCase):
+    def test_installed_wake_repair_selects_its_verified_private_snapshot(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            backup = root / 'Private Before 1798360006'
+            backup.mkdir()
+            blocks = tuple(bytes((index,)) for index in range(9))
+            for index, block in enumerate(blocks):
+                (backup / f'block-{index}.bin').write_bytes(block)
+            observed = []
+
+            def verify(path, sizes):
+                observed.append((path, sizes))
+                return {'rp2040': 1798360005, 'esp32': 0xB005}
+
+            snapshot = SimpleNamespace(verify_private_snapshot=verify)
+            self.assertEqual(radio.checked_backup(root, 1798360006, snapshot,
+                                                   (1,) * 9), blocks)
+            self.assertEqual(observed, [(backup, (1,) * 9)])
+
+            bad = SimpleNamespace(verify_private_snapshot=lambda *_:
+                                  {'rp2040': 1798360005, 'esp32': 0xA02C})
+            with self.assertRaisesRegex(ValueError, 'firmware pair'):
+                radio.checked_backup(root, 1798360006, bad, (1,) * 9)
+            with self.assertRaisesRegex(ValueError, 'Unexpected RP2040'):
+                radio.checked_backup(root, 1798360007, snapshot, (1,) * 9)
+
     def test_dtr_rts_are_independent_and_inverted_for_ch340(self):
         self.assertEqual(auto.modem_value(False, False), 0xff)
         self.assertEqual(auto.modem_value(True, False), 0xdf)
