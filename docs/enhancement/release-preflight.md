@@ -11,6 +11,15 @@ postwrite change fault; all 109 release-preflight tests pass (one optional
 owner-local package test skipped). This is source-only qualification. The
 installer's private `hosts-v1` restore gate and physical ROM-write gate remain
 closed.
+The exact owner-local 35-file qualification package at
+`GCU-R4K-Local/GCU-R4K-Enhancement-Qualification-6aa3665` passed its bundled
+`Installer.command` checksum check and plan-only launch for the protected
+`1798360006 / 0xB005` pair to the original pair. Its `SHA256SUMS` SHA-256 is
+`c5963c71c624aa6e415af7c4fb1c860f4247e89f6b2382bc71a15c975c3b6873`.
+The manifest declares no optional records for that installed pair, so this
+package run verifies packaging and the plan, while the fault-injected source
+test verifies the new optional postwrite comparison. The 2.5 MB package is
+ignored, owner-local evidence, not a deployment candidate.
 
 GCU-04 adds a checked, read-only `RecoveryPlan.command` to the standalone
 enhancement package. Given the exact source pair, target pair and failed stage,
