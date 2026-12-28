@@ -1,5 +1,9 @@
 # Opt-in authenticated BLE enrollment candidate (GCU-07)
 
+The current source-only read-only firmware-pair operation is qualified in
+[the identity receipt](../qualification/secure-ble-identity.md). It has not
+been installed on the controller.
+
 The protected installed `1798360006 / 0xB005` pair is unchanged. The
 `GCU_SECURE_BLE_CONFIG=1` build flag is experimental, requires all three pinned
 FLOSS patches, and is **not** a deployable configuration service. No persistent
@@ -67,6 +71,13 @@ USB or firmware task could change a live block between chunks; the client
 detects a changed CRC or final mismatch and refuses the transfer. This is not
 an atomic snapshot. Live CoreBluetooth long reads and manufacturer coexistence
 still require hardware qualification.
+IDENTITY (operation 6) has no payload. Its exact-session, ACK-held result
+returns the RP2040 build timestamp (u32 little endian) and the cached ESP32
+version (u16 little endian). The handler performs no radio probe or flash
+read in the ATT callback. The debug Apple diagnostic checks that both are
+nonzero, displays the pair and then acknowledges the result. This helps bind
+future private backups to a firmware pair; it is not proof of the installed
+radio image, and live CoreBluetooth exchange remains unverified.
 When this experimental build flag is enabled, vendor extension packets
 `0xB2`–`0xB7` are refused on the legacy token BLE channel and remain available
 over USB. Manufacturer HHL packet IDs still use the legacy channel; that

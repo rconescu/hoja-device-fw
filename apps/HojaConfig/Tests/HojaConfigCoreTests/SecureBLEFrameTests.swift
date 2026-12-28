@@ -77,6 +77,20 @@ final class SecureBLEFrameTests: XCTestCase {
         XCTAssertThrowsError(try HojaSecureBLEFrame.parseWebPacketReply(stale, matches: request))
     }
 
+    func testAuthenticatedIdentityRequiresMatchingRequestAndNonzeroPair() throws {
+        var codec = try HojaSecureBLEFrame(authenticatedNonce: Data([1, 2, 3, 4, 5, 6, 7, 8]))
+        let request = try codec.encode(.identity)
+        let reply = request + Data([0x2a, 0, 0, 0, 0x05, 0xb0])
+        let pair = try HojaSecureBLEFrame.parseIdentityReply(reply, matches: request)
+        XCTAssertEqual(pair.rp2040, 42)
+        XCTAssertEqual(pair.esp32, 0xb005)
+        var stale = reply
+        stale[10] = 9
+        XCTAssertThrowsError(try HojaSecureBLEFrame.parseIdentityReply(stale, matches: request))
+        XCTAssertThrowsError(try HojaSecureBLEFrame.parseIdentityReply(request + Data(repeating: 0, count: 6),
+                                                                       matches: request))
+    }
+
     func testReadOnlyStatusReplyRequiresExactRequestAndValidFields() throws {
         let nonce = Data([1, 2, 3, 4, 5, 6, 7, 8])
         var codec = try HojaSecureBLEFrame(authenticatedNonce: nonce)

@@ -27,6 +27,7 @@ static userConfig_s test_user;
 userConfig_s *user_config = &test_user;
 void battery_get_status(battery_status_s *out) { *out = test_battery; }
 void fuelgauge_get_status(fuelgauge_status_s *out) { *out = test_gauge; }
+uint16_t transport_bt_static_external_version(void) { return 0xB005u; }
 bool settings_config_block_bytes(cfg_block_t block, uint8_t **data, uint32_t *size)
 {
     if (block != CFG_BLOCK_GAMEPAD)
@@ -572,6 +573,37 @@ int main(void)
     assert(gcu_secure_channel_open(&_secure_channel, 1, 11, 0x0807060504030201ULL,
                                    now_us, false, false));
     gcu_secure_channel_security(&_secure_channel, 1, 11, 4);
+    uint8_t identity[14] = {1, GCU_SECURE_OP_IDENTITY};
+    memcpy(identity + 2, nonce, sizeof nonce);
+    identity[10] = 1;
+    assert(_secure_rx_write(1, 0, NULL, 0, identity, sizeof identity, 0) == 0);
+    uint8_t identity_reply[BLE_SECURE_IDENTITY_LEN] = {0};
+    assert(_secure_reply_read(1, 0, NULL, 0, identity_reply, sizeof identity_reply) ==
+           BLE_SECURE_IDENTITY_LEN);
+    assert(memcmp(identity_reply, identity, sizeof identity) == 0);
+    uint32_t reported_rp = (uint32_t)identity_reply[14] |
+                           (uint32_t)identity_reply[15] << 8 |
+                           (uint32_t)identity_reply[16] << 16 |
+                           (uint32_t)identity_reply[17] << 24;
+    assert(reported_rp == FIRMWARE_VERSION_TIMESTAMP);
+    assert(reported_rp != 0u);
+    assert(identity_reply[18] == 0x05u && identity_reply[19] == 0xB0u);
+    ack_reply(1);
+    identity[10] = 3;
+    assert(_secure_rx_write(1, 0, NULL, 0, identity, sizeof identity, 0) == 0);
+    assert(_secure_reply_read(1, 0, NULL, 0, identity_reply, sizeof identity_reply) ==
+           BLE_SECURE_IDENTITY_LEN);
+    assert(memcmp(identity_reply, identity, sizeof identity) == 0);
+    assert(_secure_rx_write(1, 0, NULL, 0, identity, sizeof identity, 0) ==
+           FLOSS_ATT_ERR_INSUFFICIENT_RESOURCES);
+    ack_reply(3);
+    uint8_t malformed_identity[15] = {0};
+    memcpy(malformed_identity, identity, sizeof identity);
+    malformed_identity[10] = 5;
+    malformed_identity[14] = 1;
+    assert(_secure_rx_write(1, 0, NULL, 0, malformed_identity,
+                            sizeof malformed_identity, 0) == FLOSS_ATT_ERR_INVALID_VALUE_LEN);
+    assert(_secure_channel.next_sequence == 5);
     uint32_t random = 0x8d3f12c7u;
     uint8_t frame[80];
     for (unsigned iteration = 0; iteration < 50000; ++iteration)

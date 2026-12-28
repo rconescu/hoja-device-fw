@@ -31,6 +31,7 @@ public struct HojaSecureBLEFrame: Sendable {
     public enum Command: Sendable {
         case ping
         case status
+        case identity
         case configChunk(block: UInt8, part: UInt8)
         case webPacket(Data)
         case acknowledge(UInt32)
@@ -43,6 +44,7 @@ public struct HojaSecureBLEFrame: Sendable {
         case invalidReply
         case invalidAcknowledgement
         case invalidStatus
+        case invalidIdentity
         case invalidConfigChunk
         case webPacketFailed(UInt8)
     }
@@ -70,6 +72,9 @@ public struct HojaSecureBLEFrame: Sendable {
             payload = Data()
         case .status:
             operation = 4
+            payload = Data()
+        case .identity:
+            operation = 6
             payload = Data()
         case .configChunk(let block, let part):
             operation = 5
@@ -116,6 +121,18 @@ public struct HojaSecureBLEFrame: Sendable {
                                    gaugePresent: flags & 16 != 0,
                                    displayPercent: reply[15] == 0xff ? nil : reply[15],
                                    rawPercent: reply[16] == 0xff ? nil : reply[16])
+    }
+
+    public static func parseIdentityReply(_ reply: Data, matches request: Data) throws -> HojaFirmwarePair {
+        guard request.count == 14, request[0] == 1, request[1] == 6,
+              reply.count == 20, reply.prefix(14) == request else {
+            throw Failure.invalidIdentity
+        }
+        let rp = UInt32(reply[14]) | UInt32(reply[15]) << 8 |
+                 UInt32(reply[16]) << 16 | UInt32(reply[17]) << 24
+        let esp = UInt16(reply[18]) | UInt16(reply[19]) << 8
+        guard rp != 0, esp != 0 else { throw Failure.invalidIdentity }
+        return .init(rp2040: rp, esp32: esp)
     }
 
     public static func parseConfigChunk(_ reply: Data, matches request: Data) throws -> HojaSecureConfigChunk {

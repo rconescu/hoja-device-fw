@@ -183,6 +183,13 @@ HHL virtual operations pass. Manufacturer sink callbacks retain their legacy
 behavior. Atomic secure sink claim, native-app write flow and live radio
 coexistence remain open. See [source ownership qualification](qualification/webusb-source-ownership.md).
 
+**GCU-07 read-only identity continuation:** The optional authenticated service
+now returns the RP2040 build and cached ESP32 version in an exact-session
+reply. The debug Mac/iPhone probe parses and displays the pair without a
+settings write. The production GATT ASan/UBSan fixture, 64 Swift Core tests
+(one owner-local skip), Mac/iPhone builds, default and reproducible opt-in
+target builds pass. This is uninstalled source. See [identity qualification](qualification/secure-ble-identity.md).
+
 **GCU-05 offline continuation (candidate prepared; status remains Blocked):**
 
 An ignored owner-local, single-host powered-standby RP2040 candidate and a
