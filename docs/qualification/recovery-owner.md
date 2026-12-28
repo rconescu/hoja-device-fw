@@ -1,8 +1,15 @@
 # Restore your GC Ultimate V1 on a Mac
 
+**Last-resort, nonbooting-controller guide.** If the controller still boots or
+appears as `GCU 1` or `GCU 1 Update` on USB, keep the case closed. Use the
+current closed-case recovery and update package instead. Do not open the shell
+for routine preflight or to reach SW14/SW15/SW16 while application software
+can communicate. The hardware-button steps below are reserved for a controller
+that cannot boot or communicate through the existing USB recovery routes.
+
 This kit is for the Kickstarter **GCU-R4K** and an Apple Silicon Mac. Save this **GCU-R4K-Recovery** folder and the adjacent **Private Calibration** folder on your Mac or an external drive. Both work outside the development repository. Keep Private Calibration with your own backups.
 
-You need a USB data cable and access to the board buttons. **SW14** and **SW15** are on the rear and **SW16** is on the component side. Open the controller if the buttons are inaccessible. The first physical ROM and serial checks still need to be performed on your controller. [HHL Kickstarter flashing guide](https://docs.handheldlegend.com/s/portal/doc/flashing-guide-gc-ultimate-kickstarter-edition-3DO2Pev5EB)
+For a nonbooting controller, you need a USB data cable and access to the board buttons. **SW14** and **SW15** are on the rear and **SW16** is on the component side. Open the controller only when no software recovery interface works. The ROM entry paths were physically checked previously; a complete private-data restoration remains unqualified. [HHL Kickstarter flashing guide](https://docs.handheldlegend.com/s/portal/doc/flashing-guide-gc-ultimate-kickstarter-edition-3DO2Pev5EB)
 
 ## Open the recovery kit
 
@@ -12,7 +19,7 @@ You need a USB data cable and access to the board buttons. **SW14** and **SW15**
 
 The launcher bundles Apple Silicon Python, USB and serial tools. It uses the onboard CH340 directly over USB if macOS does not expose a serial port. It works offline without Codex, Homebrew or a development checkout.
 
-## Check both recovery paths before installing experimental firmware
+## Last-resort hardware recovery when the controller will not boot
 
 Choose **9** for a guided preflight without flash writes. The launcher checks the original version pair
 and the private calibration archive, then guides you through both hardware ROM routes and back to
@@ -22,9 +29,11 @@ normal mode. The steps below describe what it does.
 2. Hold **SW16** continuously. Choose **2** and confirm the RAM-only helper. Keep holding **SW16** until RPI-RP2 disappears. You can hold SW16 through the next menu step. The helper is loaded into RAM and affects the mux and reset pins temporarily.
 3. Choose **3** to ask the ESP32 ROM for its flash ID. A successful result includes an ESP32 chip and a detected flash ID. Release SW16 after this check. Stop before deploying the candidate if either ROM check fails. Tap **SW14** or unplug and reconnect normally to return to application mode.
 
-## Install the integrated candidate
+## Historical integrated-candidate procedure
 
-From the integrated package, choose **10** when ready for controlled physical evaluation. This mode
+This archived procedure is not the current route for an operational
+`1798360006 / 0xB005` controller. Do not use it to install or preflight a
+booting controller. In the historical integrated package, mode **10**
 includes the recovery preflight. It verifies the original firmware and backup, probes the ESP32 ROM,
 then asks separately before writing the stock B005 radio and the candidate RP2040. If radio
 verification fails, the launcher stops before the candidate UF2. After the RP2040 ROM drive detaches,

@@ -1,5 +1,18 @@
 # Persistent enhancement backlog and blocker ledger
 
+E06 closed-case operating rule: on installed `1798360006 / 0xB005`, USB
+software entry into RP2040 ROM, read-only record access and software return
+to normal firmware passed. The application-dependent ESP32 ALTFLASH/CH340
+ROM flash-ID probe and external-Power return also passed. The working controller
+must remain closed; SW14/SW15/SW16 are reserved for a controller that cannot
+boot or communicate. The historical unified installer still prompts for board
+buttons and must gain a reviewed software-entry path before it is used for a
+working-controller release. A full private top-area ROM write/readback remains
+unqualified and needs separate flash authorization. These software paths do
+not prove recovery from nonbooting application firmware. See the
+[firmware roadmap](../firmware-completion-roadmap.md) and
+[FW-01 recovery evidence](../qualification/fw-01-recovery-rebaseline.md).
+
 E10 Switch 1 repeated wake policy: after a clean bridge return, the
 isolated controller-only session now requires a quiet gameplay radio before
 clearing old timing and host data and admitting another wake cycle. A failed

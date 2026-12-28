@@ -1,5 +1,12 @@
 # GCU 1 closed-case RP2040 update
 
+**Current operating rule:** If the GCU boots and appears over USB, keep the
+case closed. Use its software ROM/updater and radio-upload commands; do not
+use SW14, SW15 or SW16 for routine preflight, installation or recovery. The
+separate hardware-button recovery guide applies only if the controller cannot
+boot or communicate. Software entry depends on a working application and
+cannot guarantee recovery from an image that fails before USB starts.
+
 This package is for the GCU-R4K currently running RP2040 `1798120004` and
 ESP32 `0xB005`. It can install RP2040 `1798360005` through the controller's
 existing USB updater **without opening the case**. It does not change ESP32
@@ -16,8 +23,9 @@ radio `install` command requires its own explicit authorization and a typed
 The radio helper recognizes the separately installed RP2040 `1798360006` for
 probe and restoration planning. An actual radio restoration on that version
 requires the verified private snapshot from immediately before its installation
-and a fresh match against all nine live configuration blocks. The CH340 probe
-with `1798360006` has not yet been physically qualified. It depends on a
+and a fresh match against all nine live configuration blocks. The non-writing
+CH340/ESP32 ROM flash-ID probe passed on `1798360006 / 0xB005` and returned to
+normal USB on the same Mac port. It depends on a
 working RP2040 application and does not replace independent ROM recovery.
 
 1. Connect the GCU directly to the same Mac USB port with a data cable in
@@ -41,10 +49,11 @@ keep the same Mac USB port and the private `Private Before 1798360005` folder.
 protected areas before asking for the uppercase word `RESUME` and rewriting
 the application slot. A resumed flash write requires separate authorization.
 
-Use `ClosedCaseRP2040.command` for this hotfix. The package also contains
-older installation commands for other firmware pairs; those guides may ask
-for the board buttons. The recovery kit and original images remain available
-for a last-resort failure. A finished application that hangs before USB can
+The `1798360005` install steps above are historical and must not be run on the
+currently installed `1798360006` pair. The package also contains older
+commands for other pairs; do not follow a board-button instruction while the
+controller boots. The recovery kit and original images remain available for
+a nonbooting failure. A finished application that hangs before USB can
 start is outside what the currently installed updater can recover by cable
 alone. This installer minimizes that risk by preserving the bootloader and
 writing only the verified application slot; it cannot eliminate it.

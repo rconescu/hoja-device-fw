@@ -40,6 +40,9 @@ ordinary installer double-reads it through BOOTSEL before either processor
 write. A fresh restore pass double-reads the live region and changes only
 different sectors; after interruption, a new pass and new consent are needed.
 The `hosts-v1` install gate remains closed until physical top-area read/write
-and post-restore verification are proven on this GCU-R4K. ROM entry may require
-opening the shell to reach SW14/SW15/SW16. No package checksum or emulator test
-substitutes for that physical prerequisite.
+and post-restore verification are proven on this GCU-R4K. If the application
+boots, all ROM/update entry must use the closed-case software routes; do not
+open the shell for a routine preflight or restoration. SW14/SW15/SW16 access
+is reserved for a controller that cannot boot or communicate. Software entry
+alone does not prove recovery from a nonbooting image, and no package checksum
+or emulator test substitutes for that independent fallback.

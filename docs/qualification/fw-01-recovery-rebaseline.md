@@ -53,6 +53,21 @@ The RP2040 version and all nine blocks still matched. This verifies the
 closed-case, **application-dependent** radio route, not independent ESP32 ROM
 access after a dead RP2040 application.
 
+The installed firmware's USB `GAMEPAD_CMD_RESET_TO_ROM_BOOTLOADER` was then
+exercised without opening the case. The RP2040 ROM appeared, a read-only
+private record check found a valid own-identity native pairing record and a
+matching active Classic host, `picotool reboot -a` returned to the running
+application, and both firmware versions were reverified. The prior private
+native-enrollment reference did not match the current record; the record
+remained valid and matched the active Classic host. No pairing address or key
+was printed or published. This physically verifies **software entry and exit**
+from RP2040 ROM, not application-independent entry after a failed boot.
+
+Owner policy is closed-case for every booting and communicating controller.
+The current owner recovery kit's original hardware-button guide is retained
+with its historical checksums as the nonbooting last resort; the active
+closed-case package guide and roadmap supersede it for normal operation.
+
 The 45-file owner package was rebuilt from tool commit `270d038` with the
 normal-USB retry fix. Its current `SHA256SUMS` SHA-256 is
 `23fddd6a1f39347f3da17657abace5abbdfc2a9dd36c99210d2f732c1798c925`.

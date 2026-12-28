@@ -27,6 +27,14 @@ owner authorization.
   existing functional Mac backup/diagnostic/update path; add only release-
   blocking Mac behavior. No companion-app redesign or wireless firmware
   updater is required by this release.
+- **Closed-case rule:** while the controller boots and communicates, use its
+  USB software commands for RP2040 ROM entry, the HOJA updater and ESP32
+  ALTFLASH, and use software reboot or the external Power button to return.
+  Never direct the owner to access SW14/SW15/SW16 on a booting controller.
+  Hardware switch access is reserved solely for a controller that cannot boot
+  or communicate. A software entry route depends on the running application
+  and must never be described as an independent recovery path. Each future
+  installer must keep the software route available and test it before writes.
 - Reuse previously passing source tests when the relevant code and dependencies
   are unchanged. Run affected tests after each change, then one final combined
   target/HHL/package regression. Use a coordinated physical session for ROM
@@ -37,6 +45,27 @@ owner authorization.
   branch in each personal fork; commit and push each qualified package and
   verify clean, matching local/remote tips. Preserve unfinished branches in
   verified bundles before removing them.
+
+### Hidden-button software equivalents and limits
+
+| Hardware action | Working-application route | Current evidence and limit |
+| --- | --- | --- |
+| SW14 reset | USB reboot command through `settings_config_command_session`, or `picotool reboot -a` after software ROM entry | Source exposes reboot; ROM-to-application return was physically checked on installed `0006`. A dead application cannot process the USB command. |
+| SW15 held during SW14 reset (RP2040 ROM) | Cable-only `GAMEPAD_CMD_RESET_TO_ROM_BOOTLOADER` | Same-port ROM entry, read-only record access and normal return passed on installed `0006`. This entry is application-dependent. |
+| SW16 radio upload | Cable-only `GAMEPAD_CMD_ENABLE_BLUETOOTH_UPLOAD` selects ALTFLASH/onboard CH340 | ESP32 ROM flash-ID and same-port normal return passed on installed `0006 / B005`. This entry is application-dependent. |
+
+The complete release installer must offer these software routes first and
+fail closed on a wrong pair, USB port, image or private backup. It must verify
+normal return after every probe and image write. Never claim that software
+can execute after the RP2040 application is unable to run or communicate; in
+that exception the preserved immutable ROM/hardware route is the last resort.
+No release can guarantee that an untested image will never fail to boot.
+The current historical unified installer still prompts for hidden buttons;
+replace those prompts with the qualified software entry/exit route before
+using it for a working-controller release. Qualify the private top-area ROM
+read/write through software BOOTSEL after separate write authorization. The
+older hardware-button entry check remains fallback evidence without requiring
+the owner to reopen a booting controller for a routine qualification repeat.
 
 ## Five dependent packages
 
@@ -83,7 +112,7 @@ promise that software can overcome a hardware limitation.
 
 | ID | Status | Evidence and next gate |
 | --- | --- | --- |
-| FW-01 | In progress | Normal USB verified installed `0006 / B005` and nine unchanged settings blocks. Fresh closed-case private top capture matches the pre-install image byte for byte. The owner-attended closed-case ESP32 ROM flash-ID probe passed and returned to normal USB. Current independent ROM restoration remains open; `hosts-v1` stays blocked. See [FW-01 qualification](qualification/fw-01-recovery-rebaseline.md). |
+| FW-01 | In progress | Normal USB verified installed `0006 / B005` and nine unchanged settings blocks. Fresh closed-case private top capture matches the pre-install image byte for byte. Closed-case ESP32 ROM flash-ID and software RP2040 ROM entry/exit passed. Independent restoration remains open; hidden-switch operations are prohibited while the application boots. `hosts-v1` stays blocked. See [FW-01 qualification](qualification/fw-01-recovery-rebaseline.md). |
 | FW-02 | Not started | Use installed `1798360006 / 0xB005` as protected wake control. |
 | FW-03 | Not started | Reuse opt-in source and existing targeted tests. |
 | FW-04 | Not started | Resume isolated ESP32 evidence; do not substitute speculative code in the integrated image. |
