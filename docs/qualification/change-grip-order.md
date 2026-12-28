@@ -25,6 +25,17 @@ SHA-256 is
 This is a source correction
 for the isolated candidate, not evidence of the real menu event.
 
+The compiled-target control test now models FLOSS deleting the Classic bond
+before delivering an HID virtual-cable-unplug callback. With optional
+exact-bond multi-host routing and grip shutdown **off**, the controller
+declines reconnect grace and requests shutdown. The legacy single-slot build
+still sees HHL's saved MAC/key and attempts a page; that stale record alone
+cannot establish a successful authenticated reconnect. Both the 18-case
+legacy control and 18-case optional multi-host callback suites pass. The
+optional flag-off target UF2 SHA-256 is
+`16f070a644aba235c2ddcb92cf8c4627b686ae5ec4dfac92f0ad4a25c616f06a`.
+This models bond removal; it does not identify the Switch menu's actual event.
+
 The pinned FLOSS simulator now confirms callback order, bond deletion and
 local `0x16` close for a synthetic virtual-cable-unplug message: 9/9 cases
 pass both with and without the isolated HID-channel patch. Compiled RP2040
@@ -220,6 +231,11 @@ owner authorization, followed by a capture of the menu, ordinary sleep and
 transient loss. If the trace is erased before USB access, use a suitable
 external Bluetooth analyzer or a separately reviewed persistent trace design.
 The current opt-in shutdown rule remains OFF pending that evidence.
+Delaying `hoja_shutdown()` alone would not make the current trace readable:
+the core and USB transport are deinitialized before `battery_set_ship_mode()`.
+A new live-capture mode would change the shutdown under study, and writing a
+diagnostic flash record would add a persistent write to the protected top-area
+record pool. Neither is part of the current diagnostic candidate.
 
 ### HID channel-close discriminator
 

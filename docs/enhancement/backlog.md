@@ -34,6 +34,14 @@ Switch menu signal, and it was not installed. See [E14 qualification](../qualifi
 The supported candidate-without-wake build also revealed and fixed a
 missed-HID-callback path that left its connected flag set after GAP shutdown.
 Its 24 compiled callback cases pass; the installed wake path was unchanged.
+The E14 callback fixture now models FLOSS bond deletion before a
+virtual-cable-unplug control callback. Optional exact-bond multi-host routing
+then shuts down with the grip rule off, while the legacy HHL slot still makes
+one stale page attempt. Both 18-case flag-off compiled-target suites pass;
+this does not establish what Change Grip/Order sends. A simple delayed
+`hoja_shutdown()` cannot preserve a readable USB trace because transport
+deinitialization precedes ship mode. The physical menu signal remains the
+release gate.
 
 E06 installer guard: a fresh RP2040 top-area ROM backup now stops a firmware
 transition if it contains an ID 5 host-record header, even if an older manifest

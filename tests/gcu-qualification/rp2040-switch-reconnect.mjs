@@ -42,8 +42,10 @@ const cases = [
       virtualUnplugOnly: true },
   ] : [{ name: 'flag-off host termination retains existing grace policy', reason: 0x13, page: true }]),
   ...(!gripShutdown && symbols._bt_hal_on_control !== undefined
-    ? [{ name: 'flag-off virtual-cable unplug retains existing grace policy',
-         virtualUnplug: true, reason: 0x16, page: true }]
+    ? [{ name: hostAuto ? 'flag-off virtual-cable unplug loses the exact bond'
+                        : 'flag-off virtual-cable unplug retains the legacy page attempt',
+         virtualUnplug: true, reason: 0x16,
+         ...(hostAuto ? { noGrace: true } : { page: true }) }]
     : []),
   ...(symbols._bt_hal_switch_acl_down !== undefined
     ? [{ name: 'GAP-only link loss starts the saved-host path', gapOnly: true, page: true }]
@@ -150,7 +152,11 @@ for (const scenario of cases) {
     // The full multi-host build requires its last connected host and an exact
     // bond. Other fixtures exercise that matcher; isolate reconnect policy here.
     writeFlag('_host_last_valid', true);
-    stub('_bt_hal_host_last_paired', () => Number(!scenario.missingBond && !scenario.erasedHost));
+    // FLOSS deletes the Classic bond before delivering VIRTUAL_CABLE_UNPLUG
+    // to the application. The legacy HHL slot still has its old key, but the
+    // optional exact-bond route can no longer pass its reconnect guard.
+    stub('_bt_hal_host_last_paired', () => Number(!scenario.missingBond &&
+      !scenario.erasedHost && !scenario.virtualUnplug));
     stub('_bt_hal_host_page', () => { ++pages; return 1; });
   }
 
