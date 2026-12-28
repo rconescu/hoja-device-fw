@@ -20,6 +20,18 @@ release bundles compiled. These tests compile the client but do not simulate
 CoreBluetooth's real callback ordering; live disconnect/reconnect during an
 in-progress edit is still an app qualification case. The installed controller
 was not accessed for this change.
+
+Manufacturer block reads, twice-read private backup capture, bound settings
+restore and firmware-identity refresh now share one pending-operation gate in
+the native client. It includes
+profile switches and renames, host priority, RGB threshold, optional edits,
+outstanding acknowledged writes and the earlier read/restore states. Previously
+those entry points had different exclusion lists; for example, backup
+capture could start while host priority was being saved, and an identity
+refresh could clear a pending face-sequence edit. The new gate rejects
+that overlap before sending a block request or any restore write. The official
+HHL application and controller firmware are unchanged. Live CoreBluetooth
+callback ordering and a physical edit/backup attempt still require validation.
 The app now times out after 20 seconds if connection, service discovery or
 notification setup does not complete. It also caps pending acknowledged BLE
 writes at eight, so a lost acknowledgement cannot grow the queue without

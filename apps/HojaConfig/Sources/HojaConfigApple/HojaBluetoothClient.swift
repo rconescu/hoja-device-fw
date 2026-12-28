@@ -173,14 +173,27 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         reset()
     }
 
-    // Direct manufacturer edits and firmware-update writes remain unavailable.
-    // A bound private archive has its own guarded settings restore transaction.
+    // Public manufacturer block reads and restores must not overlap an edit or
+    // another read. A late response from a prior operation could otherwise be
+    // mistaken for the current snapshot. Keep this one list in sync with every
+    // asynchronous operation added to this client.
+    private var hasPendingConfigurationWork: Bool {
+        outstandingWrites != 0 || reader != nil || identityReader != nil ||
+        backupIndex != nil || restore != nil ||
+        requestedHostIndex != nil || requestedProfileIndex != nil ||
+        profileSwitch != nil || profileRename != nil || profileCopy != nil ||
+        profileSnapshot != nil || profileRestore != nil ||
+        hostSelectionEdit != nil || hostClassificationEdit != nil ||
+        hostProfileEdit != nil || hostPriorityEdit != nil ||
+        turboReadTimer != nil || turboEdit != nil ||
+        faceSequenceTimer != nil || faceSequenceEdit != nil ||
+        rgbReadTimer != nil || rgbEdit != nil || rgbThresholdEdit != nil ||
+        diagnosticTimer != nil
+    }
+
     public func read(_ block: HojaConfigBlock) throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
-        guard profileCopy == nil else { throw HojaProtocolError.invalidState }
-        guard reader == nil, identityReader == nil, backupIndex == nil,
-              requestedHostIndex == nil, requestedProfileIndex == nil, restore == nil, profileSnapshot == nil, profileRestore == nil,
-              diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil, faceSequenceTimer == nil else {
+        guard !hasPendingConfigurationWork else {
             throw HojaProtocolError.invalidState
         }
         try requestBlock(block)
@@ -190,14 +203,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     // The resulting private bytes stay in memory until the owner exports them.
     public func readBackup() throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
-        guard profileCopy == nil else { throw HojaProtocolError.invalidState }
-        guard firmwarePair != nil, outstandingWrites == 0,
-              reader == nil, identityReader == nil, backupIndex == nil,
-              requestedHostIndex == nil, requestedProfileIndex == nil, restore == nil, profileSnapshot == nil, profileRestore == nil,
-              diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil,
-              faceSequenceTimer == nil, turboEdit == nil, rgbEdit == nil,
-              faceSequenceEdit == nil, hostSelectionEdit == nil,
-              hostClassificationEdit == nil, hostProfileEdit == nil else {
+        guard firmwarePair != nil, !hasPendingConfigurationWork else {
             throw HojaProtocolError.invalidState
         }
         try beginBackupRead()
@@ -222,15 +228,8 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     public func restoreActiveSettings(targetArchive: Data,
                                       exportedCurrentBackup: Data) throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
-        guard profileCopy == nil else { throw HojaProtocolError.invalidState }
         guard let current = backupData, current == exportedCurrentBackup,
-              restore == nil, profileSnapshot == nil, profileRestore == nil, outstandingWrites == 0,
-              reader == nil, identityReader == nil, backupIndex == nil,
-              requestedHostIndex == nil, requestedProfileIndex == nil,
-              diagnosticTimer == nil, turboReadTimer == nil,
-              rgbReadTimer == nil, faceSequenceTimer == nil,
-              turboEdit == nil, rgbEdit == nil, faceSequenceEdit == nil,
-              hostSelectionEdit == nil, hostClassificationEdit == nil, hostProfileEdit == nil else {
+              !hasPendingConfigurationWork else {
             throw HojaProtocolError.invalidState
         }
         let plan = try HojaConfigurationRestore(targetArchive: targetArchive,
@@ -1105,10 +1104,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
 
     public func readFirmwarePair() throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
-        guard profileCopy == nil else { throw HojaProtocolError.invalidState }
-        guard reader == nil, identityReader == nil, backupIndex == nil,
-              requestedHostIndex == nil, requestedProfileIndex == nil, restore == nil, profileSnapshot == nil, profileRestore == nil,
-              diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil, faceSequenceTimer == nil else {
+        guard !hasPendingConfigurationWork else {
             throw HojaProtocolError.invalidState
         }
         firmwarePair = nil
