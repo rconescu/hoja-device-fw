@@ -20,6 +20,14 @@ processor's write confirmation. This catches a private host database that an
 older or incorrect manifest omitted. The 101-test release-preflight suite
 passes, including valid, malformed and torn host records. This is a source-only
 fail-closed guard; it does not restore host data or open the `hosts-v1` gate.
+The guard now also rejects a damaged header whose ID 5 field remains, or a
+damaged ID whose payload still begins with the host-record magic. Those cases
+were missed by the earlier exact-header check even though private host data
+could still be present. The new negative control failed before the guard
+change; the 103-test source preflight suite now passes (one optional package
+test skipped). This signature check is deliberately conservative and cannot
+identify a record whose header ID and payload magic are both destroyed. It
+does not open the physical `hosts-v1` restore gate.
 Source commit `75977c0` produced the separate ignored owner-local
 `GCU-R4K-Enhancement-Guard-75977c0` qualification package. Its 35 files
 passed the exact `Installer.command` checksum check; `SHA256SUMS` hashes to

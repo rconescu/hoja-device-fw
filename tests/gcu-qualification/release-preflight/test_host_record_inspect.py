@@ -55,6 +55,25 @@ class HostPoolTests(unittest.TestCase):
         self.assertEqual(INSPECT.inspect_pool(pool), {"host_record": "absent"})
         self.assertTrue(INSPECT.has_host_record_header(pool))
 
+    def test_damaged_header_cannot_hide_private_host_payload(self):
+        pool = bytearray([0xFF] * INSPECT.POOL_SIZE)
+        put(pool, 2, 5, host_payload(1))
+        at = 2 * INSPECT.SECTOR_SIZE
+        pool[at] ^= 1  # Header magic no longer validates.
+        self.assertEqual(INSPECT.inspect_pool(pool), {"host_record": "absent"})
+        self.assertTrue(INSPECT.has_host_record_header(pool))
+
+        pool = bytearray([0xFF] * INSPECT.POOL_SIZE)
+        INSPECT.HEADER.pack_into(pool, at, INSPECT.MAGIC, 8, 0xFFFF, 1, 1, 0)
+        pool[at + INSPECT.HEADER.size] = 0xA5
+        self.assertFalse(INSPECT.has_host_record_header(pool))
+
+        pool = bytearray([0xFF] * INSPECT.POOL_SIZE)
+        put(pool, 2, 5, host_payload(1))
+        pool[at + 4] ^= 1  # Record ID no longer validates, payload still identifies it.
+        self.assertEqual(INSPECT.inspect_pool(pool), {"host_record": "absent"})
+        self.assertTrue(INSPECT.has_host_record_header(pool))
+
     def test_newest_crc_whole_but_invalid_payload_blocks_old_record(self):
         pool = bytearray([0xFF] * INSPECT.POOL_SIZE)
         put(pool, 0, 4, host_payload())

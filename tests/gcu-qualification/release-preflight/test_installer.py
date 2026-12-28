@@ -201,6 +201,13 @@ class InstallerTests(unittest.TestCase):
                                  "absent" if not crc_valid else ("valid" if version == 1 else "invalid"))
                 with self.assertRaisesRegex(ValueError, "Private host database"):
                     INSTALLER.PhysicalBackend._require_no_unqualified_host_record(top)
+        for damaged_offset in (0, 4):
+            with self.subTest(damaged_offset=damaged_offset):
+                top = bytearray(synthetic_host_top())
+                top[damaged_offset] ^= 1
+                self.assertEqual(HOST.inspect_pool(top)["host_record"], "absent")
+                with self.assertRaisesRegex(ValueError, "Private host database"):
+                    INSTALLER.PhysicalBackend._require_no_unqualified_host_record(top)
         with tempfile.TemporaryDirectory() as directory:
             backend = object.__new__(INSTALLER.PhysicalBackend)
             backup = Path(directory) / "rp2040-top-64k.bin"

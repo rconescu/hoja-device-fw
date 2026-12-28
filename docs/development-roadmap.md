@@ -8,6 +8,13 @@ in [record-schema qualification](qualification/record-schema.md). This source
 fix remains uninstalled and requires normal backup and physical validation
 before deployment.
 
+**GCU-04/E06 damaged-host guard:** The source-only installer now refuses a
+private top-flash transition if an ID 5 field or host payload signature
+survives a damaged record header. The former exact-header guard missed both
+cases. The 103-test preflight suite passes with one optional package skip;
+the physical host-record restoration gate remains closed. See
+[release preflight](enhancement/release-preflight.md).
+
 **GCU-10/E14 uninstalled disconnect candidate continuation:** The optional
 shutdown rule now covers an explicit host HID virtual-cable-unplug ahead of
 FLOSS's local ACL close. Nine pinned FLOSS simulator cases and 27 option-on /

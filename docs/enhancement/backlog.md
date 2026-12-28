@@ -55,6 +55,11 @@ The production-HAL virtual flash regression and target builds are recorded
 in [record-schema qualification](../qualification/record-schema.md). This is
 source-only; the installed pair and owner settings were not touched.
 
+E06 private-host guard now detects an ID 5 field or host payload signature
+even when the other record-header bytes are damaged. The previous exact-header
+check missed these cases. The source preflight suite passes 103 tests with
+one optional package skip; `hosts-v1` restoration remains physically gated.
+
 E06 installer guard: a fresh RP2040 top-area ROM backup now stops a firmware
 transition if it contains an ID 5 host-record header, even if an older manifest
 omits `hosts-v1`. Torn headers also stop the transition. The check repeats
