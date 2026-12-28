@@ -76,3 +76,56 @@ public struct HojaAnalogDeadzoneSnapshot: Sendable {
         (Int(value) * 100 + radius / 2) / radius
     }
 }
+
+// The manufacturer's curve is an offset-encoded exponent: 1...251 represents
+// 0.50...3.00. Unset flash values are displayed as linear, but left intact
+// until the owner explicitly changes that stick's curve.
+public struct HojaAnalogCurves: Equatable, Sendable {
+    public let leftHundredths: Int
+    public let rightHundredths: Int
+
+    public init(leftHundredths: Int, rightHundredths: Int) throws {
+        guard (50...300).contains(leftHundredths),
+              (50...300).contains(rightHundredths) else {
+            throw HojaProtocolError.invalidState
+        }
+        self.leftHundredths = leftHundredths
+        self.rightHundredths = rightHundredths
+    }
+}
+
+public struct HojaAnalogCurveSnapshot: Sendable {
+    private static let offsets = [696, 697]
+    private let source: HojaBoundConfigurationBackup
+    public let curves: HojaAnalogCurves
+
+    public init(archive: Data) throws {
+        let source = try HojaBoundConfigurationBackup.decode(archive)
+        guard let analog = source.blocks[.analog], analog.count == 1024,
+              analog[0] == 0x13 else {
+            throw HojaProtocolError.invalidState
+        }
+        func displayed(_ value: UInt8) throws -> Int {
+            if value == 0 || value == 0xff { return 100 }
+            guard (1...251).contains(value) else { throw HojaProtocolError.invalidState }
+            return Int(value) + 49
+        }
+        curves = try HojaAnalogCurves(
+            leftHundredths: displayed(analog[Self.offsets[0]]),
+            rightHundredths: displayed(analog[Self.offsets[1]]))
+        self.source = source
+    }
+
+    public func targetArchive(_ desired: HojaAnalogCurves) throws -> Data {
+        guard var analog = source.blocks[.analog] else { throw HojaProtocolError.invalidState }
+        let before = [curves.leftHundredths, curves.rightHundredths]
+        let after = [desired.leftHundredths, desired.rightHundredths]
+        for (index, offset) in Self.offsets.enumerated() where before[index] != after[index] {
+            analog[offset] = UInt8(after[index] - 49)
+        }
+        var blocks = source.blocks
+        blocks[.analog] = analog
+        return try HojaBoundConfigurationBackup(firmware: source.firmware,
+                                                 blocks: blocks).encode()
+    }
+}

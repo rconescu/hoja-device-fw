@@ -53,6 +53,12 @@ public struct HojaConfigView: View {
     @State private var deadzoneRightEdge = 0
     @State private var confirmingDeadzoneEdit = false
     @State private var deadzoneError: String?
+    @State private var curveSnapshot: HojaAnalogCurveSnapshot?
+    @State private var curveSourceArchive: Data?
+    @State private var curveLeft = 100
+    @State private var curveRight = 100
+    @State private var confirmingCurveEdit = false
+    @State private var curveError: String?
     @State private var rgbBackupDocument: HojaRGBBackupDocument?
     @State private var exportingRGBBackup = false
     @State private var exportedRGBBackup: Data?
@@ -497,6 +503,36 @@ public struct HojaConfigView: View {
                 }
                 if let deadzoneError { Text(deadzoneError).foregroundStyle(.red) }
                 Text("Only fields you change are rewritten; calibration and the other analog settings keep their exact bytes. The existing guarded restore checks the analog block before save and all nine blocks after save.")
+            }
+            Section("Joystick response curves") {
+                Text("Export a current private active-settings backup first. 1.00 is linear; the manufacturer range is 0.50–3.00 per stick.")
+                Button("Load curves from verified backup") {
+                    guard let data = exportedBackup, data == client.backupData else { return }
+                    do {
+                        let snapshot = try HojaAnalogCurveSnapshot(archive: data)
+                        curveSnapshot = snapshot
+                        curveSourceArchive = data
+                        curveLeft = snapshot.curves.leftHundredths
+                        curveRight = snapshot.curves.rightHundredths
+                        curveError = nil
+                    } catch {
+                        curveSnapshot = nil
+                        curveSourceArchive = nil
+                        curveError = "Analog block layout or curve values need the official HHL editor"
+                    }
+                }.disabled(client.state != .ready || exportedBackup == nil ||
+                           exportedBackup != client.backupData)
+                if curveSnapshot != nil, curveSourceArchive == exportedBackup,
+                   exportedBackup == client.backupData {
+                    Stepper("Left: \(Double(curveLeft) / 100, specifier: "%.2f")", value: $curveLeft, in: 50...300)
+                    Stepper("Right: \(Double(curveRight) / 100, specifier: "%.2f")", value: $curveRight, in: 50...300)
+                    Button("Apply and verify curves") { confirmingCurveEdit = true }
+                        .disabled(client.state != .ready || exportedBackup == nil ||
+                                  exportedBackup != client.backupData ||
+                                  curveSourceArchive != exportedBackup)
+                }
+                if let curveError { Text(curveError).foregroundStyle(.red) }
+                Text("Only the changed curve bytes are written. The existing guarded restore verifies the analog block before save and all nine settings blocks after save.")
             }
             Section("Saved consoles") {
                 Button("Read host metadata") {
@@ -1123,6 +1159,26 @@ public struct HojaConfigView: View {
                     deadzoneSourceArchive = nil
                     deadzoneError = nil
                 } catch { deadzoneError = "Deadzone edit could not start; read and export current settings again" }
+            }
+        } message: {
+            Text("The app will re-read current settings twice before writing the analog block. Keep your exported backup. If saving or verification fails, inspect current settings before another edit.")
+        }
+        .confirmationDialog("Change joystick response curves?",
+                            isPresented: $confirmingCurveEdit) {
+            Button("Write, save and verify curves") {
+                guard let current = exportedBackup, current == client.backupData,
+                      current == curveSourceArchive,
+                      let curveSnapshot else { return }
+                do {
+                    let desired = try HojaAnalogCurves(leftHundredths: curveLeft,
+                                                       rightHundredths: curveRight)
+                    let target = try curveSnapshot.targetArchive(desired)
+                    try client.restoreActiveSettings(targetArchive: target,
+                                                     exportedCurrentBackup: current)
+                    self.curveSnapshot = nil
+                    curveSourceArchive = nil
+                    curveError = nil
+                } catch { curveError = "Curve edit could not start; read and export current settings again" }
             }
         } message: {
             Text("The app will re-read current settings twice before writing the analog block. Keep your exported backup. If saving or verification fails, inspect current settings before another edit.")

@@ -180,6 +180,14 @@ round-trip acceptance remain open; see [deadzone qualification](../qualification
 
 Latest E13/GCU-07 legacy close follow-up: ordinary BLE configuration and dongle stop now release only the exact sink session they captured, so a late close cannot drop a new link that reuses the same static sink pointer. The production BLE fixture passed the reused-pointer case under ASan/UBSan, generic WebUSB concurrency passed ASan/UBSan and ThreadSanitizer, and both protected and combined target builds passed. In-flight sends and physical radio coexistence remain open; no firmware was installed. See [atomic claim qualification](../qualification/webusb-atomic-claim.md).
 
+E07/E08 native analog continuation: the Mac/iPhone apps now edit the two HHL
+joystick response curves through the same backed-up, guarded active-settings
+restore. Unknown analog layouts fail closed, and an untouched unset curve byte
+is preserved exactly. The production C layout assertions, 88 Swift Core tests
+(one owner-local skip), two Apple tests, seven production-handler virtual-flash
+tests and both release app bundles pass. Physical BLE edit and HHL round trip
+remain open; no controller firmware changed. See [curve qualification](../qualification/native-curve-editor.md).
+
 Latest E13/GCU-07 send follow-up: ordinary BLE and dongle bulk-reply callbacks now recheck the captured session at the final send site. The extracted production dongle test forces a same-pointer reconnect during its bounded poll wait and rejects the old reply; the production BLE fixture also rejects a stale same-pointer reply. Source sanitizers and protected/combined target builds pass. A packet already accepted by a radio queue cannot be revoked, and physical link/coexistence behavior is unverified. See [transport qualification](../qualification/webusb-atomic-claim.md).
 
 Latest E07/GCU-07 private-read continuation: the debug native probe can now optionally collect all nine manufacturer settings blocks twice over the authenticated service and export the existing device-bound private `.hjb2` archive. The 240-slice Swift codec and compiled production GATT callback fixtures, mismatch/failure cases, full Swift suite and both release app builds pass. The installed pair has no secure service; no physical BLE, file export or HHL coexistence qualification is claimed. See [full-settings read qualification](../qualification/secure-settings-read.md).

@@ -473,3 +473,12 @@ virtual-flash save/reboot test, the 86-test Core suite (one owner-local skip),
 two Apple tests and both release app builds pass.
 Live BLE save, power-cycle persistence and HHL round trip remain physical.
 See [qualification](qualification/native-deadzone-editor.md).
+
+**GCU-08 response-curve editor continuation:** The existing bound-backup and
+guarded restore path now edits the manufacturer's left/right offset-encoded
+joystick curves in the Mac/iPhone apps. It preserves untouched unset bytes and
+all calibration. Production C layout assertions, 88 Swift Core tests (one
+owner-local skip), two Apple tests, seven production-handler virtual-flash
+tests and both release app bundles pass. Live BLE save, persistence and HHL
+round trip remain physical; the installed firmware was not changed. See
+[qualification](qualification/native-curve-editor.md).

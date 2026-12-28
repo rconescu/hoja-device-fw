@@ -107,6 +107,22 @@ class NativeRestoreVirtualTests(unittest.TestCase):
             self.assertEqual(after, target)
             self.assertEqual(after[:682] + after[684:], before[:682] + before[684:])
 
+    def test_analog_curve_edit_preserves_calibration_and_persists(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            flash = Path(temporary) / "flash.bin"
+            before = read_block(ask(self.binary, flash, ["R 0102"])[0], 2)
+            self.assertEqual((len(before), before[0]), (1024, 0x13))
+            target = bytearray(before)
+            target[696] = 101 if before[696] != 101 else 151
+            writes = write_packets(2, target)
+            replies = ask(self.binary, flash,
+                          writes + ["R 0102", "R 0400ffff"] + ["T"] * 12)
+            self.assertEqual(read_block(replies[len(writes)], 2), target)
+            self.assertTrue(any("0400ff01" in group for group in replies[len(writes) + 1:]))
+            after = read_block(ask(self.binary, flash, ["R 0102"])[0], 2)
+            self.assertEqual(after, target)
+            self.assertEqual(after[:696] + after[697:], before[:696] + before[697:])
+
     def test_interrupted_stage_does_not_commit(self):
         with tempfile.TemporaryDirectory() as temporary:
             flash = Path(temporary) / "flash.bin"
