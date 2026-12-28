@@ -1,5 +1,11 @@
 # Persistent enhancement backlog and blocker ledger
 
+E13 readiness continuation: the live WebUSB stream now invalidates cached
+transport readiness on a new sink session or a stream stop/restart. The prior
+source failed both fault controls; sanitizer-backed production tests, HHL
+virtual app and protected/secure target builds pass. Physical radio handoff
+remains open; see [source ownership](../qualification/webusb-source-ownership.md).
+
 E13 live-input handoff: the production WebUSB stream now captures one sink
 session for readiness and report sending. Forced handoffs into a settings-only
 sink or a different streaming owner no longer dereference the new sink or send

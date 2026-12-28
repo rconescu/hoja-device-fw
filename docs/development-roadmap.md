@@ -1,5 +1,11 @@
 # GC Ultimate V1 sequential development roadmap
 
+**GCU-07 cached input readiness:** A transport or same-link stream restart
+can no longer reuse readiness cached before the eight-millisecond input slot.
+Two pre-fix fault cases, ASan/UBSan, ThreadSanitizer, 21 official HHL virtual
+operations and two target variants qualify the source fix. It is uninstalled;
+see [source ownership](qualification/webusb-source-ownership.md).
+
 **GCU-07 live input handoff:** A source-level null callback and stale input
 report risk during transport handoff is corrected by capturing the sink
 session. The pre-fix deterministic test fails; ASan/UBSan, ThreadSanitizer

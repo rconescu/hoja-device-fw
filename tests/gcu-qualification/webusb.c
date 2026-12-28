@@ -18,8 +18,12 @@
 extern uint8_t _webusb_focused_hover;
 static unsigned analog_reinits, config_commands, static_reads, sends, sink_changes;
 static unsigned foreign_sends, newer_sends;
+static unsigned newer_ready_calls;
+static bool newer_ready = true;
+static bool interval_allow = true;
 static const webusb_sink_s *handoff_target;
 static const webusb_sink_s *input_handoff_target;
+static bool stop_input_before_send;
 static uint8_t last_reply[64];
 static uint16_t reply_size;
 static _Thread_local uint32_t fixture_core = 1u;
@@ -90,7 +94,7 @@ void fuelgauge_get_status(fuelgauge_status_s *out) { memset(out, 0, sizeof *out)
 bool interval_run(uint64_t timestamp, uint32_t interval, interval_s *state)
 {
     (void)timestamp; (void)interval; (void)state;
-    return true; // Would send input if the settings-only guard were absent.
+    return interval_allow;
 }
 void hover_init(void) {}
 void analog_init(void) { ++analog_reinits; }
@@ -125,6 +129,13 @@ static bool newer_send(const uint8_t *data, uint16_t size)
     return hhl_tusb_webusb_report_send(data, size);
 }
 
+static bool newer_ready_check(int timeout_ms)
+{
+    (void)timeout_ms;
+    ++newer_ready_calls;
+    return newer_ready;
+}
+
 void webusb_test_before_direct_send(void)
 {
     if (!handoff_target) return;
@@ -135,6 +146,11 @@ void webusb_test_before_direct_send(void)
 
 void webusb_test_before_input_send(void)
 {
+    if (stop_input_before_send)
+    {
+        stop_input_before_send = false;
+        webusb_stream_stop();
+    }
     if (!input_handoff_target) return;
     const webusb_sink_s *replacement = input_handoff_target;
     input_handoff_target = NULL;
@@ -150,7 +166,7 @@ static const webusb_sink_s foreign_sink = {
 static const webusb_sink_s newer_sink = {
     .send = newer_send,
     .send_input = hhl_tusb_webusb_report_send,
-    .ready = hhl_tusb_webusb_report_ready_blocking,
+    .ready = newer_ready_check,
 };
 
 static bool settings_send_session(webusb_session_s session,
@@ -402,6 +418,48 @@ int main(void)
     webusb_send_rawinput(208000u);
     assert(!input_handoff_target && webusb_get_sink() == &newer_sink);
     assert(sends == previous_sends);
+    webusb_set_sink(NULL);
+    // Readiness can be cached while the 8 ms input interval has not elapsed.
+    // Reclaiming a different sink must not reuse the previous link's ready.
+    webusb_set_sink(&foreign_sink);
+    assert(webusb_command_handler_owned(&foreign_sink, focus, sizeof focus));
+    interval_allow = false;
+    webusb_send_rawinput(216000u);
+    webusb_set_sink(&newer_sink);
+    newer_ready = false;
+    unsigned before_ready = newer_ready_calls;
+    previous_sends = sends;
+    interval_allow = true;
+    webusb_send_rawinput(224000u);
+    assert(newer_ready_calls == before_ready + 1u);
+    assert(sends == previous_sends && !webusb_outputting_check());
+    newer_ready = true;
+    webusb_set_sink(NULL);
+    // A stream stop after report construction must suppress that old report.
+    webusb_set_sink(&foreign_sink);
+    assert(webusb_command_handler_owned(&foreign_sink, focus, sizeof focus));
+    stop_input_before_send = true;
+    previous_sends = sends;
+    webusb_send_rawinput(248000u);
+    assert(!stop_input_before_send && !webusb_outputting_check());
+    assert(sends == previous_sends);
+    webusb_set_sink(NULL);
+    // Stopping and restarting the live stream on the same connection also
+    // invalidates readiness cached before that stop.
+    webusb_set_sink(&newer_sink);
+    assert(webusb_command_handler_owned(&newer_sink, focus, sizeof focus));
+    interval_allow = false;
+    webusb_send_rawinput(232000u);
+    webusb_stream_stop();
+    assert(webusb_command_handler_owned(&newer_sink, focus, sizeof focus));
+    newer_ready = false;
+    before_ready = newer_ready_calls;
+    previous_sends = sends;
+    interval_allow = true;
+    webusb_send_rawinput(240000u);
+    assert(newer_ready_calls == before_ready + 1u);
+    assert(sends == previous_sends && !webusb_outputting_check());
+    newer_ready = true;
     webusb_set_sink(NULL);
     // Two transports may observe the same empty session. Exactly one may
     // claim it, even when they try from different cores at the same time.

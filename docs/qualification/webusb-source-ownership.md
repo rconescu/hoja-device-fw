@@ -2,6 +2,23 @@
 
 ## Live input sink handoff
 
+Follow-up fault injection found that input readiness could remain cached
+across a transport reclaim while the eight-millisecond report interval had
+not elapsed. It could also survive `webusb_stream_stop()` followed by a new
+command on the same connection. Both negative controls failed on the prior
+source. The cache now records its sink session and a stream epoch; either
+change requires a fresh readiness check. A stream stop after report
+construction also suppresses the pending input. Production WebUSB tests pass
+under ASan/UBSan and ThreadSanitizer, and the unchanged official HHL app
+passes 21 browser-to-virtual-controller operations. Protected and optional
+secure target builds at source epoch `1798412810` pass with UF2 SHA-256
+`815ec20ec0189b32c3116373e95f14f66c5de7f225477fd90fdc58b0ac8b8194`
+and `f61e8ded051929a5f5cd4714931cd458fd4fc70ec1a97ea7b864a4c2e8f798f4`.
+The latter uses 449,308 application flash and 133,400 RAM bytes. This is
+source-level qualification only; no firmware was installed. A handoff after
+the final check inside a transport send still requires transport-specific
+qualification.
+
 The production live input path previously checked the global sink's
 `send_input` pointer and later dereferenced the global sink again after
 constructing a 64-byte report. An authenticated settings-only sink has no
