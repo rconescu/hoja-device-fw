@@ -1,5 +1,13 @@
 # GC Ultimate V1 sequential development roadmap
 
+**GCU-06/GCU-10 optional-record preservation:** The GCU record-pool scan now
+reserves IDs 0–10 across optional-feature builds so a later flag-off build
+cannot reuse a saved turbo or face-sequence sector during a settings write.
+The production-HAL virtual flash regression and target-build evidence are
+in [record-schema qualification](qualification/record-schema.md). This source
+fix remains uninstalled and requires normal backup and physical validation
+before deployment.
+
 **GCU-10/E14 uninstalled disconnect candidate continuation:** The optional
 shutdown rule now covers an explicit host HID virtual-cable-unplug ahead of
 FLOSS's local ACL close. Nine pinned FLOSS simulator cases and 27 option-on /

@@ -1,6 +1,7 @@
 target_compile_definitions(${PROJECT_NAME} PRIVATE
     # GD25Q80: 1 MB of flash, not the 2 MB the Pico board file assumes
     PICO_FLASH_SIZE_BYTES=0x100000
+    HOJA_GCU_R4K_RECORD_SCHEMA=1
 )
 
 # This file is included twice (early for build options, last for publish steps)

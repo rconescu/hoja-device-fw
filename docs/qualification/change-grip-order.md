@@ -237,6 +237,22 @@ A new live-capture mode would change the shutdown under study, and writing a
 diagnostic flash record would add a persistent write to the protected top-area
 record pool. Neither is part of the current diagnostic candidate.
 
+The record-pool capacity makes a naive flash trace particularly unsafe.
+`hoja_use_bootloader` reserves a 64 KiB top area; the last four 4 KiB sectors
+are legacy settings/Mii and radio storage, leaving twelve sectors for the
+copy-on-write record pool. The GCU schema reserves IDs 0–10 across optional-feature builds,
+and `record_hal.c` requires more pool sectors than IDs so a save always has an
+unused sector. Allocating ID 11 in a fully enabled diagnostic build would
+remove that spare and fail the build's capacity assertion. Reusing an existing
+ID could overwrite settings or pairing data. The trace will therefore remain
+RAM-only; no flash record ID or storage layout has been changed.
+
+The wireless transport is also selected exclusively in `transport_init()`;
+`transport_usb_init()` and its WebUSB task run only for USB transport. Merely
+connecting a Mac cable during Switch Bluetooth gameplay is not a proven live
+readout path. A separately reviewed external link analyzer or a capacity-safe,
+owner-authorized diagnostic design is required if RAM is lost at ship mode.
+
 ### HID channel-close discriminator
 
 The first trace build omitted the HID channel-close event that can precede a

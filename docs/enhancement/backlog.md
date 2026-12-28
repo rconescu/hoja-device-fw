@@ -42,6 +42,18 @@ this does not establish what Change Grip/Order sends. A simple delayed
 `hoja_shutdown()` cannot preserve a readable USB trace because transport
 deinitialization precedes ship mode. The physical menu signal remains the
 release gate.
+The RAM trace also cannot assume simultaneous Mac WebUSB and Switch wireless
+gameplay: these use exclusive transport initialization. A new flash record ID
+would exhaust the copy-on-write spare sector in a fully enabled build, and
+reusing an ID risks private settings. No persistent trace or layout change
+was introduced; see the [capture audit](../qualification/change-grip-order.md).
+
+Record-pool rollback fix: GCU builds now keep IDs 0–10 visible even when
+turbo or face sequences are disabled. The prior flag-dependent scan could
+reuse a valid optional record's sector for an unrelated settings save.
+The production-HAL virtual flash regression and target builds are recorded
+in [record-schema qualification](../qualification/record-schema.md). This is
+source-only; the installed pair and owner settings were not touched.
 
 E06 installer guard: a fresh RP2040 top-area ROM backup now stops a firmware
 transition if it contains an ID 5 host-record header, even if an older manifest
