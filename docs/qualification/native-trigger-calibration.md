@@ -16,6 +16,12 @@ the calibration flag, GCU trigger slots 11 and 13, and the manufacturer's
 mechanical-detection bits may differ from the original. An analog trigger
 must show more than 128 ADC counts of travel; explicit or detected mechanical
 triggers are exempt. Unknown layout versions and other changes are rejected.
+The repeatable
+[`test-trigger-calibration-layout.sh`](../../tests/gcu-qualification/test-trigger-calibration-layout.sh)
+passed against the pinned production C structs: `hoverConfig_s`
+is 256 bytes, slots start at byte 2, trigger hardware version is byte 146,
+and the left/right hardware bytes are 147/148. This matches the native
+decoder's offsets; it does not replace target or physical validation.
 
 After these checks, the app sends the ordinary `SAVE_ALL` command, requires
 its success reply, and reads all nine blocks twice. The final bytes must
