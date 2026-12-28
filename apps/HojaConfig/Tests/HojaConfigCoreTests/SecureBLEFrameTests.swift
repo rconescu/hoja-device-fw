@@ -76,6 +76,24 @@ final class SecureBLEFrameTests: XCTestCase {
                        Data([1, 3]) + nonce + Data([3, 0, 0, 0, 1, 0, 0, 0]))
     }
 
+    func testAuthenticatedHostMetadataReadKeepsHostWritesRejected() throws {
+        var codec = try HojaSecureBLEFrame(authenticatedNonce: Data([1, 2, 3, 4, 5, 6, 7, 8]))
+        let request = try codec.encode(.webPacket(HojaConsoleHosts.request()))
+        let header = Data([0xb1, 1, 0, 0, 0xff, 0xff] + Array(repeating: 0, count: 11))
+        let wrapped = Data(request.prefix(14)) + Data([0, 17]) + header
+        let payload = try HojaSecureBLEFrame.parseWebPacketReply(wrapped, matches: request)
+        let host = try HojaConsoleHostInfo.decode(payload,
+                                                   requestedIndex: HojaConsoleHosts.headerOnly)
+        XCTAssertTrue(host.available)
+        XCTAssertEqual(host.count, 0)
+        XCTAssertThrowsError(try codec.encode(.webPacket(Data([0xb1, 2, 0xff]))))
+        XCTAssertThrowsError(try codec.encode(.webPacket(Data([0xb1, 1, 0xff, 0]))))
+        XCTAssertThrowsError(try codec.encode(.webPacket(Data([0xb2, 1, 0]))))
+        var stale = wrapped
+        stale[10] = 9
+        XCTAssertThrowsError(try HojaSecureBLEFrame.parseWebPacketReply(stale, matches: request))
+    }
+
     func testAuthenticatedWebPacketReplyAndFailureAreSessionBound() throws {
         var codec = try HojaSecureBLEFrame(authenticatedNonce: Data([1, 2, 3, 4, 5, 6, 7, 8]))
         let request = try codec.encode(.webPacket(Data([0xb4, 1, 2])))

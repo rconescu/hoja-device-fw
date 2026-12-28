@@ -68,10 +68,20 @@ names the pending response sequence. The ACK consumes its own command sequence
 and clears that one reply; a wrong target leaves the reply intact. This avoids
 discarding a reply after the first fragment of a multi-read exchange. A reply read after session
 expiry fails and mode exit erases the pending reply. The WebUSB route admits
-only optional turbo (`0xB3`), RGB (`0xB4`) and face sequence (`0xB5`) handlers
-when their separate build flags are enabled. Manufacturer block writes, host
-controls, profile restore and firmware updates remain rejected. There is no
-general settings or notification path yet.
+optional turbo (`0xB3`), RGB (`0xB4`) and face sequence (`0xB5`) handlers when
+their separate build flags are enabled. It also admits the existing read-only
+console-host metadata request (`0xB1`, version 1, exactly three bytes) when
+host configuration is enabled. The 17-byte response can contain a console
+address and classification but no pairing key. Malformed versions and trailing
+bytes are rejected; `0xB2` host edits remain rejected. Manufacturer block
+writes, profile restore and firmware updates also remain rejected. There is
+no general settings or notification path yet.
+
+The shared Swift codec can carry this authenticated host read and decode the
+existing host header. The native apps have not migrated host management to the
+secure service: the legacy token path still exposes `0xB1`, and no live
+Bluetooth exchange has been qualified. The manufacturer service and installed
+firmware remain unchanged.
 
 CONFIG_CHUNK (operation 5) takes `[block][part]` after the 14-byte command
 header. It uses the existing manufacturer configuration block pointer and
