@@ -3,10 +3,12 @@
 #include <string.h>
 
 #if defined(GCU_GRIP_TRACE_HOST_TEST)
-typedef int critical_section_t;
-static void critical_section_init(critical_section_t *lock) { *lock = 0; }
-static void critical_section_enter_blocking(critical_section_t *lock) { (void)lock; }
-static void critical_section_exit(critical_section_t *lock) { (void)lock; }
+#include <assert.h>
+#include <pthread.h>
+typedef pthread_mutex_t critical_section_t;
+static void critical_section_init(critical_section_t *lock) { assert(!pthread_mutex_init(lock, NULL)); }
+static void critical_section_enter_blocking(critical_section_t *lock) { assert(!pthread_mutex_lock(lock)); }
+static void critical_section_exit(critical_section_t *lock) { assert(!pthread_mutex_unlock(lock)); }
 #define GRIP_RETAINED
 extern uint32_t time_us_32(void);
 #else

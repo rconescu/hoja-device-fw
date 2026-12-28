@@ -53,6 +53,7 @@ int main(void)
 
     // A software restart leaves the NOLOAD region, but reinitializes the lock.
     _ready = false;
+    assert(!pthread_mutex_destroy(&_lock));
     gcu_grip_trace_init();
     assert(gcu_grip_trace_page(2, page2));
     assert(sequence(page2) == 22 && page2[3] == 2);
@@ -60,6 +61,7 @@ int main(void)
 
     // Cold or corrupt RAM is treated as empty and never exposed as a trace.
     _ready = false;
+    assert(!pthread_mutex_destroy(&_lock));
     _keep.magic_inverse ^= 1;
     gcu_grip_trace_init();
     assert(gcu_grip_trace_page(0, page0));

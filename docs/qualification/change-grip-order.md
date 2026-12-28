@@ -154,8 +154,10 @@ retry, malformed replies and read-only command bytes. The linked RP2040
 callback emulator passed 17 opt-in and 17 flag-off cases, checking that HID
 control/disconnect and GAP reason/handle reach the optional trace hook. It
 models timer, power and radio peripherals; it does not execute a complete
-dual-core firmware boot. An integrated opt-in
-RP2040 build with battery power-on wake succeeded twice with matching UF2
+dual-core firmware boot. Two concurrent trace writers and a reader completed a 20,000-event
+ThreadSanitizer run without a race; the test models the Pico critical section
+with a host mutex and does not emulate actual RP2040 spinlock hardware.
+An integrated opt-in RP2040 build with battery power-on wake succeeded twice with matching UF2
 SHA-256 `d906cf7275d38fb29045646be6a1ac2a56d7cc3cae65b1e84eff6ceb29da1fbe`
 at `SOURCE_DATE_EPOCH=1798360007`. This is a build of source code, not an
 installed release. The flag-off control build passed at UF2 SHA-256

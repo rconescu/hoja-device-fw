@@ -422,6 +422,7 @@ off in the installed controller. See [combined option regression](qualification/
 
 The next E14 offline increment adds a separate, default-off RAM HID/GAP event
 trace and read-only USB client. Its C sanitizer and client packet tests pass;
+the 20,000-event two-writer/one-reader ThreadSanitizer stress passes;
 two opt-in target builds match, the flag-off control builds, and 17 linked
 callback cases pass in each variant. The opt-in
 map places the ring in RP2040 NOLOAD RAM. The installed firmware is unchanged.
