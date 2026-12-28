@@ -1,5 +1,12 @@
 # Persistent enhancement backlog and blocker ledger
 
+E13 live-input handoff: the production WebUSB stream now captures one sink
+session for readiness and report sending. Forced handoffs into a settings-only
+sink or a different streaming owner no longer dereference the new sink or send
+an old input report to it. ASan/UBSan, ThreadSanitizer and both affected target
+variants pass. In-flight transport send and live radio coexistence remain
+physical boundaries; see [source ownership](../qualification/webusb-source-ownership.md).
+
 E10 controller archive boundary: the pinned CSB indication handler has
 statically verified input-field accesses and data offset, but no type
 metadata or proven raw RF descriptor/timestamp contract. Seven archive-input

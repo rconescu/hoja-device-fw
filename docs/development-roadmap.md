@@ -1,5 +1,11 @@
 # GC Ultimate V1 sequential development roadmap
 
+**GCU-07 live input handoff:** A source-level null callback and stale input
+report risk during transport handoff is corrected by capturing the sink
+session. The pre-fix deterministic test fails; ASan/UBSan, ThreadSanitizer
+and protected/secure target builds pass. This is uninstalled and does not
+qualify physical Apple/HHL coexistence. See [source ownership](qualification/webusb-source-ownership.md).
+
 **GCU-09 static controller boundary:** The pinned ESP32 controller archive's
 CSB indication reader now has a checked input-offset fingerprint. Seven
 focused tests pass. This does not supply the raw RF descriptor or timing

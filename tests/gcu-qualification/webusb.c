@@ -19,6 +19,7 @@ extern uint8_t _webusb_focused_hover;
 static unsigned analog_reinits, config_commands, static_reads, sends, sink_changes;
 static unsigned foreign_sends, newer_sends;
 static const webusb_sink_s *handoff_target;
+static const webusb_sink_s *input_handoff_target;
 static uint8_t last_reply[64];
 static uint16_t reply_size;
 static _Thread_local uint32_t fixture_core = 1u;
@@ -132,6 +133,14 @@ void webusb_test_before_direct_send(void)
     webusb_set_sink(replacement);
 }
 
+void webusb_test_before_input_send(void)
+{
+    if (!input_handoff_target) return;
+    const webusb_sink_s *replacement = input_handoff_target;
+    input_handoff_target = NULL;
+    webusb_set_sink(replacement);
+}
+
 static const webusb_sink_s foreign_sink = {
     .send = foreign_send,
     .send_input = hhl_tusb_webusb_report_send,
@@ -156,6 +165,19 @@ static const webusb_sink_s settings_only_sink = {
     .send_input = NULL,
     .ready = hhl_tusb_webusb_report_ready_blocking,
     .send_session = settings_send_session,
+};
+
+static bool ready_handoff(int timeout_ms)
+{
+    (void)timeout_ms;
+    webusb_set_sink(&settings_only_sink);
+    return true;
+}
+
+static const webusb_sink_s ready_handoff_sink = {
+    .send = hhl_tusb_webusb_report_send,
+    .send_input = hhl_tusb_webusb_report_send,
+    .ready = ready_handoff,
 };
 
 void fixture_config_command(cfg_block_t block, uint8_t command, uint8_t arg)
@@ -358,6 +380,28 @@ int main(void)
     assert(!webusb_send_bulk_session(stale_settings, old_reply, sizeof old_reply));
     assert(sends == previous_sends && webusb_get_sink() == &settings_only_sink);
     assert(!webusb_session_current(stale_settings));
+    webusb_set_sink(NULL);
+    webusb_set_sink(&ready_handoff_sink);
+    assert(webusb_command_handler_owned(&ready_handoff_sink, focus, sizeof focus));
+    previous_sends = sends;
+    webusb_send_rawinput(192000u);
+    assert(webusb_get_sink() == &settings_only_sink && sends == previous_sends);
+    // An input stream handoff to a settings-only sink must not call its
+    // absent input callback, or redirect an old input report to a new owner.
+    webusb_set_sink(&foreign_sink);
+    assert(webusb_command_handler_owned(&foreign_sink, focus, sizeof focus));
+    previous_sends = sends;
+    input_handoff_target = &settings_only_sink;
+    webusb_send_rawinput(200000u);
+    assert(!input_handoff_target && webusb_get_sink() == &settings_only_sink);
+    assert(sends == previous_sends);
+    webusb_set_sink(&foreign_sink);
+    assert(webusb_command_handler_owned(&foreign_sink, focus, sizeof focus));
+    previous_sends = sends;
+    input_handoff_target = &newer_sink;
+    webusb_send_rawinput(208000u);
+    assert(!input_handoff_target && webusb_get_sink() == &newer_sink);
+    assert(sends == previous_sends);
     webusb_set_sink(NULL);
     // Two transports may observe the same empty session. Exactly one may
     // claim it, even when they try from different cores at the same time.

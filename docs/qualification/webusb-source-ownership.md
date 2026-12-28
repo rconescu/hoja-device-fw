@@ -1,5 +1,31 @@
 # WebUSB source ownership prerequisite
 
+## Live input sink handoff
+
+The production live input path previously checked the global sink's
+`send_input` pointer and later dereferenced the global sink again after
+constructing a 64-byte report. An authenticated settings-only sink has no
+`send_input` callback. A transport handoff at that point could call a null
+pointer; a handoff to another streaming sink could send the old input report
+to the new owner. The source test failed before the fix.
+
+The input path now captures one sink session after draining replies, uses its
+ready callback, rechecks that session before sending, and sends through the
+captured sink. A forced handoff during readiness and two forced handoffs
+immediately before send (to a settings-only sink and to a new input sink)
+produce no stale report. The compiled production WebUSB fixture passes
+ASan/UBSan and ThreadSanitizer. The pinned official HHL application passes
+21 browser-to-production-virtual-controller operations with RGB, turbo,
+face-sequence and profile extensions compiled. Protected power-on wake and optional secure
+BLE target builds pass at source epoch `1798412810`, with UF2 SHA-256 values
+`56c819acd4384072267027e5187438c3bc112757b6f73ceae25efc1e71095de2`
+and `ccaf0371c06e0e64b5f59ce120385b4eb42f84351fdb751575ac6e4e0c732120`.
+The latter uses 449,020 application flash bytes and 133,388 RAM bytes.
+This closes the observed global-pointer handoff gap. A transport could still
+change after the final session check inside the old sink's send call; live
+radio queue behavior and physical HHL/Apple coexistence remain unqualified.
+No image was installed.
+
 This source change does not alter the installed GCU firmware. It binds queued
 configuration commands to the transport that owns the global WebUSB reply
 sink. USB calls the existing `webusb_command_handler` entry point, which now
