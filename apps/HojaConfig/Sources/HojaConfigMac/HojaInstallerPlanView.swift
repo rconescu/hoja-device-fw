@@ -137,9 +137,10 @@ struct HojaInstallerPlanView: View {
         guard let package else { return }
         let kit = package.deletingLastPathComponent()
             .appendingPathComponent("GCU-R4K-Recovery", isDirectory: true)
-        guard isDirectory(kit), isRegularFile(kit.appendingPathComponent("Recover.command")),
+        guard isDirectory(kit),
+              HojaInstallerPlanRunner.isTrustedRecoveryLauncher(kit: kit),
               isRegularFile(kit.appendingPathComponent("SHA256SUMS")) else {
-            result = "The standalone recovery launcher or checksum list is missing"
+            result = "The recovery launcher is missing or differs from the verified owner kit"
             return
         }
         let scoped = package.startAccessingSecurityScopedResource()

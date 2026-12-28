@@ -941,3 +941,11 @@ extremes and Classic extension placement in `0x32`, `0x34`–`0x37` and `0x3D`.
 The ASan/UBSan case passes. [Report evidence](enhancement/report-serializer-tests.md)
 remains offline only; physical Wii behavior is unverified. No firmware was
 changed or installed.
+
+**GCU-08 Mac recovery launcher check:** The existing Firmware plan tab now
+pins the adjacent standalone kit's `Recover.command` before opening Terminal.
+Six focused Swift tests cover the exact owner kit and altered/symlinked
+launchers; the kit's 2,480-file verify-only pass and both app release builds
+pass. [Evidence and limits](qualification/native-installer-plan-ui.md).
+Physical ROM recovery remains unverified for this app workflow. No controller
+write was performed.

@@ -1,5 +1,13 @@
 # Persistent enhancement backlog and blocker ledger
 
+E06/GCU-08 Mac recovery entry: the app now pins the exact owner-kit
+`Recover.command` before opening it in Terminal, matching its existing
+guided-updater launcher check. The owner-local launcher passes; altered and
+symlinked copies are rejected. Six focused Swift tests, both app builds and
+the kit's 2,480-file verify-only run pass. Actual hardware recovery remains
+physical. See [Mac installer qualification](../qualification/native-installer-plan-ui.md).
+No device write ran.
+
 E08/E12 Wii report coverage: the production adapter and packet encoder now
 pass a focused Classic Controller test for both analog triggers, click
 thresholds, opposite stick extremes and extension bytes across `0x32`,

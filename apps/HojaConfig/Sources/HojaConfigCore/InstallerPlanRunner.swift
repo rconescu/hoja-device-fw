@@ -19,10 +19,17 @@ public enum HojaInstallerPlanRunner {
         "95e9a77ffa0a826dce24455fbc9f1c4c68c7b0bba41fae91ace12581a7ed020f"
     public static let trustedGuidedLauncherSHA256 =
         "a47b3b2df5c178af5b992a5e3fb77ed4a33711604c6208918e9735704d96545b"
+    public static let trustedRecoveryLauncherSHA256 =
+        "4a7396b5e184eacfe10f169a4fe49e919449b5f4ad3e4d2f057e004b1975f698"
 
     public static func isTrustedGuidedLauncher(package: URL) -> Bool {
         (try? checkLauncher(package.appendingPathComponent("GuidedUpdate.command"),
                             digest: trustedGuidedLauncherSHA256)) != nil
+    }
+
+    public static func isTrustedRecoveryLauncher(kit: URL) -> Bool {
+        (try? checkLauncher(kit.appendingPathComponent("Recover.command"),
+                            digest: trustedRecoveryLauncherSHA256)) != nil
     }
 
     public static func runTrusted(package: URL, plan: HojaInstallerPlan,

@@ -30,3 +30,15 @@ default source choice is an older firmware pair, so the view now warns that
 pair names come from the package rather than the attached controller. Read
 the controller identity separately before any installation.
 No controller write was performed.
+
+The Mac app's **Open recovery menu** action now applies the same regular-file,
+size, no-symlink and pinned SHA-256 check to the adjacent kit's
+`Recover.command` before asking Terminal to run it. The expected launcher
+hash is `4a7396b5e184eacfe10f169a4fe49e919449b5f4ad3e4d2f057e004b1975f698`.
+The launcher itself verifies the kit manifest before displaying recovery
+choices. The focused six-case InstallerPlanTests suite accepted the exact
+owner-local launcher and rejected altered or symlinked copies; the exact kit's
+`--verify-only` run checked 2,480 files. The signed Mac release app and
+unsigned arm64 iPhoneOS app built. A future intentional recovery-launcher
+revision must update this pin and its tests. No recovery command or flash
+operation was sent to the controller.

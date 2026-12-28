@@ -73,6 +73,7 @@ final class InstallerPlanTests: XCTestCase {
         XCTAssertThrowsError(try HojaInstallerPlanRunner.runTrusted(package: directory,
                                                                      plan: plan))
         XCTAssertFalse(HojaInstallerPlanRunner.isTrustedGuidedLauncher(package: directory))
+        XCTAssertFalse(HojaInstallerPlanRunner.isTrustedRecoveryLauncher(kit: directory))
     }
 
     func testOwnerLocalPackagePlanWhenAvailable() throws {
@@ -89,6 +90,9 @@ final class InstallerPlanTests: XCTestCase {
         XCTAssertEqual(result.exitCode, 0, result.output)
         XCTAssertTrue(result.output.contains("Plan only. No controller operation requested."))
         XCTAssertTrue(HojaInstallerPlanRunner.isTrustedGuidedLauncher(package: package))
+        let kit = package.deletingLastPathComponent()
+            .appendingPathComponent("GCU-R4K-Recovery", isDirectory: true)
+        XCTAssertTrue(HojaInstallerPlanRunner.isTrustedRecoveryLauncher(kit: kit))
         let linked = FileManager.default.temporaryDirectory
             .appendingPathComponent("gcu-linked-plan-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: linked, withIntermediateDirectories: true)
@@ -102,6 +106,22 @@ final class InstallerPlanTests: XCTestCase {
         XCTAssertThrowsError(try HojaInstallerPlanRunner.runTrusted(package: linked,
                                                                      plan: plan))
         XCTAssertFalse(HojaInstallerPlanRunner.isTrustedGuidedLauncher(package: linked))
+        let linkedRecovery = linked.appendingPathComponent("GCU-R4K-Recovery",
+                                                          isDirectory: true)
+        try FileManager.default.createDirectory(at: linkedRecovery,
+                                                withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+            at: linkedRecovery.appendingPathComponent("Recover.command"),
+            withDestinationURL: kit.appendingPathComponent("Recover.command"))
+        XCTAssertFalse(HojaInstallerPlanRunner.isTrustedRecoveryLauncher(kit: linkedRecovery))
+        let tamperedRecovery = linked.appendingPathComponent("GCU-R4K-Tampered-Recovery",
+                                                            isDirectory: true)
+        try FileManager.default.createDirectory(at: tamperedRecovery,
+                                                withIntermediateDirectories: true)
+        var altered = try Data(contentsOf: kit.appendingPathComponent("Recover.command"))
+        altered[altered.startIndex] ^= 1
+        try altered.write(to: tamperedRecovery.appendingPathComponent("Recover.command"))
+        XCTAssertFalse(HojaInstallerPlanRunner.isTrustedRecoveryLauncher(kit: tamperedRecovery))
     }
     #endif
 }
