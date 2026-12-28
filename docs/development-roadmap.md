@@ -245,8 +245,10 @@ unchanged; physical flash-loss and private recovery checks remain. See
 reconnects immediately when this Switch 2 menu disconnects controllers. The
 desired behavior is LED fade followed by shutdown, while an intentional
 startup must continue to reconnect. The current default-off candidate passed
-19 modeled callback cases, but the actual menu disconnect reason has not
-been captured. Keep the fix uninstalled and collect physical HID/GAP evidence
+19 modeled callback cases. Pinned FLOSS simulation also shows that a peer
+HID-channel close ends in local ACL reason `0x16`, which this candidate would
+miss. The actual menu disconnect path has not been captured. Keep the fix
+uninstalled and collect physical HID-channel, control and GAP evidence
 before qualifying it. See [E14 qualification](qualification/change-grip-order.md).
 
 **GCU-07 legacy sink close continuation:** The ordinary BLE configuration

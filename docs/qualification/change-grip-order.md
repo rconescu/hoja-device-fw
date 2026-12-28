@@ -38,6 +38,26 @@ action. Simultaneous wired Mac configuration and wireless Switch gameplay has
 not been demonstrated and cannot be assumed as the capture route. This review
 adds no logging or firmware image and does not qualify the source candidate.
 
+## FLOSS disconnect-path check
+
+The pinned FLOSS simulator now drives a paired HID session through the real
+HID and GAP callback paths. Remote ACL disconnects with `0x13`, `0x15` and
+connection timeout reach both callbacks with their original reason and ACL
+handle. In a separate scenario the peer closes only the HID interrupt channel.
+FLOSS waits for the other channel, then tears down the ACL locally; both
+callbacks receive `FLOSS_HCI_ERR_LOCAL_HOST_TERMINATED` (`0x16`). The Classic
+bond remains intact in all four cases. All eight GCU host-sweep simulator
+cases pass, including four existing connection and buffer tests.
+
+This matters for the proposed shutdown rule: it handles a direct remote ACL
+`0x13` or `0x15`, but **would not stop reconnect** after the modeled
+channel-only close, because its eventual reason is `0x16`. Neither path has
+been observed on the Switch 2 Change Grip/Order menu. A host closing a HID
+channel can also occur during other session changes, so accepting `0x16`
+unconditionally would risk breaking ordinary reconnection. A physical trace
+must distinguish direct ACL termination, HID-channel closure, HID control
+messages and console sleep before the rule is changed or installed.
+
 An opt-in `GCU_GRIP_SHUTDOWN=ON` source candidate cancels grace on remote-user
 termination (`0x13`) or remote-power-off (`0x15`), both in the HID callback and
 when GAP reports the reason later. Supervision timeout and an unspecified HID
@@ -95,7 +115,8 @@ cannot establish the menu's actual event or physical shutdown behavior.
 
 ## Required physical evidence before release
 
-1. Capture the GCU-side HID control event, GAP reason and timing when the
+1. Capture the GCU-side HID control event, HID channel closures, GAP reason
+   and timing when the
    owner opens Change Grip/Order. Capture the same fields for console sleep
    and a transient out-of-range event. Use a separately reviewed diagnostic
    installation or external link analyzer after its recovery plan is approved;
