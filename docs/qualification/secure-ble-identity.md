@@ -16,6 +16,7 @@ Qualification on the committed source:
 | Full Swift suite | 64 Core tests with one owner-local test skipped; one Apple test passed. |
 | Native apps | Mac release app and unsigned iPhone app bundles built. |
 | RP2040 target | Default and all-option firmware built using pinned SDK and `SOURCE_DATE_EPOCH=1798412810`. |
+| Official HHL Gamepad Config | 21 browser-to-virtual-controller checks passed against the production USB/settings handlers, including calibration, save/restore and flash faults. |
 
 GCU 1 UF2 SHA-256: default
 `aedf57978a91cc309af363037c27a083c5b2826ad3582c5c989c6e6ba22cf9c6`;
