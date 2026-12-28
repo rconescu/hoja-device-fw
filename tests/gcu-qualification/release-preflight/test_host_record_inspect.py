@@ -1,8 +1,12 @@
 """Synthetic ROM pool images for the private host-record inspector."""
 
 import importlib.util
+import json
 from pathlib import Path
 import struct
+import subprocess
+import sys
+import tempfile
 import unittest
 import zlib
 
@@ -24,15 +28,64 @@ def host_payload(count=1):
     return payload
 
 
-def put(pool, sector, sequence, payload, *, crc_valid=True):
+def put(pool, sector, sequence, payload, *, record_id=INSPECT.HOST_ID,
+        crc_valid=True):
     at = sector * INSPECT.SECTOR_SIZE
     checksum = zlib.crc32(payload) ^ (0 if crc_valid else 1)
-    INSPECT.HEADER.pack_into(pool, at, INSPECT.MAGIC, INSPECT.HOST_ID,
+    INSPECT.HEADER.pack_into(pool, at, INSPECT.MAGIC, record_id,
                              0xFFFF, sequence, len(payload), checksum)
     pool[at + INSPECT.HEADER.size:at + INSPECT.HEADER.size + len(payload)] = payload
 
 
 class HostPoolTests(unittest.TestCase):
+    def test_active_private_records_survive_wear_level_and_new_records(self):
+        before = bytearray([0xFF] * INSPECT.POOL_SIZE)
+        put(before, 0, 4, b'old-settings', record_id=0)
+        put(before, 1, 5, b'new-settings', record_id=0)
+        put(before, 2, 6, host_payload(), record_id=5)
+        put(before, 3, 7, b'pairing-secret', record_id=7)
+        after = bytearray(before)
+        put(after, 4, 8, b'new-settings', record_id=0)
+        put(after, 5, 9, b'new-feature', record_id=8)
+        put(after, 6, 10, b'incomplete-key', record_id=7, crc_valid=False)
+        self.assertEqual(INSPECT.changed_existing_record_ids(before, after), [])
+        self.assertEqual(INSPECT.changed_existing_record_ids(before + bytes(0x4000),
+                                                             after + bytes(0x4000)), [])
+
+        put(after, 6, 10, b'changed-key', record_id=7)
+        self.assertEqual(INSPECT.changed_existing_record_ids(before, after), [7])
+        after[2 * INSPECT.SECTOR_SIZE] = 0  # Original host record lost.
+        self.assertEqual(INSPECT.changed_existing_record_ids(before, after), [5, 7])
+        with self.assertRaises(ValueError):
+            INSPECT.changed_existing_record_ids(before, after[:-1])
+
+    def test_compare_cli_reports_only_ids_and_fails_on_private_record_change(self):
+        before = bytearray([0xFF] * INSPECT.POOL_SIZE)
+        put(before, 0, 1, b'private-pairing-key', record_id=7)
+        after = bytearray(before)
+        put(after, 1, 2, b'changed-pairing-key', record_id=7)
+        with tempfile.TemporaryDirectory() as directory:
+            old = Path(directory) / 'before.bin'
+            new = Path(directory) / 'after.bin'
+            old.write_bytes(before)
+            new.write_bytes(after)
+            result = subprocess.run([sys.executable, str(SOURCE), str(old), str(new)],
+                                    capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(json.loads(result.stdout),
+                         {"active_record_payloads_preserved": False,
+                          "changed_record_ids": [7],
+                          "reserved_tail_preserved": None})
+        self.assertNotIn('pairing-key', result.stdout + result.stderr)
+
+    def test_complete_top_detects_reserved_bond_sector_change(self):
+        before = bytes([0xFF] * INSPECT.POOL_SIZE) + bytes([0xA5] * 0x4000)
+        after = before[:-1] + bytes([0xA4])
+        self.assertEqual(INSPECT.private_state_comparison(before, after),
+                         {"active_record_payloads_preserved": True,
+                          "changed_record_ids": [],
+                          "reserved_tail_preserved": False})
+
     def test_opaque_optional_ids_survive_target_capacity_check(self):
         pool = bytearray([0xFF] * INSPECT.POOL_SIZE)
         for sector, record_id in ((0, 9), (1, 10)):

@@ -1,5 +1,13 @@
 # GC Ultimate V1 sequential development roadmap
 
+**GCU-04/E06 private-state comparison:** The read-only record-pool tool can
+compare two private 64 KiB top-area captures without printing pairing data.
+It detects changes to prior active record payloads and to the four reserved
+settings/Bluetooth sectors; new optional records are allowed. Nine synthetic
+tests pass. Actual post-install captures and restoration remain physical
+gates, and `hosts-v1` installation is still blocked. See
+[restoration limits](enhancement/private-top-restoration.md).
+
 **GCU-04/E06 closed-case radio maintenance:** The packaged ESP32 helper now
 recognizes the protected RP2040 `1798360006` and uses the verified private
 snapshot from immediately before its installation for any consented radio

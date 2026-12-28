@@ -1,5 +1,14 @@
 # Private RP2040 top-area restoration (experimental)
 
+The read-only `gcu-host-record-inspect.py BEFORE AFTER` comparison accepts
+private 48 KiB record-pool dumps or complete 64 KiB top-area dumps. It reports
+only IDs whose newest CRC-valid payload changed or disappeared, never their
+contents. A new optional record is allowed. With two complete 64 KiB dumps it
+also reports whether the final four private sectors are byte-identical; with
+48 KiB inputs that result is unknown. Keep both input dumps outside public
+repositories. The comparison and its synthetic fault
+tests do not qualify physical restoration or open the `hosts-v1` install gate.
+
 The separate owner-local enhancement package includes `PrivateTopBindIdentity.command`, `PrivateTopRestoreExperimental.command`, a pinned Apple Silicon `picotool`, its libusb dependency and licenses, plus the source-only restore sequence. These tools are **not** invoked by the ordinary installer. The restore tool can restore a 64 KiB private RP2040 top-flash backup after an owner-authorized firmware transition, including inactive HHL profiles and other private records. It does not restore ESP32 flash or replace the original firmware images. The exact GCU-R4K ROM write and full restoration have not been physically qualified; keep the `hosts-v1` release gate closed.
 
 ## Before any restoration

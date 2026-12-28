@@ -290,6 +290,13 @@ the installed RP2040 `1798360006` and selects the separately verified private
 snapshot from before its installation. Five focused helper tests and a local
 nine-block snapshot integrity check pass. Its `1798360006` USB mux and ESP32
 ROM probe still require physical qualification. No controller flash ran.
+
+E06 private-state comparison: a read-only owner-local tool now compares the
+newest CRC-valid payload for every existing record ID across two private top
+dumps, without printing keys. Complete 64 KiB inputs also compare the four
+reserved settings/Bluetooth sectors byte-for-byte. Newly created optional
+records are permitted. Nine synthetic inspection tests pass. The comparison
+does not restore data or qualify the `hosts-v1` release gate.
 The exact 35-file owner-local package also passed a synthetic interrupted
 two-host top-area restore and fresh-consent retry through its packaged Python
 entry point. Physical ROM restoration and the `hosts-v1` gate remain open.
