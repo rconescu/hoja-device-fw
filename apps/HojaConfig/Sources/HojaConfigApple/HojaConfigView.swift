@@ -25,6 +25,12 @@ public struct HojaConfigView: View {
     @State private var secureSavedProfiles = false
     @State private var secureProfileBackupDocument: HojaProfileBackupDocument?
     @State private var exportingSecureProfileBackup = false
+    @State private var exportedSecureProfileBackup: Data?
+    @State private var importingSecureProfileRestore = false
+    @State private var importedSecureProfileRestore: Data?
+    @State private var secureProfileRestoreChanged: [UInt8] = []
+    @State private var secureProfileRestoreChoice = 0
+    @State private var confirmingSecureProfileRestore = false
     @State private var secureHostChoice = -1
     @State private var confirmingSecureHostSelection = false
     @State private var secureRGBBackupDocument: HojaRGBBackupDocument?
@@ -242,11 +248,86 @@ public struct HojaConfigView: View {
                               document: secureProfileBackupDocument,
                               contentType: .data,
                               defaultFilename: "gcu-secure-profiles.hjpf") { result in
-                    if case .failure(let error) = result {
+                    switch result {
+                    case .success:
+                        exportedSecureProfileBackup = secureProfileBackupDocument?.contents
+                    case .failure(let error):
+                        exportedSecureProfileBackup = nil
                         secureExportError = "Secure saved-profile export failed: \(error)"
                     }
                 }
                 Text("This private backup contains saved profile settings. Keep it with your calibration backup.")
+                Button("Import saved-profile archive to compare") {
+                    importingSecureProfileRestore = true
+                }
+                .disabled(secureProbe.state != .passed ||
+                          exportedSecureProfileBackup == nil ||
+                          exportedSecureProfileBackup != secureProbe.profileBackupData)
+                .fileImporter(isPresented: $importingSecureProfileRestore,
+                              allowedContentTypes: [.data],
+                              allowsMultipleSelection: false) { result in
+                    do {
+                        guard let url = try result.get().first,
+                              let current = secureProbe.profileBackupData,
+                              current == exportedSecureProfileBackup else {
+                            throw HojaProtocolError.invalidState
+                        }
+                        let scoped = url.startAccessingSecurityScopedResource()
+                        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                        guard let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+                              size >= 161, size <= 16_445 else {
+                            throw HojaProtocolError.invalidLength
+                        }
+                        let imported = try Data(contentsOf: url)
+                        secureProfileRestoreChanged = try HojaPrivateProfilesBackup.changedProfiles(
+                            imported: imported, current: current)
+                        importedSecureProfileRestore = secureProfileRestoreChanged.isEmpty ? nil : imported
+                        secureExportError = secureProfileRestoreChanged.isEmpty ?
+                            "All saved profiles already match" :
+                            "Different saved profiles: \(secureProfileRestoreChanged.map { String(Int($0) + 1) }.joined(separator: ", "))"
+                    } catch {
+                        importedSecureProfileRestore = nil
+                        secureProfileRestoreChanged = []
+                        secureExportError = "Saved-profile comparison failed: invalid archive, controller or firmware pair"
+                    }
+                }
+                if let active = secureProbe.verifiedActiveProfile,
+                   !secureProfileRestoreChanged.isEmpty {
+                    Picker("Inactive profile to restore", selection: $secureProfileRestoreChoice) {
+                        ForEach(0..<HojaProfiles.count, id: \.self) { index in
+                            if index != Int(active) {
+                                Text("Profile \(index + 1)").tag(index)
+                            }
+                        }
+                    }
+                    Button("Restore one saved profile through authenticated BLE") {
+                        confirmingSecureProfileRestore = true
+                    }
+                    .disabled(client.state != .idle || secureProbe.state != .passed ||
+                              exportedSecureProfileBackup == nil ||
+                              exportedSecureProfileBackup != secureProbe.profileBackupData ||
+                              importedSecureProfileRestore == nil ||
+                              secureProfileRestoreChoice == Int(active) ||
+                              !secureProfileRestoreChanged.contains(UInt8(secureProfileRestoreChoice)))
+                    .confirmationDialog("Restore inactive profile \(secureProfileRestoreChoice + 1)?",
+                                        isPresented: $confirmingSecureProfileRestore) {
+                        Button("Scan, restore once and verify twice") {
+                            guard let target = importedSecureProfileRestore,
+                                  let current = exportedSecureProfileBackup else { return }
+                            do {
+                                try secureProbe.scanForProfileRestore(
+                                    targetArchive: target,
+                                    exportedCurrentArchive: current,
+                                    profile: UInt8(secureProfileRestoreChoice))
+                                secureExportError = nil
+                            } catch {
+                                secureExportError = "Secure saved-profile restore could not start; read and export a fresh backup"
+                            }
+                        }
+                    } message: {
+                        Text("This writes one inactive saved profile on an experimental firmware candidate. The app reconnects, checks the exact exported current backup, active profile and firmware pair, then stages and verifies the record twice. A lost reply has an unknown outcome; read all profiles again before retrying. Keep both private archives and the independent recovery kit.")
+                    }
+                }
                 if let hosts = secureProbe.verifiedHosts {
                     Text("Verified console hosts: \(hosts.count). Addresses are hidden in this view.")
                     Picker("Host for next connection", selection: $secureHostChoice) {

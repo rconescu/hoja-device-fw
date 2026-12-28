@@ -12,8 +12,8 @@ After the secure debug app reads all four saved profiles twice, it now reads
 INFO twice through that same authenticated session and displays the matching
 active index. A changed index or profile name stops the read. The owner can
 export the private saved-profile backup only after the whole sequence passes.
-This supplies a fresh active-profile prerequisite for a future guarded
-inactive-profile restore; it does not enable a secure restore action. The
+This supplies a fresh active-profile prerequisite for the later
+[guarded debug restore client](secure-profile-restore-app.md). The
 firmware's B7 handler independently rejects an active target and compares the
 old record CRC at BEGIN and again in the settings task after COMMIT. An index
 change after the INFO reads cannot turn a stale client decision into an

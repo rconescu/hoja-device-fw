@@ -568,3 +568,14 @@ callback, Swift suite, Mac/iPhone builds and two byte-identical opt-in RP2040
 builds pass. Secure B7 restore remains unavailable in the app; live BLE and
 firmware persistence remain physical gates. No image was installed. See
 [qualification](qualification/secure-active-profile.md).
+
+**GCU-07 guarded secure saved-profile restore client:** The experimental
+Mac/iPhone debug view now compares imported and exported private `.hjpf`
+archives, offers one changed inactive target with explicit confirmation,
+reconnects and repeats firmware/settings/profile/active-index reads, then
+drives the existing B7 transaction and two B6 durable readbacks. It refuses
+insufficient ATT write length and treats an interrupted write as unknown;
+the prewrite backup is invalidated after success. The full Swift suite and
+both app release builds pass. This is source qualification only: live Apple
+BLE, actual durable restore and HHL coexistence remain physical gates. The
+installed controller was not modified. See [app qualification](qualification/secure-profile-restore-app.md).

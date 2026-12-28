@@ -35,6 +35,11 @@ final class SecureEnrollmentProbeTests: XCTestCase {
         XCTAssertEqual(face.count, 54)
         XCTAssertFalse(HojaSecureEnrollmentProbe.canWrite(face, maximum: 53))
         XCTAssertTrue(HojaSecureEnrollmentProbe.canWrite(face, maximum: 54))
+        let profileChunk = try frame.encode(.webPacket(
+            Data([0xB7, 1, 1, 2, 1, 0, 0, 0, 0, 32]) + Data(repeating: 0x5A, count: 32)))
+        XCTAssertEqual(profileChunk.count, 56)
+        XCTAssertFalse(HojaSecureEnrollmentProbe.canWrite(profileChunk, maximum: 55))
+        XCTAssertTrue(HojaSecureEnrollmentProbe.canWrite(profileChunk, maximum: 56))
         XCTAssertFalse(HojaSecureEnrollmentProbe.canWrite(face, maximum: 0))
     }
 }

@@ -285,3 +285,12 @@ sanitizers, 100 Core Swift tests (one skip, no failures), both app builds and
 two matching opt-in target builds pass. The normal profile editor is unchanged;
 secure restore, physical BLE and durable behavior remain open. See
 [qualification](../qualification/secure-active-profile.md).
+
+Latest E07 secure profile restore client: the experimental Mac/iPhone view
+now imports a private target archive, requires an exported current archive
+and owner confirmation, then rechecks firmware, all settings and saved
+profiles, and the active index before one guarded B7 inactive-profile write.
+The existing transaction demands exact acknowledgements and two B6 durable
+readbacks. Full Swift tests and both app release builds pass. Physical BLE,
+durability and manufacturer coexistence remain unverified; no controller
+write was performed. See [app qualification](../qualification/secure-profile-restore-app.md).

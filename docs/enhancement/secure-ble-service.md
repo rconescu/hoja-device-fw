@@ -83,7 +83,9 @@ qualification](../qualification/secure-profile-route.md). The debug native app
 now has a read-only B6 backup path that reuses the manufacturer profile
 transaction; see [its qualification](../qualification/secure-profile-read.md).
 The ordinary profile editor and restore client still use the manufacturer
-bearer. The secure route also admits only the read-only manufacturer profile
+bearer. A separate debug-only [guarded restore client](../qualification/secure-profile-restore-app.md)
+now uses B7 after fresh private-backup and active-profile checks. The secure
+route also admits only the read-only manufacturer profile
 INFO request for index zero; the debug app compares two authenticated replies
 after its saved-profile backup. See [active-profile qualification](../qualification/secure-active-profile.md).
 There is no general settings or notification path yet.

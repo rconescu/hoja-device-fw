@@ -12,7 +12,7 @@ No profile or firmware write is added to this view.
 
 The shared secure frame codec now admits only the firmware's exact B6 request
 and B7 BEGIN/CHUNK/COMMIT/CANCEL formats. The app uses B6 for this feature;
-B7 remains available to a future guarded secure restore client. A new Core
+B7 is used by the later guarded debug restore client. At this read checkpoint, a Core
 test passes 32 synthetic B6 requests through nonce/sequence-bound response
 parsing, two-pass profile assembly and device-bound archive validation. It
 also rejects a stale sequence. Another test checks valid and malformed B7
@@ -24,7 +24,8 @@ secure service or B6. No app or firmware was installed. Live CoreBluetooth
 pairing, transfer duration, export UX and manufacturer coexistence require
 physical validation on a separately authorized firmware candidate. The
 ordinary manufacturer-compatible profile workflow still uses the HHL bearer
-token service; no secure profile restoration is exposed in this view yet.
+token service. A later [debug-only secure restore client](secure-profile-restore-app.md)
+adds a separately confirmed write action.
 
 ## Secure restore transport check
 
@@ -34,4 +35,5 @@ CHUNKs, COMMIT, ACK sequencing, a stale reply rejected before transaction
 advance, and two B6 readbacks of the staged record. All 15 secure-frame tests
 pass. The replies model firmware behavior; this does not establish a live
 Bluetooth restore, flash durability, or the active profile at the time of a
-write. The app still exposes no secure restore action.
+write. The later debug app integration exposes this transaction only after
+fresh identity, backup and active-profile checks; see its separate qualification.
