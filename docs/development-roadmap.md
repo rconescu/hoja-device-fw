@@ -420,7 +420,7 @@ off in the installed controller. See [combined option regression](qualification/
 
 At creation, the new sequential roadmap was **0% completed**. GCU-01 through GCU-04 and GCU-06's offline increments are closed; GCU-05 has a qualified source correction but remains **Blocked** on physical acceptance. The completed planned-effort share is about **34%** (19.25 of 56.75 midpoint engineering days), without assigning invented fractional credit to the blocked chunk. The effort ranges were planning estimates, not measured time spent; substantial functionality predated this roadmap. This percentage is *closed roadmap increment scope*, not physical feature readiness, deployment readiness or actual hours consumed. Update the ledger and percentage after every completed chunk rather than treating ten chunks as ten equal units.
 
-GCU-06 is **Completed as an offline opt-in source increment** under the owner's explicit direction; GCU-05 remains **Blocked**. The controlled GCU-05 A/B physical test reproduced a successful yellow-blink wake followed by a white-only startup with neither wake nor gameplay reconnection on `1798120004`. The exact-installed-source minimal patch is installed as RP2040 `1798360005`; the sealed-case Mac installer verified its application readback, preserved bootloader and settings, and running firmware identity. The owner's subsequent multiple battery-start tests found improved gameplay connection but no Switch 2 wake. See [the sealed-case qualification and failure record](qualification/closed-case-hotfix.md). This does not remove the fallback need for board-button recovery if a structurally valid application hangs before USB starts. GCU-07 remains **Not started**. To resume the outstanding GCU-05 gate, capture the transient wake radio signal, isolate the failed startup stage, correct it and repeat physical Switch 2 and HHL acceptance. Do not mark GCU-05 completed until repeated wake and automatic gameplay reconnection pass on the installed candidate.
+GCU-06 was **Completed as an offline opt-in source increment** under the owner's explicit direction; GCU-05 remains **Blocked**. The controlled GCU-05 A/B physical test reproduced a successful yellow-blink wake followed by a white-only startup with neither wake nor gameplay reconnection on `1798120004`. The exact-installed-source minimal patch was installed as RP2040 `1798360005`; the sealed-case Mac installer verified its application readback, preserved bootloader and settings, and running firmware identity. The owner's subsequent multiple battery-start tests found improved gameplay connection but no Switch 2 wake. See [the sealed-case qualification and failure record](qualification/closed-case-hotfix.md). This does not remove the fallback need for board-button recovery if a structurally valid application hangs before USB starts. At that point GCU-07 had not started; its later source work is recorded in the ledger above. To resume the outstanding GCU-05 gate, capture the transient wake radio signal, isolate the failed startup stage, correct it and repeat physical Switch 2 and HHL acceptance. Do not mark GCU-05 completed until repeated wake and automatic gameplay reconnection pass on the installed candidate.
 
 **GCU-05 focused repair installed, wake acceptance pending:** A 180-second
 passive Mac capture of `1798360005` saw no addressed wake beacon during a
@@ -444,3 +444,22 @@ the Mac confirmed `1798360006 / 0xB005` and all nine private settings blocks
 unchanged. The Switch 2 was away, so display wake and gameplay handoff remain
 untested on `1798360006`. One observed beacon is not repeated wake acceptance;
 GCU-05 remains Blocked.
+
+**Current GCU-07/GCU-08 source continuation:** The opt-in authenticated
+service now admits address-guarded `0xB2` host controls, with refusal of
+unguarded forms before the settings task. Library `1e2ef49`, device `78ebfcf`
+passed the production GATT sanitizer fixture, Swift codec tests and an opt-in
+RP2040 target build; see [transport evidence](qualification/secure-host-control.md).
+Device `7318c27` added a debug-only Mac/iPhone host selector that compares a
+fresh, twice-read host list and firmware pair with the reviewed snapshot,
+sends one guarded selection, and requires acknowledged readbacks. The complete
+Swift suite passed 84 core tests (one owner-local skip) and two Apple tests;
+focused host tests and both app release builds passed after the final UI
+change. See [selector evidence](qualification/secure-host-selection.md).
+Device `cd6e83f` added an interrupted-restore synthetic two-host trial; it
+passed all five focused top-area sequence tests. This is offline evidence only:
+GCU-04's `hosts-v1` install gate and GCU-05 wake acceptance remain closed.
+E14 Change Grip/Order remains default-off pending its actual disconnect event;
+the owner expressly did not authorize installing its candidate. Continue
+other offline work without treating any source increment as a deployment
+request.
