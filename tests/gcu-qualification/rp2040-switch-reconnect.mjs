@@ -61,6 +61,7 @@ for (const scenario of cases) {
   const core = mcu.core[0];
   let config = false, fresh = true, mv = 4050, hidState = 0, nativeAllowed = false;
   let pages = 0, cancellations = 0, haptics = 0;
+  const trace = [];
   const armed = new Map();
   const stubs = new Map();
 
@@ -98,6 +99,12 @@ for (const scenario of cases) {
   stub('floss_timer_start', (timer, delay) => { armed.set(timer, delay); });
   stub('floss_gap_set_scan', () => 0);
   stub('transport_evt_cb', () => 0);
+  // The ring and USB packetization have separate sanitizer tests. Here the
+  // linked target must pass the actual event, reason and handle to that ring.
+  if (symbols.gcu_grip_trace_note !== undefined)
+    stub('gcu_grip_trace_note', (event, detail, aux) => {
+      trace.push([event, detail, aux & 0xffff]);
+    });
   // Native-wake builds make a second standby eligibility check at grace exit.
   // This suite isolates the earlier grace callbacks; standby has its own tests.
   if (symbols.transport_bt_request_native_standby !== undefined)
@@ -138,7 +145,7 @@ for (const scenario of cases) {
       if (core.PC === exitPc) return;
       const mock = stubs.get(core.PC);
       if (mock) {
-        core.registers[0] = mock(core.registers[0], core.registers[1]) ?? 0;
+        core.registers[0] = mock(core.registers[0], core.registers[1], core.registers[2]) ?? 0;
         core.PC = core.LR & ~1;
       } else mcu.step();
     }
@@ -160,6 +167,8 @@ for (const scenario of cases) {
   if (scenario.suspend) {
     const timer = address('_switch_suspend_timer');
     invoke('_bt_hal_on_control', 3);
+    if (symbols.gcu_grip_trace_note !== undefined)
+      assert.ok(trace.some(([event, detail]) => event === 2 && detail === 3), scenario.name);
     assert.equal(flag('_switch_suspend_pending'), true, scenario.name);
     assert.equal(armed.get(timer), 500000, scenario.name);
     if (scenario.suspend === 'cancel') {
@@ -198,6 +207,14 @@ for (const scenario of cases) {
     assert.equal(mcu.readUint16(address('_wii_acl_handle')), 0x40);
     assert.equal(mcu.readUint8(event + 10), 0x13);
     invoke('_bt_hal_gap_event', event);
+  }
+  if (symbols.gcu_grip_trace_note !== undefined) {
+    if (!scenario.gapOnly && !scenario.hidStale)
+      assert.ok(trace.some(([event, detail]) =>
+        event === 3 && detail === (scenario.reason ?? 0x08)), scenario.name);
+    if (scenario.gapLate)
+      assert.ok(trace.some(([event, detail, aux]) =>
+        event === 4 && detail === 0x13 && aux === 0x40), scenario.name);
   }
   assert.equal(flag('_connected'), false, scenario.name);
   if (scenario.noGrace) {

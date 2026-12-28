@@ -141,7 +141,8 @@ events in RP2040 NOLOAD RAM. Each event has one status byte and one 16-bit ACL
 handle or channel status. It records no addresses, pairing keys, settings,
 input reports or flash writes. The option defaults to OFF and requires the
 existing reconnect-grace path while forbidding the experimental grip shutdown
-policy. WebUSB command `B8 <page>` reads three 64-byte pages; the
+policy, plus a Switch wake variant so HID suspend is captured. WebUSB command
+`B8 <page>` reads three 64-byte pages; the
 [`gcu-grip-trace.py`](../../scripts/gcu-grip-trace.py) client retries if their
 sequence counters differ. It is a read-only RAM request, not a firmware
 installation command. `cb_hoja_init` initializes the ring after system setup;
@@ -149,7 +150,11 @@ the Pico SDK maps `.uninitialized_data*` into RAM with `NOLOAD`.
 
 The C ring test passed under ASan/UBSan for wrapping, pages, simulated warm
 reset and invalid RAM. Three client tests cover packet decoding, generation
-retry, malformed replies and read-only command bytes. An integrated opt-in
+retry, malformed replies and read-only command bytes. The linked RP2040
+callback emulator passed 17 opt-in and 17 flag-off cases, checking that HID
+control/disconnect and GAP reason/handle reach the optional trace hook. It
+models timer, power and radio peripherals; it does not execute a complete
+dual-core firmware boot. An integrated opt-in
 RP2040 build with battery power-on wake succeeded twice with matching UF2
 SHA-256 `d906cf7275d38fb29045646be6a1ac2a56d7cc3cae65b1e84eff6ceb29da1fbe`
 at `SOURCE_DATE_EPOCH=1798360007`. This is a build of source code, not an
