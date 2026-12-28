@@ -71,6 +71,12 @@ capacity and scans the private ROM backup for latent ID 9/10 headers before
 either flash prompt. An older target cannot silently reuse those sectors.
 The source-only preflight suite passes 108 tests with one optional package
 skip; the existing firmware and private records were not modified.
+E06 post-transition check now rereads optional RGB/turbo/sequence records
+supported by both source and target after the target boots. A simulated
+postwrite mismatch stops before acceptance. All 109 release-preflight tests
+pass (one owner-local package skip), and the exact 35-file plan-only package
+passes its checksum check. The private host-record restore gate remains
+closed, and no controller firmware changed.
 E14 has a separate default-off visual disconnect diagnostic that uses one
 power LED blink to classify the strongest HID/GAP event observed in 750 ms.
 It requires no trace flash record and never delays battery shutdown. The
