@@ -342,6 +342,29 @@ int main(int argc, char **argv)
                               sizeof(before)) == 0);
                 break;
             }
+            case 'Q':
+            {
+                // A queued manufacturer's block slice must not write after a
+                // same-port USB reconnect. A fresh request must still work.
+                const uint32_t index = 32u;
+                uint8_t *const target = &live_settings.rgb_configuration_block[index];
+                const uint8_t before = *target;
+                uint8_t write[] = {WEBUSB_ID_WRITE_CONFIG_BLOCK, CFG_BLOCK_RGB,
+                                   1u, (uint8_t)(index / 32u),
+                                   (uint8_t)(before ^ 0xa5u)};
+                const webusb_session_s old = webusb_session_capture();
+                webusb_set_sink(NULL);
+                settings_write_config_block_session(CFG_BLOCK_RGB, write,
+                                                    sizeof(write), old);
+                printf("stale-block-unchanged %u\n", *target == before);
+                printf("stale-dispatch-rejected %u\n",
+                       !webusb_command_handler_session(old, write,
+                                                       sizeof(write)) &&
+                       *target == before);
+                webusb_command_handler(write, sizeof(write));
+                printf("fresh-block-written %u\n", *target == write[4]);
+                break;
+            }
             case 'F': write_limit = atoi(line + 2); break;
             case 'P':
             {

@@ -1,5 +1,13 @@
 # Persistent enhancement backlog and blocker ledger
 
+E13 manufacturer block-write admission: queued HHL settings slices now carry
+the original WebUSB session through the production block writer. A simulated
+same-port reconnect rejects stale slices and accepts a fresh one. Sanitized
+virtual production code, 21 actual HHL app operations, WebUSB regression and
+ordinary/optional target builds pass. Live handoff and other manufacturer
+command callbacks remain open; see [qualification](../qualification/webusb-block-write-admission.md).
+No controller update ran. E14 Change Grip/Order stays default-off.
+
 E13 calibration command admission: the HHL IMU calibration and haptic test
 handlers now receive the original WebUSB session. Stale admission cannot
 start either operation, and delayed confirmations retain their original

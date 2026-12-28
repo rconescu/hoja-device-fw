@@ -908,3 +908,12 @@ target builds pass; [evidence and limits](qualification/webusb-calibration-admis
 Other manufacturer command callbacks and block writes remain open. E14
 Change Grip/Order remains an uninstalled, default-off backlog item. The
 installed controller and its settings were not changed.
+
+**GCU-07 manufacturer block-write admission:** HHL settings slices now retain
+their dispatcher's WebUSB session through the production block writer. A
+stale queued slice cannot write after a same-port reconnect; a fresh slice
+still writes. Sanitized production virtual tests, compiled WebUSB regression,
+21 actual HHL virtual operations and ordinary/optional target builds pass;
+[evidence and limits](qualification/webusb-block-write-admission.md). The
+installed controller remains unchanged. Other manufacturer command callbacks
+and live handoff timing remain open.
