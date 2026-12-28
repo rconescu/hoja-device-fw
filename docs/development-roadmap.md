@@ -1,5 +1,12 @@
 # GC Ultimate V1 sequential development roadmap
 
+**GCU-07 final input send:** BLE and dongle live-input callbacks now check
+their captured session before queueing, and BLE uses a captured link handle.
+Compiled production fault fixtures, 21 official HHL virtual operations and
+protected/secure target builds pass. Already-queued radio packets and live
+transport coexistence remain outside offline proof. No image was installed;
+see [source ownership](qualification/webusb-source-ownership.md).
+
 **GCU-07 cached input readiness:** A transport or same-link stream restart
 can no longer reuse readiness cached before the eight-millisecond input slot.
 Two pre-fix fault cases, ASan/UBSan, ThreadSanitizer, 21 official HHL virtual

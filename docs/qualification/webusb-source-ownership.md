@@ -2,6 +2,24 @@
 
 ## Live input sink handoff
 
+The follow-up now gives the BLE configuration and dongle input sinks an
+optional session-aware final callback. The WebUSB stream prefers that callback
+while retaining the original USB callback. BLE captures its connection handle,
+rechecks the session after the queue-capacity decision and passes the captured
+handle to the notification call. Dongle rechecks the session and link before
+bulk send. Production BLE, dongle and generic WebUSB fixtures reject same-sink
+reclaims; the BLE fixture also forces a reclaim during its capacity check.
+WebUSB passes ASan/UBSan and ThreadSanitizer; BLE and dongle production
+fixtures pass ASan/UBSan. The pinned official HHL app passes 21
+browser-to-virtual-controller operations. Protected and optional secure
+RP2040 target builds at source epoch `1798412810` pass with UF2 SHA-256
+`6a1d26f077d2bc4c20d2583f2592f3dc2f3a5332804adb4753108a729232bba5`
+and `c48c44dee24519b0ad59a50d3f32e9441eeb9bb8fb3adcc95590171d4eddd503`.
+The latter uses 449,404 application flash and 133,400 RAM bytes. This closes
+the tested stale-generation send path; it cannot retract a packet already
+accepted by the radio queue. Live radio and Apple/HHL coexistence still need
+physical qualification. No firmware was installed.
+
 Follow-up fault injection found that input readiness could remain cached
 across a transport reclaim while the eight-millisecond report interval had
 not elapsed. It could also survive `webusb_stream_stop()` followed by a new

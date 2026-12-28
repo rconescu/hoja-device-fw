@@ -16,6 +16,10 @@ static unsigned advertisements;
 static unsigned advertising_stops;
 static unsigned disconnections;
 static unsigned passkey_replies;
+static unsigned input_notifies;
+static uint16_t last_input_conn;
+static bool input_can_send;
+static bool input_handoff_during_fresh;
 static uint16_t last_disconnected;
 static floss_err_t disconnect_result = FLOSS_OK;
 static uint16_t tracked_extra = 0xFFFFu;
@@ -73,7 +77,12 @@ floss_err_t floss_hci_cmd(uint16_t opcode, const void *params, uint8_t len,
 floss_err_t floss_gatt_notify(uint16_t conn, uint16_t handle,
                               const uint8_t *data, uint16_t len)
 {
-    (void)conn; (void)handle; (void)data; (void)len;
+    (void)handle;
+    if (len && data[0] == BLE_CFG_TO_APP_INPUT)
+    {
+        ++input_notifies;
+        last_input_conn = conn;
+    }
     return FLOSS_OK;
 }
 int floss_hal_store_read(uint16_t key, void *buf, uint16_t len)
@@ -84,7 +93,13 @@ int floss_hal_store_read(uint16_t key, void *buf, uint16_t len)
 bool floss_hci_acl_can_send_fresh(uint16_t handle, uint8_t max_inflight)
 {
     (void)handle; (void)max_inflight;
-    return false;
+    if (input_handoff_during_fresh)
+    {
+        input_handoff_during_fresh = false;
+        _ble_cfg_conn = 2u;
+        webusb_set_sink(&_ble_cfg_sink);
+    }
+    return input_can_send;
 }
 const floss_le_link_t *floss_le_link(uint16_t handle)
 {
@@ -1099,6 +1114,27 @@ int main(void)
     _secure_conn = 1;
     _secure_exit(false);
     assert(test_sink == NULL && stream_stops == before_stream_stop + 1u);
+    webusb_set_sink(NULL);
+    // A static BLE sink is reused after reconnect. Input admitted for its
+    // previous generation must not notify the new central.
+    _ble_cfg_conn = 1u;
+    _ble_cfg_out_head = _ble_cfg_out_tail = 0u;
+    _ble_cfg_update_receiving = false;
+    _ble_cfg_allow(true);
+    input_can_send = true;
+    const uint8_t input_packet[64] = {WEBUSB_INPUT_RAW};
+    webusb_session_s input_ticket = webusb_session_capture();
+    assert(_ble_cfg_sink_send_input_session(input_ticket, input_packet, sizeof input_packet));
+    assert(input_notifies == 1u && last_input_conn == 1u);
+    webusb_set_sink(&_ble_cfg_sink);
+    assert(!_ble_cfg_sink_send_input_session(input_ticket, input_packet, sizeof input_packet));
+    assert(input_notifies == 1u);
+    input_ticket = webusb_session_capture();
+    input_handoff_during_fresh = true;
+    (void)_ble_cfg_sink_send_input_session(input_ticket, input_packet, sizeof input_packet);
+    assert(input_notifies == 1u && _ble_cfg_conn == 2u);
+    input_can_send = false;
+    _ble_cfg_allow(false);
     webusb_set_sink(NULL);
     return 0;
 }

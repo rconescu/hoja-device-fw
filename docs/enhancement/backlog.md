@@ -1,5 +1,12 @@
 # Persistent enhancement backlog and blocker ledger
 
+E13 final input send: reconnecting BLE and dongle sinks now check the
+captured session at their live-input send boundary; BLE also uses a captured
+connection handle. Sanitizer-backed production fixtures, 21 official HHL
+virtual operations and protected/secure target builds pass. A packet already
+in the radio queue and physical coexistence remain unverified; see
+[source ownership](../qualification/webusb-source-ownership.md).
+
 E13 readiness continuation: the live WebUSB stream now invalidates cached
 transport readiness on a new sink session or a stream stop/restart. The prior
 source failed both fault controls; sanitizer-backed production tests, HHL

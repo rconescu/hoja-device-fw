@@ -62,6 +62,8 @@ required = {
     "_bt_hal_dongle_task": ("webusb_command_handler_session(", "webusb_session_current("),
     "_bt_hal_dongle_sink_send_session": ("webusb_session_current(session)",
                                          "dongle_api_gamepad_config_send(data, size)"),
+    "_bt_hal_dongle_sink_send_input_session": ("webusb_session_current(session)",
+                                               "dongle_api_gamepad_bulk_send(data, size)"),
 }
 functions = sys.argv[2:] or ("_bt_hal_on_connected", "_bt_hal_gap_event")
 for function in functions:

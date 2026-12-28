@@ -31,6 +31,9 @@ static atomic_bool queue_producer_done;
 static webusb_session_s queue_session;
 static const webusb_sink_s foreign_sink;
 static const webusb_sink_s newer_sink;
+static const webusb_sink_s session_input_sink;
+static unsigned session_input_calls, legacy_input_calls;
+static bool session_input_handoff;
 
 typedef struct {
     atomic_bool *go;
@@ -136,6 +139,26 @@ static bool newer_ready_check(int timeout_ms)
     return newer_ready;
 }
 
+static bool legacy_input_send(const uint8_t *data, uint16_t size)
+{
+    ++legacy_input_calls;
+    return hhl_tusb_webusb_report_send(data, size);
+}
+
+static bool session_input_send(webusb_session_s session,
+                               const uint8_t *data, uint16_t size)
+{
+    ++session_input_calls;
+    assert(session.sink == &session_input_sink);
+    if (session_input_handoff)
+    {
+        session_input_handoff = false;
+        webusb_set_sink(&newer_sink);
+    }
+    return webusb_session_current(session) &&
+           hhl_tusb_webusb_report_send(data, size);
+}
+
 void webusb_test_before_direct_send(void)
 {
     if (!handoff_target) return;
@@ -167,6 +190,13 @@ static const webusb_sink_s newer_sink = {
     .send = newer_send,
     .send_input = hhl_tusb_webusb_report_send,
     .ready = newer_ready_check,
+};
+
+static const webusb_sink_s session_input_sink = {
+    .send = hhl_tusb_webusb_report_send,
+    .send_input = legacy_input_send,
+    .send_input_session = session_input_send,
+    .ready = hhl_tusb_webusb_report_ready_blocking,
 };
 
 static bool settings_send_session(webusb_session_s session,
@@ -417,6 +447,21 @@ int main(void)
     input_handoff_target = &newer_sink;
     webusb_send_rawinput(208000u);
     assert(!input_handoff_target && webusb_get_sink() == &newer_sink);
+    assert(sends == previous_sends);
+    webusb_set_sink(NULL);
+    // Reconnecting transports use their session-aware input callback at the
+    // final send boundary, even if a legacy input callback also exists.
+    webusb_set_sink(&session_input_sink);
+    assert(webusb_command_handler_owned(&session_input_sink, focus, sizeof focus));
+    previous_sends = sends;
+    webusb_send_rawinput(256000u);
+    assert(session_input_calls == 1u && legacy_input_calls == 0u);
+    assert(sends == previous_sends + 1u);
+    session_input_handoff = true;
+    previous_sends = sends;
+    webusb_send_rawinput(264000u);
+    assert(session_input_calls == 2u && legacy_input_calls == 0u);
+    assert(!session_input_handoff && webusb_get_sink() == &newer_sink);
     assert(sends == previous_sends);
     webusb_set_sink(NULL);
     // Readiness can be cached while the 8 ms input interval has not elapsed.

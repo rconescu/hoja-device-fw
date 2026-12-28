@@ -25,6 +25,7 @@ static bool pending;
 static bool _dongle_running;
 static bool can_send, switch_during_poll;
 static unsigned sent, polls;
+static unsigned bulk_sends;
 static uint64_t fake_time;
 #define BT_HAL_DONGLE_CONFIG_SEND_WAIT_US 200000u
 
@@ -69,6 +70,11 @@ void floss_poll(void)
     }
 }
 bool dongle_api_gamepad_config_pending(void) { return pending; }
+void dongle_api_gamepad_bulk_send(const uint8_t *data, uint16_t size)
+{
+    assert(data && size == 2u);
+    ++bulk_sends;
+}
 void webusb_stream_stop(void) { ++stopped; }
 void webusb_send_rawinput(uint64_t timestamp)
 {
@@ -132,5 +138,16 @@ int main(void)
     assert(polls == 1u && sent == 1u);
     claim(&foreign_sink);
     assert(!_bt_hal_dongle_sink_send_session(webusb_session_capture(), packet, 2u));
+    claim(&_bt_hal_dongle_webusb_sink);
+    _dongle_running = true;
+    ticket = webusb_session_capture();
+    assert(_bt_hal_dongle_sink_send_input_session(ticket, packet, 2u));
+    assert(bulk_sends == 1u);
+    claim(&_bt_hal_dongle_webusb_sink);
+    assert(!_bt_hal_dongle_sink_send_input_session(ticket, packet, 2u));
+    assert(bulk_sends == 1u);
+    _dongle_running = false;
+    assert(!_bt_hal_dongle_sink_send_input_session(webusb_session_capture(), packet, 2u));
+    assert(bulk_sends == 1u);
     puts("PASS production dongle queue and reply sink reject obsolete sessions");
 }
