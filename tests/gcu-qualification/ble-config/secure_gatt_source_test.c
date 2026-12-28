@@ -285,6 +285,8 @@ int main(void)
     webusb_session_s stale_ble = _ble_cfg_session;
     webusb_set_sink(&_ble_cfg_sink); // Same pointer, but a new transport claim.
     assert(!webusb_session_current(stale_ble));
+    const uint8_t stale_reply[] = {1u, 2u};
+    assert(!_ble_cfg_sink_send_session(stale_ble, stale_reply, sizeof stale_reply));
     _ble_cfg_allow(false);
     assert(test_sink == &_ble_cfg_sink); // The stale close cannot release it.
     webusb_set_sink(NULL);

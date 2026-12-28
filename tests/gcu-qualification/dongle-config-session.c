@@ -1,5 +1,5 @@
 // Host execution of the production dongle receive and dispatch functions.
-// The three function bodies are extracted from bluetooth_hal_floss.c at build time.
+// The four function bodies are extracted from bluetooth_hal_floss.c at build time.
 #include <assert.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -22,6 +22,11 @@ static const webusb_sink_s *current_sink;
 static uint32_t generation = 2u;
 static unsigned commands, stopped, raw_reports;
 static bool pending;
+static bool _dongle_running;
+static bool can_send, switch_during_poll;
+static unsigned sent, polls;
+static uint64_t fake_time;
+#define BT_HAL_DONGLE_CONFIG_SEND_WAIT_US 200000u
 
 webusb_session_s webusb_session_capture(void)
 {
@@ -43,6 +48,25 @@ static void claim(const webusb_sink_s *sink)
 {
     current_sink = sink;
     generation += 2u;
+}
+uint64_t time_us_64(void) { return fake_time; }
+bool _bt_hal_dongle_link_up(void) { return _dongle_running; }
+bool dongle_api_gamepad_config_send(const uint8_t *data, uint16_t size)
+{
+    assert(data && size == 2u);
+    if (!can_send) return false;
+    ++sent;
+    return true;
+}
+void floss_poll(void)
+{
+    ++polls;
+    fake_time += 1000u;
+    if (switch_during_poll)
+    {
+        switch_during_poll = false;
+        claim(&_bt_hal_dongle_webusb_sink);
+    }
 }
 bool dongle_api_gamepad_config_pending(void) { return pending; }
 void webusb_stream_stop(void) { ++stopped; }
@@ -90,5 +114,23 @@ int main(void)
     assert(_dongle_config_rx_head == _dongle_config_rx_tail);
     _bt_hal_dongle_task(42u);
     assert(commands == 1u && stopped == 1u && raw_reports == 7u);
-    puts("PASS production dongle queue rejects obsolete sessions");
+    // A reply accepted for an old dongle session cannot enter a new link
+    // that reuses the same static sink, even if the handoff happens in poll.
+    _dongle_running = true;
+    claim(&_bt_hal_dongle_webusb_sink);
+    webusb_session_s ticket = webusb_session_capture();
+    can_send = true;
+    assert(_bt_hal_dongle_sink_send_session(ticket, packet, 2u));
+    assert(sent == 1u);
+    claim(&_bt_hal_dongle_webusb_sink);
+    assert(!_bt_hal_dongle_sink_send_session(ticket, packet, 2u));
+    assert(sent == 1u);
+    ticket = webusb_session_capture();
+    can_send = false;
+    switch_during_poll = true;
+    assert(!_bt_hal_dongle_sink_send_session(ticket, packet, 2u));
+    assert(polls == 1u && sent == 1u);
+    claim(&foreign_sink);
+    assert(!_bt_hal_dongle_sink_send_session(webusb_session_capture(), packet, 2u));
+    puts("PASS production dongle queue and reply sink reject obsolete sessions");
 }

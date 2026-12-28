@@ -18,3 +18,16 @@ The official HHL virtual app was already checked against the unchanged
 manufacturer packet handlers, so it was not repeated for this close-only
 change. A send that began before handoff may still need transport-specific
 session validation, particularly when the BLE or dongle sink pointer is reused.
+
+The following source-only change adds final-send session checks to ordinary
+BLE configuration and the dongle. An extracted production dongle callback
+test now rejects an old session after same-pointer reclaim and after a forced
+handoff inside its bounded poll wait. The production BLE GATT fixture rejects
+a stale reply after same-pointer reclaim; both passed under ASan/UBSan. The
+compiled WebUSB fixture also passed. Protected and combined target UF2
+SHA-256 values are
+`7b8de72928c4350e3ab89620d17109bbadb558ffee7734ba0831bb540309fb67`
+and `98eac7de6d3e08121d1733264bb9be45dd12e8012529dd27cda441a26e3f814c`.
+This narrows the handoff window but cannot revoke a packet after it has been
+accepted into a radio queue. A claim racing inside one transport send call
+and real BLE/dongle links still require physical evidence.

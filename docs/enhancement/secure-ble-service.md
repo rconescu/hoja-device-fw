@@ -272,3 +272,12 @@ and `aeea85e04f4d9103aa0486b70ccbf61a2932d0d49d280135b4f8c4c7a625a85e`.
 No image was installed. In-flight transport sends, live Apple pairing and
 authenticated optional write UX remain open. See
 [atomic claim qualification](../qualification/webusb-atomic-claim.md).
+
+Ordinary BLE and dongle reply sinks now reject old session generations at
+their final send callback as well as their close. An extracted dongle callback
+test forces a handoff inside its bounded send wait; stale delivery is rejected.
+The current uninstalled protected and combined UF2 SHA-256 values are
+`7b8de72928c4350e3ab89620d17109bbadb558ffee7734ba0831bb540309fb67`
+and `98eac7de6d3e08121d1733264bb9be45dd12e8012529dd27cda441a26e3f814c`.
+Live radio delivery and a packet already admitted to the controller queue
+remain physical qualification boundaries.
