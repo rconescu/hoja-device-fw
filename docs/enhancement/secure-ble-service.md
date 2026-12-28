@@ -72,9 +72,11 @@ length; the response repeats the authenticated 14-byte header, then carries
 `[block][part][status][total length u16 LE][CRC32 u32 LE][count][up to 32 data bytes]`.
 Status 0 means a valid chunk, 1 an unknown block and 2 an invalid index. The
 index equal to the number of chunks is a zero-byte end marker. Each bounded
-slice requires a sequenced ACK. The debug Apple probe reads the complete
-gamepad block, checks order, size and CRC, reports only its length and clears
-its in-memory copy when done. It does not save or change settings. A concurrent
+slice requires a sequenced ACK. By default the debug Apple probe reads the
+complete gamepad block, checks order, size and CRC, reports only its length
+and clears its in-memory copy when done. An explicit option reads all nine
+manufacturer blocks twice and offers a private bound archive. It does not
+change settings. A concurrent
 USB or firmware task could change a live block between chunks; the client
 detects a changed CRC or final mismatch and refuses the transfer. This is not
 an atomic snapshot. Live CoreBluetooth long reads and manufacturer coexistence
@@ -96,6 +98,8 @@ An isolated CoreBluetooth probe in the shared Apple app library scans only the
 new service, reads its nonce (allowing the OS to request pairing), sends one
 sequenced PING with a response, reads and acknowledges its result, then reads
 and acknowledges the cached STATUS and gamepad-block chunks before disconnecting.
+The optional full-settings path reads the identity first and then every block
+twice before disconnecting.
 An explicit debug-only option additionally reads the RGB header, ordered
 rules and low-battery threshold twice through the
 restricted WebUSB route, retrying only ATT "insufficient resources" responses
@@ -108,9 +112,11 @@ The same debug probe can optionally read the turbo settings twice and offer
 a checked local `.gctb` backup; see [the turbo receipt](../qualification/secure-turbo-read.md).
 An Apple-specific unit test now confirms that the diagnostic retries only
 ATT `insufficient resources`, stops after 30 attempts, and fails promptly on
-permission or unrelated errors. The full Swift suite passed 63 core tests
-(one owner-local package test skipped) plus this Apple test. Both release app
-bundles rebuilt. This tests the retry decision, not CoreBluetooth scheduling
+permission or unrelated errors. At that checkpoint, the full Swift suite
+passed 63 core tests (one owner-local package test skipped) plus this Apple
+test. Both release app bundles rebuilt. Later full-settings tests and builds
+are recorded in [their receipt](../qualification/secure-settings-read.md).
+This tests the retry decision, not CoreBluetooth scheduling
 against an actual peripheral.
 It is deliberately not wired
 into the normal HHL configuration view while the secure service is absent from
@@ -135,7 +141,7 @@ rejection, explicit-mode callback admission, and Read Blob behavior for 44-byte,
 56-byte and exact-22-byte results at the default MTU. The production GATT
 source test exercises a 56-byte maximum configuration chunk; the pinned FLOSS
 dispatcher separately simulates its ATT fragmentation. An opt-in RP2040
-target build with patches 1–3 passes. Seven focused Swift codec tests and
+target build with patches 1–3 passes. The initial seven focused Swift codec tests and
 debug/release Mac and iPhone builds pass. These tests do not emulate actual Apple pairing, radio concurrency,
 LED feedback or the ESP32's live HCI random result.
 The callback test now also runs 50,000 deterministic mutated frames under
