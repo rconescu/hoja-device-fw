@@ -1,5 +1,13 @@
 # GC Ultimate V1 sequential development roadmap
 
+**GCU-04/E06 closed-case radio maintenance:** The packaged ESP32 helper now
+recognizes the protected RP2040 `1798360006` and uses the verified private
+snapshot from immediately before its installation for any consented radio
+restore. Five focused tests and the exact package's plan-only launcher pass;
+the nine-block owner snapshot passes integrity verification. A live `0006`
+CH340/ROM probe and restoration remain physical gates. No controller write ran.
+See [backlog](enhancement/backlog.md) and [owner procedure](qualification/closed-case-owner.md).
+
 **GCU-09/E10 repeated Switch 1 wake policy:** The isolated controller-only
 session can rearm after a clean bridge handoff only when gameplay has released
 the radio. Two modeled cycles pass ASan/UBSan; a failed handoff cannot rearm.
