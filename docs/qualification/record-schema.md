@@ -27,8 +27,9 @@ feature-enabled build would, then boots a feature-disabled build, performs
 repeated settings writes, reboots and checks both records. It also fills all
 11 IDs and verifies a settings update and reboot retain every other ID.
 Before the fix, the test failed after the first settings save; after the
-fix, it passes. The stateful production-handler virtual build also passes a
-settings-startup smoke check. Default and turbo-plus-face RP2040 target builds
+fix, it passes. The stateful production-handler virtual builds with both
+features off and both features on pass a settings-startup smoke check.
+Default and turbo-plus-face RP2040 target builds
 pass with the same fixed layout. All tests use synthetic flash, not the
 owner's controller.
 
