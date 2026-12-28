@@ -58,6 +58,15 @@ blocks unsafe downgrades; it does not erase, migrate or restore optional data.
 `record_id_count` is release metadata asserted by the packager, not a value
 the verifier can derive from a UF2, so new image manifests require source
 review. The host-record restore gate remains separate and closed.
+The 108-test release-preflight suite passes with one optional package skip.
+An ignored 35-file qualification package at
+`GCU-R4K-Local/GCU-R4K-Enhancement-Rollback-Guard-57b2513` passes its exact
+checksum and plan-only launcher; `SHA256SUMS` SHA-256 is
+`6d214a2fdedb29b0b2d9e67f87ec2fa59ca041fc28b4bba8e1d6bbdeca6987c5`.
+Its current-pair-to-original plan reports target ID count 9 and requests no
+controller operation. The packaged scanner rejects a synthetic latent ID 10
+record for that target. This package is qualification evidence, not an
+installation of a new firmware image.
 Source commit `75977c0` produced the separate ignored owner-local
 `GCU-R4K-Enhancement-Guard-75977c0` qualification package. Its 35 files
 passed the exact `Installer.command` checksum check; `SHA256SUMS` hashes to
