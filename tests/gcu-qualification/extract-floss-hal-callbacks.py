@@ -11,7 +11,7 @@ import sys
 
 
 def extract(source: str, name: str) -> str:
-    pattern = rf"(?m)^static (?:void|bool) {re.escape(name)}\([^;]*?\)\n\{{"
+    pattern = rf"(?m)^(?:static )?(?:void|bool) {re.escape(name)}\([^;]*?\)\n\{{"
     matches = list(re.finditer(pattern, source, re.S))
     if len(matches) != 1:
         raise SystemExit(f"expected one definition of {name}, found {len(matches)}")
@@ -43,6 +43,9 @@ required = {
     "_bt_hal_reconnect_saved_host": ("console_hosts_plan_attempts(", "floss_hid_connect(",
                                      "floss_gap_bond_find("),
     "_bt_hal_is_stored_identity_valid": ("bytes[0]", "bytes[1]"),
+    "dongle_api_gamepad_hook_config_rx": ("webusb_session_capture()", "_bt_hal_dongle_webusb_sink"),
+    "dongle_api_gamepad_hook_app_unread": ("webusb_session_capture()", "_bt_hal_dongle_webusb_sink"),
+    "_bt_hal_dongle_task": ("webusb_command_handler_session(", "webusb_session_current("),
 }
 functions = sys.argv[2:] or ("_bt_hal_on_connected", "_bt_hal_gap_event")
 for function in functions:

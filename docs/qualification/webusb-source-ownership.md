@@ -3,8 +3,9 @@
 This source change does not alter the installed GCU firmware. It binds queued
 configuration commands to the transport that owns the global WebUSB reply
 sink. USB calls the existing `webusb_command_handler` entry point, which now
-dispatches only while the USB sink is active. The legacy BLE and dongle task
-queues call `webusb_command_handler_owned` with their own static sink pointer.
+dispatches only while the USB sink is active. Legacy BLE and dongle task
+queues capture a sink session when receiving a command and present it at
+dispatch; a reconnect through the same sink invalidates the old command.
 When another sink is current at dispatch, an out-of-date queue item or USB
 packet is refused before it can change settings, update the live input view or
 send a reply through that sink. The manufacturer wire format and command
@@ -197,3 +198,32 @@ This fixes the known stopped-dongle predecessor. It does not serialize a
 transport send with a concurrent ownership change, nor establish an
 encrypted, authenticated settings-write channel. The official HHL app's BLE
 workflow and the physical dongle/BLE overlap remain to be tested on hardware.
+
+## Queued command session admission
+
+The legacy BLE and dongle receive queues now retain the WebUSB generation
+captured at packet arrival. Production dispatch refuses a queued packet when
+its link has ended, even if the same sink pointer belongs to a new link.
+The dongle's queued app-unread marker follows the same rule; an old marker
+cannot stop the new session's input stream. Receive callbacks also refuse
+packets when a competing transport owns replies. The immediate USB handler
+retains its original entry point and wire format.
+
+The compiled production WebUSB handler passed ASan/UBSan and ThreadSanitizer,
+including a same-sink stale command refused before a configuration write.
+The compiled production BLE callback fixture passed ASan/UBSan for old and
+current queued packets. A separate ASan/UBSan host fixture extracts the
+production dongle receive, unread and task-dispatch functions and passed
+same-sink reconnect, pending-reply delay, valid command, stale unread and
+competing-sink cases. Default-off and combined opt-in RP2040 target builds
+passed at `SOURCE_DATE_EPOCH=1798412810`; their UF2 SHA-256 values are
+`a49d28749b39dbef08e86a7e5e9218180be370350ca66afaff4af840bf42ce5d`
+and `701be50225e571031bdf98eb021511f020b9fb4df45e17c04377186a93864bd1`.
+The official HHL app at pinned source `811c6e0` passed 21 operations against
+the rebuilt production-handler virtual controller. The target images are
+ignored qualification artifacts and were not installed.
+
+This covers admission and queue invalidation, not atomic reply ownership
+through a complete manufacturer command, encrypted authorization of the
+legacy BLE token, live dongle/RF interoperability, or physical HHL behavior.
+Sensitive wireless settings writes remain disabled.

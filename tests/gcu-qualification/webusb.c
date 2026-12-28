@@ -226,6 +226,18 @@ int main(void)
     }
     assert(pthread_join(producer, NULL) == 0);
     assert(sends == previous_sends + 2000u);
+    webusb_session_s queued_command = webusb_session_capture();
+    webusb_set_sink(NULL);
+    webusb_set_sink(&foreign_sink);
+    uint8_t current_byte = bytes[992];
+    sample[4] = (uint8_t)(current_byte ^ 0x5au);
+    assert(!webusb_command_handler_session(queued_command, sample, sizeof sample));
+    assert(bytes[992] == current_byte);
+    webusb_session_s current_command = webusb_session_capture();
+    assert(webusb_command_handler_session(current_command, sample, sizeof sample));
+    assert(bytes[992] == sample[4]);
+    sample[4] = current_byte;
+    assert(webusb_command_handler_session(current_command, sample, sizeof sample));
     webusb_set_sink(NULL);
     puts("PASS compiled WebUSB dispatch, session replies and cross-core deferred queue");
 }

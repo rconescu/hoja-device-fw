@@ -123,6 +123,16 @@ ASan/UBSan; default and combined RP2040 target builds pass. The installed
 pair is unchanged. Concurrent send/handoff and authenticated wireless
 writes remain open. See [source ownership qualification](qualification/webusb-source-ownership.md).
 
+**GCU-07 queued-command continuation (library `0837262`):** Legacy BLE and dongle
+receive queues now retain the WebUSB session generation at arrival, rejecting
+commands and unread markers from an older link after a same-sink reconnect.
+Production WebUSB, BLE callback and source-extracted dongle callback tests pass
+under ASan/UBSan; WebUSB also passes ThreadSanitizer. Default and combined
+opt-in RP2040 builds and the pinned official HHL virtual app's 21 operations
+pass. These are source-only checks. Exclusive reply ownership and live radio
+behavior remain open; secure wireless writes stay disabled. See [source
+ownership qualification](qualification/webusb-source-ownership.md).
+
 **GCU-05 offline continuation (candidate prepared; status remains Blocked):**
 An ignored owner-local, single-host powered-standby RP2040 candidate and a
 33-file guided installer package are pinned to device source `b36d7fd` and

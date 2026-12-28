@@ -88,14 +88,37 @@ const floss_le_link_t *floss_le_link(uint16_t handle)
 int floss_le_link_index(uint16_t handle) { return handle == tracked_extra ? 1 : -1; }
 void mapper_app_heard(void) {}
 static const webusb_sink_s *test_sink;
+static uint32_t test_sink_generation = 2u;
+static unsigned dispatched_config_packets;
 const webusb_sink_s *webusb_get_sink(void) { return test_sink; }
-void webusb_set_sink(const webusb_sink_s *sink) { test_sink = sink; }
+void webusb_set_sink(const webusb_sink_s *sink)
+{
+    test_sink = sink;
+    test_sink_generation += 2u;
+}
+webusb_session_s webusb_session_capture(void)
+{
+    return (webusb_session_s){test_sink, test_sink_generation};
+}
+bool webusb_session_current(webusb_session_s session)
+{
+    return session.sink == test_sink && session.generation == test_sink_generation;
+}
+bool webusb_command_handler_session(webusb_session_s session,
+                                    uint8_t *data, uint32_t size)
+{
+    if (!webusb_session_current(session))
+        return false;
+    assert(size == 2u && data[0] == 1u && data[1] == 2u);
+    ++dispatched_config_packets;
+    return true;
+}
 bool webusb_set_sink_if_current(const webusb_sink_s *expected,
                                 const webusb_sink_s *replacement)
 {
     if (test_sink != expected)
         return false;
-    test_sink = replacement;
+    webusb_set_sink(replacement);
     return true;
 }
 void floss_le_adv_params_defaults(floss_le_adv_params_t *p) { memset(p, 0, sizeof *p); }
@@ -227,6 +250,21 @@ int main(void)
     _ble_cfg_allow(false);
     assert(test_sink == &replacement_sink); // A newer owner keeps its sink.
     test_sink = NULL;
+    _ble_cfg_conn = 1u;
+    _ble_cfg_allow(true);
+    const uint8_t legacy_packet[] = {BLE_CFG_TO_PAD_DATA, 1u, 2u};
+    assert(_ble_cfg_rx_write(1u, 0, NULL, 0, legacy_packet,
+                             sizeof legacy_packet, 0) == 0);
+    _ble_cfg_allow(false);
+    _ble_cfg_allow(true); // Same sink pointer, different BLE link.
+    _ble_cfg_dispatch_queued();
+    assert(dispatched_config_packets == 0u);
+    assert(_ble_cfg_rx_write(1u, 0, NULL, 0, legacy_packet,
+                             sizeof legacy_packet, 0) == 0);
+    _ble_cfg_dispatch_queued();
+    assert(dispatched_config_packets == 1u);
+    _ble_cfg_allow(false);
+    _ble_cfg_conn = 0xFFFFu;
     assert(_secure_service[2].perms == FLOSS_GATT_P_READ);
     assert(_secure_service[4].perms == FLOSS_GATT_P_WRITE);
     assert(_secure_service[6].perms == FLOSS_GATT_P_READ);
@@ -402,7 +440,7 @@ int main(void)
     _ble_cfg_le_event(&hhl_link, NULL);
     assert(_ble_cfg_rx_write(2, 0, NULL, 0, legacy_pair, sizeof legacy_pair, 0) == 0);
     assert(_ble_cfg_code_wanted);
-    _ble_cfg_allowed = true;
+    _ble_cfg_allow(true);
     uint8_t vendor_extension[] = {BLE_CFG_TO_PAD_DATA, 0xB2u, 1u, 0u};
     for (uint8_t id = 0xB2u; id <= 0xB7u; ++id)
     {
@@ -447,7 +485,7 @@ int main(void)
     _secure_smp_saved = true;
     _secure_bond_confirmed = true;
     _secure_link_epoch = 11;
-    _ble_cfg_allowed = false;
+    _ble_cfg_allow(false);
     _ble_cfg_game = false;
     security_level = 4;
     _ble_cfg_rx_head = _ble_cfg_rx_tail = 0;
