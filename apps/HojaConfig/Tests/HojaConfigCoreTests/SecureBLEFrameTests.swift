@@ -263,4 +263,66 @@ final class SecureBLEFrameTests: XCTestCase {
         }
         XCTAssertNil(reader.nextChunkIndex)
     }
+
+    func testAuthenticatedSavedProfileSnapshotKeepsTwoPassDeviceBinding() throws {
+        let pair = HojaFirmwarePair(rp2040: 1798360006, esp32: 0xB005)
+        var blocks = Dictionary(uniqueKeysWithValues: HojaConfigBlock.allCases.map {
+            ($0, Data(repeating: $0.rawValue, count: $0.byteCount))
+        })
+        blocks[.gamepad]!.replaceSubrange(2..<8, with: Data([2, 3, 4, 5, 6, 7]))
+        let bound = try HojaBoundConfigurationBackup(firmware: pair, blocks: blocks)
+        let records = (0..<4).map { index in Data(repeating: UInt8(index + 1), count: 65) }
+        var transaction = try HojaProfileSnapshotTransaction(boundSettings: bound)
+        var codec = try HojaSecureBLEFrame(authenticatedNonce: Data([1, 2, 3, 4, 5, 6, 7, 8]))
+        var archive: Data?
+        var requests = 0
+        while let packet = transaction.request {
+            let request = try codec.encode(.webPacket(packet))
+            let record = records[Int(packet[2])]
+            let crc = HojaProfileSnapshotReader.crc32(record)
+            let crcBytes = Data((0..<4).map { UInt8(truncatingIfNeeded: crc >> ($0 * 8)) })
+            let response: Data
+            if packet[3] == 0xFF {
+                response = Data([0xB6, 1, packet[2], 0xFF, 0, 65, 0]) + crcBytes
+            } else {
+                let part = Int(packet[3])
+                let bytes = Data(record.dropFirst(part * 32).prefix(32))
+                response = Data([0xB6, 1, packet[2], packet[3], 0, UInt8(bytes.count)]) +
+                           crcBytes + bytes
+            }
+            let wrapped = Data(request.prefix(14)) + Data([0, UInt8(response.count)]) + response
+            let decoded = try HojaSecureBLEFrame.parseWebPacketReply(wrapped, matches: request)
+            if requests == 0 {
+                var stale = wrapped
+                stale[10] &+= 1
+                XCTAssertThrowsError(try HojaSecureBLEFrame.parseWebPacketReply(stale, matches: request))
+            }
+            archive = try transaction.accept(decoded) ?? archive
+            _ = try codec.acknowledge(request)
+            requests += 1
+        }
+        XCTAssertEqual(requests, 32)
+        let saved = try HojaPrivateProfilesBackup.decode(XCTUnwrap(archive))
+        XCTAssertEqual(saved.firmware, pair)
+        XCTAssertEqual(saved.deviceMAC, bound.deviceMAC)
+        XCTAssertEqual(saved.records, records)
+    }
+
+    func testSecureProfileRestoreFramesMatchFirmwareAllowlist() throws {
+        var codec = try HojaSecureBLEFrame(authenticatedNonce: Data([1, 2, 3, 4, 5, 6, 7, 8]))
+        let begin = Data([0xB7, 1, 0, 2, 1, 0, 0, 0, 65, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+        let chunk = Data([0xB7, 1, 1, 2, 1, 0, 0, 0, 0, 1, 0xA5])
+        let commit = Data([0xB7, 1, 2, 2, 1, 0, 0, 0])
+        for packet in [begin, chunk, commit] {
+            XCTAssertEqual(try codec.encode(.webPacket(packet)).suffix(packet.count), packet)
+        }
+        for packet in [Data([0xB6, 1, 4, 0xFF]),
+                       Data([0xB7, 1, 0, 2, 0, 0, 0, 0, 65, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+                       Data([0xB7, 1, 1, 2, 1, 0, 0, 0, 0, 2, 0xA5]),
+                       Data([0xB7, 1, 2, 4, 1, 0, 0, 0])] {
+            XCTAssertThrowsError(try codec.encode(.webPacket(packet)))
+        }
+        let ping = try codec.encode(.ping)
+        XCTAssertEqual(ping[10], 4)
+    }
 }

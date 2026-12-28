@@ -30,6 +30,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         case sendingFaceWrite, readingFaceWrite, sendingFaceWriteAck
         case sendingHost, readingHost, sendingHostAck
         case sendingHostWrite, readingHostWrite, sendingHostWriteAck
+        case sendingProfile, readingProfile, sendingProfileAck
     }
 
     @Published public private(set) var state: State = .unavailable
@@ -41,6 +42,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     @Published public private(set) var turboBackupData: Data?
     @Published public private(set) var faceBackupData: Data?
     @Published public private(set) var settingsBackupData: Data?
+    @Published public private(set) var profileBackupData: Data?
     @Published public private(set) var settingsBlocksVerified = 0
     @Published public private(set) var verifiedHosts: [HojaConsoleHostInfo]?
 
@@ -117,6 +119,9 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     private var hostSelectionNextRead: Data?
     private var expectedHostWrite: Data?
     private var hostWriteAttempted = false
+    private var profilesRequested = false
+    private var profileTransaction: HojaProfileSnapshotTransaction?
+    private var expectedProfile: Data?
     private var pendingReadAttempts = 0
     private let service = CBUUID(nsuuid: HojaSecureBLE.service)
     private let nonce = CBUUID(nsuuid: HojaSecureBLE.nonce)
@@ -131,7 +136,8 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     public func scan(includeAllSettings: Bool = false, includeRGBRules: Bool = false,
                      includeTurbo: Bool = false,
                      includeFaceSequences: Bool = false,
-                     includeHosts: Bool = false) {
+                     includeHosts: Bool = false,
+                     includeProfiles: Bool = false) {
         guard central.state == .poweredOn, peripheral == nil else { return }
         stopScan()
         discovered = [:]
@@ -143,6 +149,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         turboBackupData = nil
         faceBackupData = nil
         settingsBackupData = nil
+        profileBackupData = nil
         settingsBlocksVerified = 0
         verifiedHosts = nil
         hostsRequested = includeHosts
@@ -153,7 +160,10 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         hostSelectionNextRead = nil
         expectedHostWrite = nil
         hostWriteAttempted = false
-        fullSettingsRequested = includeAllSettings
+        fullSettingsRequested = includeAllSettings || includeProfiles
+        profilesRequested = includeProfiles
+        profileTransaction = nil
+        expectedProfile = nil
         settingsReader = nil
         completedBlockData = nil
         rgbRulesRequested = includeRGBRules
@@ -323,6 +333,9 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         hostSelectionNextRead = nil
         expectedHostWrite = nil
         hostWriteAttempted = false
+        expectedProfile = nil
+        profileTransaction = nil
+        profilesRequested = false
         blockReader = nil
         verifiedBlockLength = nil
         codec = nil
@@ -332,6 +345,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         turboBackupData = nil
         faceBackupData = nil
         settingsBackupData = nil
+        profileBackupData = nil
         settingsBlocksVerified = 0
         settingsReader = nil
         completedBlockData = nil
@@ -408,6 +422,9 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         hostSelectionNextRead = nil
         expectedHostWrite = nil
         hostWriteAttempted = false
+        expectedProfile = nil
+        profileTransaction = nil
+        profilesRequested = false
         blockReader = nil
         verifiedBlockLength = nil
         codec = nil
@@ -417,6 +434,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         turboBackupData = nil
         faceBackupData = nil
         settingsBackupData = nil
+        profileBackupData = nil
         settingsBlocksVerified = 0
         settingsReader = nil
         completedBlockData = nil
@@ -655,6 +673,43 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                 peripheral.writeValue(acknowledgement, for: write, type: .withResponse)
                 armTimeout(10, expected: .sendingHostAck)
             } catch { fail("Authenticated host metadata changed or was malformed") }
+            return
+        }
+        if state == .readingProfile && characteristic.uuid == result {
+            if let error {
+                if Self.shouldRetryPendingWebResult(error, attempts: pendingReadAttempts) {
+                    pendingReadAttempts += 1
+                    replyRetryTimer?.invalidate()
+                    replyRetryTimer = Timer.scheduledTimer(withTimeInterval: 0.2,
+                                                            repeats: false) { [weak self, weak peripheral] _ in
+                        guard let self, let peripheral,
+                              self.peripheral === peripheral, self.state == .readingProfile else { return }
+                        peripheral.readValue(for: characteristic)
+                    }
+                    return
+                }
+                fail("Authenticated saved-profile read failed: \(error.localizedDescription)")
+                return
+            }
+            guard let value = characteristic.value, let expectedProfile,
+                  var profileTransaction else {
+                fail("Authenticated saved-profile result was missing"); return
+            }
+            replyRetryTimer?.invalidate()
+            replyRetryTimer = nil
+            do {
+                let packet = try HojaSecureBLEFrame.parseWebPacketReply(value, matches: expectedProfile)
+                profileBackupData = try profileTransaction.accept(packet)
+                self.profileTransaction = profileTransaction
+                guard var codec,
+                      let write = characteristic.service?.characteristics?.first(where: { $0.uuid == command })
+                else { fail("Secure BLE saved-profile ACK could not start"); return }
+                let acknowledgement = try codec.acknowledge(expectedProfile)
+                self.codec = codec
+                state = .sendingProfileAck
+                peripheral.writeValue(acknowledgement, for: write, type: .withResponse)
+                armTimeout(10, expected: .sendingProfileAck)
+            } catch { fail("Authenticated saved profiles changed or were malformed") }
             return
         }
         if (state == .readingRGBHeader || state == .readingRGBRule ||
@@ -937,7 +992,8 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                state == .sendingFace || state == .sendingFaceAck ||
                state == .sendingFaceWrite || state == .sendingFaceWriteAck ||
                state == .sendingHost || state == .sendingHostAck ||
-               state == .sendingHostWrite || state == .sendingHostWriteAck),
+               state == .sendingHostWrite || state == .sendingHostWriteAck ||
+               state == .sendingProfile || state == .sendingProfileAck),
               characteristic.uuid == command else { return }
         if let error {
             fail("Secure BLE command rejected: \(error.localizedDescription)"); return
@@ -1034,6 +1090,7 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                     if turboRequested { sendTurbo(to: peripheral, command: characteristic) }
                     else if faceRequested { sendNextFace(to: peripheral, command: characteristic) }
                     else if hostsRequested { sendNextHost(to: peripheral, command: characteristic) }
+                    else if profilesRequested { sendNextProfile(to: peripheral, command: characteristic) }
                     else { finishDiagnostic(peripheral) }
                 }
                 else { fail("RGB rules changed during authenticated read") }
@@ -1056,6 +1113,7 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                 if firstTurboSnapshot == turboSnapshot {
                     if faceRequested { sendNextFace(to: peripheral, command: characteristic) }
                     else if hostsRequested { sendNextHost(to: peripheral, command: characteristic) }
+                    else if profilesRequested { sendNextProfile(to: peripheral, command: characteristic) }
                     else { finishDiagnostic(peripheral) }
                 }
                 else { fail("Turbo settings changed during authenticated read") }
@@ -1104,6 +1162,7 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                         }
                     }
                     if hostsRequested { sendNextHost(to: peripheral, command: characteristic) }
+                    else if profilesRequested { sendNextProfile(to: peripheral, command: characteristic) }
                     else { finishDiagnostic(peripheral) }
                 } else {
                     firstFaceRead = faceReader
@@ -1122,12 +1181,18 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
             guard let hostReader else { fail("Secure BLE host list stopped"); return }
             if let verified = hostReader.verified {
                 verifiedHosts = verified
-                finishDiagnostic(peripheral)
+                if profilesRequested { sendNextProfile(to: peripheral, command: characteristic) }
+                else { finishDiagnostic(peripheral) }
             } else { sendNextHost(to: peripheral, command: characteristic) }
             return
         }
         if state == .sendingHostWriteAck {
             sendHostEditRead(to: peripheral, command: characteristic)
+            return
+        }
+        if state == .sendingProfileAck {
+            if profileBackupData != nil { finishDiagnostic(peripheral) }
+            else { sendNextProfile(to: peripheral, command: characteristic) }
             return
         }
         guard let readback = characteristic.service?.characteristics?.first(where: { $0.uuid == result }) else {
@@ -1145,14 +1210,15 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                 state == .sendingFaceWrite ? .readingFaceWrite :
                 state == .sendingFace ? .readingFace :
                 state == .sendingHost ? .readingHost :
-                state == .sendingHostWrite ? .readingHostWrite : .readingResult
+                state == .sendingHostWrite ? .readingHostWrite :
+                state == .sendingProfile ? .readingProfile : .readingResult
         peripheral.readValue(for: readback)
         armTimeout(state == .readingRGBHeader || state == .readingRGBRule ||
                    state == .readingRGBThreshold || state == .readingTurbo ||
                    state == .readingRGBThresholdWrite ||
                    state == .readingFace || state == .readingTurboWrite ||
                    state == .readingFaceWrite || state == .readingHost ||
-                   state == .readingHostWrite ? 8 : 10,
+                   state == .readingHostWrite || state == .readingProfile ? 8 : 10,
                    expected: state)
     }
 
@@ -1313,7 +1379,31 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
         else if turboRequested { sendTurbo(to: peripheral, command: command) }
         else if faceRequested { sendNextFace(to: peripheral, command: command) }
         else if hostsRequested { sendNextHost(to: peripheral, command: command) }
+        else if profilesRequested { sendNextProfile(to: peripheral, command: command) }
         else { finishDiagnostic(peripheral) }
+    }
+
+    private func sendNextProfile(to peripheral: CBPeripheral, command: CBCharacteristic) {
+        guard let firmwarePair, let settingsReader, settingsReader.complete else {
+            fail("Secure saved-profile read needs verified manufacturer settings"); return
+        }
+        do {
+            if profileTransaction == nil {
+                let settings = try HojaBoundConfigurationBackup.decode(
+                    settingsReader.archive(firmware: firmwarePair))
+                profileTransaction = try HojaProfileSnapshotTransaction(boundSettings: settings)
+            }
+            guard let packet = profileTransaction?.request, var codec else {
+                fail("Secure saved-profile sequence stopped"); return
+            }
+            let request = try codec.encode(.webPacket(packet))
+            self.codec = codec
+            expectedProfile = request
+            pendingReadAttempts = 0
+            state = .sendingProfile
+            peripheral.writeValue(request, for: command, type: .withResponse)
+            armTimeout(10, expected: .sendingProfile)
+        } catch { fail("Secure saved-profile request could not start") }
     }
 
     private func sendNextHost(to peripheral: CBPeripheral, command: CBCharacteristic) {
@@ -1416,6 +1506,9 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
         if hostsRequested && verifiedHosts == nil {
             fail("Secure host list needs two matching complete reads"); return
         }
+        if profilesRequested && profileBackupData == nil {
+            fail("Secure saved-profile backup needs two matching complete reads"); return
+        }
         if let rgbThresholdRequest, rgbThresholdEdit == nil {
             guard let firmwarePair, let settingsBackupData,
                   let rgbReader, rgbReader.complete else {
@@ -1514,6 +1607,7 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                   (turboSnapshot != nil ? ", turbo profiles verified twice" : "") +
                   (faceReader?.complete == true ? ", face-sequence profiles verified twice" : "") +
                   (verifiedHosts.map { ", \($0.count) console hosts verified twice" } ?? "") +
+                  (profileBackupData != nil ? ", four saved profiles verified twice" : "") +
                   (hostSelectionRequest != nil ? ". Re-read hosts before another edit." :
                    editName.map { ". Re-export the updated private \($0) backup before another edit." } ??
                    ". No settings changed.")
@@ -1552,6 +1646,8 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
         hostSelectionNextRead = nil
         expectedHostWrite = nil
         hostWriteAttempted = false
+        expectedProfile = nil
+        profileTransaction = nil
         blockReader = nil
         settingsReader = nil
         completedBlockData = nil

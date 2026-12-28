@@ -270,3 +270,10 @@ sanitizers, 14 profile virtual-flash tests and two identical target builds pass.
 The current native profile client still uses the HHL-compatible token service;
 secure client migration, physical LE pairing, persistence and HHL coexistence
 remain open. See [route qualification](../qualification/secure-profile-route.md).
+
+Latest E07 secure saved-profile read: the debug Mac/iPhone secure view now
+requests B6 after a fresh authenticated identity and twice-verified nine-block
+settings read, assembles all four saved records twice, and offers a private
+device-bound `.hjpf` export only on success. The shared codec matches the
+firmware's B6/B7 allowlist. Swift tests and both app builds pass; physical BLE
+and secure B7 restore UI remain open. See [read qualification](../qualification/secure-profile-read.md).

@@ -52,6 +52,23 @@ public struct HojaSecureBLEFrame: Sendable {
     private var nonce: Data
     private var nextSequence: UInt32 = 1
 
+    private static func savedProfileRequestAllowed(_ packet: Data) -> Bool {
+        if packet.count == 4 && packet[0] == 0xB6 {
+            return packet[1] == 1 && packet[2] < HojaProfiles.count
+        }
+        guard packet.count >= 8, packet[0] == 0xB7,
+              packet[1] == 1, packet[3] < HojaProfiles.count,
+              packet[4...7].contains(where: { $0 != 0 }) else { return false }
+        switch packet[2] {
+        case 0: return packet.count == 18
+        case 1: return packet.count >= 11 && packet.count <= 42 &&
+                       packet[9] >= 1 && packet[9] <= 32 &&
+                       packet.count == 10 + Int(packet[9])
+        case 2, 3: return packet.count == 8
+        default: return false
+        }
+    }
+
     // The caller must read this value from a level-4 authenticated GATT link.
     // This codec cannot authenticate the transport itself.
     public init(authenticatedNonce: Data) throws {
@@ -84,7 +101,8 @@ public struct HojaSecureBLEFrame: Sendable {
                   ([UInt8(0xb3), 0xb4, 0xb5].contains(packet[0]) ||
                    (packet.count == 3 && packet[0] == HojaConsoleHosts.id &&
                     packet[1] == HojaConsoleHosts.version) ||
-                   HojaHostControl.secureRequestAllowed(packet)) else {
+                   HojaHostControl.secureRequestAllowed(packet) ||
+                   Self.savedProfileRequestAllowed(packet)) else {
                 throw Failure.invalidPacket
             }
             operation = 2

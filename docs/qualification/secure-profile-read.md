@@ -1,0 +1,27 @@
+# Authenticated saved-profile backup in native apps (source only)
+
+The debug secure-service view in the shared Mac/iPhone app can now request all
+four durable HHL profile records through `0xB6`. Selecting this read also
+requires a fresh authenticated identity read and two complete passes over all
+nine manufacturer settings blocks. The existing profile transaction reads each
+saved record twice and rejects changed data, CRC errors, missing parts and
+out-of-order replies. Its private `.hjpf` archive binds the result to the
+firmware pair and device MAC from the verified settings backup. The app offers
+an explicit Files export only after the secure result has been acknowledged.
+No profile or firmware write is added to this view.
+
+The shared secure frame codec now admits only the firmware's exact B6 request
+and B7 BEGIN/CHUNK/COMMIT/CANCEL formats. The app uses B6 for this feature;
+B7 remains available to a future guarded secure restore client. A new Core
+test passes 32 synthetic B6 requests through nonce/sequence-bound response
+parsing, two-pass profile assembly and device-bound archive validation. It
+also rejects a stale sequence. Another test checks valid and malformed B7
+framing. The full Swift suite passes 98 Core tests (one owner-local skip) and
+two Apple tests. Mac and unsigned iPhone release app builds pass.
+
+The installed `1798360006 / 0xB005` pair does not expose the experimental
+secure service or B6. No app or firmware was installed. Live CoreBluetooth
+pairing, transfer duration, export UX and manufacturer coexistence require
+physical validation on a separately authorized firmware candidate. The
+ordinary manufacturer-compatible profile workflow still uses the HHL bearer
+token service; no secure profile restoration is exposed in this view yet.

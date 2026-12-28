@@ -550,3 +550,12 @@ The native profile workflow still uses the manufacturer-compatible token
 service; migration to this secure route and physical radio qualification
 remain open. The protected installed firmware was not changed. See
 [route qualification](qualification/secure-profile-route.md).
+
+**GCU-07 secure saved-profile read:** The debug Mac/iPhone secure view now
+backs up all four saved profiles after authenticated identity and two complete
+manufacturer-settings passes. It reuses the existing two-pass B6 transaction
+and exports a private device-bound `.hjpf` only after success. The secure
+codec now matches the firmware's B6/B7 frame policy; Core wire/transaction
+tests, the full Swift suite and both app builds pass. Live BLE transfer,
+manufacturer coexistence and a guarded secure restore client remain open.
+The installed pair is unchanged. See [qualification](qualification/secure-profile-read.md).

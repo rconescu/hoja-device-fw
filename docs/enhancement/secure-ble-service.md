@@ -79,9 +79,11 @@ slot to guard. Shorter legacy slot-edit forms remain rejected. Manufacturer
 block writes and firmware updates remain rejected. The opt-in `0xB6`
 saved-profile read and guarded `0xB7` inactive-profile restore are now admitted
 only when their separate firmware flags are enabled; see the [source-only route
-qualification](../qualification/secure-profile-route.md). The native profile
-client has not moved to this route, and there is no general settings or
-notification path yet.
+qualification](../qualification/secure-profile-route.md). The debug native app
+now has a read-only B6 backup path that reuses the manufacturer profile
+transaction; see [its qualification](../qualification/secure-profile-read.md).
+The ordinary profile editor and restore client still use the manufacturer
+bearer. There is no general settings or notification path yet.
 
 The shared Swift codec carries this authenticated host read and decodes the
 existing host header. The debug Apple diagnostic reads the complete list twice

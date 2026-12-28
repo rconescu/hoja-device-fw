@@ -22,6 +22,9 @@ public struct HojaConfigView: View {
     @State private var secureTurbo = false
     @State private var secureFaceSequences = false
     @State private var secureHosts = false
+    @State private var secureSavedProfiles = false
+    @State private var secureProfileBackupDocument: HojaProfileBackupDocument?
+    @State private var exportingSecureProfileBackup = false
     @State private var secureHostChoice = -1
     @State private var confirmingSecureHostSelection = false
     @State private var secureRGBBackupDocument: HojaRGBBackupDocument?
@@ -190,7 +193,7 @@ public struct HojaConfigView: View {
                 Toggle("Also read all manufacturer settings twice", isOn: $secureAllSettings)
                     .disabled(secureProbeBusy)
                 Text("The settings backup contains private calibration and device identity. Save it in a private location.")
-                if secureAllSettings && secureProbe.state != .idle {
+                if (secureAllSettings || secureSavedProfiles) && secureProbe.state != .idle {
                     Text("Settings blocks verified: \(secureProbe.settingsBlocksVerified) of \(HojaSecureConfigurationRead.totalBlocks)")
                 }
                 Button("Export verified secure settings backup") {
@@ -221,6 +224,26 @@ public struct HojaConfigView: View {
                     .disabled(secureProbeBusy)
                 Toggle("Also verify console-host metadata twice", isOn: $secureHosts)
                     .disabled(secureProbeBusy)
+                Toggle("Also read four saved profiles twice", isOn: $secureSavedProfiles)
+                    .disabled(secureProbeBusy)
+                Button("Export verified secure saved-profile backup") {
+                    guard let data = secureProbe.profileBackupData else { return }
+                    do {
+                        secureExportError = nil
+                        secureProfileBackupDocument = try HojaProfileBackupDocument(contents: data)
+                        exportingSecureProfileBackup = true
+                    } catch { secureExportError = "Secure saved-profile backup is invalid: \(error)" }
+                }
+                .disabled(secureProbe.state != .passed || secureProbe.profileBackupData == nil)
+                .fileExporter(isPresented: $exportingSecureProfileBackup,
+                              document: secureProfileBackupDocument,
+                              contentType: .data,
+                              defaultFilename: "gcu-secure-profiles.hjpf") { result in
+                    if case .failure(let error) = result {
+                        secureExportError = "Secure saved-profile export failed: \(error)"
+                    }
+                }
+                Text("This private backup contains saved profile settings. Keep it with your calibration backup.")
                 if let hosts = secureProbe.verifiedHosts {
                     Text("Verified console hosts: \(hosts.count). Addresses are hidden in this view.")
                     Picker("Host for next connection", selection: $secureHostChoice) {
@@ -444,7 +467,8 @@ public struct HojaConfigView: View {
                                          includeRGBRules: secureRGBRules,
                                          includeTurbo: secureTurbo,
                                          includeFaceSequences: secureFaceSequences,
-                                         includeHosts: secureHosts)
+                                         includeHosts: secureHosts,
+                                         includeProfiles: secureSavedProfiles)
                     }
                         .disabled(client.state != .idle ||
                                   (secureProbe.state != .idle && secureProbe.state != .failed &&
