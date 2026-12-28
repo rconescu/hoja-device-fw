@@ -1,5 +1,14 @@
 # GC Ultimate V1 sequential development roadmap
 
+**GCU-08 native notch snap editor:** The Mac/iPhone apps now offer a guarded
+one-notch snap-width edit through the existing manufacturer settings restore.
+It changes only one float and refuses maps that either the installed or new
+firmware sorter could reorder. Two focused tests, the 126-test Swift Core
+suite, two Apple tests, C layout check and both app builds pass. Live BLE,
+stick feel, HHL coexistence and reboot persistence remain physical gates; see
+[qualification](qualification/native-notch-snap.md). No controller setting or
+firmware was changed.
+
 **GCU-10 stick accuracy continuation:** The production enabled-slot sort now
 uses physical input angle, matching the adjacent-wedge lookup. A crossed
 output-notch fixture fails on the previous source and passes with the fix

@@ -1,5 +1,12 @@
 # Persistent enhancement backlog and blocker ledger
 
+E07 native notch snap width: both apps can now edit one enabled notch's snap
+zone through a fresh bound private backup and the guarded manufacturer restore.
+The editor rejects maps that could reorder under either firmware sorter;
+custom angle and distance editing stays in HHL. Core, layout and app-build
+checks pass. Live BLE, physical feel and reboot persistence remain open; see
+[qualification](../qualification/native-notch-snap.md). No device write ran.
+
 E12 stick accuracy: the optional source now sorts enabled calibration slots
 by physical input angle, as the lookup requires. The prior output-angle sort
 fails a crossed-notch regression; the corrected production functions pass

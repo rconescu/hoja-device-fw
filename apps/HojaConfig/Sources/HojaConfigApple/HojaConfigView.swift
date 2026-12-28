@@ -70,6 +70,13 @@ public struct HojaConfigView: View {
     @State private var curveRight = 100
     @State private var confirmingCurveEdit = false
     @State private var curveError: String?
+    @State private var notchRightStick = false
+    @State private var notchIndex = 0
+    @State private var notchSnapshot: HojaNotchSnapSnapshot?
+    @State private var notchSourceArchive: Data?
+    @State private var notchSnapTenths = 20
+    @State private var confirmingNotchEdit = false
+    @State private var notchError: String?
     @State private var hapticSnapshot: HojaHapticSnapshot?
     @State private var hapticSourceArchive: Data?
     @State private var hapticStrength = 255
@@ -727,6 +734,47 @@ public struct HojaConfigView: View {
                 }
                 if let curveError { Text(curveError).foregroundStyle(.red) }
                 Text("Only the changed curve bytes are written. The existing guarded restore verifies the analog block before save and all nine settings blocks after save.")
+            }
+            Section("Joystick notch snap width") {
+                Text("Set one enabled notch's angular snap zone. Calibration points and output directions stay unchanged. Export a current private settings backup first.")
+                Picker("Stick", selection: $notchRightStick) {
+                    Text("Left").tag(false)
+                    Text("Right").tag(true)
+                }
+                Picker("Notch slot", selection: $notchIndex) {
+                    ForEach(0..<16, id: \.self) { slot in
+                        Text("Slot \(slot + 1)").tag(slot)
+                    }
+                }
+                Button("Load notch from verified backup") {
+                    guard let data = exportedBackup, data == client.backupData else { return }
+                    do {
+                        let snapshot = try HojaNotchSnapSnapshot(
+                            archive: data, rightStick: notchRightStick, index: notchIndex)
+                        notchSnapshot = snapshot
+                        notchSourceArchive = data
+                        notchSnapTenths = snapshot.snapTenths
+                        notchError = nil
+                    } catch {
+                        notchSnapshot = nil
+                        notchSourceArchive = nil
+                        notchError = "This notch or angle-map layout needs the official HHL editor"
+                    }
+                }.disabled(client.state != .ready || exportedBackup == nil ||
+                           exportedBackup != client.backupData)
+                if let snapshot = notchSnapshot,
+                   snapshot.rightStick == notchRightStick, snapshot.index == notchIndex,
+                   notchSourceArchive == exportedBackup,
+                   exportedBackup == client.backupData {
+                    Text("Physical \(snapshot.inputAngle, specifier: "%.1f")°, output \(snapshot.outputAngle, specifier: "%.1f")°")
+                    Stepper("Snap zone: \(Double(notchSnapTenths) / 10, specifier: "%.1f")°",
+                            value: $notchSnapTenths, in: 0...450)
+                    Button("Apply and verify notch snap width") { confirmingNotchEdit = true }
+                        .disabled(client.state != .ready ||
+                                  notchSourceArchive != exportedBackup)
+                }
+                if let notchError { Text(notchError).foregroundStyle(.red) }
+                Text("The app refuses disabled or reordered notch maps. The existing guarded restore checks the analog block before save and all nine settings blocks after save.")
             }
             Section("Default operating modes") {
                 Text("Export a current private active-settings backup first. These are the manufacturer's separate wired and battery defaults.")
@@ -1703,6 +1751,25 @@ public struct HojaConfigView: View {
             }
         } message: {
             Text("The app will re-read current settings twice before writing the analog block. Keep your exported backup. If saving or verification fails, inspect current settings before another edit.")
+        }
+        .confirmationDialog("Change joystick notch snap width?",
+                            isPresented: $confirmingNotchEdit) {
+            Button("Write, save and verify notch") {
+                guard let current = exportedBackup, current == client.backupData,
+                      current == notchSourceArchive, let notchSnapshot,
+                      notchSnapshot.rightStick == notchRightStick,
+                      notchSnapshot.index == notchIndex else { return }
+                do {
+                    let target = try notchSnapshot.targetArchive(snapTenths: notchSnapTenths)
+                    try client.restoreActiveSettings(targetArchive: target,
+                                                     exportedCurrentBackup: current)
+                    self.notchSnapshot = nil
+                    notchSourceArchive = nil
+                    notchError = nil
+                } catch { notchError = "Notch edit could not start; read and export current settings again" }
+            }
+        } message: {
+            Text("Only one enabled notch's snap zone changes. The app re-reads current settings twice before writing, then checks the save acknowledgement and all nine blocks twice. Keep your exported backup; inspect current settings before retrying an uncertain edit.")
         }
         .confirmationDialog("Change Switch face-button mapping?",
                             isPresented: $confirmingFaceRemap) {

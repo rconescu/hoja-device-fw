@@ -14,6 +14,9 @@ _Static_assert(offsetof(analogConfig_s, joy_config_l) == 10 &&
                offsetof(analogConfig_s, joy_config_r) == 346,
                "stick slot arrays moved");
 _Static_assert(offsetof(joyConfigSlot_s, in_distance) == 12 &&
+               offsetof(joyConfigSlot_s, in_angle) == 0 &&
+               offsetof(joyConfigSlot_s, out_angle) == 4 &&
+               offsetof(joyConfigSlot_s, deadzone) == 8 &&
                offsetof(joyConfigSlot_s, enabled) == 20,
                "stick distance or enable fields moved");
 _Static_assert(offsetof(analogConfig_s, l_exp_scaler) == 696 &&
