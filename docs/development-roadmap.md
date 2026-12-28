@@ -58,6 +58,17 @@ cross-core ownership and delayed reply binding remain open. This is source
 qualification only; installed firmware is unchanged. See [source ownership
 qualification](qualification/webusb-source-ownership.md).
 
+The older detached GCU-05 hotfix worktree at
+`GCU-R4K-Local/GCU-05-Hotfix-Source` held five uncommitted diagnostic/wake
+edits and duplicated the canonical checkouts. Before removing that worktree,
+its complete file tree was archived locally at
+`.git/archives/gcu05-55d43ba/source-with-uncommitted.tar.gz` (SHA-256
+`8b36eb8c11e02f33dc538f1f23a17781d48d008461342cdb3d5825e1c6f9fbc6`),
+extracted and byte-compared to the original. Verified full-history device
+and library Git bundles are in that directory. This archive is owner-local
+and untracked. The single-worktree checkpoint gate now passes; no unique
+hotfix edits were merged into the protected wake baseline.
+
 **GCU-05 offline continuation (candidate prepared; status remains Blocked):**
 An ignored owner-local, single-host powered-standby RP2040 candidate and a
 33-file guided installer package are pinned to device source `b36d7fd` and
