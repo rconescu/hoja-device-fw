@@ -84,7 +84,7 @@ promise that software can overcome a hardware limitation.
 
 | ID | Status | Evidence and next gate |
 | --- | --- | --- |
-| FW-01 | In progress | Existing offline owner kit and ROM simulation pass; fresh closed-case backup and physical private restore remain. Start with the attached-device non-writing preflight when available. |
+| FW-01 | Blocked | Source and 45-file owner package from `4273bb4` pass the 118-test affected suite (one skip), SHA-256 checks and plan-only launch. Mac USB inventory did not show the GCU. Fresh private capture, current ROM preflight and consented top-area restoration remain the physical gate; `hosts-v1` stays blocked. See [FW-01 qualification](qualification/fw-01-recovery-rebaseline.md). |
 | FW-02 | Not started | Use installed `1798360006 / 0xB005` as protected wake control. |
 | FW-03 | Not started | Reuse opt-in source and existing targeted tests. |
 | FW-04 | Not started | Resume isolated ESP32 evidence; do not substitute speculative code in the integrated image. |
