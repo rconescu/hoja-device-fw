@@ -682,3 +682,13 @@ visible warning to read the actual controller versions first. A physical
 pair check and any installation remain open. No firmware or controller
 settings changed. See
 [qualification](../qualification/native-installer-plan-ui.md).
+
+Latest E07/GCU-07 release diagnostic: the Mac and iPhone release views now
+expose a manually started secure-service check using the existing probe's
+read-only request set. It reports the firmware pair and battery state, and
+reads one manufacturer block. The optional secure editors remain debug-only.
+The 127 Core tests (one owner-local skip), two Apple tests and both release
+app builds pass. The protected installed pair has no secure service; live
+Apple pairing, bond persistence, radio coexistence and physical readback
+remain unverified. No controller image or settings changed. See
+[secure BLE service](secure-ble-service.md).

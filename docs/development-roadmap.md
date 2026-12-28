@@ -1009,3 +1009,11 @@ launchers; the kit's 2,480-file verify-only pass and both app release builds
 pass. [Evidence and limits](qualification/native-installer-plan-ui.md).
 Physical ROM recovery remains unverified for this app workflow. No controller
 write was performed.
+
+**GCU-07 release secure diagnostic:** The native Mac and iPhone release
+views now offer an explicit read-only secure-service check with firmware-pair
+and battery display. Optional secure editors remain debug-only. The 127 Core
+tests (one owner-local skip), two Apple tests and both release app bundles
+pass. The protected installed pair lacks this opt-in service, so actual Apple
+pairing, bonding and radio coexistence require a separately authorized
+candidate and physical test. See [secure service boundary](enhancement/secure-ble-service.md).

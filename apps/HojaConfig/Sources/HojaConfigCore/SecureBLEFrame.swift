@@ -25,7 +25,7 @@ public struct HojaSecureConfigChunk: Equatable, Sendable {
     public let bytes: Data
 }
 
-// Codec for the isolated GCU secure-service proposal. The debug Apple probe
+// Codec for the isolated GCU secure-service proposal. The Apple diagnostic
 // uses it; installed firmware does not expose the authenticated service.
 public struct HojaSecureBLEFrame: Sendable {
     public enum Command: Sendable {

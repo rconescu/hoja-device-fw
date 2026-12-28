@@ -12,8 +12,8 @@ private struct HojaSequenceDraftStep: Identifiable {
 // explicit confirmation and two controller readbacks. No firmware write path.
 public struct HojaConfigView: View {
     @StateObject private var client = HojaBluetoothClient()
-#if DEBUG
     @StateObject private var secureProbe = HojaSecureEnrollmentProbe()
+#if DEBUG
     @State private var secureAllSettings = false
     @State private var secureSettingsBackupDocument: HojaBackupDocument?
     @State private var exportingSecureSettingsBackup = false
@@ -208,14 +208,10 @@ public struct HojaConfigView: View {
     }
 
     private var secureProbeBusy: Bool {
-#if DEBUG
         switch secureProbe.state {
         case .unavailable, .idle, .passed, .failed: return false
         default: return true
         }
-#else
-        return false
-#endif
     }
 
 #if DEBUG
@@ -246,6 +242,37 @@ public struct HojaConfigView: View {
                                secureProbeBusy)
                 }
             }
+#if !DEBUG
+            Section("Experimental secure BLE check") {
+                Text("For a separately installed opt-in firmware candidate. Hold HOME, Plus and Minus for two seconds, then scan. Connecting may create a Bluetooth bond; this check reads identity, battery and one settings block without changing controller settings.")
+                Text("Status: \(secureProbe.state.rawValue)")
+                if let error = secureProbe.closingError {
+                    Text(error).foregroundStyle(.red)
+                }
+                if let message = secureProbe.message { Text(message) }
+                if let pair = secureProbe.firmwarePair {
+                    Text("Firmware: RP2040 \(pair.rp2040) · ESP32 0x\(String(pair.esp32, radix: 16, uppercase: true))")
+                }
+                if let status = secureProbe.status {
+                    Text("Battery: \(status.displayPercent.map { "\($0)%" } ?? "unavailable") · " +
+                         "external power: \(status.externalPower ? "yes" : "no") · " +
+                         "charging: \(status.charging ? "yes" : "no")")
+                }
+                HStack {
+                    Button("Find secure service") { secureProbe.scan() }
+                        .disabled(client.state != .idle || secureProbeBusy ||
+                                  secureProbe.state == .unavailable)
+                    Button("Stop secure check") { secureProbe.disconnect() }
+                        .disabled(secureProbe.state == .idle || secureProbe.state == .unavailable ||
+                                  secureProbe.state == .disconnecting)
+                }
+                ForEach(secureProbe.discovered.keys.sorted(by: { $0.uuidString < $1.uuidString }), id: \.self) { id in
+                    Button("Check \(secureProbe.discovered[id] ?? "GCU")") {
+                        secureProbe.connect(id)
+                    }.disabled(secureProbe.state != .scanning)
+                }
+            }
+#endif
 #if DEBUG
             Section("Experimental secure BLE check") {
                 Text("Only for an authorized opt-in firmware candidate. Hold HOME, Plus and Minus for two seconds, then scan. Ordinary checks are read-only; separately confirmed optional edits change settings.")

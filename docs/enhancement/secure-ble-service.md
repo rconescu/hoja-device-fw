@@ -1,5 +1,14 @@
 # Opt-in authenticated BLE enrollment candidate (GCU-07)
 
+The release Apple app view now offers a manually started, read-only secure
+diagnostic with the existing probe's default request set: nonce, ping, status,
+identity and one manufacturer configuration block. It displays the firmware
+pair and battery status without exposing optional write controls. Connecting
+may create a durable LE bond even though the application sends no settings
+write. The debug-only full reads and editors described below remain isolated.
+This is source and build qualification only; the installed pair has no secure
+service, and physical Apple pairing remains unverified.
+
 The current source-only read-only firmware-pair operation is qualified in
 [the identity receipt](../qualification/secure-ble-identity.md). It has not
 been installed on the controller.

@@ -1,5 +1,16 @@
 # Native configuration application foundation
 
+The release Mac and iPhone source views now expose a manually started,
+read-only check for the separate opt-in authenticated BLE candidate. It scans
+only when requested, connects to the selected device, then runs the existing
+nonce, ping, status, identity and one manufacturer-block read path. It shows
+the verified firmware pair and cached battery status. The check does not send
+settings writes; a first Bluetooth connection may create a persistent LE bond.
+The broader secure editors remain confined to debug builds. The protected
+installed firmware has no secure service, so a live check requires a separately
+authorized candidate installation. Release bundles compile; Apple pairing,
+radio coexistence and physical readback remain unverified.
+
 ## Current qualification boundary
 
 This document includes chronological implementation notes below. The protected
