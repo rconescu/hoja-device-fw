@@ -468,7 +468,8 @@ request.
 manufacturer analog block version `0x13` and the existing guarded restore
 transaction for left/right center and edge deadzones. Exact untouched raw
 values and all other calibration bytes are preserved. A production C layout
-assertion, two focused Swift editor/restore tests, the 86-test Core suite
-(one owner-local skip), two Apple tests and both release app builds pass.
+assertion, two focused Swift editor/restore tests, a production-handler
+virtual-flash save/reboot test, the 86-test Core suite (one owner-local skip),
+two Apple tests and both release app builds pass.
 Live BLE save, power-cycle persistence and HHL round trip remain physical.
 See [qualification](qualification/native-deadzone-editor.md).

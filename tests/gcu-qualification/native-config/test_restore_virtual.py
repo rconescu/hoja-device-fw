@@ -89,6 +89,24 @@ class NativeRestoreVirtualTests(unittest.TestCase):
             self.assertTrue(any("0400ff01" in group for group in replies[-13:]))
             self.assertEqual(read_block(ask(self.binary, flash, ["R 0103"])[0], 3), target)
 
+    def test_analog_deadzone_edit_preserves_calibration_and_persists(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            flash = Path(temporary) / "flash.bin"
+            before = read_block(ask(self.binary, flash, ["R 0102"])[0], 2)
+            self.assertEqual((len(before), before[0]), (1024, 0x13))
+            target = bytearray(before)
+            original = int.from_bytes(before[682:684], "little")
+            desired = 102 if original != 102 else 123
+            target[682:684] = desired.to_bytes(2, "little")
+            writes = write_packets(2, target)
+            replies = ask(self.binary, flash,
+                          writes + ["R 0102", "R 0400ffff"] + ["T"] * 12)
+            self.assertEqual(read_block(replies[len(writes)], 2), target)
+            self.assertTrue(any("0400ff01" in group for group in replies[len(writes) + 1:]))
+            after = read_block(ask(self.binary, flash, ["R 0102"])[0], 2)
+            self.assertEqual(after, target)
+            self.assertEqual(after[:682] + after[684:], before[:682] + before[684:])
+
     def test_interrupted_stage_does_not_commit(self):
         with tempfile.TemporaryDirectory() as temporary:
             flash = Path(temporary) / "flash.bin"

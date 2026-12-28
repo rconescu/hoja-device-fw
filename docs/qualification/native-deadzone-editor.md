@@ -32,6 +32,11 @@ Offline checks at the source checkpoint:
 - The new Swift tests passed target-archive byte preservation, no-op identity,
   invalid layout/range refusal and the complete existing guarded restore
   progression for one changed analog block.
+- A production WebUSB/settings/profile-store virtual-flash test staged a
+  center-deadzone change, read the live analog block before SAVE_ALL, required
+  the save acknowledgement, restarted the virtual controller and read the
+  changed value back. All other analog bytes, including calibration, matched
+  the original block.
 - `swift test --package-path apps/HojaConfig` passed 86 core tests (one
   owner-local package test skipped) and two Apple tests.
 - Both release products built. `build-mac-app.sh` produced an ad hoc signed

@@ -173,7 +173,8 @@ E07/E08 native settings increment: the Mac/iPhone apps now edit the four HHL
 joystick deadzone fields through the existing guarded active-settings restore.
 Untouched raw values and all calibration bytes are preserved; unsupported
 analog layouts fail closed. The C layout assertion, 86 Swift core tests (one
-owner-local skip), two Apple tests and both release product builds pass. The
+owner-local skip), two Apple tests, a production-handler virtual-flash
+save/reboot test and both release product builds pass. The
 ordinary manufacturer path is unchanged. Physical edit, calibration and HHL
 round-trip acceptance remain open; see [deadzone qualification](../qualification/native-deadzone-editor.md).
 
