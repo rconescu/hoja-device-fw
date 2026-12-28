@@ -1,5 +1,13 @@
 # Unified firmware-pair installer qualification
 
+The closed-case ESP32 helper's application-dependent entry command now has a
+production-settings virtual-controller regression: a stale WebUSB session and
+a dongle request cause no reboot, while a current wired request sets the
+baseband-update boot flag and requests one reboot. The focused test and the
+existing gamepad-command virtual test pass under ASan/UBSan. This verifies
+command admission in linked source, not the RP2040 USB mux, ESP32 ROM entry,
+or a physical return to normal operation on installed `1798360006`.
+
 The guided installer now compares optional RGB, turbo and face-sequence
 settings again after the target pair boots when both source and target expose
 the record. The existing prewrite comparison remains in place. A changed

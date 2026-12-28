@@ -38,6 +38,8 @@ static uint64_t simulated_time;
 static bool imu_read_fails;
 static bool virtual_game_hold;
 static unsigned virtual_forgets;
+static boot_memory_s virtual_boot_memory;
+static unsigned virtual_reboots;
 extern uint8_t _calibration_ch_active;
 
 #if defined(HOJA_GCU_R4K_HOST_PROFILE) && HOJA_GCU_R4K_HOST_PROFILE
@@ -201,10 +203,10 @@ uint32_t sys_hal_irq_save(void) { return 0; }
 void sys_hal_irq_restore(uint32_t state) { (void)state; }
 uint32_t sys_hal_random(void) { return 0x42; }
 uint64_t sys_hal_now_us(void) { return simulated_time; }
-void sys_hal_reboot(void) {}
+void sys_hal_reboot(void) { ++virtual_reboots; }
 void sys_hal_bootloader(void) {}
 void sys_hal_rom_bootloader(void) {}
-void boot_set_memory(boot_memory_s *memory) { (void)memory; }
+void boot_set_memory(boot_memory_s *memory) { virtual_boot_memory = *memory; }
 bool hoja_request_usb_mode(core_reportformat_t format) { (void)format; return false; }
 bool transport_dongle_forget(void) { return false; }
 bool transport_bt_forget_host(core_reportformat_t format)
@@ -523,6 +525,35 @@ int main(int argc, char **argv)
                                                 CORE_REPORTFORMAT_SWPRO, current);
                 printf("fresh-gamepad-accepted %u\n",
                        virtual_game_hold && virtual_forgets == 1u);
+                break;
+            }
+            case 'u':
+            {
+                // The closed-case ESP32 route relies on this production
+                // manufacturer command reaching the reboot flag only from a
+                // live, wired USB request.
+                const webusb_session_s stale = webusb_session_capture();
+                webusb_set_sink(NULL);
+                settings_config_command_session(CFG_BLOCK_GAMEPAD,
+                                                GAMEPAD_CMD_ENABLE_BLUETOOTH_UPLOAD,
+                                                0u, stale);
+                printf("stale-radio-update-rejected %u\n",
+                       virtual_reboots == 0u && !virtual_boot_memory.baseband_update);
+
+                core_params.transport_type = GAMEPAD_TRANSPORT_DONGLE;
+                const webusb_session_s current = webusb_session_capture();
+                settings_config_command_session(CFG_BLOCK_GAMEPAD,
+                                                GAMEPAD_CMD_ENABLE_BLUETOOTH_UPLOAD,
+                                                0u, current);
+                printf("dongle-radio-update-rejected %u\n",
+                       virtual_reboots == 0u && !virtual_boot_memory.baseband_update);
+
+                core_params.transport_type = GAMEPAD_TRANSPORT_USB;
+                settings_config_command_session(CFG_BLOCK_GAMEPAD,
+                                                GAMEPAD_CMD_ENABLE_BLUETOOTH_UPLOAD,
+                                                0u, current);
+                printf("wired-radio-update-requested %u\n",
+                       virtual_reboots == 1u && virtual_boot_memory.baseband_update);
                 break;
             }
             case 'F': write_limit = atoi(line + 2); break;

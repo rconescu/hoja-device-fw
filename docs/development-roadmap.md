@@ -7,6 +7,9 @@ restore. Five focused tests and the exact package's plan-only launcher pass;
 the nine-block owner snapshot passes integrity verification. A live `0006`
 CH340/ROM probe and restoration remain physical gates. No controller write ran.
 See [backlog](enhancement/backlog.md) and [owner procedure](qualification/closed-case-owner.md).
+The production settings command's live-wired, stale-session and dongle gates
+also pass a sanitizer-backed virtual-controller check; the USB mux and ROM
+transition still need physical evidence.
 
 **GCU-09/E10 repeated Switch 1 wake policy:** The isolated controller-only
 session can rearm after a clean bridge handoff only when gameplay has released
