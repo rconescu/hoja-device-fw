@@ -25,3 +25,13 @@ pairing, transfer duration, export UX and manufacturer coexistence require
 physical validation on a separately authorized firmware candidate. The
 ordinary manufacturer-compatible profile workflow still uses the HHL bearer
 token service; no secure profile restoration is exposed in this view yet.
+
+## Secure restore transport check
+
+A separate Core integration test carries the existing inactive-profile B7
+transaction through the authenticated frame codec. It covers BEGIN, all
+CHUNKs, COMMIT, ACK sequencing, a stale reply rejected before transaction
+advance, and two B6 readbacks of the staged record. All 15 secure-frame tests
+pass. The replies model firmware behavior; this does not establish a live
+Bluetooth restore, flash durability, or the active profile at the time of a
+write. The app still exposes no secure restore action.
