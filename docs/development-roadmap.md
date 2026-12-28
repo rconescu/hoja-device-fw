@@ -1,5 +1,12 @@
 # GC Ultimate V1 sequential development roadmap
 
+**GCU-04/E06 installer continuation:** A future pair transition now checks
+optional settings supported by both source and target once more after the
+target boots. A simulated postwrite change stops the transition at the
+configuration stage. All 109 release-preflight tests pass (one owner-local
+package test skipped); this does not open the private host-record restoration
+gate or change installed firmware. See [installer qualification](enhancement/release-preflight.md).
+
 **GCU-09 controller-hook diagnostic:** The isolated, uninstalled ESP32 probe
 now checks two initialized ACL handoff function-table entries against offsets
 independently verified in the pinned controller archive. Exact-source host

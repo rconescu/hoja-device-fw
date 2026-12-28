@@ -1,5 +1,17 @@
 # Unified firmware-pair installer qualification
 
+The guided installer now compares optional RGB, turbo and face-sequence
+settings again after the target pair boots when both source and target expose
+the record. The existing prewrite comparison remains in place. A changed
+record stops at the configuration stage before physical acceptance is reported;
+it never triggers automatic rollback. Older targets that cannot read an
+optional record remain covered by the private top-flash backup and the
+record-capacity downgrade gate. The focused transition test includes a
+postwrite change fault; all 109 release-preflight tests pass (one optional
+owner-local package test skipped). This is source-only qualification. The
+installer's private `hosts-v1` restore gate and physical ROM-write gate remain
+closed.
+
 GCU-04 adds a checked, read-only `RecoveryPlan.command` to the standalone
 enhancement package. Given the exact source pair, target pair and failed stage,
 it lists which source processor images may need an independent ROM restoration.

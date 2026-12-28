@@ -67,7 +67,7 @@ def transition_plan(manifest, source_name, target_name):
                            "action": "Stop. Restore the source RP2040 UF2 through immutable BOOTSEL ROM; if the radio was already changed, restore its source image through ESP32 ROM too, then verify the complete source pair."})
     steps.extend([
         {"stage": "versions", "action": "Read both running versions and require the exact target pair"},
-        {"stage": "configuration", "action": "Read all nine blocks and compare with the fresh private backup"},
+        {"stage": "configuration", "action": "Read all nine blocks and compare with the fresh private backup; also compare optional settings supported by both firmware versions"},
         {"stage": "acceptance", "action": "Verify manufacturer configuration, gameplay modes, battery, wake and reconnection on hardware"},
     ])
     return {"schema": 1, "hardware": manifest["hardware"], "from": source_name,

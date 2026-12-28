@@ -112,6 +112,13 @@ def run_transition(plan, backend):
         target = backend.read_pair(plan["to"])
         current = "configuration"
         backend.require_configuration_unchanged(backup, target)
+        # A target that still exposes an optional record must return the same
+        # value captured before the transition. Older targets cannot read a
+        # record they do not implement; their raw sectors remain in the
+        # separately verified private top-flash backup.
+        common_optional = [name for name in optional if name in target_optional]
+        if common_optional:
+            backend.require_optional_records_unchanged(common_optional)
         current = "acceptance"
         backend.print_physical_acceptance_plan()
         return {"from": plan["from"], "to": plan["to"],

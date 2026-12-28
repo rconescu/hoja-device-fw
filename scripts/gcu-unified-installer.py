@@ -139,7 +139,7 @@ class PhysicalBackend:
         for name in names:
             _, value = self._read_optional_record(name)
             if value != self.optional_backups.get(name):
-                raise ValueError(f"Optional {name} settings changed during recovery preflight")
+                raise ValueError(f"Optional {name} settings changed during firmware transition")
 
     def _same_port_rom(self):
         self.launch.check_volume(self.launch.VOLUME)

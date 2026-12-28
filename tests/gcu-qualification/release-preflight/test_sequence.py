@@ -127,6 +127,29 @@ class SequenceTests(unittest.TestCase):
                 SEQUENCE.run_transition(plan, backend)
             self.assertFalse(any(call.startswith("write:") for call in backend.calls))
 
+    def test_common_optional_records_are_checked_again_after_install(self):
+        manifest = {"hardware": MANIFEST["hardware"], "pairs": [dict(pair) for pair in MANIFEST["pairs"]]}
+        manifest["pairs"][0]["optional_records"] = ["rgb-v2", "turbo-v1", "sequence-v1"]
+        manifest["pairs"][1]["optional_records"] = ["turbo-v1", "sequence-v1"]
+        plan = PLAN.transition_plan(manifest, "source", "target")
+        backend = FakeBackend()
+        SEQUENCE.run_transition(plan, backend)
+        self.assertEqual(backend.calls.count("optional-unchanged"), 2)
+        self.assertEqual(backend.calls[-3:], ["config-unchanged", "optional-unchanged", "acceptance"])
+
+        class ChangedAfterWrite(FakeBackend):
+            def require_optional_records_unchanged(self, names):
+                self.call("optional-unchanged")
+                if self.calls.count("optional-unchanged") == 2:
+                    raise ValueError("optional record changed")
+
+        backend = ChangedAfterWrite()
+        with self.assertRaises(SEQUENCE.TransitionFailure) as caught:
+            SEQUENCE.run_transition(plan, backend)
+        self.assertEqual(caught.exception.stage, "configuration")
+        self.assertIn("optional record changed", caught.exception.cause)
+        self.assertEqual(backend.calls[-1], "optional-unchanged")
+
     def test_host_database_plan_is_rejected_even_if_planner_was_bypassed(self):
         for field in ("source_optional_records", "target_optional_records"):
             plan = self.plan()
