@@ -271,6 +271,12 @@ cross-session requests. Eleven focused codec cases, the 77-test Core suite
 (one owner-local skip), one Apple test and both release app builds passed;
 live BLE timing remains unverified. The protected installed pair is unchanged.
 
+**E09 report freshness continuation:** The compiled production Bluetooth
+report callback now has ASan/UBSan checks for delivered-only Wii timestamps,
+pool-busy freshness, unsendable state and discarding a retry after failed host
+handoff. `test-report-gate.sh` passes. Physical latency and packet-loss rates
+remain unmeasured; no firmware source or installed image changed.
+
 **GCU-05 offline continuation (candidate prepared; status remains Blocked):**
 
 An ignored owner-local, single-host powered-standby RP2040 candidate and a
