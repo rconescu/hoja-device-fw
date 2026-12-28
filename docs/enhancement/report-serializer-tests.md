@@ -51,3 +51,9 @@ report hides all four dots until the console enables IR, then carries the two
 synthetic aim dots while leaving the unused two invisible. The eight
 sanitizer-backed mode tests pass. Dot movement, real camera geometry and
 on-console cursor behavior still require separate physical qualification.
+
+The production N64 serializer also now covers neutral stick, nominal
+half-axis movement and both saturation limits through the actual stick
+concat callback. It preserves ordinary button fields while the axis inputs
+change. All eight sanitizer-backed report-mode tests pass. The host fixture
+does not model the physical stick ADC, calibration or N64 console bus timing.

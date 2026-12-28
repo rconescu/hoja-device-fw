@@ -628,3 +628,8 @@ packet encoder now pass deterministic Sideways IMU-to-`0x31` and IR-enable
 under ASan/UBSan. The eight-mode report suite passes; no firmware source or
 installed image changed. Physical motion, IR and radio acceptance remain open.
 See [report qualification](enhancement/report-serializer-tests.md).
+
+**GCU-10 N64 axis boundary regression:** The production N64 serializer now
+passes neutral, nominal and saturated stick-axis cases under ASan/UBSan while
+preserving button fields. The eight-mode report suite passes. Physical ADC,
+calibration and N64 bus acceptance remain open; no firmware was installed.

@@ -16,9 +16,7 @@ mapper_input_s mapper_get_input(void) { return mapped; }
 void dpad_translate_input(bool digital[4]) { (void)digital; }
 int mapper_joystick_concat(int center, int neg, int pos)
 {
-    (void)neg;
-    (void)pos;
-    return center;
+    return center - neg + pos;
 }
 
 static core_n64_report_s serialize(void)
@@ -43,6 +41,19 @@ int main(void)
     assert(report.button_a && !report.button_b && report.button_z &&
            report.button_start && report.cpad_up && !report.cpad_down);
     assert(report.stick_x == 0 && report.stick_y == 0);
+    mapped.inputs[N64_CODE_LX_RIGHT] = 2048;
+    mapped.inputs[N64_CODE_LY_DOWN] = 2048;
+    report = serialize();
+    assert(report.stick_x == 85 && report.stick_y == -85);
+    mapped.inputs[N64_CODE_LX_RIGHT] = 4095;
+    mapped.inputs[N64_CODE_LY_DOWN] = 0;
+    mapped.inputs[N64_CODE_LY_UP] = 4095;
+    report = serialize();
+    assert(report.stick_x == 127 && report.stick_y == 127);
+    mapped.inputs[N64_CODE_LX_RIGHT] = 0;
+    mapped.inputs[N64_CODE_LX_LEFT] = 4095;
+    report = serialize();
+    assert(report.stick_x == -128);
     puts("PASS production N64 report preserves unautomated controls");
     return 0;
 }

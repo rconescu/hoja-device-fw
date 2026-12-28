@@ -25,6 +25,10 @@ encoder pass deterministic Sideways motion `0x31` and IR-enable `0x33` packet te
 ASan/UBSan, alongside the other seven report-mode cases. Physical IMU/IR and
 console acceptance remain unverified. See [report tests](report-serializer-tests.md).
 
+The E12 N64 serializer now also passes neutral, nominal and saturated axis
+cases under the same sanitizer suite. Physical stick calibration and N64 bus
+timing remain unverified.
+
 | ID | Status | Work and evidence needed |
 | --- | --- | --- |
 | E01 | done | Pin installed source and verify exact installer/recovery hashes; see [baseline](baseline.md). |
