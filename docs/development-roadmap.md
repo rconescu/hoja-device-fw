@@ -482,3 +482,8 @@ owner-local skip), two Apple tests, seven production-handler virtual-flash
 tests and both release app bundles pass. Live BLE save, persistence and HHL
 round trip remain physical; the installed firmware was not changed. See
 [qualification](qualification/native-curve-editor.md).
+
+**GCU-08 manufacturer deadzone precision:** The native editor now displays and
+writes 0.1% steps, matching the official app while preserving untouched raw
+values that fall between steps. The same bounded active-settings restore and
+private-backup requirement apply. See [deadzone qualification](qualification/native-deadzone-editor.md).

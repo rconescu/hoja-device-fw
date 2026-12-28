@@ -2,9 +2,11 @@ import Foundation
 
 // The HHL analog block v0x13 uses stick-radius units (2048 = full travel).
 // These four offsets match analogConfig_s and the pinned official HHL layout.
-// Editing one displayed percentage must preserve the exact raw bytes of the
-// other fields, including sub-percent values and private calibration data.
-public struct HojaDeadzonePercentages: Equatable, Sendable {
+// Display at the official app's 0.1% resolution. Editing one displayed field
+// must preserve the exact raw bytes of every other field, including values
+// between displayed steps and private calibration data.
+public struct HojaDeadzoneTenths: Equatable, Sendable {
+    // Each value is in tenths of one percent, from 0 to 480 (48.0%).
     public let leftCenter: Int
     public let rightCenter: Int
     public let leftEdge: Int
@@ -12,9 +14,9 @@ public struct HojaDeadzonePercentages: Equatable, Sendable {
 
     public init(leftCenter: Int, rightCenter: Int, leftEdge: Int, rightEdge: Int) throws {
         let values = [leftCenter, rightCenter, leftEdge, rightEdge]
-        guard values.allSatisfy({ (0...48).contains($0) }),
-              leftCenter + leftEdge < 100,
-              rightCenter + rightEdge < 100 else {
+        guard values.allSatisfy({ (0...480).contains($0) }),
+              leftCenter + leftEdge < 1000,
+              rightCenter + rightEdge < 1000 else {
             throw HojaProtocolError.invalidState
         }
         self.leftCenter = leftCenter
@@ -34,7 +36,7 @@ public struct HojaAnalogDeadzoneSnapshot: Sendable {
 
     private let source: HojaBoundConfigurationBackup
     private let raw: [UInt16]
-    public let percentages: HojaDeadzonePercentages
+    public let tenths: HojaDeadzoneTenths
 
     public init(archive: Data) throws {
         let source = try HojaBoundConfigurationBackup.decode(archive)
@@ -52,16 +54,16 @@ public struct HojaAnalogDeadzoneSnapshot: Sendable {
         }
         self.source = source
         self.raw = raw
-        percentages = try HojaDeadzonePercentages(
-            leftCenter: Self.percent(raw[0]), rightCenter: Self.percent(raw[1]),
-            leftEdge: Self.percent(raw[2]), rightEdge: Self.percent(raw[3]))
+        tenths = try HojaDeadzoneTenths(
+            leftCenter: Self.tenthPercent(raw[0]), rightCenter: Self.tenthPercent(raw[1]),
+            leftEdge: Self.tenthPercent(raw[2]), rightEdge: Self.tenthPercent(raw[3]))
     }
 
-    public func targetArchive(_ desired: HojaDeadzonePercentages) throws -> Data {
+    public func targetArchive(_ desired: HojaDeadzoneTenths) throws -> Data {
         guard var analog = source.blocks[.analog] else { throw HojaProtocolError.invalidState }
         for (index, offset) in Self.offsets.enumerated() {
-            if desired.ordered[index] != percentages.ordered[index] {
-                let value = UInt16((desired.ordered[index] * Self.radius + 50) / 100)
+            if desired.ordered[index] != tenths.ordered[index] {
+                let value = UInt16((desired.ordered[index] * Self.radius + 500) / 1000)
                 analog[offset] = UInt8(truncatingIfNeeded: value)
                 analog[offset + 1] = UInt8(truncatingIfNeeded: value >> 8)
             }
@@ -72,8 +74,8 @@ public struct HojaAnalogDeadzoneSnapshot: Sendable {
                                                  blocks: blocks).encode()
     }
 
-    private static func percent(_ value: UInt16) -> Int {
-        (Int(value) * 100 + radius / 2) / radius
+    private static func tenthPercent(_ value: UInt16) -> Int {
+        (Int(value) * 1000 + radius / 2) / radius
     }
 }
 

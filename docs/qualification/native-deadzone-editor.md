@@ -9,10 +9,11 @@ write settings.
 
 The four 16-bit little-endian fields are at offsets 682, 684, 688 and 690
 of `analogConfig_s` version `0x13`. Those offsets match the pinned official
-HHL layout. The app accepts 0–48% per field, the HHL range for a stick radius
-of 2048. It refuses another analog version or out-of-range existing values.
-When a displayed percentage is untouched, its original raw bytes are
-preserved even if that raw value lies between whole percentages. All other
+HHL layout. The app accepts 0–48% per field in 0.1% steps, matching the HHL
+editor for a stick radius of 2048. It refuses another analog version or
+out-of-range existing values. When a displayed tenth of a percent is
+untouched, its original raw bytes are preserved even if the raw value lies
+between displayed steps. All other
 analog bytes, calibration, pairing settings and manufacturer blocks remain
 byte-for-byte identical in the generated target archive.
 
@@ -29,15 +30,15 @@ Offline checks at the source checkpoint:
 
 - `test-analog-deadzone-layout.sh` compiled assertions against the production
   C layout for version, block size and all four offsets.
-- The new Swift tests passed target-archive byte preservation, no-op identity,
-  invalid layout/range refusal and the complete existing guarded restore
+- The Swift tests passed target-archive byte preservation, no-op identity,
+  0.1% manufacturer rounding, invalid layout/range refusal and the guarded restore
   progression for one changed analog block.
 - A production WebUSB/settings/profile-store virtual-flash test staged a
   center-deadzone change, read the live analog block before SAVE_ALL, required
   the save acknowledgement, restarted the virtual controller and read the
   changed value back. All other analog bytes, including calibration, matched
   the original block.
-- `swift test --package-path apps/HojaConfig` passed 86 core tests (one
+- `swift test --package-path apps/HojaConfig` passed 89 core tests (one
   owner-local package test skipped) and two Apple tests.
 - Both release products built. `build-mac-app.sh` produced an ad hoc signed
   `.app` and verified its plist and code signature; `build-ios-app.sh` produced

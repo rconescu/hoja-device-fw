@@ -28,13 +28,13 @@ final class AnalogDeadzoneEditTests: XCTestCase {
     func testOnlySelectedDeadzoneChangesAndRestoreUsesExistingGuard() throws {
         let current = try archive()
         let snapshot = try HojaAnalogDeadzoneSnapshot(archive: current)
-        XCTAssertEqual(snapshot.percentages.leftCenter, 4)
-        XCTAssertEqual(snapshot.percentages.rightCenter, 4)
-        XCTAssertEqual(snapshot.percentages.leftEdge, 4)
-        XCTAssertEqual(try snapshot.targetArchive(snapshot.percentages), current)
+        XCTAssertEqual(snapshot.tenths.leftCenter, 39)
+        XCTAssertEqual(snapshot.tenths.rightCenter, 40)
+        XCTAssertEqual(snapshot.tenths.leftEdge, 35)
+        XCTAssertEqual(try snapshot.targetArchive(snapshot.tenths), current)
 
-        let target = try snapshot.targetArchive(HojaDeadzonePercentages(
-            leftCenter: 5, rightCenter: 4, leftEdge: 4, rightEdge: 4))
+        let target = try snapshot.targetArchive(HojaDeadzoneTenths(
+            leftCenter: 50, rightCenter: 40, leftEdge: 35, rightEdge: 36))
         let before = try HojaBoundConfigurationBackup.decode(current)
         let after = try HojaBoundConfigurationBackup.decode(target)
         XCTAssertEqual(before.firmware, after.firmware)
@@ -63,10 +63,22 @@ final class AnalogDeadzoneEditTests: XCTestCase {
     func testRejectsUnsupportedLayoutAndOutOfRangeValues() throws {
         XCTAssertThrowsError(try HojaAnalogDeadzoneSnapshot(archive: archive(version: 0x12)))
         XCTAssertThrowsError(try HojaAnalogDeadzoneSnapshot(archive: archive(leftCenter: 984)))
-        XCTAssertThrowsError(try HojaDeadzonePercentages(
-            leftCenter: 49, rightCenter: 4, leftEdge: 4, rightEdge: 4))
-        XCTAssertThrowsError(try HojaDeadzonePercentages(
-            leftCenter: -1, rightCenter: 4, leftEdge: 4, rightEdge: 4))
+        XCTAssertThrowsError(try HojaDeadzoneTenths(
+            leftCenter: 481, rightCenter: 40, leftEdge: 40, rightEdge: 40))
+        XCTAssertThrowsError(try HojaDeadzoneTenths(
+            leftCenter: -1, rightCenter: 40, leftEdge: 40, rightEdge: 40))
+    }
+
+    func testTenthPercentEditUsesManufacturerRounding() throws {
+        let snapshot = try HojaAnalogDeadzoneSnapshot(archive: archive())
+        let target = try snapshot.targetArchive(HojaDeadzoneTenths(
+            leftCenter: 41, rightCenter: 40, leftEdge: 35, rightEdge: 36))
+        let analog = try HojaBoundConfigurationBackup.decode(target).blocks[.analog]!
+        XCTAssertEqual(analog[682], 84) // round(4.1% * 2048) = 84.
+        XCTAssertEqual(analog[683], 0)
+        XCTAssertEqual(analog[684], 81) // The untouched 3.955% raw value stays 81.
+        XCTAssertEqual(analog[688], 72)
+        XCTAssertEqual(analog[690], 73)
     }
 
     func testCurveEditPreservesUnsetAndAllOtherBytes() throws {

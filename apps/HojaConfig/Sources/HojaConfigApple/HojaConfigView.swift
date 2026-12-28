@@ -471,17 +471,17 @@ public struct HojaConfigView: View {
                 Text("A restore writes only changed HHL blocks, checks them before saving, then reads all nine blocks twice. Keep the exported current backup. A failed or interrupted restore needs current-settings inspection before another write.")
             }
             Section("Joystick deadzones") {
-                Text("Export a current private active-settings backup first. Values are percentages of full stick travel; the manufacturer range is 0–48% per field.")
+                Text("Export a current private active-settings backup first. Values are percentages of full stick travel, with 0.1% steps and the manufacturer range of 0–48% per field.")
                 Button("Load deadzones from verified backup") {
                     guard let data = exportedBackup, data == client.backupData else { return }
                     do {
                         let snapshot = try HojaAnalogDeadzoneSnapshot(archive: data)
                         deadzoneSnapshot = snapshot
                         deadzoneSourceArchive = data
-                        deadzoneLeftCenter = snapshot.percentages.leftCenter
-                        deadzoneRightCenter = snapshot.percentages.rightCenter
-                        deadzoneLeftEdge = snapshot.percentages.leftEdge
-                        deadzoneRightEdge = snapshot.percentages.rightEdge
+                        deadzoneLeftCenter = snapshot.tenths.leftCenter
+                        deadzoneRightCenter = snapshot.tenths.rightCenter
+                        deadzoneLeftEdge = snapshot.tenths.leftEdge
+                        deadzoneRightEdge = snapshot.tenths.rightEdge
                         deadzoneError = nil
                     } catch {
                         deadzoneSnapshot = nil
@@ -492,10 +492,10 @@ public struct HojaConfigView: View {
                            exportedBackup != client.backupData)
                 if deadzoneSnapshot != nil, deadzoneSourceArchive == exportedBackup,
                    exportedBackup == client.backupData {
-                    Stepper("Left center: \(deadzoneLeftCenter)%", value: $deadzoneLeftCenter, in: 0...48)
-                    Stepper("Right center: \(deadzoneRightCenter)%", value: $deadzoneRightCenter, in: 0...48)
-                    Stepper("Left edge: \(deadzoneLeftEdge)%", value: $deadzoneLeftEdge, in: 0...48)
-                    Stepper("Right edge: \(deadzoneRightEdge)%", value: $deadzoneRightEdge, in: 0...48)
+                    Stepper("Left center: \(Double(deadzoneLeftCenter) / 10, specifier: "%.1f")%", value: $deadzoneLeftCenter, in: 0...480)
+                    Stepper("Right center: \(Double(deadzoneRightCenter) / 10, specifier: "%.1f")%", value: $deadzoneRightCenter, in: 0...480)
+                    Stepper("Left edge: \(Double(deadzoneLeftEdge) / 10, specifier: "%.1f")%", value: $deadzoneLeftEdge, in: 0...480)
+                    Stepper("Right edge: \(Double(deadzoneRightEdge) / 10, specifier: "%.1f")%", value: $deadzoneRightEdge, in: 0...480)
                     Button("Apply and verify deadzones") { confirmingDeadzoneEdit = true }
                         .disabled(client.state != .ready || exportedBackup == nil ||
                                   exportedBackup != client.backupData ||
@@ -1149,7 +1149,7 @@ public struct HojaConfigView: View {
                       current == deadzoneSourceArchive,
                       let deadzoneSnapshot else { return }
                 do {
-                    let desired = try HojaDeadzonePercentages(
+                    let desired = try HojaDeadzoneTenths(
                         leftCenter: deadzoneLeftCenter, rightCenter: deadzoneRightCenter,
                         leftEdge: deadzoneLeftEdge, rightEdge: deadzoneRightEdge)
                     let target = try deadzoneSnapshot.targetArchive(desired)

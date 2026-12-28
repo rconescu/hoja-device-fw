@@ -24,6 +24,20 @@ event therefore requires a separately authorized instrumented firmware
 session or suitable external Bluetooth link analysis; neither is part of the
 current non-writing work. No LED observation alone identifies the HCI reason.
 
+Further source review of `bluetooth_hal_floss.c` found the two precise probe
+sites: `_bt_hal_on_disconnected(reason)` and the later
+`FLOSS_GAP_EVT_DISCONNECTED` branch, which carries `evt->status` and the ACL
+handle. The former currently discards the reason when the opt-in grip flag is
+off. A volatile ring alone would lose evidence when the observed controller
+shuts down and battery power is removed. A future diagnostic must either
+retain the event until USB can read it without powering down, or persist a
+small bounded trace outside the pairing/calibration regions, with an explicit
+wear and privacy review. Keeping the controller powered for tracing can change
+the shutdown under study, so compare the link events before any altered power
+action. Simultaneous wired Mac configuration and wireless Switch gameplay has
+not been demonstrated and cannot be assumed as the capture route. This review
+adds no logging or firmware image and does not qualify the source candidate.
+
 An opt-in `GCU_GRIP_SHUTDOWN=ON` source candidate cancels grace on remote-user
 termination (`0x13`) or remote-power-off (`0x15`), both in the HID callback and
 when GAP reports the reason later. Supervision timeout and an unspecified HID
