@@ -23,7 +23,9 @@ Offline qualification at this source revision:
   across all nine manufacturer blocks under ASan/UBSan; block sizes came from
   the manufacturer structs, including the 2,048-byte input block.
 - Full Swift suite passed: 73 Core tests, one owner-local skip, and one Apple
-  test. Release Mac and iPhone app products built.
+  test. The signed-local Mac `.app` passed `codesign --verify --strict`; the
+  unsigned arm64 iPhone `.app` built against the iPhoneOS SDK and passed its
+  plist/binary checks. Neither app was installed on a physical device.
 - No physical BLE pairing, transfer-duration, export-sheet or manufacturer
   coexistence result is claimed. The first live test requires a separately
   authorized secure-service firmware installation and a private export check.
