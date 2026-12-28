@@ -1,5 +1,11 @@
 # Persistent enhancement backlog and blocker ledger
 
+E10 controller archive boundary: the pinned CSB indication handler has
+statically verified input-field accesses and data offset, but no type
+metadata or proven raw RF descriptor/timestamp contract. Seven archive-input
+tests pass. No radio code or installed firmware changed; see
+[ROM boundary](switch1-rom-boundary.md).
+
 E10 archive-hook qualification: the isolated ESP32 controller probe can now
 check the two live ACL handoff function-table entries against independently
 disassembled offsets in the pinned controller archive. Its target build and

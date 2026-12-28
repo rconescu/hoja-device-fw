@@ -1,5 +1,11 @@
 # GC Ultimate V1 sequential development roadmap
 
+**GCU-09 static controller boundary:** The pinned ESP32 controller archive's
+CSB indication reader now has a checked input-offset fingerprint. Seven
+focused tests pass. This does not supply the raw RF descriptor or timing
+backend and does not change the installed firmware; see
+[ROM boundary](enhancement/switch1-rom-boundary.md).
+
 **GCU-04/E06 installer continuation:** A future pair transition now checks
 optional settings supported by both source and target once more after the
 target boots. A simulated postwrite change stops the transition at the

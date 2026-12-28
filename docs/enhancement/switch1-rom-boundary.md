@@ -1,5 +1,19 @@
 # Switch 1 radio ROM boundary
 
+The pinned ESP-IDF controller archive (`libbtdm_app.a`, SHA-256
+`ab9fbbdeca32475fc407e4f6dcdeb509a281ea3d7e3cedce4f5e361be2ccd2e2`)
+has no DWARF type information. Disassembly of its
+`lb_csb_rx_ind_handler` shows reads from its input pointer at byte offsets
+4, 6, 8, 12, 16 and 18, and a pointer to data at offset 20. A new static
+build check fingerprints those accesses; all seven focused input tests pass,
+including rejection of a changed payload offset. This is evidence of an
+internal CSB indication reader, not a safe definition of the raw RF receive
+descriptor, packet field meanings, allocation bounds or an antenna timestamp.
+The existing uninstalled diagnostic image was not rebuilt: its source and
+controller behavior are unchanged. The next backend step still requires
+revision-specific live, nontransmitting controller-state evidence before any
+RF callback or table patch is justified.
+
 The isolated controller-state probe now checks two **live** function-table
 entries without calling them or changing the table. In the pinned ESP-IDF
 5.5.7 controller archive, disassembly of `config_hci_funcs_reset` stores the

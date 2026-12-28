@@ -84,6 +84,27 @@ def verify_controller_hook_offsets() -> None:
             raise ValueError(f"Pinned controller hook-table evidence changed: {hook}")
 
 
+def verify_csb_indication_boundary() -> None:
+    """Fingerprint the archive's indication reader, not a raw RF descriptor ABI."""
+    disassembly = subprocess.check_output(
+        [str(OBJDUMP), "-d", "--disassemble=lb_csb_rx_ind_handler",
+         str(CONTROLLER_ARCHIVE)], text=True)
+    label = "<lb_csb_rx_ind_handler>:"
+    if label not in disassembly:
+        raise ValueError("Pinned controller CSB indication handler is missing")
+    body = disassembly.split(label, 1)[1].split("\n\n", 1)[0]
+    # These are reads from the handler's input pointer (a4 after the initial
+    # move), plus its payload offset. They do not identify field meanings,
+    # allocation bounds, unwhitened access codes or RF receive timestamps.
+    accesses = (("l16ui", "4"), ("l8ui", "6"), ("l32i.n", "8"),
+                ("l32i.n", "12"), ("l8ui", "16"), ("l16ui", "18"))
+    for instruction, offset in accesses:
+        if not re.search(rf"\b{re.escape(instruction)}\s+\w+,\s*a4,\s*{offset}\b", body):
+            raise ValueError(f"Pinned CSB indication boundary changed at offset {offset}")
+    if not re.search(r"\baddi\s+a7,\s*a4,\s*20\b", body):
+        raise ValueError("Pinned CSB indication payload offset changed")
+
+
 def stage(output: Path, mode: str) -> Path:
     source = output / "source"
     source.mkdir()
@@ -178,6 +199,7 @@ def main() -> None:
     verify_inputs(library)
     if args.mode == "controller-probe":
         verify_controller_hook_offsets()
+        verify_csb_indication_boundary()
 
     output.mkdir()
     source = stage(output, args.mode)
@@ -223,6 +245,7 @@ def main() -> None:
                "contains_runtime_controller_state_probe": args.mode == "controller-probe",
                "hardware_executed": False,
                "archive_hook_offsets_verified": args.mode == "controller-probe",
+               "archive_csb_indication_boundary_verified": args.mode == "controller-probe",
                "linked_controller_symbols": linked_symbols,
                "bridge_revision": BRIDGE_REV,
                "idf": "v5.5.7", "idf_revision": IDF_REV,

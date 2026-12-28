@@ -44,6 +44,20 @@ class LinkInputTests(unittest.TestCase):
     def test_pinned_archive_hook_offsets(self):
         LINK.verify_controller_hook_offsets()
 
+    def test_pinned_csb_indication_boundary(self):
+        LINK.verify_csb_indication_boundary()
+
+    def test_changed_csb_indication_boundary_is_rejected(self):
+        handler = "<lb_csb_rx_ind_handler>:\n"
+        handler += "\n".join(f"l16ui a2, a4, {offset}" if offset in (4, 18) else
+                             f"l8ui a2, a4, {offset}" if offset in (6, 16) else
+                             f"l32i.n a2, a4, {offset}"
+                             for offset in (4, 6, 8, 12, 16, 18))
+        handler += "\naddi a7, a4, 24\n\n"
+        with patch.object(LINK.subprocess, "check_output", return_value=handler):
+            with self.assertRaisesRegex(ValueError, "payload offset changed"):
+                LINK.verify_csb_indication_boundary()
+
     def test_changed_archive_hook_is_rejected(self):
         hci = "<config_hci_funcs_reset>:\n  s32i a9, a8, 0x174\n\n"
         lc = "<config_lc_funcs_reset>:\n  s32i a9, a8, 0x2b0\n\n"
