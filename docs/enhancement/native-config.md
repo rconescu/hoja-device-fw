@@ -8,10 +8,15 @@ the verified firmware pair and cached battery status. The check does not send
 settings writes; a first Bluetooth connection may create a persistent LE bond.
 Both release and debug views show the candidate's exact six-digit controller
 button-entry map and 25-second timeout from the production handler.
-The broader secure editors remain confined to debug builds. The protected
+The existing authenticated host, saved-profile, RGB, turbo and face-sequence
+editors are now available in release app builds behind a default-closed
+"Show experimental settings editors" disclosure. Closing it makes the next
+scan use only the read-only default request set, even if optional read toggles
+were previously enabled. The editor transactions still require the checked
+private backups, explicit confirmations and two readbacks. The protected
 installed firmware has no secure service, so a live check requires a separately
 authorized candidate installation. Release bundles compile; Apple pairing,
-radio coexistence and physical readback remain unverified.
+radio coexistence, export UX and physical edit persistence remain unverified.
 
 ## Current qualification boundary
 

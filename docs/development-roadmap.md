@@ -1023,6 +1023,14 @@ same ASan/UBSan test, existing scheduler and profile timing checks, and an
 RP2040 build with protected wake flags. Normal task counts are below the
 limit and remain unchanged. See [qualification](qualification/task-registration-capacity.md).
 
+**GCU-07/GCU-08 authenticated release editors:** The guarded secure editors
+already present in debug builds are now exposed in Mac/iPhone release source
+behind a default-closed experimental disclosure. Its closed state scans with
+the read-only request set. Both release bundles compile; the installed pair
+has no secure service, so live pairing, manufacturer coexistence, export and
+edit persistence remain physical gates. No firmware or controller settings
+changed. See [native configuration](enhancement/native-config.md).
+
 **GCU-07 release secure diagnostic:** The native Mac and iPhone release
 views now offer an explicit read-only secure-service check with firmware-pair
 and battery display. Optional secure editors remain debug-only. The 127 Core

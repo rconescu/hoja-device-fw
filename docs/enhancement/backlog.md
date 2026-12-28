@@ -699,3 +699,11 @@ run list, blocking report readiness. The prior source reproduces the failure;
 the corrected production scheduler passes ASan/UBSan and leaves all existing
 task counts and modeled timings unchanged. Protected-wake target compilation
 passes; no device image was installed. See [capacity qualification](../qualification/task-registration-capacity.md).
+
+Latest E07/GCU-08 secure release UI: the existing guarded authenticated
+host, profile, RGB, turbo and face editors now compile in the Mac and iPhone
+release views behind a default-closed disclosure. A closed disclosure always
+starts the read-only default scan. The installed firmware lacks the secure
+service; live Apple pairing, private export, settings writes and HHL
+coexistence remain physical gates. No controller image or settings changed.
+See [native app boundary](native-config.md).

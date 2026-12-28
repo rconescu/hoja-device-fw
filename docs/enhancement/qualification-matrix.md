@@ -4,6 +4,15 @@ For the current pause/resume order, start with [docs/development-roadmap.md](../
 
 Starting checkpoint for this historical matrix update: device `328a8b8`, library `0e2cf09`, with RP2040 `1798120004` and ESP32 `0xB005` installed then. The later protected installed pair is RP2040 `1798360006` / ESP32 `0xB005`; consult the [current roadmap](../development-roadmap.md) and [wake repair evidence](../qualification/wake-repair-1798360006.md) before relying on a physical claim below. Source-only builds in `.git/qualification/` are not release images and have not been installed.
 
+Current GCU-07/GCU-08 boundary: the separate authenticated GATT candidate is
+linked only when its opt-in build flag and pinned FLOSS patches are enabled.
+The release Mac/iPhone app sources now expose its existing guarded optional
+editors behind a default-closed experimental disclosure. The closed state
+uses a read-only scan; edits require private backups, confirmation and target
+readbacks. This updates the older debug-only and unlinked-service descriptions
+in the chronology below. The installed pair has no secure service. Live Apple
+pairing, HHL coexistence and physical edit persistence remain unverified.
+
 | Requirement | Installed baseline evidence | Enhancement evidence | Next gate |
 | --- | --- | --- | --- |
 | Switch 2 power-on wake, sleep shutdown and Classic gameplay handoff | Owner physically observed wake and menu control after A + Power, sleep shutdown and battery display. | Existing code isolated; source-only builds retain the wake flags. | Controlled repeat after any enhancement installation, including six-minute sleep and failed-wake recovery. |

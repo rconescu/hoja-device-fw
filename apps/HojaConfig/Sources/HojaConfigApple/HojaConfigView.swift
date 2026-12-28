@@ -13,7 +13,7 @@ private struct HojaSequenceDraftStep: Identifiable {
 public struct HojaConfigView: View {
     @StateObject private var client = HojaBluetoothClient()
     @StateObject private var secureProbe = HojaSecureEnrollmentProbe()
-#if DEBUG
+    @State private var showSecureEditors = false
     @State private var secureAllSettings = false
     @State private var secureSettingsBackupDocument: HojaBackupDocument?
     @State private var exportingSecureSettingsBackup = false
@@ -46,7 +46,6 @@ public struct HojaConfigView: View {
     @State private var exportingSecureFaceBackup = false
     @State private var exportedSecureFaceBackup: Data?
     @State private var confirmingSecureFaceEdit = false
-#endif
     @State private var selectedBlock: HojaConfigBlock = .gamepad
     @State private var readError: String?
     @State private var backupDocument: HojaBackupDocument?
@@ -214,11 +213,9 @@ public struct HojaConfigView: View {
         }
     }
 
-#if DEBUG
     private var secureHostSelectedIndex: UInt8? {
         secureHostChoice == -1 ? UInt8.max : UInt8(exactly: secureHostChoice)
     }
-#endif
 
     public var body: some View {
         Form {
@@ -242,387 +239,360 @@ public struct HojaConfigView: View {
                                secureProbeBusy)
                 }
             }
-#if !DEBUG
             Section("Experimental secure BLE check") {
-                Text("For a separately installed opt-in firmware candidate. Hold HOME, Plus and Minus for two seconds, then scan. Connecting may create a Bluetooth bond; this check reads identity, battery and one settings block without changing controller settings.")
-                Text("If macOS or iPhone shows a six-digit Bluetooth code, enter it on the GCU: 0=A, 1=B, 2=X, 3=Y, 4=Up, 5=Down, 6=Left, 7=Right, 8=L, 9=R. Release each button before the next digit. HOME cancels; entry expires after 25 seconds.")
+                Text("Only for an authorized opt-in firmware candidate. Hold HOME, Plus and Minus for two seconds, then scan. Ordinary checks are read-only; separately confirmed optional edits change settings.")
+                Text("For a six-digit Bluetooth code, enter 0=A, 1=B, 2=X, 3=Y, 4=Up, 5=Down, 6=Left, 7=Right, 8=L, 9=R. Release each button before the next digit. HOME cancels; entry expires after 25 seconds.")
+                Text("Connecting may create a persistent Bluetooth bond. The protected installed firmware has no secure service.")
                 Text("Status: \(secureProbe.state.rawValue)")
-                if let error = secureProbe.closingError {
-                    Text(error).foregroundStyle(.red)
-                }
+                if let error = secureProbe.closingError { Text(error).foregroundStyle(.red) }
                 if let message = secureProbe.message { Text(message) }
                 if let pair = secureProbe.firmwarePair {
                     Text("Firmware: RP2040 \(pair.rp2040) · ESP32 0x\(String(pair.esp32, radix: 16, uppercase: true))")
                 }
-                if let status = secureProbe.status {
-                    Text("Battery: \(status.displayPercent.map { "\($0)%" } ?? "unavailable") · " +
-                         "external power: \(status.externalPower ? "yes" : "no") · " +
-                         "charging: \(status.charging ? "yes" : "no")")
-                }
-                HStack {
-                    Button("Find secure service") { secureProbe.scan() }
-                        .disabled(client.state != .idle || secureProbeBusy ||
-                                  secureProbe.state == .unavailable)
-                    Button("Stop secure check") { secureProbe.disconnect() }
-                        .disabled(secureProbe.state == .idle || secureProbe.state == .unavailable ||
-                                  secureProbe.state == .disconnecting)
-                }
-                ForEach(secureProbe.discovered.keys.sorted(by: { $0.uuidString < $1.uuidString }), id: \.self) { id in
-                    Button("Check \(secureProbe.discovered[id] ?? "GCU")") {
-                        secureProbe.connect(id)
-                    }.disabled(secureProbe.state != .scanning)
-                }
-            }
-#endif
-#if DEBUG
-            Section("Experimental secure BLE check") {
-                Text("Only for an authorized opt-in firmware candidate. Hold HOME, Plus and Minus for two seconds, then scan. Ordinary checks are read-only; separately confirmed optional edits change settings.")
-                Text("For a six-digit Bluetooth code, enter 0=A, 1=B, 2=X, 3=Y, 4=Up, 5=Down, 6=Left, 7=Right, 8=L, 9=R. Release each button before the next digit. HOME cancels; entry expires after 25 seconds.")
-                Toggle("Also read all manufacturer settings twice", isOn: $secureAllSettings)
+                Toggle("Show experimental settings editors", isOn: $showSecureEditors)
                     .disabled(secureProbeBusy)
-                Text("The settings backup contains private calibration and device identity. Save it in a private location.")
-                if (secureAllSettings || secureSavedProfiles) && secureProbe.state != .idle {
-                    Text("Settings blocks verified: \(secureProbe.settingsBlocksVerified) of \(HojaSecureConfigurationRead.totalBlocks)")
-                }
-                Button("Export verified secure settings backup") {
-                    guard let data = secureProbe.settingsBackupData else { return }
-                    do {
-                        secureExportError = nil
-                        secureSettingsBackupDocument = try HojaBackupDocument(contents: data)
-                        exportingSecureSettingsBackup = true
-                    } catch { secureExportError = "Secure settings backup is invalid: \(error)" }
-                }
-                .disabled(secureProbe.state != .passed || secureProbe.settingsBackupData == nil)
-                .fileExporter(isPresented: $exportingSecureSettingsBackup,
-                              document: secureSettingsBackupDocument,
-                              contentType: .data,
-                              defaultFilename: "gcu-secure-settings.hjb2") { result in
-                    switch result {
-                    case .success: exportedSecureSettingsBackup = secureSettingsBackupDocument?.contents
-                    case .failure(let error):
-                        exportedSecureSettingsBackup = nil
-                        secureExportError = "Secure settings export failed: \(error)"
+                if showSecureEditors {
+                    Toggle("Also read all manufacturer settings twice", isOn: $secureAllSettings)
+                        .disabled(secureProbeBusy)
+                    Text("The settings backup contains private calibration and device identity. Save it in a private location.")
+                    if (secureAllSettings || secureSavedProfiles) && secureProbe.state != .idle {
+                        Text("Settings blocks verified: \(secureProbe.settingsBlocksVerified) of \(HojaSecureConfigurationRead.totalBlocks)")
                     }
-                }
-                Toggle("Also read optional RGB rules", isOn: $secureRGBRules)
-                    .disabled(secureProbeBusy)
-                Toggle("Also read optional turbo profiles", isOn: $secureTurbo)
-                    .disabled(secureProbeBusy)
-                Toggle("Also read optional face sequences", isOn: $secureFaceSequences)
-                    .disabled(secureProbeBusy)
-                Toggle("Also verify console-host metadata twice", isOn: $secureHosts)
-                    .disabled(secureProbeBusy)
-                Toggle("Also read four saved profiles twice", isOn: $secureSavedProfiles)
-                    .disabled(secureProbeBusy)
-                if let active = secureProbe.verifiedActiveProfile {
-                    Text("Active saved profile verified twice: \(Int(active) + 1)")
-                }
-                Button("Export verified secure saved-profile backup") {
-                    guard let data = secureProbe.profileBackupData else { return }
-                    do {
-                        secureExportError = nil
-                        secureProfileBackupDocument = try HojaProfileBackupDocument(contents: data)
-                        exportingSecureProfileBackup = true
-                    } catch { secureExportError = "Secure saved-profile backup is invalid: \(error)" }
-                }
-                .disabled(secureProbe.state != .passed || secureProbe.profileBackupData == nil)
-                .fileExporter(isPresented: $exportingSecureProfileBackup,
-                              document: secureProfileBackupDocument,
-                              contentType: .data,
-                              defaultFilename: "gcu-secure-profiles.hjpf") { result in
-                    switch result {
-                    case .success:
-                        exportedSecureProfileBackup = secureProfileBackupDocument?.contents
-                    case .failure(let error):
-                        exportedSecureProfileBackup = nil
-                        secureExportError = "Secure saved-profile export failed: \(error)"
+                    Button("Export verified secure settings backup") {
+                        guard let data = secureProbe.settingsBackupData else { return }
+                        do {
+                            secureExportError = nil
+                            secureSettingsBackupDocument = try HojaBackupDocument(contents: data)
+                            exportingSecureSettingsBackup = true
+                        } catch { secureExportError = "Secure settings backup is invalid: \(error)" }
                     }
-                }
-                Text("This private backup contains saved profile settings. Keep it with your calibration backup.")
-                Button("Import saved-profile archive to compare") {
-                    importingSecureProfileRestore = true
-                }
-                .disabled(secureProbe.state != .passed ||
-                          exportedSecureProfileBackup == nil ||
-                          exportedSecureProfileBackup != secureProbe.profileBackupData)
-                .fileImporter(isPresented: $importingSecureProfileRestore,
-                              allowedContentTypes: [.data],
-                              allowsMultipleSelection: false) { result in
-                    do {
-                        guard let url = try result.get().first,
-                              let current = secureProbe.profileBackupData,
-                              current == exportedSecureProfileBackup else {
-                            throw HojaProtocolError.invalidState
-                        }
-                        let scoped = url.startAccessingSecurityScopedResource()
-                        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                        guard let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
-                              size >= 161, size <= 16_445 else {
-                            throw HojaProtocolError.invalidLength
-                        }
-                        let imported = try Data(contentsOf: url)
-                        secureProfileRestoreChanged = try HojaPrivateProfilesBackup.changedProfiles(
-                            imported: imported, current: current)
-                        importedSecureProfileRestore = secureProfileRestoreChanged.isEmpty ? nil : imported
-                        secureExportError = secureProfileRestoreChanged.isEmpty ?
-                            "All saved profiles already match" :
-                            "Different saved profiles: \(secureProfileRestoreChanged.map { String(Int($0) + 1) }.joined(separator: ", "))"
-                    } catch {
-                        importedSecureProfileRestore = nil
-                        secureProfileRestoreChanged = []
-                        secureExportError = "Saved-profile comparison failed: invalid archive, controller or firmware pair"
-                    }
-                }
-                if let active = secureProbe.verifiedActiveProfile,
-                   !secureProfileRestoreChanged.isEmpty {
-                    Picker("Inactive profile to restore", selection: $secureProfileRestoreChoice) {
-                        ForEach(0..<HojaProfiles.count, id: \.self) { index in
-                            if index != Int(active) {
-                                Text("Profile \(index + 1)").tag(index)
-                            }
+                    .disabled(secureProbe.state != .passed || secureProbe.settingsBackupData == nil)
+                    .fileExporter(isPresented: $exportingSecureSettingsBackup,
+                                  document: secureSettingsBackupDocument,
+                                  contentType: .data,
+                                  defaultFilename: "gcu-secure-settings.hjb2") { result in
+                        switch result {
+                        case .success: exportedSecureSettingsBackup = secureSettingsBackupDocument?.contents
+                        case .failure(let error):
+                            exportedSecureSettingsBackup = nil
+                            secureExportError = "Secure settings export failed: \(error)"
                         }
                     }
-                    Button("Restore one saved profile through authenticated BLE") {
-                        confirmingSecureProfileRestore = true
+                    Toggle("Also read optional RGB rules", isOn: $secureRGBRules)
+                        .disabled(secureProbeBusy)
+                    Toggle("Also read optional turbo profiles", isOn: $secureTurbo)
+                        .disabled(secureProbeBusy)
+                    Toggle("Also read optional face sequences", isOn: $secureFaceSequences)
+                        .disabled(secureProbeBusy)
+                    Toggle("Also verify console-host metadata twice", isOn: $secureHosts)
+                        .disabled(secureProbeBusy)
+                    Toggle("Also read four saved profiles twice", isOn: $secureSavedProfiles)
+                        .disabled(secureProbeBusy)
+                    if let active = secureProbe.verifiedActiveProfile {
+                        Text("Active saved profile verified twice: \(Int(active) + 1)")
                     }
-                    .disabled(client.state != .idle || secureProbe.state != .passed ||
+                    Button("Export verified secure saved-profile backup") {
+                        guard let data = secureProbe.profileBackupData else { return }
+                        do {
+                            secureExportError = nil
+                            secureProfileBackupDocument = try HojaProfileBackupDocument(contents: data)
+                            exportingSecureProfileBackup = true
+                        } catch { secureExportError = "Secure saved-profile backup is invalid: \(error)" }
+                    }
+                    .disabled(secureProbe.state != .passed || secureProbe.profileBackupData == nil)
+                    .fileExporter(isPresented: $exportingSecureProfileBackup,
+                                  document: secureProfileBackupDocument,
+                                  contentType: .data,
+                                  defaultFilename: "gcu-secure-profiles.hjpf") { result in
+                        switch result {
+                        case .success:
+                            exportedSecureProfileBackup = secureProfileBackupDocument?.contents
+                        case .failure(let error):
+                            exportedSecureProfileBackup = nil
+                            secureExportError = "Secure saved-profile export failed: \(error)"
+                        }
+                    }
+                    Text("This private backup contains saved profile settings. Keep it with your calibration backup.")
+                    Button("Import saved-profile archive to compare") {
+                        importingSecureProfileRestore = true
+                    }
+                    .disabled(secureProbe.state != .passed ||
                               exportedSecureProfileBackup == nil ||
-                              exportedSecureProfileBackup != secureProbe.profileBackupData ||
-                              importedSecureProfileRestore == nil ||
-                              secureProfileRestoreChoice == Int(active) ||
-                              !secureProfileRestoreChanged.contains(UInt8(secureProfileRestoreChoice)))
-                    .confirmationDialog("Restore inactive profile \(secureProfileRestoreChoice + 1)?",
-                                        isPresented: $confirmingSecureProfileRestore) {
-                        Button("Scan, restore once and verify twice") {
-                            guard let target = importedSecureProfileRestore,
-                                  let current = exportedSecureProfileBackup else { return }
-                            do {
-                                try secureProbe.scanForProfileRestore(
-                                    targetArchive: target,
-                                    exportedCurrentArchive: current,
-                                    profile: UInt8(secureProfileRestoreChoice))
-                                secureExportError = nil
-                            } catch {
-                                secureExportError = "Secure saved-profile restore could not start; read and export a fresh backup"
+                              exportedSecureProfileBackup != secureProbe.profileBackupData)
+                    .fileImporter(isPresented: $importingSecureProfileRestore,
+                                  allowedContentTypes: [.data],
+                                  allowsMultipleSelection: false) { result in
+                        do {
+                            guard let url = try result.get().first,
+                                  let current = secureProbe.profileBackupData,
+                                  current == exportedSecureProfileBackup else {
+                                throw HojaProtocolError.invalidState
                             }
+                            let scoped = url.startAccessingSecurityScopedResource()
+                            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                            guard let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+                                  size >= 161, size <= 16_445 else {
+                                throw HojaProtocolError.invalidLength
+                            }
+                            let imported = try Data(contentsOf: url)
+                            secureProfileRestoreChanged = try HojaPrivateProfilesBackup.changedProfiles(
+                                imported: imported, current: current)
+                            importedSecureProfileRestore = secureProfileRestoreChanged.isEmpty ? nil : imported
+                            secureExportError = secureProfileRestoreChanged.isEmpty ?
+                                "All saved profiles already match" :
+                                "Different saved profiles: \(secureProfileRestoreChanged.map { String(Int($0) + 1) }.joined(separator: ", "))"
+                        } catch {
+                            importedSecureProfileRestore = nil
+                            secureProfileRestoreChanged = []
+                            secureExportError = "Saved-profile comparison failed: invalid archive, controller or firmware pair"
                         }
-                    } message: {
-                        Text("This writes one inactive saved profile on an experimental firmware candidate. The app reconnects, checks the exact exported current backup, active profile and firmware pair, then stages and verifies the record twice. A lost reply has an unknown outcome; read all profiles again before retrying. Keep both private archives and the independent recovery kit.")
                     }
-                }
-                if let hosts = secureProbe.verifiedHosts {
-                    Text("Verified console hosts: \(hosts.count). Addresses are hidden in this view.")
-                    Picker("Host for next connection", selection: $secureHostChoice) {
-                        Text("Automatic").tag(-1)
-                        ForEach(hosts, id: \.index) { host in
-                            Text("Saved host \(host.index + 1)").tag(Int(host.index))
-                        }
-                    }
-                    Button("Select host through authenticated BLE") {
-                        confirmingSecureHostSelection = true
-                    }
-                    .disabled(client.state != .idle || secureProbe.state != .passed ||
-                              hosts.isEmpty ||
-                              secureHostSelectedIndex == nil ||
-                              (secureHostChoice != -1 &&
-                               !hosts.contains(where: { Int($0.index) == secureHostChoice })) ||
-                              hosts.first?.selected == secureHostSelectedIndex)
-                    .confirmationDialog("Select host for the next connection?",
-                                        isPresented: $confirmingSecureHostSelection) {
-                        Button("Scan, select once and verify") {
-                            do {
-                                guard let target = secureHostSelectedIndex else {
-                                    throw HojaProtocolError.invalidState
+                    if let active = secureProbe.verifiedActiveProfile,
+                       !secureProfileRestoreChanged.isEmpty {
+                        Picker("Inactive profile to restore", selection: $secureProfileRestoreChoice) {
+                            ForEach(0..<HojaProfiles.count, id: \.self) { index in
+                                if index != Int(active) {
+                                    Text("Profile \(index + 1)").tag(index)
                                 }
-                                try secureProbe.scanForHostSelection(target)
-                                secureExportError = nil
-                            } catch {
-                                secureExportError = "Host selection could not start; read hosts again"
                             }
                         }
-                    } message: {
-                        Text("The app reconnects to the authenticated service, compares firmware and every saved host against this read, then sends one guarded selection and requires two readbacks. It does not change pairing keys. A disconnect after the write has an unknown result; read hosts again before retrying.")
+                        Button("Restore one saved profile through authenticated BLE") {
+                            confirmingSecureProfileRestore = true
+                        }
+                        .disabled(client.state != .idle || secureProbe.state != .passed ||
+                                  exportedSecureProfileBackup == nil ||
+                                  exportedSecureProfileBackup != secureProbe.profileBackupData ||
+                                  importedSecureProfileRestore == nil ||
+                                  secureProfileRestoreChoice == Int(active) ||
+                                  !secureProfileRestoreChanged.contains(UInt8(secureProfileRestoreChoice)))
+                        .confirmationDialog("Restore inactive profile \(secureProfileRestoreChoice + 1)?",
+                                            isPresented: $confirmingSecureProfileRestore) {
+                            Button("Scan, restore once and verify twice") {
+                                guard let target = importedSecureProfileRestore,
+                                      let current = exportedSecureProfileBackup else { return }
+                                do {
+                                    try secureProbe.scanForProfileRestore(
+                                        targetArchive: target,
+                                        exportedCurrentArchive: current,
+                                        profile: UInt8(secureProfileRestoreChoice))
+                                    secureExportError = nil
+                                } catch {
+                                    secureExportError = "Secure saved-profile restore could not start; read and export a fresh backup"
+                                }
+                            }
+                        } message: {
+                            Text("This writes one inactive saved profile on an experimental firmware candidate. The app reconnects, checks the exact exported current backup, active profile and firmware pair, then stages and verifies the record twice. A lost reply has an unknown outcome; read all profiles again before retrying. Keep both private archives and the independent recovery kit.")
+                        }
                     }
-                }
-                Text("Status: \(secureProbe.state.rawValue)")
-                if let error = secureProbe.closingError {
-                    Text(error).foregroundStyle(.red)
-                }
-                if let message = secureProbe.message { Text(message) }
-                if let secureExportError { Text(secureExportError).foregroundStyle(.red) }
-                Button("Export verified secure RGB backup") {
-                    guard let data = secureProbe.rgbBackupData else { return }
-                    do {
-                        secureExportError = nil
-                        secureRGBBackupDocument = try HojaRGBBackupDocument(contents: data)
-                        exportingSecureRGBBackup = true
-                    } catch { secureExportError = "Secure RGB backup is invalid: \(error)" }
-                }
-                .disabled(secureProbe.state != .passed || secureProbe.rgbBackupData == nil)
-                .fileExporter(isPresented: $exportingSecureRGBBackup,
-                              document: secureRGBBackupDocument,
-                              contentType: .data,
-                              defaultFilename: "gcu-secure-rgb.gcrb") { result in
-                    switch result {
-                    case .success:
-                        exportedSecureRGBBackup = secureRGBBackupDocument?.contents
-                    case .failure(let error):
-                        exportedSecureRGBBackup = nil
-                        secureExportError = "Secure RGB export failed: \(error)"
+                    if let hosts = secureProbe.verifiedHosts {
+                        Text("Verified console hosts: \(hosts.count). Addresses are hidden in this view.")
+                        Picker("Host for next connection", selection: $secureHostChoice) {
+                            Text("Automatic").tag(-1)
+                            ForEach(hosts, id: \.index) { host in
+                                Text("Saved host \(host.index + 1)").tag(Int(host.index))
+                            }
+                        }
+                        Button("Select host through authenticated BLE") {
+                            confirmingSecureHostSelection = true
+                        }
+                        .disabled(client.state != .idle || secureProbe.state != .passed ||
+                                  hosts.isEmpty ||
+                                  secureHostSelectedIndex == nil ||
+                                  (secureHostChoice != -1 &&
+                                   !hosts.contains(where: { Int($0.index) == secureHostChoice })) ||
+                                  hosts.first?.selected == secureHostSelectedIndex)
+                        .confirmationDialog("Select host for the next connection?",
+                                            isPresented: $confirmingSecureHostSelection) {
+                            Button("Scan, select once and verify") {
+                                do {
+                                    guard let target = secureHostSelectedIndex else {
+                                        throw HojaProtocolError.invalidState
+                                    }
+                                    try secureProbe.scanForHostSelection(target)
+                                    secureExportError = nil
+                                } catch {
+                                    secureExportError = "Host selection could not start; read hosts again"
+                                }
+                            }
+                        } message: {
+                            Text("The app reconnects to the authenticated service, compares firmware and every saved host against this read, then sends one guarded selection and requires two readbacks. It does not change pairing keys. A disconnect after the write has an unknown result; read hosts again before retrying.")
+                        }
                     }
-                }
-                if let rgbData = secureProbe.rgbBackupData,
-                   let snapshot = try? HojaRGBBackup.decode(rgbData) {
-                    Stepper("Secure low-battery lighting: \(rgbLowBatteryThreshold)%",
-                            value: $rgbLowBatteryThreshold, in: 5...50)
-                    Button("Edit RGB threshold through authenticated BLE") {
-                        confirmingSecureRGBThresholdEdit = true
+                    if let secureExportError { Text(secureExportError).foregroundStyle(.red) }
+                    Button("Export verified secure RGB backup") {
+                        guard let data = secureProbe.rgbBackupData else { return }
+                        do {
+                            secureExportError = nil
+                            secureRGBBackupDocument = try HojaRGBBackupDocument(contents: data)
+                            exportingSecureRGBBackup = true
+                        } catch { secureExportError = "Secure RGB backup is invalid: \(error)" }
+                    }
+                    .disabled(secureProbe.state != .passed || secureProbe.rgbBackupData == nil)
+                    .fileExporter(isPresented: $exportingSecureRGBBackup,
+                                  document: secureRGBBackupDocument,
+                                  contentType: .data,
+                                  defaultFilename: "gcu-secure-rgb.gcrb") { result in
+                        switch result {
+                        case .success:
+                            exportedSecureRGBBackup = secureRGBBackupDocument?.contents
+                        case .failure(let error):
+                            exportedSecureRGBBackup = nil
+                            secureExportError = "Secure RGB export failed: \(error)"
+                        }
+                    }
+                    if let rgbData = secureProbe.rgbBackupData,
+                       let snapshot = try? HojaRGBBackup.decode(rgbData) {
+                        Stepper("Secure low-battery lighting: \(rgbLowBatteryThreshold)%",
+                                value: $rgbLowBatteryThreshold, in: 5...50)
+                        Button("Edit RGB threshold through authenticated BLE") {
+                            confirmingSecureRGBThresholdEdit = true
+                        }
+                        .disabled(client.state != .idle || secureProbe.state != .passed ||
+                                  exportedSecureSettingsBackup == nil ||
+                                  exportedSecureSettingsBackup != secureProbe.settingsBackupData ||
+                                  exportedSecureRGBBackup == nil ||
+                                  exportedSecureRGBBackup != rgbData ||
+                                  rgbLowBatteryThreshold == Int(snapshot.threshold))
+                        .confirmationDialog("Start authenticated RGB threshold edit?",
+                                            isPresented: $confirmingSecureRGBThresholdEdit) {
+                            Button("Scan, write and verify") {
+                                guard let settings = exportedSecureSettingsBackup,
+                                      let rgb = exportedSecureRGBBackup,
+                                      let percent = UInt8(exactly: rgbLowBatteryThreshold) else { return }
+                                do {
+                                    try secureProbe.scanForRGBThresholdEdit(percent,
+                                        exportedSettings: settings, exportedRGB: rgb)
+                                    secureExportError = nil
+                                } catch {
+                                    secureExportError = "Secure RGB threshold edit could not start; verify both private backups"
+                                }
+                            }
+                        } message: {
+                            Text("This changes the persistent low-battery lighting threshold. The app reconnects, verifies both backups, writes once and reads all RGB rules and the threshold twice. Reopen secure mode and choose the controller from the scan. After a timeout, read and export fresh backups before retrying.")
+                        }
+                    }
+                    Button("Export verified secure turbo backup") {
+                        guard let data = secureProbe.turboBackupData else { return }
+                        do {
+                            secureExportError = nil
+                            secureTurboBackupDocument = try HojaTurboBackupDocument(contents: data)
+                            exportingSecureTurboBackup = true
+                        } catch { secureExportError = "Secure turbo backup is invalid: \(error)" }
+                    }
+                    .disabled(secureProbe.state != .passed || secureProbe.turboBackupData == nil)
+                    .fileExporter(isPresented: $exportingSecureTurboBackup,
+                                  document: secureTurboBackupDocument,
+                                  contentType: .data,
+                                  defaultFilename: "gcu-secure-turbo.gctb") { result in
+                        switch result {
+                        case .success: exportedSecureTurboBackup = secureTurboBackupDocument?.contents
+                        case .failure(let error):
+                            exportedSecureTurboBackup = nil
+                            secureExportError = "Secure turbo export failed: \(error)"
+                        }
+                    }
+                    Button("Edit turbo through authenticated BLE") {
+                        confirmingSecureTurboEdit = true
                     }
                     .disabled(client.state != .idle || secureProbe.state != .passed ||
                               exportedSecureSettingsBackup == nil ||
                               exportedSecureSettingsBackup != secureProbe.settingsBackupData ||
-                              exportedSecureRGBBackup == nil ||
-                              exportedSecureRGBBackup != rgbData ||
-                              rgbLowBatteryThreshold == Int(snapshot.threshold))
-                    .confirmationDialog("Start authenticated RGB threshold edit?",
-                                        isPresented: $confirmingSecureRGBThresholdEdit) {
+                              exportedSecureTurboBackup == nil ||
+                              exportedSecureTurboBackup != secureProbe.turboBackupData ||
+                              turboProfile < 1 || turboProfile > 3)
+                    .confirmationDialog("Start authenticated turbo edit?",
+                                        isPresented: $confirmingSecureTurboEdit) {
                         Button("Scan, write and verify") {
                             guard let settings = exportedSecureSettingsBackup,
-                                  let rgb = exportedSecureRGBBackup,
-                                  let percent = UInt8(exactly: rgbLowBatteryThreshold) else { return }
+                                  let turbo = exportedSecureTurboBackup else { return }
+                            let value = HojaTurboSetting(faceMask: UInt8(turboMask),
+                                dutyPercent: turboMask == 0 ? 0 : UInt8(turboDuty),
+                                periodMs: turboMask == 0 ? 0 : UInt16(turboPeriod))
                             do {
-                                try secureProbe.scanForRGBThresholdEdit(percent,
-                                    exportedSettings: settings, exportedRGB: rgb)
+                                try secureProbe.scanForTurboEdit(profile: UInt8(turboProfile),
+                                    setting: value, exportedSettings: settings,
+                                    exportedTurbo: turbo)
                                 secureExportError = nil
                             } catch {
-                                secureExportError = "Secure RGB threshold edit could not start; verify both private backups"
+                                secureExportError = "Secure edit could not start; verify both private backups"
                             }
                         }
                     } message: {
-                        Text("This changes the persistent low-battery lighting threshold. The app reconnects, verifies both backups, writes once and reads all RGB rules and the threshold twice. Reopen secure mode and choose the controller from the scan. After a timeout, read and export fresh backups before retrying.")
+                        Text("This changes persistent turbo settings. The app reconnects, verifies the same controller and both backups, writes once, then requires two matching readbacks. Reopen secure mode on the controller and choose it from the scan. A timeout requires a fresh read before retrying.")
                     }
-                }
-                Button("Export verified secure turbo backup") {
-                    guard let data = secureProbe.turboBackupData else { return }
-                    do {
-                        secureExportError = nil
-                        secureTurboBackupDocument = try HojaTurboBackupDocument(contents: data)
-                        exportingSecureTurboBackup = true
-                    } catch { secureExportError = "Secure turbo backup is invalid: \(error)" }
-                }
-                .disabled(secureProbe.state != .passed || secureProbe.turboBackupData == nil)
-                .fileExporter(isPresented: $exportingSecureTurboBackup,
-                              document: secureTurboBackupDocument,
-                              contentType: .data,
-                              defaultFilename: "gcu-secure-turbo.gctb") { result in
-                    switch result {
-                    case .success: exportedSecureTurboBackup = secureTurboBackupDocument?.contents
-                    case .failure(let error):
-                        exportedSecureTurboBackup = nil
-                        secureExportError = "Secure turbo export failed: \(error)"
-                    }
-                }
-                Button("Edit turbo through authenticated BLE") {
-                    confirmingSecureTurboEdit = true
-                }
-                .disabled(client.state != .idle || secureProbe.state != .passed ||
-                          exportedSecureSettingsBackup == nil ||
-                          exportedSecureSettingsBackup != secureProbe.settingsBackupData ||
-                          exportedSecureTurboBackup == nil ||
-                          exportedSecureTurboBackup != secureProbe.turboBackupData ||
-                          turboProfile < 1 || turboProfile > 3)
-                .confirmationDialog("Start authenticated turbo edit?",
-                                    isPresented: $confirmingSecureTurboEdit) {
-                    Button("Scan, write and verify") {
-                        guard let settings = exportedSecureSettingsBackup,
-                              let turbo = exportedSecureTurboBackup else { return }
-                        let value = HojaTurboSetting(faceMask: UInt8(turboMask),
-                            dutyPercent: turboMask == 0 ? 0 : UInt8(turboDuty),
-                            periodMs: turboMask == 0 ? 0 : UInt16(turboPeriod))
+                    Button("Export verified secure face-sequence backup") {
+                        guard let data = secureProbe.faceBackupData else { return }
                         do {
-                            try secureProbe.scanForTurboEdit(profile: UInt8(turboProfile),
-                                setting: value, exportedSettings: settings,
-                                exportedTurbo: turbo)
                             secureExportError = nil
-                        } catch {
-                            secureExportError = "Secure edit could not start; verify both private backups"
+                            secureFaceBackupDocument = try HojaFaceSequenceBackupDocument(contents: data)
+                            exportingSecureFaceBackup = true
+                        } catch { secureExportError = "Secure face-sequence backup is invalid: \(error)" }
+                    }
+                    .disabled(secureProbe.state != .passed || secureProbe.faceBackupData == nil)
+                    .fileExporter(isPresented: $exportingSecureFaceBackup,
+                                  document: secureFaceBackupDocument,
+                                  contentType: .data,
+                                  defaultFilename: "gcu-secure-face.gcsq") { result in
+                        switch result {
+                        case .success: exportedSecureFaceBackup = secureFaceBackupDocument?.contents
+                        case .failure(let error):
+                            exportedSecureFaceBackup = nil
+                            secureExportError = "Secure face-sequence export failed: \(error)"
                         }
                     }
-                } message: {
-                    Text("This changes persistent turbo settings. The app reconnects, verifies the same controller and both backups, writes once, then requires two matching readbacks. Reopen secure mode on the controller and choose it from the scan. A timeout requires a fresh read before retrying.")
-                }
-                Button("Export verified secure face-sequence backup") {
-                    guard let data = secureProbe.faceBackupData else { return }
-                    do {
-                        secureExportError = nil
-                        secureFaceBackupDocument = try HojaFaceSequenceBackupDocument(contents: data)
-                        exportingSecureFaceBackup = true
-                    } catch { secureExportError = "Secure face-sequence backup is invalid: \(error)" }
-                }
-                .disabled(secureProbe.state != .passed || secureProbe.faceBackupData == nil)
-                .fileExporter(isPresented: $exportingSecureFaceBackup,
-                              document: secureFaceBackupDocument,
-                              contentType: .data,
-                              defaultFilename: "gcu-secure-face.gcsq") { result in
-                    switch result {
-                    case .success: exportedSecureFaceBackup = secureFaceBackupDocument?.contents
-                    case .failure(let error):
-                        exportedSecureFaceBackup = nil
-                        secureExportError = "Secure face-sequence export failed: \(error)"
-                    }
-                }
-                Button("Load secure face profile into editor") {
-                    guard let data = secureProbe.faceBackupData else { return }
-                    do {
-                        let saved = try HojaFaceSequenceBackup.decode(data)
-                        let value = saved.replies[sequenceProfile].value
-                        loadedSequenceProfile = sequenceProfile
-                        sequenceEnabled = !value.steps.isEmpty
-                        sequenceTrigger = value.steps.isEmpty ? 3 : Int(value.triggerMask)
-                        sequenceSteps = value.steps.isEmpty ?
-                            [HojaSequenceDraftStep(faceMask: 1, durationMs: 100)] :
-                            value.steps.map { HojaSequenceDraftStep(faceMask: Int($0.faceMask),
-                                                                     durationMs: Int($0.durationMs)) }
-                        secureExportError = nil
-                    } catch { secureExportError = "Secure face profile could not be loaded" }
-                }
-                .disabled(secureProbe.state != .passed || secureProbe.faceBackupData == nil)
-                Button("Edit face sequence through authenticated BLE") {
-                    confirmingSecureFaceEdit = true
-                }
-                .disabled(client.state != .idle || secureProbe.state != .passed ||
-                          exportedSecureSettingsBackup == nil ||
-                          exportedSecureSettingsBackup != secureProbe.settingsBackupData ||
-                          exportedSecureFaceBackup == nil ||
-                          exportedSecureFaceBackup != secureProbe.faceBackupData ||
-                          sequenceProfile < 1 || sequenceProfile > 3 ||
-                          loadedSequenceProfile != sequenceProfile ||
-                          (sequenceEnabled && (sequenceSteps.isEmpty ||
-                           sequenceSteps.count > HojaFaceSequence.maximumSteps ||
-                           sequenceSteps.reduce(0) { $0 + $1.durationMs } > 2000)))
-                .confirmationDialog("Start authenticated face-sequence edit?",
-                                    isPresented: $confirmingSecureFaceEdit) {
-                    Button("Scan, write and verify") {
-                        guard let settings = exportedSecureSettingsBackup,
-                              let face = exportedSecureFaceBackup else { return }
-                        let steps = sequenceEnabled ? sequenceSteps.map {
-                            HojaFaceSequenceStep(faceMask: UInt8($0.faceMask),
-                                                 durationMs: UInt16($0.durationMs))
-                        } : []
-                        let value = HojaFaceSequenceValue(
-                            triggerMask: sequenceEnabled ? UInt8(sequenceTrigger) : 0,
-                            steps: steps)
+                    Button("Load secure face profile into editor") {
+                        guard let data = secureProbe.faceBackupData else { return }
                         do {
-                            try secureProbe.scanForFaceEdit(profile: UInt8(sequenceProfile),
-                                value: value, exportedSettings: settings,
-                                exportedFace: face)
+                            let saved = try HojaFaceSequenceBackup.decode(data)
+                            let value = saved.replies[sequenceProfile].value
+                            loadedSequenceProfile = sequenceProfile
+                            sequenceEnabled = !value.steps.isEmpty
+                            sequenceTrigger = value.steps.isEmpty ? 3 : Int(value.triggerMask)
+                            sequenceSteps = value.steps.isEmpty ?
+                                [HojaSequenceDraftStep(faceMask: 1, durationMs: 100)] :
+                                value.steps.map { HojaSequenceDraftStep(faceMask: Int($0.faceMask),
+                                                                         durationMs: Int($0.durationMs)) }
                             secureExportError = nil
-                        } catch {
-                            secureExportError = "Secure face edit could not start; verify both private backups"
-                        }
+                        } catch { secureExportError = "Secure face profile could not be loaded" }
                     }
-                } message: {
-                    Text("This changes persistent face-sequence settings. The app reconnects, verifies the same controller and both backups, writes once, then reads all four profiles twice. Reopen secure mode and choose the controller from the scan. A timeout requires a fresh read before retrying.")
+                    .disabled(secureProbe.state != .passed || secureProbe.faceBackupData == nil)
+                    Button("Edit face sequence through authenticated BLE") {
+                        confirmingSecureFaceEdit = true
+                    }
+                    .disabled(client.state != .idle || secureProbe.state != .passed ||
+                              exportedSecureSettingsBackup == nil ||
+                              exportedSecureSettingsBackup != secureProbe.settingsBackupData ||
+                              exportedSecureFaceBackup == nil ||
+                              exportedSecureFaceBackup != secureProbe.faceBackupData ||
+                              sequenceProfile < 1 || sequenceProfile > 3 ||
+                              loadedSequenceProfile != sequenceProfile ||
+                              (sequenceEnabled && (sequenceSteps.isEmpty ||
+                               sequenceSteps.count > HojaFaceSequence.maximumSteps ||
+                               sequenceSteps.reduce(0) { $0 + $1.durationMs } > 2000)))
+                    .confirmationDialog("Start authenticated face-sequence edit?",
+                                        isPresented: $confirmingSecureFaceEdit) {
+                        Button("Scan, write and verify") {
+                            guard let settings = exportedSecureSettingsBackup,
+                                  let face = exportedSecureFaceBackup else { return }
+                            let steps = sequenceEnabled ? sequenceSteps.map {
+                                HojaFaceSequenceStep(faceMask: UInt8($0.faceMask),
+                                                     durationMs: UInt16($0.durationMs))
+                            } : []
+                            let value = HojaFaceSequenceValue(
+                                triggerMask: sequenceEnabled ? UInt8(sequenceTrigger) : 0,
+                                steps: steps)
+                            do {
+                                try secureProbe.scanForFaceEdit(profile: UInt8(sequenceProfile),
+                                    value: value, exportedSettings: settings,
+                                    exportedFace: face)
+                                secureExportError = nil
+                            } catch {
+                                secureExportError = "Secure face edit could not start; verify both private backups"
+                            }
+                        }
+                    } message: {
+                        Text("This changes persistent face-sequence settings. The app reconnects, verifies the same controller and both backups, writes once, then reads all four profiles twice. Reopen secure mode and choose the controller from the scan. A timeout requires a fresh read before retrying.")
+                    }
                 }
                 if let status = secureProbe.status {
                     Text("Battery: \(status.displayPercent.map { "\($0)%" } ?? "unavailable") · " +
@@ -632,12 +602,16 @@ public struct HojaConfigView: View {
                 HStack {
                     Button("Find secure service") {
                         secureExportError = nil
-                        secureProbe.scan(includeAllSettings: secureAllSettings,
-                                         includeRGBRules: secureRGBRules,
-                                         includeTurbo: secureTurbo,
-                                         includeFaceSequences: secureFaceSequences,
-                                         includeHosts: secureHosts,
-                                         includeProfiles: secureSavedProfiles)
+                        if showSecureEditors {
+                            secureProbe.scan(includeAllSettings: secureAllSettings,
+                                             includeRGBRules: secureRGBRules,
+                                             includeTurbo: secureTurbo,
+                                             includeFaceSequences: secureFaceSequences,
+                                             includeHosts: secureHosts,
+                                             includeProfiles: secureSavedProfiles)
+                        } else {
+                            secureProbe.scan()
+                        }
                     }
                         .disabled(client.state != .idle ||
                                   (secureProbe.state != .idle && secureProbe.state != .failed &&
@@ -652,7 +626,6 @@ public struct HojaConfigView: View {
                     }.disabled(secureProbe.state != .scanning)
                 }
             }
-#endif
             if let code = client.pairingCode {
                 Section("Confirm on controller") {
                     Text("Press the displayed six-button code on the controller: \(code)")
