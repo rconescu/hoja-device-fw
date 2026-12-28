@@ -493,3 +493,12 @@ checks their ranges, saves once and verifies all nine blocks twice. The
 ADC quality, live Bluetooth exchange and power-cycle persistence remain
 unverified. No controller firmware or settings were changed. See
 [qualification](../qualification/native-trigger-calibration.md).
+
+Latest E07/GCU-08 native stick calibration: the Mac/iPhone views now reuse
+HHL analog START/STOP after a private backup and two complete preflight
+reads. Both sticks' enabled angle slots must exceed the production threshold.
+Unlike the manufacturer flow, the native transaction restores the owner's
+prior response curves in live RAM before a checked save. Core transaction,
+layout and app build tests pass; live Bluetooth, actual centering, physical
+travel and reboot persistence remain open. No firmware or settings were
+changed. See [qualification](../qualification/native-stick-calibration.md).

@@ -83,6 +83,7 @@ public struct HojaConfigView: View {
     @State private var confirmingIMUSensitivityEdit = false
     @State private var confirmingIMUCalibration = false
     @State private var confirmingTriggerCalibration = false
+    @State private var confirmingStickCalibration = false
     @State private var imuSensitivityError: String?
     @State private var defaultModeSnapshot: HojaDefaultModeSnapshot?
     @State private var defaultModeSourceArchive: Data?
@@ -952,6 +953,22 @@ public struct HojaConfigView: View {
                 if let status = client.triggerCalibrationStatus { Text(status) }
                 Text("The app checks all nine settings blocks before sampling, checks both trigger ranges twice, then saves and verifies all blocks twice. If interrupted, power cycle before gameplay and compare settings with your private backup. Re-export after success.")
             }
+            Section("Stick calibration") {
+                Text("Export a current private active-settings backup first. Rest both sticks at center, start calibration, then roll each stick slowly around its outer edge about three times. Select Finish afterward.")
+                Button("Start stick calibration") { confirmingStickCalibration = true }
+                    .disabled(client.state != .ready || exportedBackup == nil ||
+                              exportedBackup != client.backupData)
+                Button("Finish, save and verify sticks") {
+                    do {
+                        try client.finishStickCalibration()
+                        readError = nil
+                    } catch {
+                        readError = "Stick calibration could not finish; power cycle and compare settings with the private backup"
+                    }
+                }.disabled(!client.stickCalibrationCanFinish)
+                if let status = client.stickCalibrationStatus { Text(status) }
+                Text("The app checks both sticks' travel and restores your previous response curves before saving. If interrupted, power cycle before gameplay and compare with your backup. Re-export after success.")
+            }
             Section("Manufacturer RGB") {
                 Text("Export a current private active-settings backup first. These are the existing HHL animation, speed, brightness and idle-glow settings.")
                 Button("Load RGB settings from verified backup") {
@@ -1801,6 +1818,20 @@ public struct HojaConfigView: View {
             }
         } message: {
             Text("Keep the exported private backup. Press each trigger to the membrane and release 3–4 times without clicking its digital stage, then select Finish. If the link fails, power cycle before gameplay and compare settings. The app will save only after both ranges are checked.")
+        }
+        .confirmationDialog("Start stick calibration?",
+                            isPresented: $confirmingStickCalibration) {
+            Button("Start sampling") {
+                guard let current = exportedBackup, current == client.backupData else { return }
+                do {
+                    try client.startStickCalibration(exportedCurrentBackup: current)
+                    readError = nil
+                } catch {
+                    readError = "Stick calibration could not start; read and export current settings again"
+                }
+            }
+        } message: {
+            Text("Leave both sticks centered while Start is sent. Roll both sticks along their outer edges, then select Finish. The app preserves your current response curves and checks both sticks before saving. On interruption, power cycle and compare with your exported private backup.")
         }
         .confirmationDialog("Change default operating modes?",
                             isPresented: $confirmingDefaultModeEdit) {

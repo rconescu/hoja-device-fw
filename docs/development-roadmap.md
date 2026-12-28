@@ -829,3 +829,12 @@ Apple tests and both app builds are recorded in
 [qualification](qualification/native-trigger-calibration.md). Physical BLE,
 ADC quality and reboot persistence remain open. Firmware and controller
 settings were not modified.
+
+**GCU-08 native stick calibration:** The shared Mac/iPhone view uses the
+manufacturer analog START/STOP commands after a private backup and two full
+preflight reads. It verifies both sticks' captured distances, restores the
+original response curves before save, then verifies all nine blocks twice.
+Core, C layout and both app build results are recorded in
+[qualification](qualification/native-stick-calibration.md). Physical BLE,
+calibration quality and reboot persistence remain open; the installed
+firmware and controller settings were unchanged.
