@@ -99,6 +99,7 @@ public struct HojaSecureBLEFrame: Sendable {
         case .webPacket(let packet):
             guard packet.count >= 3, packet.count <= 64,
                   ([UInt8(0xb3), 0xb4, 0xb5].contains(packet[0]) ||
+                   (packet == Data([HojaProfiles.id, 0, 0])) ||
                    (packet.count == 3 && packet[0] == HojaConsoleHosts.id &&
                     packet[1] == HojaConsoleHosts.version) ||
                    HojaHostControl.secureRequestAllowed(packet) ||

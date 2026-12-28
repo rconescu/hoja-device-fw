@@ -168,3 +168,29 @@ public struct HojaProfileInfo: Equatable, Sendable {
         return Self(index: requestedIndex, activeIndex: packet[4], name: name)
     }
 }
+
+// Read the existing manufacturer INFO command twice through the isolated
+// authenticated service before an inactive-profile restore is considered.
+// The firmware still rejects an active target if the index changes later.
+public struct HojaSecureActiveProfileRead {
+    private var first: HojaProfileInfo?
+    public private(set) var verified: HojaProfileInfo?
+
+    public init() {}
+
+    public var request: Data? {
+        verified == nil ? Data([HojaProfiles.id, 0, 0]) : nil
+    }
+
+    public mutating func accept(_ packet: Data) throws -> HojaProfileInfo? {
+        guard verified == nil else { throw HojaProtocolError.invalidState }
+        let info = try HojaProfileInfo.decode(packet, requestedIndex: 0)
+        if let first {
+            guard first == info else { throw HojaProtocolError.invalidState }
+            verified = info
+            return info
+        }
+        first = info
+        return nil
+    }
+}

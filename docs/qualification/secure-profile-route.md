@@ -23,8 +23,10 @@ target builds at source epoch `1798435957` produced the same UF2 SHA-256
 `accb6e8f59ba4d518efe7720a71c598b98a6d5a8c2f93566fe33d78f9245d449`.
 The target used 444,468 B flash and 134,608 B RAM. Build directories were
 removed from `/tmp` after hash comparison to avoid retaining 279 MB of
-duplicated intermediates. No native client uses this new route for saved profiles yet: the
-current Mac/iPhone profile workflow uses the manufacturer-compatible bearer
-token service. The secure route remains experimental and has not been installed
+duplicated intermediates. A later [debug native read path](secure-profile-read.md)
+uses B6, and an [active-profile preflight](secure-active-profile.md) reuses the
+manufacturer's read-only INFO command. The normal Mac/iPhone profile editor
+and restore workflow still use the manufacturer-compatible bearer token
+service. The secure route remains experimental and has not been installed
 or exercised over physical Bluetooth. Profile persistence and official HHL
 coexistence on a combined physical candidate remain to be tested.

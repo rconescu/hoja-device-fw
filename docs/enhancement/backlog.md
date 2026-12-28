@@ -267,8 +267,8 @@ Latest E07/E13 secure profile route: the opt-in authenticated GATT service now
 admits existing B6 saved-profile reads and B7 guarded inactive-profile restore
 frames with exact version, profile, length and token checks. Production GATT
 sanitizers, 14 profile virtual-flash tests and two identical target builds pass.
-The current native profile client still uses the HHL-compatible token service;
-secure client migration, physical LE pairing, persistence and HHL coexistence
+The normal native profile editor still uses the HHL-compatible token service;
+secure restore client migration, physical LE pairing, persistence and HHL coexistence
 remain open. See [route qualification](../qualification/secure-profile-route.md).
 
 Latest E07 secure saved-profile read: the debug Mac/iPhone secure view now
@@ -277,3 +277,11 @@ settings read, assembles all four saved records twice, and offers a private
 device-bound `.hjpf` export only on success. The shared codec matches the
 firmware's B6/B7 allowlist. Swift tests and both app builds pass; physical BLE
 and secure B7 restore UI remain open. See [read qualification](../qualification/secure-profile-read.md).
+
+Latest E07 secure active-profile preflight: the experimental authenticated
+route admits only manufacturer INFO `07 00 00`. The debug native probe reads
+the active index twice after its secure saved-profile backup. Compiled GATT
+sanitizers, 100 Core Swift tests (one skip, no failures), both app builds and
+two matching opt-in target builds pass. The normal profile editor is unchanged;
+secure restore, physical BLE and durable behavior remain open. See
+[qualification](../qualification/secure-active-profile.md).

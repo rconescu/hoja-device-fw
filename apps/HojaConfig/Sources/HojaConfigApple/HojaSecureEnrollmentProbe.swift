@@ -31,6 +31,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         case sendingHost, readingHost, sendingHostAck
         case sendingHostWrite, readingHostWrite, sendingHostWriteAck
         case sendingProfile, readingProfile, sendingProfileAck
+        case sendingActiveProfile, readingActiveProfile, sendingActiveProfileAck
     }
 
     @Published public private(set) var state: State = .unavailable
@@ -43,6 +44,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     @Published public private(set) var faceBackupData: Data?
     @Published public private(set) var settingsBackupData: Data?
     @Published public private(set) var profileBackupData: Data?
+    @Published public private(set) var verifiedActiveProfile: UInt8?
     @Published public private(set) var settingsBlocksVerified = 0
     @Published public private(set) var verifiedHosts: [HojaConsoleHostInfo]?
 
@@ -122,6 +124,8 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     private var profilesRequested = false
     private var profileTransaction: HojaProfileSnapshotTransaction?
     private var expectedProfile: Data?
+    private var activeProfileRead: HojaSecureActiveProfileRead?
+    private var expectedActiveProfile: Data?
     private var pendingReadAttempts = 0
     private let service = CBUUID(nsuuid: HojaSecureBLE.service)
     private let nonce = CBUUID(nsuuid: HojaSecureBLE.nonce)
@@ -150,6 +154,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         faceBackupData = nil
         settingsBackupData = nil
         profileBackupData = nil
+        verifiedActiveProfile = nil
         settingsBlocksVerified = 0
         verifiedHosts = nil
         hostsRequested = includeHosts
@@ -164,6 +169,8 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         profilesRequested = includeProfiles
         profileTransaction = nil
         expectedProfile = nil
+        activeProfileRead = nil
+        expectedActiveProfile = nil
         settingsReader = nil
         completedBlockData = nil
         rgbRulesRequested = includeRGBRules
@@ -336,6 +343,8 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         expectedProfile = nil
         profileTransaction = nil
         profilesRequested = false
+        activeProfileRead = nil
+        expectedActiveProfile = nil
         blockReader = nil
         verifiedBlockLength = nil
         codec = nil
@@ -346,6 +355,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         faceBackupData = nil
         settingsBackupData = nil
         profileBackupData = nil
+        verifiedActiveProfile = nil
         settingsBlocksVerified = 0
         settingsReader = nil
         completedBlockData = nil
@@ -425,6 +435,8 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         expectedProfile = nil
         profileTransaction = nil
         profilesRequested = false
+        activeProfileRead = nil
+        expectedActiveProfile = nil
         blockReader = nil
         verifiedBlockLength = nil
         codec = nil
@@ -435,6 +447,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         faceBackupData = nil
         settingsBackupData = nil
         profileBackupData = nil
+        verifiedActiveProfile = nil
         settingsBlocksVerified = 0
         settingsReader = nil
         completedBlockData = nil
@@ -710,6 +723,45 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                 peripheral.writeValue(acknowledgement, for: write, type: .withResponse)
                 armTimeout(10, expected: .sendingProfileAck)
             } catch { fail("Authenticated saved profiles changed or were malformed") }
+            return
+        }
+        if state == .readingActiveProfile && characteristic.uuid == result {
+            if let error {
+                if Self.shouldRetryPendingWebResult(error, attempts: pendingReadAttempts) {
+                    pendingReadAttempts += 1
+                    replyRetryTimer?.invalidate()
+                    replyRetryTimer = Timer.scheduledTimer(withTimeInterval: 0.2,
+                                                            repeats: false) { [weak self, weak peripheral] _ in
+                        guard let self, let peripheral,
+                              self.peripheral === peripheral,
+                              self.state == .readingActiveProfile else { return }
+                        peripheral.readValue(for: characteristic)
+                    }
+                    return
+                }
+                fail("Authenticated active-profile read failed: \(error.localizedDescription)")
+                return
+            }
+            guard let value = characteristic.value, let expectedActiveProfile,
+                  var activeProfileRead else {
+                fail("Authenticated active-profile result was missing"); return
+            }
+            replyRetryTimer?.invalidate()
+            replyRetryTimer = nil
+            do {
+                let packet = try HojaSecureBLEFrame.parseWebPacketReply(
+                    value, matches: expectedActiveProfile)
+                verifiedActiveProfile = try activeProfileRead.accept(packet)?.activeIndex
+                self.activeProfileRead = activeProfileRead
+                guard var codec,
+                      let write = characteristic.service?.characteristics?.first(where: { $0.uuid == command })
+                else { fail("Secure BLE active-profile ACK could not start"); return }
+                let acknowledgement = try codec.acknowledge(expectedActiveProfile)
+                self.codec = codec
+                state = .sendingActiveProfileAck
+                peripheral.writeValue(acknowledgement, for: write, type: .withResponse)
+                armTimeout(10, expected: .sendingActiveProfileAck)
+            } catch { fail("Authenticated active-profile reads differed or were malformed") }
             return
         }
         if (state == .readingRGBHeader || state == .readingRGBRule ||
@@ -993,7 +1045,8 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                state == .sendingFaceWrite || state == .sendingFaceWriteAck ||
                state == .sendingHost || state == .sendingHostAck ||
                state == .sendingHostWrite || state == .sendingHostWriteAck ||
-               state == .sendingProfile || state == .sendingProfileAck),
+               state == .sendingProfile || state == .sendingProfileAck ||
+               state == .sendingActiveProfile || state == .sendingActiveProfileAck),
               characteristic.uuid == command else { return }
         if let error {
             fail("Secure BLE command rejected: \(error.localizedDescription)"); return
@@ -1191,8 +1244,13 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
             return
         }
         if state == .sendingProfileAck {
-            if profileBackupData != nil { finishDiagnostic(peripheral) }
+            if profileBackupData != nil { sendNextActiveProfile(to: peripheral, command: characteristic) }
             else { sendNextProfile(to: peripheral, command: characteristic) }
+            return
+        }
+        if state == .sendingActiveProfileAck {
+            if verifiedActiveProfile != nil { finishDiagnostic(peripheral) }
+            else { sendNextActiveProfile(to: peripheral, command: characteristic) }
             return
         }
         guard let readback = characteristic.service?.characteristics?.first(where: { $0.uuid == result }) else {
@@ -1211,14 +1269,16 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                 state == .sendingFace ? .readingFace :
                 state == .sendingHost ? .readingHost :
                 state == .sendingHostWrite ? .readingHostWrite :
-                state == .sendingProfile ? .readingProfile : .readingResult
+                state == .sendingProfile ? .readingProfile :
+                state == .sendingActiveProfile ? .readingActiveProfile : .readingResult
         peripheral.readValue(for: readback)
         armTimeout(state == .readingRGBHeader || state == .readingRGBRule ||
                    state == .readingRGBThreshold || state == .readingTurbo ||
                    state == .readingRGBThresholdWrite ||
                    state == .readingFace || state == .readingTurboWrite ||
                    state == .readingFaceWrite || state == .readingHost ||
-                   state == .readingHostWrite || state == .readingProfile ? 8 : 10,
+                   state == .readingHostWrite || state == .readingProfile ||
+                   state == .readingActiveProfile ? 8 : 10,
                    expected: state)
     }
 
@@ -1406,6 +1466,25 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
         } catch { fail("Secure saved-profile request could not start") }
     }
 
+    private func sendNextActiveProfile(to peripheral: CBPeripheral, command: CBCharacteristic) {
+        guard profileBackupData != nil else {
+            fail("Secure active-profile read needs verified saved profiles"); return
+        }
+        do {
+            if activeProfileRead == nil { activeProfileRead = HojaSecureActiveProfileRead() }
+            guard let packet = activeProfileRead?.request, var codec else {
+                fail("Secure active-profile sequence stopped"); return
+            }
+            let request = try codec.encode(.webPacket(packet))
+            self.codec = codec
+            expectedActiveProfile = request
+            pendingReadAttempts = 0
+            state = .sendingActiveProfile
+            peripheral.writeValue(request, for: command, type: .withResponse)
+            armTimeout(10, expected: .sendingActiveProfile)
+        } catch { fail("Secure active-profile request could not start") }
+    }
+
     private func sendNextHost(to peripheral: CBPeripheral, command: CBCharacteristic) {
         let reader = hostReader ?? HojaSecureHostRead()
         guard var codec, let index = reader.nextIndex else {
@@ -1509,6 +1588,9 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
         if profilesRequested && profileBackupData == nil {
             fail("Secure saved-profile backup needs two matching complete reads"); return
         }
+        if profilesRequested && verifiedActiveProfile == nil {
+            fail("Secure active-profile index needs two matching INFO reads"); return
+        }
         if let rgbThresholdRequest, rgbThresholdEdit == nil {
             guard let firmwarePair, let settingsBackupData,
                   let rgbReader, rgbReader.complete else {
@@ -1608,6 +1690,7 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                   (faceReader?.complete == true ? ", face-sequence profiles verified twice" : "") +
                   (verifiedHosts.map { ", \($0.count) console hosts verified twice" } ?? "") +
                   (profileBackupData != nil ? ", four saved profiles verified twice" : "") +
+                  (verifiedActiveProfile.map { ", active profile \($0 + 1) verified twice" } ?? "") +
                   (hostSelectionRequest != nil ? ". Re-read hosts before another edit." :
                    editName.map { ". Re-export the updated private \($0) backup before another edit." } ??
                    ". No settings changed.")
@@ -1648,6 +1731,8 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
         hostWriteAttempted = false
         expectedProfile = nil
         profileTransaction = nil
+        expectedActiveProfile = nil
+        activeProfileRead = nil
         blockReader = nil
         settingsReader = nil
         completedBlockData = nil

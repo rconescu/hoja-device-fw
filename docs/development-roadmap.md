@@ -559,3 +559,12 @@ codec now matches the firmware's B6/B7 frame policy; Core wire/transaction
 tests, the full Swift suite and both app builds pass. Live BLE transfer,
 manufacturer coexistence and a guarded secure restore client remain open.
 The installed pair is unchanged. See [qualification](qualification/secure-profile-read.md).
+
+**GCU-07 authenticated active-profile preflight:** The experimental secure
+route now reuses only the manufacturer's read-only `07 00 00` INFO request.
+The debug native probe reads that reply twice after its saved-profile backup
+and publishes the active index only when both match. The compiled GATT
+callback, Swift suite, Mac/iPhone builds and two byte-identical opt-in RP2040
+builds pass. Secure B7 restore remains unavailable in the app; live BLE and
+firmware persistence remain physical gates. No image was installed. See
+[qualification](qualification/secure-active-profile.md).

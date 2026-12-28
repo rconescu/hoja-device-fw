@@ -377,4 +377,40 @@ final class SecureBLEFrameTests: XCTestCase {
         XCTAssertTrue(completed)
         XCTAssertEqual(transaction.phase, .complete)
     }
+
+    func testSecureManufacturerInfoReportsActiveProfileTwiceWithoutAdmittingEdits() throws {
+        var codec = try HojaSecureBLEFrame(authenticatedNonce: Data([1, 2, 3, 4, 5, 6, 7, 8]))
+        var reader = HojaSecureActiveProfileRead()
+        var verified: HojaProfileInfo?
+        for pass in 0..<2 {
+            let packet = try XCTUnwrap(reader.request)
+            let request = try codec.encode(.webPacket(packet))
+            let info = Data([HojaProfiles.id, 0, 1, 4, 2, 0]) +
+                       Data("Arcade".utf8) + Data(repeating: 0, count: 18)
+            let wrapped = Data(request.prefix(14)) + Data([0, 30]) + info
+            if pass == 0 {
+                var stale = wrapped
+                stale[10] &+= 1
+                XCTAssertThrowsError(try HojaSecureBLEFrame.parseWebPacketReply(stale,
+                                                                                   matches: request))
+            }
+            verified = try reader.accept(HojaSecureBLEFrame.parseWebPacketReply(
+                wrapped, matches: request))
+            _ = try codec.acknowledge(request)
+        }
+        XCTAssertEqual(verified?.activeIndex, 2)
+        XCTAssertNil(reader.request)
+        XCTAssertThrowsError(try codec.encode(.webPacket(Data([HojaProfiles.id, 1, 0]))))
+        XCTAssertThrowsError(try codec.encode(.webPacket(Data([HojaProfiles.id, 0, 1]))))
+        XCTAssertThrowsError(try codec.encode(.webPacket(Data([HojaProfiles.id, 0, 0, 0]))))
+
+        var changed = HojaSecureActiveProfileRead()
+        let first = Data([HojaProfiles.id, 0, 1, 4, 2, 0]) +
+                    Data("Arcade".utf8) + Data(repeating: 0, count: 18)
+        var second = first
+        second[4] = 3
+        XCTAssertNil(try changed.accept(first))
+        XCTAssertThrowsError(try changed.accept(second))
+        XCTAssertNil(changed.verified)
+    }
 }

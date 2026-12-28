@@ -146,6 +146,13 @@ bool webusb_command_handler_session(webusb_session_s session,
                 memcpy(reply, (const uint8_t[]){0xB4u, 1u, 6u, 0u, data[3]}, 5);
                 reply_size = 5u;
             }
+            else if (size == 3u && data[0] == WEBUSB_ID_PROFILE &&
+                     data[1] == 0u && data[2] == 0u)
+            {
+                memcpy(reply, (const uint8_t[]){WEBUSB_ID_PROFILE, 0u, 1u, 4u, 2u, 0u}, 6);
+                memcpy(reply + 6, "Arcade", 6);
+                reply_size = 30u;
+            }
             else if (size == 4u && data[0] == 0xB6u && data[1] == 1u && data[2] < 4u)
             {
                 memcpy(reply, (const uint8_t[]){0xB6u, 1u, data[2], data[3], 0u,
@@ -372,6 +379,10 @@ int main(void)
     assert(_secure_webusb_allowed((const uint8_t[]){0xB3u, 1u, 0u}, 3u));
     assert(_secure_webusb_allowed((const uint8_t[]){0xB4u, 1u, 0u}, 3u));
     assert(_secure_webusb_allowed((const uint8_t[]){0xB5u, 1u, 0u}, 3u));
+    assert(_secure_webusb_allowed((const uint8_t[]){WEBUSB_ID_PROFILE, 0u, 0u}, 3u));
+    assert(!_secure_webusb_allowed((const uint8_t[]){WEBUSB_ID_PROFILE, 1u, 0u}, 3u));
+    assert(!_secure_webusb_allowed((const uint8_t[]){WEBUSB_ID_PROFILE, 0u, 1u}, 3u));
+    assert(!_secure_webusb_allowed((const uint8_t[]){WEBUSB_ID_PROFILE, 0u, 0u, 0u}, 4u));
     assert(_secure_webusb_allowed((const uint8_t[]){0xB6u, 1u, 2u, 0xffu}, 4u));
     assert(!_secure_webusb_allowed((const uint8_t[]){0xB6u, 1u, 4u, 0xffu}, 4u));
     assert(!_secure_webusb_allowed((const uint8_t[]){0xB6u, 2u, 2u, 0xffu}, 4u));
@@ -879,6 +890,24 @@ int main(void)
            memcmp(web_reply + 16,
                   (const uint8_t[]){0xB6u, 1u, 2u, 0xffu, 0u, 65u}, 6) == 0);
     ack_reply(profile_read_sequence);
+    for (unsigned pass = 0; pass < 2u; ++pass)
+    {
+        uint8_t profile_info[17] = {1, GCU_SECURE_OP_WEBUSB};
+        const uint32_t info_sequence = _secure_channel.next_sequence;
+        memcpy(profile_info + 2, nonce, sizeof nonce);
+        for (unsigned i = 0; i < 4; ++i)
+            profile_info[10 + i] = (uint8_t)(info_sequence >> (8u * i));
+        memcpy(profile_info + 14, (const uint8_t[]){WEBUSB_ID_PROFILE, 0u, 0u}, 3);
+        assert(_secure_rx_write(1, 0, NULL, 0, profile_info,
+                                sizeof profile_info, 0) == 0);
+        _secure_task(now_us, &quiet);
+        assert(_secure_reply_read(1, 0, NULL, 0, web_reply, sizeof web_reply) == 46);
+        assert(memcmp(web_reply, profile_info, GCU_SECURE_FRAME_HEADER) == 0);
+        assert(web_reply[14] == 0u && web_reply[15] == 30u &&
+               memcmp(web_reply + 16,
+                      (const uint8_t[]){WEBUSB_ID_PROFILE, 0u, 1u, 4u, 2u, 0u}, 6) == 0);
+        ack_reply(info_sequence);
+    }
     uint8_t profile_begin[32] = {1, GCU_SECURE_OP_WEBUSB};
     uint32_t profile_begin_sequence = _secure_channel.next_sequence;
     memcpy(profile_begin + 2, nonce, sizeof nonce);

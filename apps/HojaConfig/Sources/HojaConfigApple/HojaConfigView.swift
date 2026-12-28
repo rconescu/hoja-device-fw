@@ -226,6 +226,9 @@ public struct HojaConfigView: View {
                     .disabled(secureProbeBusy)
                 Toggle("Also read four saved profiles twice", isOn: $secureSavedProfiles)
                     .disabled(secureProbeBusy)
+                if let active = secureProbe.verifiedActiveProfile {
+                    Text("Active saved profile verified twice: \(Int(active) + 1)")
+                }
                 Button("Export verified secure saved-profile backup") {
                     guard let data = secureProbe.profileBackupData else { return }
                     do {
