@@ -1,5 +1,12 @@
 # GC Ultimate V1 sequential development roadmap
 
+**GCU-10 stick accuracy continuation:** The production enabled-slot sort now
+uses physical input angle, matching the adjacent-wedge lookup. A crossed
+output-notch fixture fails on the previous source and passes with the fix
+under ASan/UBSan; C layout and default/secure target builds pass. This source
+change is uninstalled and requires physical calibration and HHL angle-editor
+regression before release; see [stick angle qualification](qualification/stick-angle-order.md).
+
 **GCU-07 bulk-reply handoff continuation:** Direct and cross-core deferred
 configuration replies now recheck their captured sink at the final call site.
 Injected USB and BLE-like owner handoffs no longer submit stale replies in the

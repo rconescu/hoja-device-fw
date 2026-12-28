@@ -1,5 +1,12 @@
 # Persistent enhancement backlog and blocker ledger
 
+E12 stick accuracy: the optional source now sorts enabled calibration slots
+by physical input angle, as the lookup requires. The prior output-angle sort
+fails a crossed-notch regression; the corrected production functions pass
+ASan/UBSan and target builds. Physical custom-notch and manufacturer angle
+editor tests remain release gates. The installed pair was not changed; see
+[qualification](../qualification/stick-angle-order.md).
+
 E13 final bulk-reply handoff: direct and deferred configuration replies now
 recheck session ownership at the final send boundary. Production fault
 injection, sanitizers, 21 official HHL virtual operations and default/secure
