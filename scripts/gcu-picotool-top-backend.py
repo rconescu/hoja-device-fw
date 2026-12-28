@@ -74,6 +74,7 @@ class PicotoolTopBackend:
         self._write_authorized = False
         self._msc_unmounted = False
         self._allowed_sectors = set()
+        self.expected_flash_id = None
 
     def verify_rom(self):
         self._write_authorized = False
@@ -135,6 +136,12 @@ class PicotoolTopBackend:
             raise ValueError("BOOTSEL ROM USB identity changed after flash ID probe")
         return matches[0].lower()
 
+    def require_flash_id(self, expected):
+        if not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{16}", expected) or \
+                expected in ("0" * 16, "f" * 16):
+            raise ValueError("Expected a usable flash ID from a private receipt")
+        self.expected_flash_id = expected
+
     def _save(self, start, length):
         if start < FLASH_BASE + TOP_OFFSET or length not in (SECTOR_SIZE, TOP_SIZE) or \
                 start + length > FLASH_BASE + TOP_OFFSET + TOP_SIZE or \
@@ -165,6 +172,9 @@ class PicotoolTopBackend:
         if not changed or len(changed) > 16 or changed != sorted(set(changed)) or \
                 any(not 0 <= index < 16 for index in changed):
             raise ValueError("Invalid private top-area sector plan")
+        if self.expected_flash_id is not None and \
+                self.read_flash_id() != self.expected_flash_id:
+            raise ValueError("Private backup belongs to a different flash device")
         phrase = "RESTORE GCU-R4K PRIVATE TOP"
         if self.ask(f"Restore {len(changed)} private top-flash sector(s)? Type {phrase}: ").strip() != phrase:
             raise ValueError("Owner did not authorize private top-flash restoration")

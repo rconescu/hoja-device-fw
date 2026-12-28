@@ -69,6 +69,8 @@ def restore(args, *, backend_factory=None, prompt=input):
         raise ValueError("Explicit --execute-private-restore is required")
     expected_sha256 = _backup_digest(args.backup, args.backup_sha256)
     backup = _private_backup(args.backup, expected_sha256)
+    identity = _sibling("gcu-top-backup-identity.py", "gcu_top_backup_identity")
+    flash_id = identity.read_receipt(args.backup, expected_sha256)
     if args.bus < 0 or not args.ports or any(port < 0 for port in args.ports):
         raise ValueError("Use the recorded nonnegative USB bus and port path")
     if prompt("Confirm this board is your GCU-R4K. Type GCU-R4K: ").strip() != "GCU-R4K":
@@ -78,6 +80,11 @@ def restore(args, *, backend_factory=None, prompt=input):
     backend = backend_factory(args.picotool, args.picotool_sha256, args.libusb,
                               args.libusb_sha256, args.bus, args.ports, volume=args.volume,
                               ask=prompt)
+    if flash_id is not None:
+        backend.verify_rom()
+        if backend.read_flash_id() != flash_id:
+            raise ValueError("Private backup belongs to a different flash device")
+        backend.require_flash_id(flash_id)
     sequence = _sibling("gcu-top-restore-sequence.py", "gcu_top_restore_sequence")
     return sequence.restore_top(backup, expected_sha256, backend)
 

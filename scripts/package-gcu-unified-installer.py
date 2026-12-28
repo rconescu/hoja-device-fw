@@ -33,6 +33,7 @@ SOURCES = (
     "gcu-picoboot-read.py",
     "gcu-top-restore-plan.py",
     "gcu-top-restore-experimental.py",
+    "gcu-top-backup-identity.py",
     "gcu-picotool-top-backend.py",
     "gcu-top-restore-sequence.py",
 )
@@ -181,6 +182,8 @@ exec "$python" -E -s -B "$here/tools/gcu-top-restore-experimental.py" \\
   --picotool "$here/rom/bin/picotool" --picotool-sha256 "$picohash" \\
   --libusb "$here/rom/lib/libusb-1.0.0.dylib" --libusb-sha256 "$libhash" "$@"
 """
+TOP_BIND_LAUNCHER = TOP_RESTORE_LAUNCHER.replace(
+    "gcu-top-restore-experimental.py", "gcu-top-backup-identity.py")
 
 
 def copy_verified_picotool(output):
@@ -294,6 +297,9 @@ def main():
     restore_launcher = output / "PrivateTopRestoreExperimental.command"
     restore_launcher.write_text(TOP_RESTORE_LAUNCHER)
     restore_launcher.chmod(0o755)
+    bind_launcher = output / "PrivateTopBindIdentity.command"
+    bind_launcher.write_text(TOP_BIND_LAUNCHER)
+    bind_launcher.chmod(0o755)
     copy_verified_picotool(output)
     shutil.copyfile(ROOT / "docs/enhancement/private-top-restoration.md",
                     output / "PRIVATE-TOP-RESTORE.md")
@@ -321,7 +327,8 @@ def main():
              "TurboSettings.command", "RGBSettings.command",
              "SequenceSettings.command", "PrivateTopBackup.command", "PrivateTopRestorePlan.command",
              "RecoveryPlan.command",
-             "PrivateTopRestoreExperimental.command", "PRIVATE-TOP-RESTORE.md",
+             "PrivateTopRestoreExperimental.command", "PrivateTopBindIdentity.command",
+             "PRIVATE-TOP-RESTORE.md",
              "RECOVERY-PLAN.md",
              "SOURCE-REVISIONS.json"] + \
             ["tools/" + name for name in source_names] + ["rom/" + name for name in PICOTOOL_FILES]

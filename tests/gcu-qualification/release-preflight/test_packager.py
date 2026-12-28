@@ -46,6 +46,12 @@ class PackagerTests(unittest.TestCase):
         self.assertIn("Pinned recovery-kit manifest differs", PACKAGER.TOP_RESTORE_LAUNCHER)
         self.assertNotIn("--execute-private-restore", PACKAGER.TOP_RESTORE_LAUNCHER)
 
+    def test_private_identity_binder_is_packaged_without_implicit_probe(self):
+        self.assertIn("gcu-top-backup-identity.py", PACKAGER.SOURCES)
+        self.assertIn("gcu-top-backup-identity.py", PACKAGER.TOP_BIND_LAUNCHER)
+        self.assertIn("shasum -a 256 -c SHA256SUMS", PACKAGER.TOP_BIND_LAUNCHER)
+        self.assertNotIn("--execute-ram-id-probe", PACKAGER.TOP_BIND_LAUNCHER)
+
     def test_guided_update_launcher_checks_both_offline_packages(self):
         self.assertIn("shasum -a 256 -c SHA256SUMS", PACKAGER.GUIDED_UPDATE_LAUNCHER)
         self.assertIn('shasum -a 256 -c SHA256SUMS >/dev/null',

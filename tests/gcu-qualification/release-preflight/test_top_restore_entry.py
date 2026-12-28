@@ -17,10 +17,12 @@ SPEC.loader.exec_module(ENTRY)
 
 
 class FakeBackend:
-    def __init__(self, current, ask):
+    def __init__(self, current, ask, flash_id="1020304050607080"):
         self.current = bytearray(current)
         self.ask = ask
         self.calls = []
+        self.flash_id = flash_id
+        self.expected_flash_id = None
 
     def verify_rom(self):
         self.calls.append("rom")
@@ -29,7 +31,17 @@ class FakeBackend:
         self.calls.append("top")
         return bytes(self.current)
 
+    def read_flash_id(self):
+        self.calls.append("id")
+        return self.flash_id
+
+    def require_flash_id(self, expected):
+        self.expected_flash_id = expected
+
     def confirm_top_write(self, changed):
+        if self.expected_flash_id is not None and \
+                self.read_flash_id() != self.expected_flash_id:
+            raise ValueError("Private backup belongs to a different flash device")
         self.calls.append(("consent", changed))
         phrase = "RESTORE GCU-R4K PRIVATE TOP"
         if self.ask("Type " + phrase + ": ") != phrase:
@@ -137,6 +149,37 @@ class RestoreEntryTests(unittest.TestCase):
         self.path.write_bytes(self.backup[:-1])
         with self.assertRaisesRegex(ValueError, "64 KiB"):
             ENTRY.restore(self.args, backend_factory=None, prompt=lambda _: "GCU-R4K")
+
+    def test_private_receipt_checks_flash_id_before_any_write(self):
+        identity = ENTRY._sibling("gcu-top-backup-identity.py", "gcu_entry_identity_test")
+        identity.create_receipt(self.path, self.digest, "1020304050607080")
+        current = bytearray(self.backup)
+        current[0] ^= 1
+        wrong = FakeBackend(current, lambda _: self.fail("Write consent requested"),
+                            flash_id="1020304050607081")
+        with self.assertRaisesRegex(ValueError, "different flash device"):
+            ENTRY.restore(self.args, backend_factory=lambda *_, **__: wrong,
+                          prompt=lambda _: "GCU-R4K")
+        self.assertEqual(wrong.calls, ["rom", "id"])
+        self.assertEqual(wrong.current, current)
+
+        prompts = []
+        def ask(message):
+            prompts.append(message)
+            return "GCU-R4K" if len(prompts) == 1 else "RESTORE GCU-R4K PRIVATE TOP"
+        right = FakeBackend(current, ask)
+        result = ENTRY.restore(self.args, backend_factory=lambda *_, **__: right, prompt=ask)
+        self.assertEqual(result["sectors_restored"], 1)
+        self.assertEqual(right.calls.count("id"), 2)
+        self.assertEqual(right.current, self.backup)
+
+    def test_private_receipt_is_fail_closed_before_backend(self):
+        identity = ENTRY._sibling("gcu-top-backup-identity.py", "gcu_entry_identity_bad")
+        receipt = identity.create_receipt(self.path, self.digest, "1020304050607080")
+        receipt.write_text("{}\n")
+        with self.assertRaisesRegex(ValueError, "receipt differs"):
+            ENTRY.restore(self.args, backend_factory=lambda *_, **__: self.fail("ROM opened"),
+                          prompt=lambda _: "GCU-R4K")
 
 
 if __name__ == "__main__":

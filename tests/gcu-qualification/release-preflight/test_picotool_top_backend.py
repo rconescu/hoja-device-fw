@@ -311,6 +311,37 @@ class PicotoolBackendTests(unittest.TestCase):
             backend.read_flash_id()
         self.assertEqual(self.unmounts, 0)
 
+    def test_bound_restore_rechecks_flash_id_before_write_consent(self):
+        expected_id = "1020304050607080"
+        live_id = ["1020304050607081"]
+
+        def run(command, **kwargs):
+            if command[1] == "info":
+                self.commands.append(command)
+                return SimpleNamespace(returncode=0,
+                    stdout=f"Device Information\n flash id: 0x{live_id[0]}\n")
+            return self.run_picotool(command, **kwargs)
+
+        backup = bytes([0xFF] * BACKEND.TOP_SIZE)
+        digest = hashlib.sha256(backup).hexdigest()
+        backend = self.backend(runner=run)
+        backend.require_flash_id(expected_id)
+        with self.assertRaises(SEQUENCE.RestoreFailure) as failure:
+            SEQUENCE.restore_top(backup, digest, backend)
+        self.assertEqual(failure.exception.stage, "consent")
+        self.assertFalse(failure.exception.writes_started)
+        self.assertFalse(any(command[1] == "load" for command in self.commands))
+        self.assertEqual(self.unmounts, 0)
+
+        live_id[0] = expected_id
+        self.commands.clear()
+        backend = self.backend(runner=run)
+        backend.require_flash_id(expected_id)
+        result = SEQUENCE.restore_top(backup, digest, backend)
+        self.assertEqual(result["sectors_restored"], 2)
+        self.assertEqual(sum(command[1] == "info" for command in self.commands), 1)
+        self.assertEqual(self.unmounts, 1)
+
 
 if __name__ == "__main__":
     unittest.main()
