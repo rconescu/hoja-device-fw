@@ -8,6 +8,9 @@
 #include "drivers/adc/mcp3002.h"
 #include "hal/adc_hal.h"
 #include "input/input_config.h"
+#if defined(HOJA_GCU_R4K_GRIP_TRACE) && HOJA_GCU_R4K_GRIP_TRACE
+#include "grip_trace.h"
+#endif
 
 #define GCU_INPUT_CODE_A    INPUT_CODE_SOUTH
 #define GCU_INPUT_CODE_X    INPUT_CODE_EAST
@@ -390,6 +393,9 @@ void _local_setup_scan(uint32_t gpio)
 
 void cb_hoja_init()
 {
+#if defined(HOJA_GCU_R4K_GRIP_TRACE) && HOJA_GCU_R4K_GRIP_TRACE
+    gcu_grip_trace_init();
+#endif
     stdio_init_all();
 
     _local_setup_btn(PGPIO_BUTTON_MODE);

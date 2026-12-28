@@ -35,8 +35,9 @@ small bounded trace outside the pairing/calibration regions, with an explicit
 wear and privacy review. Keeping the controller powered for tracing can change
 the shutdown under study, so compare the link events before any altered power
 action. Simultaneous wired Mac configuration and wireless Switch gameplay has
-not been demonstrated and cannot be assumed as the capture route. This review
-adds no logging or firmware image and does not qualify the source candidate.
+not been demonstrated and cannot be assumed as the capture route. At the time
+of that review no logging image existed; the optional trace below is later
+source work, not a physical capture or qualification of the shutdown rule.
 
 ## FLOSS disconnect-path check
 
@@ -131,3 +132,38 @@ cannot establish the menu's actual event or physical shutdown behavior.
    consumption. Preserve private settings and the installed recovery pair.
 
 Status: **source candidate only; physical signal and acceptance unresolved**.
+
+## Optional RAM diagnostic, source only
+
+A separate `GCU_GRIP_TRACE=ON` diagnostic build records up to 16 timestamped
+boot, HID control, HID/GAP disconnect, connection-failure, shutdown and grace
+events in RP2040 NOLOAD RAM. Each event has one status byte and one 16-bit ACL
+handle or channel status. It records no addresses, pairing keys, settings,
+input reports or flash writes. The option defaults to OFF and requires the
+existing reconnect-grace path while forbidding the experimental grip shutdown
+policy. WebUSB command `B8 <page>` reads three 64-byte pages; the
+[`gcu-grip-trace.py`](../../scripts/gcu-grip-trace.py) client retries if their
+sequence counters differ. It is a read-only RAM request, not a firmware
+installation command. `cb_hoja_init` initializes the ring after system setup;
+the Pico SDK maps `.uninitialized_data*` into RAM with `NOLOAD`.
+
+The C ring test passed under ASan/UBSan for wrapping, pages, simulated warm
+reset and invalid RAM. Three client tests cover packet decoding, generation
+retry, malformed replies and read-only command bytes. An integrated opt-in
+RP2040 build with battery power-on wake succeeded twice with matching UF2
+SHA-256 `d906cf7275d38fb29045646be6a1ac2a56d7cc3cae65b1e84eff6ceb29da1fbe`
+at `SOURCE_DATE_EPOCH=1798360007`. This is a build of source code, not an
+installed release. The flag-off control build passed at UF2 SHA-256
+`3ed9cfb1fe21270dbacc885d0e80143c9f5af75705ddc5293acd3ba1feac6bd8`;
+its map contains no trace code, while the opt-in map places the ring in
+`.uninitialized_data.gcu_grip_trace`. No controller was flashed.
+
+The ring survives only an RP2040 software reset while RAM stays powered. Ship
+mode or loss of battery power erases it. USB attach may change the active mode,
+and simultaneous Mac USB access with Switch wireless gameplay has not been
+verified. Therefore this tool may not capture the menu event in the real
+shutdown sequence. Its use would require a separate installation review and
+owner authorization, followed by a capture of the menu, ordinary sleep and
+transient loss. If the trace is erased before USB access, use a suitable
+external Bluetooth analyzer or a separately reviewed persistent trace design.
+The current opt-in shutdown rule remains OFF pending that evidence.

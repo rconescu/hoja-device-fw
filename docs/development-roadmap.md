@@ -420,6 +420,13 @@ fixture modeled the confirmed last-host prerequisite and boot-initialized
 memory helper. The physical menu event is still unknown and the flag remains
 off in the installed controller. See [combined option regression](qualification/change-grip-order.md).
 
+The next E14 offline increment adds a separate, default-off RAM HID/GAP event
+trace and read-only USB client. Its C sanitizer and client packet tests pass;
+two opt-in target builds match, the flag-off control builds, and the opt-in
+map places the ring in RP2040 NOLOAD RAM. The installed firmware is unchanged.
+RAM may be lost on ship-mode shutdown, so the actual menu event and the
+shutdown rule remain physically unresolved. See [trace limits](qualification/change-grip-order.md).
+
 At creation, the new sequential roadmap was **0% completed**. GCU-01 through GCU-04 and GCU-06's offline increments are closed; GCU-05 has a qualified source correction but remains **Blocked** on physical acceptance. The completed planned-effort share is about **34%** (19.25 of 56.75 midpoint engineering days), without assigning invented fractional credit to the blocked chunk. The effort ranges were planning estimates, not measured time spent; substantial functionality predated this roadmap. This percentage is *closed roadmap increment scope*, not physical feature readiness, deployment readiness or actual hours consumed. Update the ledger and percentage after every completed chunk rather than treating ten chunks as ten equal units.
 
 GCU-06 was **Completed as an offline opt-in source increment** under the owner's explicit direction; GCU-05 remains **Blocked**. The controlled GCU-05 A/B physical test reproduced a successful yellow-blink wake followed by a white-only startup with neither wake nor gameplay reconnection on `1798120004`. The exact-installed-source minimal patch was installed as RP2040 `1798360005`; the sealed-case Mac installer verified its application readback, preserved bootloader and settings, and running firmware identity. The owner's subsequent multiple battery-start tests found improved gameplay connection but no Switch 2 wake. See [the sealed-case qualification and failure record](qualification/closed-case-hotfix.md). This does not remove the fallback need for board-button recovery if a structurally valid application hangs before USB starts. At that point GCU-07 had not started; its later source work is recorded in the ledger above. To resume the outstanding GCU-05 gate, capture the transient wake radio signal, isolate the failed startup stage, correct it and repeat physical Switch 2 and HHL acceptance. Do not mark GCU-05 completed until repeated wake and automatic gameplay reconnection pass on the installed candidate.
