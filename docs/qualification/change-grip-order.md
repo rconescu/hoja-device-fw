@@ -215,6 +215,10 @@ for the active Switch ACL handle. On the HID or fallback GAP disconnect it
 stops reconnect for that marked handle only when the final reason is local
 termination `0x16`; it clears the marker on a new connection, disconnect or
 firmware initialization. The existing direct `0x13`/`0x15` rule remains.
+The callback's `local_teardown == false` means FLOSS had not started its own
+HID teardown. It does not, by itself, prove that the console initiated the
+closure. The actual menu trace and ordinary-session controls are mandatory
+before enabling this rule on the controller.
 The patch is applied to an isolated FLOSS source copy whenever the diagnostic
 or shutdown option is enabled. Both options remain disabled by default and
 cannot be enabled together. The installed controller is unchanged.
