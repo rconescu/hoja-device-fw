@@ -23,8 +23,9 @@ Status values: `done`, `active`, `queued`, `physical`, `blocked`. Each item rema
 
 E13 transport qualification: the pinned FLOSS stack can carry the 54-byte
 face-sequence SET frame after an ATT MTU of at least 57 is negotiated. A
-new simulator found and an opt-in patch corrected acceptance of writes larger
-than a link's negotiated MTU. Three transport cases, 11 FLOSS suites, the
+new simulator found and an opt-in patch corrected acceptance of writes and
+client notifications larger than a link's negotiated MTU. Four transport
+cases, 11 FLOSS suites, the
 production callback sanitizer test and a combined RP2040 target build pass.
 Real Apple/ESP32 MTU negotiation is still unverified. See
 [ATT transport qualification](../qualification/floss-att-mtu.md).

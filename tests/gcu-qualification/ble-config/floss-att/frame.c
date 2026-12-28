@@ -3,12 +3,27 @@
 #include "test_common.h"
 #include "floss/floss_gatt.h"
 #include "floss/floss_le.h"
+#include "floss/floss_le_central.h"
 
 #define FACE_FRAME_LEN 54u
 #define SECURE_FRAME_MAX 78u
 
 static unsigned writes;
 static uint8_t received[FACE_FRAME_LEN];
+static unsigned notifications;
+
+static void receive_notification(uint16_t conn, uint16_t handle,
+                                 const uint8_t *data, uint16_t len,
+                                 bool indication, void *user)
+{
+    (void)conn;
+    (void)handle;
+    (void)data;
+    (void)len;
+    (void)indication;
+    (void)user;
+    ++notifications;
+}
 
 static uint8_t receive_frame(uint16_t conn, uint16_t handle,
                              const floss_gatt_attr_t *attr, uint16_t offset,
@@ -106,9 +121,27 @@ TEST(face_frame_over_negotiated_mtu_rejected)
     floss_tc_assert_sim_clean();
 }
 
+TEST(oversized_client_notification_dropped)
+{
+    uint16_t handle;
+    uint16_t conn = setup(&handle);
+    (void)handle;
+    notifications = 0;
+    floss_gattc_set_notify_handler(receive_notification, NULL);
+    uint8_t notification[24] = {FLOSS_ATT_NOTIFY, 1, 0};
+    ASSERT_EQ(floss_sim_att_send(conn, notification, 23), FLOSS_OK);
+    floss_sim_pump(10);
+    ASSERT_EQ(notifications, 1);
+    ASSERT_EQ(floss_sim_att_send(conn, notification, sizeof notification), FLOSS_OK);
+    floss_sim_pump(10);
+    ASSERT_EQ(notifications, 1);
+    floss_tc_assert_sim_clean();
+}
+
 static const floss_test_case_t tests[] = {
     TEST_CASE(face_frame_at_minimum_mtu),
     TEST_CASE(face_frame_at_stack_max_mtu),
     TEST_CASE(face_frame_over_negotiated_mtu_rejected),
+    TEST_CASE(oversized_client_notification_dropped),
 };
 FLOSS_TEST_MAIN("gcu_floss_att_frame", tests)

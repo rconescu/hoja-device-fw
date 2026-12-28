@@ -12,18 +12,21 @@ ATT and GATT path to a 78-byte characteristic callback. It passes at negotiated
 MTU 57 and 185. It first exposed an unrelated server defect: an incoming
 57-byte Write Request at negotiated MTU 56 was accepted because the server
 checked only its offered MTU. The replay script first verifies that the
-unmodified source fails the targeted rejection test. It then applies
-`0005-att-negotiated-mtu.patch`, which checks the per-link MTU;
-all 3 cases then pass, as do the 11 nonperformance FLOSS suites. The patch is
-SHA-256 `c5ad6e3a0ecfd2fd5ef56a206d37187f47557322d16fc02fdd0a96f937de6aa1`.
+unmodified source fails both targeted rejection tests. It then applies
+`0005-att-negotiated-mtu.patch`, which checks the per-link MTU before
+either the GATT server or client processes the PDU. A 24-byte notification
+at default MTU 23 now drops rather than reaching the client callback, while
+the valid 23-byte control is delivered. All four cases pass, as do the 11
+nonperformance FLOSS suites. The patch is SHA-256
+`b6ec41aa908c5713566904ab176651d2fc6366ce0670811819f491309dd2b591`.
 
 Reproduce with `sh scripts/test-floss-att-mtu-patch.sh`. The script applies
 the hash-pinned patch to a disposable copy; the vendor checkout stays clean.
 `GCU_FLOSS_ATT_MTU_GUARD=1` additionally selects it for a source-only RP2040
 build when secure BLE and its bond/SMP prerequisites are enabled. That
 combined target built with `SOURCE_DATE_EPOCH=1798412810`: UF2 SHA-256
-`7ae1c152bb9efbdc04bb251cc3c793c729b92717bbeb551b2d078212ff170de5`,
-448,268 bytes application flash and 133,388 bytes RAM. This image was not
+`7201adfc83d15f6ae5d0440b2d7e47e431eabb57d4731019c6c2c7e582b200d0`,
+448,260 bytes application flash and 133,388 bytes RAM. This image was not
 installed or packaged for deployment.
 
 The simulator uses a size-equivalent callback; it does not establish that

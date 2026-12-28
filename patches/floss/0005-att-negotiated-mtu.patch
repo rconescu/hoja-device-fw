@@ -1,13 +1,40 @@
 diff --git a/src/le/floss_att.c b/src/le/floss_att.c
 --- a/src/le/floss_att.c
 +++ b/src/le/floss_att.c
-@@ -629,7 +629,7 @@ void floss_att_on_pdu(uint16_t conn, const uint8_t *pdu, uint16_t len) {
-     if (L == NULL || len == 0) {
+@@ -619,24 +619,24 @@
+ }
+ 
+ void floss_att_on_pdu(uint16_t conn, const uint8_t *pdu, uint16_t len) {
++    att_link_t *L = att_link(conn);
++    if (L == NULL || len == 0) {
++        return;
++    }
++    if (len > att_mtu(conn)) {
++        /* Larger than this link's negotiated MTU: protocol violation. Commands,
++         * notifications and responses are dropped; requests get Invalid PDU. */
++        if (!(pdu[0] & FLOSS_ATT_OP_COMMAND_FLAG) && !att_is_unsolicited(pdu[0])) {
++            att_error(L, pdu[0], 0, FLOSS_ATT_ERR_INVALID_PDU);
++        }
++        return;
++    }
+     /* --- GATT client hook: server->client PDUs (responses, notifications,
+      * indications) belong to floss_gatt_client.c, not to this server. --- */
+     if (floss_gattc_on_pdu(conn, pdu, len)) {
          return;
      }
+     /* --- end GATT client hook --- */
+-    att_link_t *L = att_link(conn);
+-    if (L == NULL || len == 0) {
+-        return;
+-    }
 -    if (len > FLOSS_ATT_MTU) {
 -        /* Larger than the MTU we offered: protocol violation. Commands are
-+    if (len > att_mtu(conn)) {
-+        /* Larger than this link's negotiated MTU: protocol violation. Commands are
-          * dropped; requests get Invalid PDU so the client is not left waiting. */
-         if (!(pdu[0] & FLOSS_ATT_OP_COMMAND_FLAG) && !att_is_unsolicited(pdu[0])) {
+-         * dropped; requests get Invalid PDU so the client is not left waiting. */
+-        if (!(pdu[0] & FLOSS_ATT_OP_COMMAND_FLAG) && !att_is_unsolicited(pdu[0])) {
+-            att_error(L, pdu[0], 0, FLOSS_ATT_ERR_INVALID_PDU);
+-        }
+-        return;
+-    }
+     uint8_t op = pdu[0];
+     FLOSS_LOGT(LE, "att: rx op 0x%02x len %u", (unsigned)op, (unsigned)len);
+     switch (op) {

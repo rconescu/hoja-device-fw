@@ -120,7 +120,7 @@ if [ "$bond_patch_mode" = 1 ]; then
     fi
     if [ "$att_mtu_mode" = 1 ]; then
         att_patch="$root/patches/floss/0005-att-negotiated-mtu.patch"
-        att_expected=c5ad6e3a0ecfd2fd5ef56a206d37187f47557322d16fc02fdd0a96f937de6aa1
+        att_expected=b6ec41aa908c5713566904ab176651d2fc6366ce0670811819f491309dd2b591
         if [ "$(shasum -a 256 "$att_patch" | cut -d ' ' -f 1)" != "$att_expected" ]; then
             printf '%s\n' 'Pinned ATT MTU patch changed; review before building.' >&2
             exit 1
