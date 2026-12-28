@@ -153,6 +153,12 @@ The debug Mac/iPhone diagnostic can now request that secure host list twice and 
 
 E13 host-control source gate: the authenticated service now admits only address-guarded `0xB2` slot edits and automatic selection, leaving the old unguarded experimental forms on USB only. A production GATT callback sanitizer fixture checks admission, sequence preservation on refusal and guarded response/ACK delivery; the Swift codec checks the same wire boundary, and the opt-in target links. This is protocol preparation, not a finished native-app editing workflow or physical security qualification. See [secure host control](../qualification/secure-host-control.md).
 
+E06 private-host recovery increment: a source-level virtual ROM trial now
+interrupts restoration of a synthetic two-host record, then requires a new
+consent and confirms exact top-area recovery and valid host selection. This
+adds host-specific fault coverage but does not open the `hosts-v1` installer
+gate: physical RAM probe, ROM write and packaged restore remain unverified.
+
 E04/E07 secure host-selection increment: a debug-only Mac/iPhone selector now
 compares a fresh, twice-read full host list and firmware pair with the
 owner-reviewed snapshot before one guarded edit. It requires the existing

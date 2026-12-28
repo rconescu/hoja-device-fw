@@ -12,3 +12,12 @@ The separate owner-local enhancement package includes `PrivateTopBindIdentity.co
 6. If it reports zero changed sectors, no flash write was requested. If any write or verification fails, **leave BOOTSEL available** and keep the private backup; the tool will not retry automatically. After an entirely successful result, exit BOOTSEL, restore the compatible original RP2040 and ESP32 images using the recovery kit if needed, then verify both versions and compare all calibration blocks.
 
 Both launchers' `--help` commands are write-free startup checks. Omitting `--execute-private-restore` or `--execute-ram-id-probe` prevents the respective entry point from opening the ROM backend. Neither utility changes fuses, boot ROM or security settings. The receipt links a matching snapshot to an external flash ID observed at binding time; it is not signed, and a missing receipt leaves the legacy manual restore path available. Do not treat a copied receipt as independent proof of board ownership. A real GCU-R4K RAM-probe exit, read/write trial, exclusive macOS USB access and a full interrupted-write recovery exercise remain required before calling this route owner-qualified.
+
+The source restore state machine also passed a synthetic two-host record trial:
+an interrupted top-sector write left the virtual pool without a valid host
+record; a separately consented retry restored the exact 64 KiB backup, and
+the production-format inspector again found both hosts and their manual
+selection. The test used fabricated keys and did not print them. It verifies
+offline record preservation, not physical ROM writes, ESP32 bonding state or
+the owner-local packaged launcher. The `hosts-v1` installation gate remains
+closed until physical restoration is qualified.
