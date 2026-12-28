@@ -49,6 +49,16 @@ class ProfileReplySessionTests(unittest.TestCase):
         self.assertTrue(fresh[0].startswith("07020104000179"))
         self.assertTrue(fresh[1].startswith("07000104000179"))
 
+    def test_save_admission_rejects_stale_session(self):
+        replies = self.run_commands("A", "B", "K")
+        self.assertIn("stale-save-writes 0", replies)
+        fresh = next(value for value in replies if value.startswith("fresh-save-writes "))
+        self.assertGreater(int(fresh.split()[1]), 0)
+        self.assertTrue(any(value.startswith("0400ff01") for value in replies))
+        recaptured = next(value for value in replies
+                          if value.startswith("recaptured-save-writes "))
+        self.assertGreater(int(recaptured.split()[1]), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

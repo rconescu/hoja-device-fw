@@ -1,5 +1,13 @@
 # Persistent enhancement backlog and blocker ledger
 
+E13 manufacturer SAVE_ALL continuation: the WebUSB admission ticket now
+reaches profile save and its delayed acknowledgement. A simulated same-port
+reconnect rejects the stale save with zero record writes; a fresh save and
+HHL's 21-operation virtual workflow pass. Ordinary and optional target builds
+pass. Block writes and other manufacturer callbacks remain open; see
+[qualification](../qualification/webusb-save-admission.md). No device write
+ran.
+
 E13 command admission continuation: the WebUSB dispatcher now carries its
 original session through manufacturer profile and optional host/RGB/turbo/
 sequence/profile handlers. A forced handoff fails on the prior dispatcher and

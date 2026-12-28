@@ -128,6 +128,13 @@ This is the authoritative execution ledger for the enhancement Goal. The owner h
 
 ## Current-state inventory
 
+The GCU-07 manufacturer SAVE_ALL path now carries the original WebUSB session
+through profile save and its delayed reply. A stale same-port virtual request
+causes zero writes; fresh save, official HHL virtual operations and target
+builds pass. See [SAVE_ALL qualification](qualification/webusb-save-admission.md).
+Other manufacturer write/callback ownership and live transport behavior stay
+open; the installed controller is unchanged.
+
 GCU-07 source qualification now carries the original transport session from
 WebUSB admission into the profile and default-off optional command handlers.
 The forced-handoff negative control and production handler tests pass; see

@@ -22,7 +22,7 @@ compile() {
     -I "$lib/external/NS-LIB-HID/include" -I "$lib/external/NS2-LIB-HID/include" \
     -I "$lib/external/HHL-TINYUSB-DRIVERS/include" -I "$sinput" "$@"
 }
-compile -DHOJA_WEBUSB_TEST=1 -Dsettings_config_command=fixture_config_command -c "${GCU_WEBUSB_SOURCE:-$lib/src/usb/webusb.c}" -o "$build/webusb.o"
+compile -DHOJA_WEBUSB_TEST=1 -Dsettings_config_command_session=fixture_config_command_session -c "${GCU_WEBUSB_SOURCE:-$lib/src/usb/webusb.c}" -o "$build/webusb.o"
 compile -c "$lib/src/utilities/settings.c" -o "$build/settings.o"
 compile tests/gcu-qualification/webusb.c "$build/webusb.o" "$build/settings.o" -Wl,-dead_strip -o "$build/run"
 "$build/run"

@@ -270,6 +270,45 @@ int main(int argc, char **argv)
         {
             case 'R': packet(line + 2); break;
             case 'J': webusb_set_sink(NULL); break; // Same USB endpoint, new session.
+            case 'A':
+            {
+                // SAVE_ALL admitted just before a same-endpoint reconnect.
+                const unsigned before = writes;
+                const webusb_session_s old = webusb_session_capture();
+                live_settings.rgb_configuration_block[RGB_CFB_SIZE - 1u] ^= 1u;
+                webusb_set_sink(NULL);
+                settings_config_command_session(CFG_BLOCK_GAMEPAD,
+                                                GAMEPAD_CMD_SAVE_ALL, 0xffu, old);
+                for (unsigned i = 0; i < 25u; ++i)
+                    profiles_task((time += PROFILES_TASK_INTERVAL_US));
+                printf("stale-save-writes %u\n", writes - before);
+                break;
+            }
+            case 'B':
+            {
+                const unsigned before = writes;
+                uint8_t save[] = {WEBUSB_ID_CONFIG_COMMAND, CFG_BLOCK_GAMEPAD,
+                                  GAMEPAD_CMD_SAVE_ALL, 0xffu};
+                webusb_command_handler(save, sizeof(save));
+                for (unsigned i = 0; i < 25u; ++i)
+                    profiles_task((time += PROFILES_TASK_INTERVAL_US));
+                printf("fresh-save-writes %u\n", writes - before);
+                break;
+            }
+            case 'K':
+            {
+                // Negative control: recapture after handoff, as the old
+                // dispatcher did, accepts a save from the wrong session.
+                const unsigned before = writes;
+                live_settings.rgb_configuration_block[RGB_CFB_SIZE - 1u] ^= 1u;
+                webusb_set_sink(NULL);
+                settings_config_command(CFG_BLOCK_GAMEPAD, GAMEPAD_CMD_SAVE_ALL,
+                                        0xffu);
+                for (unsigned i = 0; i < 25u; ++i)
+                    profiles_task((time += PROFILES_TASK_INTERVAL_US));
+                printf("recaptured-save-writes %u\n", writes - before);
+                break;
+            }
             case 'T': profiles_task((time += PROFILES_TASK_INTERVAL_US)); break;
             case 'H':
                 assert(sscanf(line + 2, "%hu %hu", &left_trigger, &right_trigger) == 2);

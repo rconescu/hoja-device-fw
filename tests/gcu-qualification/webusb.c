@@ -257,8 +257,10 @@ static const webusb_sink_s ready_handoff_sink = {
     .ready = ready_handoff,
 };
 
-void fixture_config_command(cfg_block_t block, uint8_t command, uint8_t arg)
+void fixture_config_command_session(cfg_block_t block, uint8_t command,
+                                    uint8_t arg, webusb_session_s session)
 {
+    if (!webusb_session_current(session)) return;
     assert(block == CFG_BLOCK_GAMEPAD && command == 255 && arg == 255);
     ++config_commands;
 }
