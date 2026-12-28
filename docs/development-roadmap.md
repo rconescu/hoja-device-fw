@@ -43,6 +43,13 @@ Status values are **Not started**, **In progress**, **Blocked**, **Completed**. 
 | GCU-09 | In progress | Reused the isolated Classic HCI feature/parser probe. Its SRAM-only launcher now admits the exact installed `1798360006 / 0xB005` pair; focused gate, ASan/UBSan parser and target build passed. Current image SHA-256 and SRAM span are in [Switch 1 research](enhancement/switch1-wake-research.md). | Source and ledger committed/pushed in device `0c16080`; no ESP32 source changed. | Diagnostic was not loaded on the controller. Standard HCI capabilities, exact ROM/shared-memory hooks, RF timing, Switch 1 wake and gameplay handoff require physical evidence or an isolated ESP32 backend. No new image installed. |
 | GCU-10 | Not started | — | — | Authorized integrated installation and acceptance later. |
 
+**GCU-07 transport prerequisite (library `204aba2`):** Production WebUSB dispatch now
+checks which transport owns the reply sink before processing queued USB, BLE
+or dongle commands. The compiled WebUSB handler test and default-off and
+opt-in RP2040 target builds pass. This guards command admission, while
+session-bound asynchronous replies and an exclusive sink claim remain open;
+secure writes remain disabled. See [source ownership qualification](qualification/webusb-source-ownership.md).
+
 **GCU-05 offline continuation (candidate prepared; status remains Blocked):**
 An ignored owner-local, single-host powered-standby RP2040 candidate and a
 33-file guided installer package are pinned to device source `b36d7fd` and

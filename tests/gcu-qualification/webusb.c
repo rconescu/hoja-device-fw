@@ -14,6 +14,7 @@ static uint16_t reply_size;
 
 void imu_set_read_mode(imu_mode_t mode) { (void)mode; }
 void mapper_app_heard(void) {}
+void mapper_hold_game_inputs(bool hold) { (void)hold; }
 void mapper_webusb_remap_preview_end(void) {}
 void mapper_init(void) {}
 void hover_init(void) {}
@@ -36,6 +37,12 @@ bool hhl_tusb_webusb_report_send(const uint8_t *data, uint16_t size)
     ++sends;
     return true;
 }
+
+static const webusb_sink_s foreign_sink = {
+    .send = hhl_tusb_webusb_report_send,
+    .send_input = hhl_tusb_webusb_report_send,
+    .ready = hhl_tusb_webusb_report_ready_blocking,
+};
 
 void fixture_config_command(cfg_block_t block, uint8_t command, uint8_t arg)
 {
@@ -110,5 +117,31 @@ int main(void)
     assert(sends == 33);
     webusb_command_confirm_cb(CFG_BLOCK_ANALOG, 0, true, payload, 60);
     assert(sends == 34 && reply_size == 64 && last_reply[3] == 1);
-    puts("PASS compiled WebUSB dispatch and settings serializer, malformed and valid transfers");
+    webusb_set_sink(&foreign_sink);
+    focus[2] = 1;
+    assert(!webusb_command_handler_owned(NULL, focus, sizeof focus));
+    assert(_webusb_focused_hover == MAPPER_INPUT_COUNT - 1);
+    unsigned previous_sends = sends;
+    webusb_command_handler(read, sizeof read);
+    assert(sends == previous_sends);
+    uint8_t original_byte = bytes[992];
+    sample[2] = 2;
+    sample[3] = 31;
+    sample[4] = (uint8_t)(original_byte ^ 0xffu);
+    webusb_command_handler(sample, sizeof sample);
+    assert(bytes[992] == original_byte);
+    assert(webusb_command_handler_owned(&foreign_sink, focus, sizeof focus));
+    assert(_webusb_focused_hover == 1);
+    assert(webusb_command_handler_owned(&foreign_sink, sample, sizeof sample));
+    assert(bytes[992] == sample[4]);
+    webusb_set_sink(NULL);
+    focus[2] = 2;
+    assert(!webusb_command_handler_owned(&foreign_sink, focus, sizeof focus));
+    assert(_webusb_focused_hover == 1);
+    sample[4] = original_byte;
+    assert(!webusb_command_handler_owned(&foreign_sink, sample, sizeof sample));
+    assert(bytes[992] != original_byte);
+    webusb_command_handler(focus, sizeof focus);
+    assert(_webusb_focused_hover == 2);
+    puts("PASS compiled WebUSB dispatch, settings serializer and source ownership");
 }

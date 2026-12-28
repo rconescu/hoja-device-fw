@@ -186,3 +186,9 @@ the Mac/iPhone client; test physical LE pairing, bond persistence, HHL
 coexistence and Switch 2 wake/gameplay; then review recovery and obtain
 separate installation authorization. The current candidate remains opt-in
 source only.
+
+A [source-ownership prerequisite](../qualification/webusb-source-ownership.md)
+now prevents queued USB, legacy BLE or dongle commands from running after a
+different transport owns WebUSB replies. This is not yet an atomic sink claim
+or a session-bound asynchronous reply path, so the secure service still
+rejects all WebUSB writes.
