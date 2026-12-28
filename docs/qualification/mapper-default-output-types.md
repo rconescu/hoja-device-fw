@@ -36,3 +36,8 @@ slot check execute and pass. The virtual controller uses synthetic input
 samples and a small test default map; this is app-to-production-handler
 interoperability evidence, not proof of the owner's physical map or live USB
 timing. No controller firmware or settings were changed.
+
+The same 27-check browser workflow also passes with production mapper,
+RGB rules, turbo and face-sequence sources linked in one sanitizer-backed
+virtual controller. This adds combined optional-feature interoperability
+evidence; it does not emulate the radio, physical inputs or LED current.
