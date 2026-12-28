@@ -19,6 +19,16 @@ final class SecureOptionalEditTests: XCTestCase {
         return try HojaBoundConfigurationBackup(firmware: pair, blocks: blocks).encode()
     }
 
+    private func faceRead() throws -> HojaSecureFaceRead {
+        let off = HojaFaceSequenceValue(triggerMask: 0, steps: [])
+        var read = HojaSecureFaceRead()
+        for profile in 0..<4 {
+            try read.accept(HojaFaceSequenceReply(profile: UInt8(profile),
+                                                   value: off).encode())
+        }
+        return read
+    }
+
     func testExactPrivateIdentityAndTurboBackupAdmitGuardedEdit() throws {
         let identity = try settings()
         let backup = try HojaTurboBackup.encode(rp2040: pair.rp2040,
@@ -95,5 +105,58 @@ final class SecureOptionalEditTests: XCTestCase {
         XCTAssertEqual(edit.phase, .complete)
         XCTAssertThrowsError(try HojaSecureBLEFrame.parseWebPacketReply(writeReply,
                                                                         matches: Data([0])))
+    }
+
+    func testFaceSequenceEditRequiresMatchingDeviceAndLiveValues() throws {
+        let identity = try settings()
+        let live = try faceRead()
+        let backup = try HojaFaceSequenceBackup.encode(rp2040: pair.rp2040,
+                                                       esp32: pair.esp32,
+                                                       replies: live.replies)
+        let value = HojaFaceSequenceValue(triggerMask: 3,
+            steps: [HojaFaceSequenceStep(faceMask: 4, durationMs: 100)])
+        var edit = try HojaSecureOptionalEdit.faceSequence(
+            profile: 2, value: value, exportedSettings: identity,
+            liveSettings: identity, exportedSequences: backup,
+            liveSequences: live, firmware: pair)
+        XCTAssertEqual(try edit.writeRequest().prefix(4), Data([0xB5, 1, 1, 2]))
+        XCTAssertEqual(try edit.acceptAck(Data([0xB5, 1, 1, 0, 2])),
+                       try HojaFaceSequence.read(profile: 2))
+        let changed = try HojaFaceSequenceReply(profile: 2, value: value).encode()
+        XCTAssertEqual(try edit.acceptRead(changed), try HojaFaceSequence.read(profile: 2))
+        XCTAssertNil(try edit.acceptRead(changed))
+        XCTAssertEqual(edit.phase, .complete)
+
+        XCTAssertThrowsError(try HojaSecureOptionalEdit.faceSequence(
+            profile: 2, value: value, exportedSettings: identity,
+            liveSettings: settings(mac: [2, 3, 4, 5, 6, 8]),
+            exportedSequences: backup, liveSequences: live, firmware: pair))
+        var incomplete = HojaSecureFaceRead()
+        try incomplete.accept(live.replies[0].encode())
+        XCTAssertThrowsError(try HojaSecureOptionalEdit.faceSequence(
+            profile: 2, value: value, exportedSettings: identity,
+            liveSettings: identity, exportedSequences: backup,
+            liveSequences: incomplete, firmware: pair))
+        var changedBackup = backup
+        changedBackup[12] ^= 1
+        XCTAssertThrowsError(try HojaSecureOptionalEdit.faceSequence(
+            profile: 2, value: value, exportedSettings: identity,
+            liveSettings: identity, exportedSequences: changedBackup,
+            liveSequences: live, firmware: pair))
+        var changedLive = HojaSecureFaceRead()
+        for profile in 0..<4 {
+            let stored = profile == 1 ? value : live.replies[profile].value
+            try changedLive.accept(HojaFaceSequenceReply(profile: UInt8(profile),
+                                                          value: stored).encode())
+        }
+        XCTAssertThrowsError(try HojaSecureOptionalEdit.faceSequence(
+            profile: 2, value: value, exportedSettings: identity,
+            liveSettings: identity, exportedSequences: backup,
+            liveSequences: changedLive, firmware: pair))
+        XCTAssertThrowsError(try HojaSecureOptionalEdit.faceSequence(
+            profile: 2, value: value, exportedSettings: identity,
+            liveSettings: identity, exportedSequences: backup,
+            liveSequences: live,
+            firmware: .init(rp2040: pair.rp2040 + 1, esp32: pair.esp32)))
     }
 }

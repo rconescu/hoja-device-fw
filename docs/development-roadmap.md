@@ -277,6 +277,13 @@ pool-busy freshness, unsendable state and discarding a retry after failed host
 handoff. `test-report-gate.sh` passes. Physical latency and packet-loss rates
 remain unmeasured; no firmware source or installed image changed.
 
+**GCU-07 face edit admission:** Shared Swift core now rejects a face-sequence
+edit unless a fresh complete authenticated read matches both an exported
+device-bound settings archive and the exported sequence archive. Four focused
+secure-edit tests and the 78-test Core suite pass (one owner-local skip). This
+gate is not connected to the app's BLE write path; no face-sequence write or
+live pairing has been qualified. See [face qualification](qualification/secure-face-read.md).
+
 **GCU-05 offline continuation (candidate prepared; status remains Blocked):**
 
 An ignored owner-local, single-host powered-standby RP2040 candidate and a
