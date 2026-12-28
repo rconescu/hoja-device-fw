@@ -18,6 +18,15 @@
 extern uint8_t _webusb_focused_hover;
 static unsigned analog_reinits, config_commands, static_reads, sends, sink_changes;
 static unsigned foreign_sends, newer_sends;
+static unsigned alternate_confirms;
+
+static void alternate_confirm(uint8_t block, uint8_t cmd, bool success,
+                              uint8_t *data, uint32_t size)
+{
+    (void)data;
+    assert(block == CFG_BLOCK_ANALOG && cmd == 0u && success && size == 0u);
+    ++alternate_confirms;
+}
 static bool handoff_after_foreign_reply;
 static bool handoff_before_dispatch;
 static unsigned profile_dispatches, legacy_profile_dispatches;
@@ -340,7 +349,19 @@ int main(void)
     assert(sends == 33);
     webusb_command_confirm_cb(CFG_BLOCK_ANALOG, 0, true, payload, 60);
     assert(sends == 34 && reply_size == 64 && last_reply[3] == 1);
+    webusb_session_s old_command = webusb_session_capture();
     webusb_set_sink(&foreign_sink);
+    unsigned foreign_before_command = foreign_sends;
+    webusb_command_confirm_owned(webusb_command_confirm_cb, old_command,
+                                 CFG_BLOCK_ANALOG, 0, true, NULL, 0);
+    assert(foreign_sends == foreign_before_command);
+    webusb_command_confirm_owned(alternate_confirm, old_command,
+                                 CFG_BLOCK_ANALOG, 0, true, NULL, 0);
+    assert(alternate_confirms == 1u);
+    webusb_command_confirm_owned(webusb_command_confirm_cb,
+                                 webusb_session_capture(), CFG_BLOCK_ANALOG,
+                                 0, true, NULL, 0);
+    assert(foreign_sends == foreign_before_command + 1u);
     uint8_t fingerprints[] = {WEBUSB_ID_BLOCK_FINGERPRINTS};
     unsigned complete_fingerprint_sends = sends;
     assert(webusb_command_handler_owned(&foreign_sink, fingerprints,

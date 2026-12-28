@@ -35,6 +35,7 @@ static uint16_t left_trigger, right_trigger;
 static uint16_t sticks[4] = {2048, 2048, 2048, 2048};
 static uint64_t simulated_time;
 static bool imu_read_fails;
+extern uint8_t _calibration_ch_active;
 
 #if defined(HOJA_GCU_R4K_HOST_PROFILE) && HOJA_GCU_R4K_HOST_PROFILE
 static void *profile_queue_stress(void *unused)
@@ -206,6 +207,11 @@ uint32_t tasks_sent_count(void) { return 0; }
 void macro_tourney_set(bool enabled) { (void)enabled; }
 bool macro_tourney_check(void) { return false; }
 void mapper_config_command(uint8_t cmd, webreport_cmd_confirm_t cb) { cb(CFG_BLOCK_INPUT, cmd, false, NULL, 0); }
+void mapper_config_command_session(uint8_t cmd, webreport_cmd_confirm_t cb,
+                                   webusb_session_s session)
+{
+    if (webusb_session_current(session)) mapper_config_command(cmd, cb);
+}
 void haptic_config_cmd(haptic_cmd_t cmd, webreport_cmd_confirm_t cb) { cb(CFG_BLOCK_HAPTIC, cmd, false, NULL, 0); }
 void haptic_config_cmd_session(haptic_cmd_t cmd, webreport_cmd_confirm_t cb,
                                webusb_session_s session)
@@ -342,7 +348,7 @@ int main(int argc, char **argv)
                               sizeof(before)) == 0);
                 break;
             }
-            case 'Q':
+            case 'q':
             {
                 // A queued manufacturer's block slice must not write after a
                 // same-port USB reconnect. A fresh request must still work.
@@ -363,6 +369,31 @@ int main(int argc, char **argv)
                        *target == before);
                 webusb_command_handler(write, sizeof(write));
                 printf("fresh-block-written %u\n", *target == write[4]);
+                break;
+            }
+            case 'c':
+            {
+                // The production analog/hover handlers must not begin a
+                // calibration command from a replaced WebUSB session.
+                const webusb_session_s old = webusb_session_capture();
+                webusb_set_sink(NULL);
+                analog_config->analog_calibration_set = 0;
+                _calibration_ch_active = 0;
+                analog_config_command_session(ANALOG_CMD_CALIBRATE_STOP,
+                                              webusb_command_confirm_cb, old);
+                hover_config_command_session(0x7fu, webusb_command_confirm_cb,
+                                             old);
+                printf("stale-calibration-unchanged %u\n",
+                       !analog_config->analog_calibration_set &&
+                       !_calibration_ch_active);
+                const webusb_session_s current = webusb_session_capture();
+                analog_config_command_session(ANALOG_CMD_CALIBRATE_STOP,
+                                              webusb_command_confirm_cb, current);
+                hover_config_command_session(0x7fu, webusb_command_confirm_cb,
+                                             current);
+                printf("fresh-calibration-accepted %u\n",
+                       analog_config->analog_calibration_set &&
+                       _calibration_ch_active == 0xffu);
                 break;
             }
             case 'F': write_limit = atoi(line + 2); break;

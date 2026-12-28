@@ -1,5 +1,13 @@
 # Persistent enhancement backlog and blocker ledger
 
+E13 immediate manufacturer commands: analog, hover and mapper commands now
+use the dispatcher's original WebUSB session for admission and confirmation.
+Production analog/hover stale-session tests, compiled reply routing, HHL's
+21-operation virtual workflow and ordinary/optional target builds pass.
+The virtual mapper is stubbed; live mapping and transport handoff remain
+unverified. See [qualification](../qualification/webusb-immediate-command-admission.md).
+No device write ran; E14 Change Grip/Order stays default-off.
+
 E13 manufacturer block-write admission: queued HHL settings slices now carry
 the original WebUSB session through the production block writer. A simulated
 same-port reconnect rejects stale slices and accepts a fresh one. Sanitized

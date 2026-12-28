@@ -917,3 +917,12 @@ still writes. Sanitized production virtual tests, compiled WebUSB regression,
 [evidence and limits](qualification/webusb-block-write-admission.md). The
 installed controller remains unchanged. Other manufacturer command callbacks
 and live handoff timing remain open.
+
+**GCU-07 immediate manufacturer commands:** Analog, hover and mapper commands
+now retain the dispatcher's original session through admission and reply.
+Production analog/hover virtual fault cases, compiled WebUSB reply ownership,
+21 HHL virtual operations and both target variants pass; [evidence and
+limits](qualification/webusb-immediate-command-admission.md). Mapper is
+target-compiled but not runtime tested by the new virtual fault case.
+Live transport behavior, physical calibration and remaining gamepad command
+callbacks remain open. The installed controller is unchanged.

@@ -17,7 +17,7 @@ class BlockWriteSessionTests(unittest.TestCase):
             subprocess.run(["sh", "tests/gcu-qualification/build-virtual.sh",
                             str(binary)], cwd=ROOT, check=True,
                            capture_output=True, text=True)
-            result = subprocess.run([str(binary), str(flash)], input="Q\n",
+            result = subprocess.run([str(binary), str(flash)], input="q\n",
                                     cwd=ROOT, check=True, capture_output=True,
                                     text=True)
         self.assertEqual([line for line in result.stdout.splitlines() if line != "."], [
