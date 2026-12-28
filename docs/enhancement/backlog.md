@@ -1,5 +1,14 @@
 # Persistent enhancement backlog and blocker ledger
 
+E13 manufacturer read ownership: fingerprint, configuration/static block and
+saved-profile snapshot replies now retain the requesting WebUSB session.
+Forced handoff cases, sanitizer-backed production WebUSB tests, seven profile
+virtual tests, 21 official HHL app operations and ordinary/optional RP2040
+target builds pass. Live transport handoff, already queued packets and other
+optional command paths remain open; see
+[read-session qualification](../qualification/webusb-read-session.md). No
+controller update ran.
+
 E07 native notch snap width: both apps can now edit one enabled notch's snap
 zone through a fresh bound private backup and the guarded manufacturer restore.
 The editor rejects maps that could reorder under either firmware sorter;

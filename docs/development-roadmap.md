@@ -128,6 +128,12 @@ This is the authoritative execution ledger for the enhancement Goal. The owner h
 
 ## Current-state inventory
 
+The latest source-only GCU-07 continuation binds manufacturer configuration
+and static-block reads, fingerprints and saved-profile snapshots to their
+requesting WebUSB session. The forced-handoff fixture and actual official HHL
+app virtual flow pass; see [read-session qualification](qualification/webusb-read-session.md).
+The installed pair and GCU-07 physical acceptance status are unchanged.
+
 | Area | State at roadmap creation | Source of detail |
 | --- | --- | --- |
 | Switch 2 power-on wake, compatibility-mode gameplay, battery indication | Working on installed pair; new optional source remains uninstalled | [baseline](enhancement/baseline.md), [wake refactor](enhancement/wake-refactor.md) |

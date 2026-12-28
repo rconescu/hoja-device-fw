@@ -132,7 +132,8 @@ bool static_config_block_bytes(static_block_t block, uint8_t **data, uint32_t *s
     return true;
 }
 
-void static_config_read_block(static_block_t block, setting_callback_t callback)
+void static_config_read_block_ctx(static_block_t block, setting_callback_ctx_t callback,
+                                  void *context)
 {
     uint8_t *bytes;
     uint32_t size;
@@ -142,10 +143,22 @@ void static_config_read_block(static_block_t block, setting_callback_t callback)
         uint8_t packet[36] = {WEBUSB_ID_READ_STATIC_BLOCK, block,
             (uint8_t)(size - offset < 32 ? size - offset : 32), (uint8_t)(offset / 32)};
         memcpy(packet + 4, bytes + offset, packet[2]);
-        callback(packet, packet[2] + 4);
+        callback(packet, packet[2] + 4, context);
     }
     uint8_t done[] = {WEBUSB_ID_READ_STATIC_BLOCK, block, 0, 255};
-    callback(done, sizeof(done));
+    callback(done, sizeof(done), context);
+}
+
+static void static_legacy_callback(const uint8_t *data, uint16_t size,
+                                   void *context)
+{
+    setting_callback_t callback = *(setting_callback_t *)context;
+    callback(data, size);
+}
+
+void static_config_read_block(static_block_t block, setting_callback_t callback)
+{
+    static_config_read_block_ctx(block, static_legacy_callback, &callback);
 }
 
 void cb_hoja_read_joystick(uint16_t *out) { memcpy(out, sticks, sizeof(sticks)); }

@@ -18,6 +18,7 @@
 extern uint8_t _webusb_focused_hover;
 static unsigned analog_reinits, config_commands, static_reads, sends, sink_changes;
 static unsigned foreign_sends, newer_sends;
+static bool handoff_after_foreign_reply;
 static unsigned newer_ready_calls;
 static bool newer_ready = true;
 static bool interval_allow = true;
@@ -123,7 +124,13 @@ bool hhl_tusb_webusb_report_send(const uint8_t *data, uint16_t size)
 static bool foreign_send(const uint8_t *data, uint16_t size)
 {
     ++foreign_sends;
-    return hhl_tusb_webusb_report_send(data, size);
+    const bool sent = hhl_tusb_webusb_report_send(data, size);
+    if (handoff_after_foreign_reply)
+    {
+        handoff_after_foreign_reply = false;
+        webusb_set_sink(&newer_sink);
+    }
+    return sent;
 }
 
 static bool newer_send(const uint8_t *data, uint16_t size)
@@ -250,6 +257,14 @@ void static_config_read_block(static_block_t block, setting_callback_t callback)
     ++static_reads;
 }
 
+void static_config_read_block_ctx(static_block_t block, setting_callback_ctx_t callback,
+                                  void *context)
+{
+    (void)callback; (void)context;
+    assert(block == STATIC_BLOCK_DEVICE);
+    ++static_reads;
+}
+
 int main(void)
 {
     uint8_t short_packets[] = {1, 2, 3, 4, 5};
@@ -304,6 +319,29 @@ int main(void)
     assert(sends == 33);
     webusb_command_confirm_cb(CFG_BLOCK_ANALOG, 0, true, payload, 60);
     assert(sends == 34 && reply_size == 64 && last_reply[3] == 1);
+    webusb_set_sink(&foreign_sink);
+    uint8_t fingerprints[] = {WEBUSB_ID_BLOCK_FINGERPRINTS};
+    unsigned complete_fingerprint_sends = sends;
+    assert(webusb_command_handler_owned(&foreign_sink, fingerprints,
+                                        sizeof fingerprints));
+    assert(sends == complete_fingerprint_sends + 2u);
+    assert(last_reply[0] == WEBUSB_ID_BLOCK_FINGERPRINTS && last_reply[1] == 1u);
+    unsigned before_fingerprints = sends;
+    unsigned before_newer = newer_sends;
+    handoff_after_foreign_reply = true;
+    assert(webusb_command_handler_owned(&foreign_sink, fingerprints,
+                                        sizeof fingerprints));
+    assert(!handoff_after_foreign_reply && webusb_get_sink() == &newer_sink);
+    assert(sends == before_fingerprints + 1u && newer_sends == before_newer);
+    assert(last_reply[0] == WEBUSB_ID_BLOCK_FINGERPRINTS && last_reply[1] == 0u);
+    webusb_set_sink(&foreign_sink);
+    unsigned before_config_read = sends;
+    before_newer = newer_sends;
+    handoff_after_foreign_reply = true;
+    assert(webusb_command_handler_owned(&foreign_sink, read, sizeof read));
+    assert(!handoff_after_foreign_reply && webusb_get_sink() == &newer_sink);
+    assert(sends == before_config_read + 1u && newer_sends == before_newer);
+    assert(last_reply[0] == WEBUSB_ID_READ_CONFIG_BLOCK && last_reply[3] == 0u);
     webusb_set_sink(&foreign_sink);
     focus[2] = 1;
     assert(!webusb_command_handler_owned(NULL, focus, sizeof focus));
@@ -560,5 +598,11 @@ int main(void)
         assert(webusb_get_sink() == &newer_sink);
         webusb_set_sink(NULL);
     }
+    // Keep the manufacturer's callback-only API functional for older callers.
+    webusb_command_handler(focus, sizeof focus);
+    previous_sends = sends;
+    settings_return_config_block(CFG_BLOCK_ANALOG, webusb_send_bulk);
+    assert(sends == previous_sends + 33u && reply_size == 4u);
+    assert(last_reply[0] == WEBUSB_ID_READ_CONFIG_BLOCK && last_reply[3] == 255u);
     puts("PASS compiled WebUSB dispatch, session replies and cross-core deferred queue");
 }
