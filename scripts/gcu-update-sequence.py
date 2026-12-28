@@ -20,15 +20,17 @@ class TransitionFailure(Exception):
 def _failure_action(plan, stage, radio_written):
     if stage == "esp32-write":
         return ("The ESP32 write was attempted and its flash may be partial. Keep the private backup. "
-                "Use the independent ESP32 ROM path to restore the complete source radio image, "
-                "then verify both source firmware versions before retrying. Do not resume blindly.")
+                "If the RP2040 boots, use its closed-case ESP32 ROM path to restore the complete source radio image. "
+                "Then verify both source firmware versions before retrying. Reserve independent hardware recovery "
+                "for a nonbooting controller. Do not resume blindly.")
     if stage == "rp2040-write":
-        return ("The RP2040 write was attempted and its flash may be partial. Use immutable BOOTSEL "
-                "to restore the source RP2040 UF2; if the radio changed, restore its source image "
-                "through ESP32 ROM too. Verify the complete source pair and private configuration.")
+        return ("The RP2040 write was attempted and its flash may be partial. If the application still boots, "
+                "restore the source RP2040 image through the closed-case updater or software-entered BOOTSEL ROM. "
+                "If the radio changed, restore its source image too. Reserve independent hardware "
+                "recovery for a nonbooting controller. Verify the complete source pair and private configuration.")
     if radio_written and stage in ("rp2040-rom", "rp2040-consent"):
         return ("The radio write completed but the RP2040 write did not. The pair may be incompatible. "
-                "Use the independent ESP32 ROM path to restore the source radio image, then "
+                "If the RP2040 boots, use the closed-case ESP32 ROM path to restore the source radio image; then "
                 "verify the complete source pair before normal use.")
     for entry in plan["on_failure"]:
         if entry["after"] == stage:

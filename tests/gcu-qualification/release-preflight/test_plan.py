@@ -36,6 +36,18 @@ class PlanTests(unittest.TestCase):
         self.assertNotIn("rp2040-recovery", stages)
         self.assertLess(stages.index("backup"), stages.index("esp32-write"))
 
+    def test_booting_controller_plan_uses_software_rom_routes(self):
+        plan = PLAN.transition_plan(self.manifest, "original", "candidate")
+        actions = " ".join(step["action"] for step in plan["steps"])
+        self.assertIn("software-entered BOOTSEL", actions)
+        self.assertIn("ALTFLASH USB command", actions)
+        self.assertIn("running application", actions)
+        self.assertNotIn("SW14", actions)
+        self.assertNotIn("SW15", actions)
+        self.assertNotIn("SW16", actions)
+        self.assertNotIn("RAM-only RP2040 helper", actions)
+        self.assertNotIn("verify both application-independent", actions)
+
     def test_rp_only_skips_radio_write(self):
         stages = self.stages("candidate", "rp-only")
         self.assertNotIn("esp32-write", stages)
@@ -82,6 +94,8 @@ class PlanTests(unittest.TestCase):
                                  plan["automatic_rollback_available"])
                 self.assertEqual(bool(plan["source_esp32_segments"]), radio)
                 self.assertEqual(plan["source_rp2040_image"] is not None, rp)
+                if radio or rp:
+                    self.assertIn("closed-case", " ".join(plan["steps"]))
         with self.assertRaisesRegex(ValueError, "not in this pair"):
             PLAN.interrupted_recovery_plan(self.manifest, "candidate", "rp-only", "esp32-write")
 

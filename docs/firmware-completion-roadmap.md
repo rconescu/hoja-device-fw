@@ -31,9 +31,10 @@ owner authorization.
   USB software commands for RP2040 ROM entry, the HOJA updater and ESP32
   ALTFLASH, and use software reboot or the external Power button to return.
   Never direct the owner to access SW14/SW15/SW16 on a booting controller.
-  Hardware switch access is reserved solely for a controller that cannot boot
-  or communicate. A software entry route depends on the running application
-  and must never be described as an independent recovery path. Each future
+  Hardware switch access is reserved solely for a controller that cannot boot.
+  If it boots but USB does not communicate, diagnose the cable and software
+  state while keeping the case closed. A software entry route depends on the
+  running application and must never be described as an independent recovery path. Each future
   installer must keep the software route available and test it before writes.
 - Reuse previously passing source tests when the relevant code and dependencies
   are unchanged. Run affected tests after each change, then one final combined
@@ -60,9 +61,10 @@ normal return after every probe and image write. Never claim that software
 can execute after the RP2040 application is unable to run or communicate; in
 that exception the preserved immutable ROM/hardware route is the last resort.
 No release can guarantee that an untested image will never fail to boot.
-The current historical unified installer still prompts for hidden buttons;
-replace those prompts with the qualified software entry/exit route before
-using it for a working-controller release. Qualify the private top-area ROM
+The historical unified installer backend still contains hidden-button prompts,
+but its execution route is disabled. Replace those prompts with the qualified
+software entry/exit route before using it for a working-controller release.
+Qualify the private top-area ROM
 read/write through software BOOTSEL after separate write authorization. The
 older hardware-button entry check remains fallback evidence without requiring
 the owner to reopen a booting controller for a routine qualification repeat.

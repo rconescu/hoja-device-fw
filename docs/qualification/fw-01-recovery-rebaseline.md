@@ -114,6 +114,13 @@ restore simulation passed again. The exact packaged `Installer.command`
 also rejected `--execute` before touching USB. The installed controller was
 not flashed.
 
+The read-only pair-transition planner and failure guidance now select the
+software-entered ROM routes for a booting controller. They distinguish that
+application-dependent access from independent recovery after a nonbooting
+failure. The affected release-preflight suite passed 125 tests with one
+existing skip. This corrects instructions only; it does not enable the
+historical installer's disabled execution backend or qualify a flash write.
+
 **FW-01 status: physical restoration gate open.** The current application-
 dependent USB backup and radio ROM probe passed. Historical board-button
 BOOTSEL and ESP32 ROM entry evidence still needs a current independent

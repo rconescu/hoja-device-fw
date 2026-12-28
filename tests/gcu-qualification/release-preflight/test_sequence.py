@@ -98,6 +98,16 @@ class SequenceTests(unittest.TestCase):
                          "config-unchanged", "acceptance"])
         self.assertTrue(result["radio_written"] and result["rp2040_written"])
 
+    def test_write_failure_guidance_keeps_booting_controller_closed(self):
+        for stage in ("esp32-write", "rp2040-write"):
+            with self.subTest(stage=stage):
+                recovery = SEQUENCE._failure_action(self.plan(), stage, stage == "rp2040-write")
+                self.assertIn("closed-case", recovery)
+                self.assertIn("nonbooting controller", recovery)
+                self.assertNotIn("SW14", recovery)
+                self.assertNotIn("SW15", recovery)
+                self.assertNotIn("SW16", recovery)
+
     def test_unchanged_processor_is_not_written(self):
         backend = FakeBackend()
         SEQUENCE.run_transition(self.plan("target", "rp-only"), backend)

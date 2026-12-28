@@ -49,22 +49,22 @@ def transition_plan(manifest, source_name, target_name):
         {"stage": "identify", "action": "Read hardware identity and both running versions; require the selected source pair"},
         {"stage": "backup", "action": "Make and verify a fresh private copy of all nine configuration blocks"
          + (" and declared optional RGB/turbo/sequence records" if source.get("optional_records") else "")},
-        {"stage": "recovery", "action": "Double-read and privately save the RP2040 top 64 KiB through BOOTSEL ROM, verify both application-independent ROM routes without a flash write, then return to normal mode"},
+        {"stage": "recovery", "action": "Double-read and privately save the RP2040 top 64 KiB through software-entered BOOTSEL ROM; probe software-entered ESP32 ROM without a flash write and verify normal return. These routes depend on the running application; preserve separate nonbooting recovery evidence."},
     ]
     if radio_changed:
         steps.extend([
-            {"stage": "esp32-rom", "action": "Enter and identify the ESP32 ROM using the RAM-only RP2040 helper"},
+            {"stage": "esp32-rom", "action": "Enter and identify ESP32 ROM through the working application's ALTFLASH USB command and onboard CH340"},
             {"stage": "esp32-write", "action": "Owner-authorized write of the three pinned radio segments; verify flash readback"},
         ])
         on_failure.append({"after": "esp32-write",
-                           "action": "Stop. Use the independently verified ESP32 ROM path to restore the source radio image; then verify the source RP2040 and radio versions before retrying."})
+                           "action": "Stop. If the RP2040 still boots, use the closed-case ESP32 ROM path to restore the source radio image; then verify both source versions before retrying. Reserve independent hardware recovery for a nonbooting controller."})
     if rp_changed:
         steps.extend([
-            {"stage": "rp2040-rom", "action": "Identify same-port RP2040 BOOTSEL ROM and RPI-RP2 volume"},
+            {"stage": "rp2040-rom", "action": "Enter same-port RP2040 BOOTSEL ROM through the working application's USB command and identify the ROM device"},
             {"stage": "rp2040-write", "action": "Owner-authorized copy of the pinned target UF2; confirm ROM detaches"},
         ])
         on_failure.append({"after": "rp2040-write",
-                           "action": "Stop. Restore the source RP2040 UF2 through immutable BOOTSEL ROM; if the radio was already changed, restore its source image through ESP32 ROM too, then verify the complete source pair."})
+                           "action": "Stop. If the application still boots, use its closed-case updater or software-entered BOOTSEL ROM to restore the source RP2040 image; restore the radio source too if it changed. Reserve independent hardware recovery for a nonbooting controller, then verify the complete source pair."})
     steps.extend([
         {"stage": "versions", "action": "Read both running versions and require the exact target pair"},
         {"stage": "configuration", "action": "Read all nine blocks and compare with the fresh private backup; also compare optional settings supported by both firmware versions"},
@@ -103,9 +103,9 @@ def interrupted_recovery_plan(manifest, source_name, target_name, stopped_stage)
     steps = ["Verify every image and utility against the offline package and recovery-kit manifests.",
              "Keep the fresh private configuration and 64 KiB top-area backups; identify the same GCU-R4K and USB port."]
     if radio_at_risk:
-        steps.append("With owner authorization, restore all three SOURCE ESP32 segments through its ROM path; verify each digest.")
+        steps.append("With owner authorization, restore all three SOURCE ESP32 segments through the closed-case ROM path if the RP2040 boots; verify each digest. Independent hardware recovery is only for a nonbooting controller.")
     if rp_at_risk:
-        steps.append("With owner authorization, restore the SOURCE RP2040 UF2 through immutable BOOTSEL ROM.")
+        steps.append("With owner authorization, restore the SOURCE RP2040 image through its closed-case updater or software-entered BOOTSEL ROM if the application boots. Independent hardware recovery is only for a nonbooting controller.")
     steps.append("Return to normal operation and require both SOURCE firmware versions and nine configuration blocks to match the private backup.")
     steps.append("If configuration differs, stop and use the separate private top-area restore procedure only after its physical ROM write gate has passed.")
     private_record_gate = "hosts-v1" in source.get("optional_records", []) or \

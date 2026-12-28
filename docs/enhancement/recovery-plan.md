@@ -21,12 +21,14 @@ The plan does not access USB, resume flashing or roll back automatically.
 
 1. If the failure was before a processor write, exit the ROM/helper mode and
    read both running versions. Do not assume the app is healthy from USB alone.
-2. If an ESP32 write was attempted, keep the controller available for the
-   independent ESP32 ROM path. Restore all three **source** ESP32 segments with
-   the recovery kit only after owner approval and a fresh ROM probe.
-3. If an RP2040 write was attempted, use immutable BOOTSEL ROM to restore the
-   **source** UF2. If both processors are listed, restore the radio first, then
-   the RP2040. The kit's `Recover.command` gives the button and cable sequence.
+2. If an ESP32 write was attempted and the RP2040 still boots, use its
+   closed-case ALTFLASH/CH340 command to probe ESP32 ROM. Restore all three
+   **source** ESP32 segments only after owner approval and a fresh ROM probe.
+3. If an RP2040 write was attempted and the application still boots, use its
+   closed-case updater or software command to enter immutable BOOTSEL ROM and
+   restore the **source** image after owner approval. If both processors are
+   listed, restore the radio first, then the RP2040. The kit's button-driven
+   `Recover.command` is a last resort only when the controller cannot boot.
 4. Return to normal mode. Require the source RP2040 and ESP32 versions and all
    nine configuration blocks to match the fresh private backup. Compare stick,
    trigger and IMU calibration. Do not use or retry a mixed or unverified pair.
@@ -36,9 +38,11 @@ The plan does not access USB, resume flashing or roll back automatically.
    ROM write; it is not part of automatic rollback.
 
 The top-area backup includes the full 64 KiB RP2040 private flash region. The
-ordinary installer double-reads it through BOOTSEL before either processor
-write. A fresh restore pass double-reads the live region and changes only
-different sectors; after interruption, a new pass and new consent are needed.
+historical installer double-reads it through BOOTSEL before either processor
+write, but its hidden-button execution route is disabled. A future closed-case
+installer must retain that private backup gate. A fresh restore pass double-
+reads the live region and changes only different sectors; after interruption,
+a new pass and new consent are needed.
 The `hosts-v1` install gate remains closed until physical top-area read/write
 and post-restore verification are proven on this GCU-R4K. If the application
 boots, all ROM/update entry must use the closed-case software routes; do not

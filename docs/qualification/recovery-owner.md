@@ -3,13 +3,14 @@
 **Last-resort, nonbooting-controller guide.** If the controller still boots or
 appears as `GCU 1` or `GCU 1 Update` on USB, keep the case closed. Use the
 current closed-case recovery and update package instead. Do not open the shell
-for routine preflight or to reach SW14/SW15/SW16 while application software
-can communicate. The hardware-button steps below are reserved for a controller
-that cannot boot or communicate through the existing USB recovery routes.
+for routine preflight or to reach SW14/SW15/SW16 while the controller boots.
+If it boots but USB does not communicate, diagnose the cable and software
+state with the shell closed. The hardware-button steps below are reserved for
+a controller that cannot boot.
 
 This kit is for the Kickstarter **GCU-R4K** and an Apple Silicon Mac. Save this **GCU-R4K-Recovery** folder and the adjacent **Private Calibration** folder on your Mac or an external drive. Both work outside the development repository. Keep Private Calibration with your own backups.
 
-For a nonbooting controller, you need a USB data cable and access to the board buttons. **SW14** and **SW15** are on the rear and **SW16** is on the component side. Open the controller only when no software recovery interface works. The ROM entry paths were physically checked previously; a complete private-data restoration remains unqualified. [HHL Kickstarter flashing guide](https://docs.handheldlegend.com/s/portal/doc/flashing-guide-gc-ultimate-kickstarter-edition-3DO2Pev5EB)
+For a nonbooting controller, you need a USB data cable and access to the board buttons. **SW14** and **SW15** are on the rear and **SW16** is on the component side. Open the controller only if it cannot boot. The ROM entry paths were physically checked previously; a complete private-data restoration remains unqualified. [HHL Kickstarter flashing guide](https://docs.handheldlegend.com/s/portal/doc/flashing-guide-gc-ultimate-kickstarter-edition-3DO2Pev5EB)
 
 ## Open the recovery kit
 
