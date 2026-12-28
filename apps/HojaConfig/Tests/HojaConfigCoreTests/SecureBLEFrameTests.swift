@@ -77,4 +77,68 @@ final class SecureBLEFrameTests: XCTestCase {
         XCTAssertThrowsError(try HojaSecureBLEFrame.parseStatusReply(reply.dropLast(), matches: request))
         XCTAssertThrowsError(try HojaSecureBLEFrame.parseStatusReply(reply, matches: Data()))
     }
+
+    func testAuthenticatedConfigurationChunksReuseBlockBytesAndChecksum() throws {
+        let nonce = Data([1, 2, 3, 4, 5, 6, 7, 8])
+        let source = Data((0..<65).map { UInt8($0 ^ 0x5a) })
+        let crc = HojaProfileSnapshotReader.crc32(source)
+        var codec = try HojaSecureBLEFrame(authenticatedNonce: nonce)
+        var reader = HojaSecureConfigBlockReader(block: 0)
+        for part in 0..<3 {
+            let request = try codec.encode(.configChunk(block: 0, part: UInt8(part)))
+            let chunkBytes = Data(source.dropFirst(part * 32).prefix(32))
+            let crcBytes = Data((0..<4).map { UInt8(truncatingIfNeeded: crc >> ($0 * 8)) })
+            let reply = request + Data([0, 65, 0]) + crcBytes + Data([UInt8(chunkBytes.count)]) + chunkBytes
+            let chunk = try HojaSecureBLEFrame.parseConfigChunk(reply, matches: request)
+            XCTAssertEqual(reader.nextChunkIndex, UInt8(part))
+            let assembled = try reader.append(chunk)
+            if part == 2 { XCTAssertEqual(assembled, source) }
+            else { XCTAssertNil(assembled) }
+            if part == 0 {
+                var malformed = reply
+                malformed[16] = 1
+                XCTAssertThrowsError(try HojaSecureBLEFrame.parseConfigChunk(malformed, matches: request))
+                malformed = reply
+                malformed[23] = 31
+                XCTAssertThrowsError(try HojaSecureBLEFrame.parseConfigChunk(malformed, matches: request))
+                var wrongRequest = request
+                wrongRequest[10] = 9
+                XCTAssertThrowsError(try HojaSecureBLEFrame.parseConfigChunk(reply, matches: wrongRequest))
+            }
+        }
+        XCTAssertNil(reader.nextChunkIndex)
+        let first = try codec.encode(.configChunk(block: 0, part: 0))
+        let badReply = first + Data([0, 65, 0, 0, 0, 0, 0, 32]) + Data(repeating: 0, count: 32)
+        var alteredReader = HojaSecureConfigBlockReader(block: 0)
+        let badChunk = try HojaSecureBLEFrame.parseConfigChunk(badReply, matches: first)
+        XCTAssertNoThrow(try alteredReader.append(badChunk))
+        XCTAssertThrowsError(try reader.append(badChunk))
+        let second = try codec.encode(.configChunk(block: 0, part: 1))
+        let changedReply = second + Data([0, 65, 0, 1, 0, 0, 0, 32]) + Data(repeating: 0, count: 32)
+        let changedChunk = try HojaSecureBLEFrame.parseConfigChunk(changedReply, matches: second)
+        XCTAssertThrowsError(try alteredReader.append(changedChunk))
+        let short = try codec.encode(.configChunk(block: 0, part: 0))
+        let corrupt = short + Data([0, 1, 0, 0, 0, 0, 0, 1, 0x5a])
+        var shortReader = HojaSecureConfigBlockReader(block: 0)
+        let corruptChunk = try HojaSecureBLEFrame.parseConfigChunk(corrupt, matches: short)
+        XCTAssertThrowsError(try shortReader.append(corruptChunk))
+    }
+
+    func testFullInputBlockBoundary() throws {
+        let source = Data((0..<2048).map { UInt8(truncatingIfNeeded: $0) })
+        let crc = HojaProfileSnapshotReader.crc32(source)
+        let crcBytes = Data((0..<4).map { UInt8(truncatingIfNeeded: crc >> ($0 * 8)) })
+        var codec = try HojaSecureBLEFrame(authenticatedNonce: Data([1, 0, 0, 0, 0, 0, 0, 0]))
+        var reader = HojaSecureConfigBlockReader(block: 8)
+        for part in 0..<64 {
+            let request = try codec.encode(.configChunk(block: 8, part: UInt8(part)))
+            let reply = request + Data([0, 0, 8]) + crcBytes + Data([32]) +
+                        Data(source.dropFirst(part * 32).prefix(32))
+            let chunk = try HojaSecureBLEFrame.parseConfigChunk(reply, matches: request)
+            let complete = try reader.append(chunk)
+            if part == 63 { XCTAssertEqual(complete, source) }
+            else { XCTAssertNil(complete) }
+        }
+        XCTAssertNil(reader.nextChunkIndex)
+    }
 }

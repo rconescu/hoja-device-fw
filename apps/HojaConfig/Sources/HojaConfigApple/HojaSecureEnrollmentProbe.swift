@@ -8,6 +8,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     public enum State: String {
         case unavailable, idle, scanning, connecting, readingNonce, sendingPing, readingResult, sendingAck
         case sendingStatus, readingStatus, sendingStatusAck, passed, failed
+        case sendingChunk, readingChunk, sendingChunkAck
     }
 
     @Published public private(set) var state: State = .unavailable
@@ -20,6 +21,9 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     private var candidates: [UUID: CBPeripheral] = [:]
     private var expectedPing: Data?
     private var expectedStatus: Data?
+    private var expectedChunk: Data?
+    private var blockReader: HojaSecureConfigBlockReader?
+    private var verifiedBlockLength: Int?
     private var codec: HojaSecureBLEFrame?
     private var timer: Timer?
     private let service = CBUUID(nsuuid: HojaSecureBLE.service)
@@ -62,6 +66,9 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         peripheral = nil
         expectedPing = nil
         expectedStatus = nil
+        expectedChunk = nil
+        blockReader = nil
+        verifiedBlockLength = nil
         codec = nil
         status = nil
         state = central.state == .poweredOn ? .idle : .unavailable
@@ -90,6 +97,9 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         peripheral = nil
         expectedPing = nil
         expectedStatus = nil
+        expectedChunk = nil
+        blockReader = nil
+        verifiedBlockLength = nil
         codec = nil
         status = nil
         message = reason
@@ -195,6 +205,28 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
             } catch { fail("Authenticated status readback was malformed") }
             return
         }
+        if state == .readingChunk && characteristic.uuid == result {
+            guard error == nil, let value = characteristic.value,
+                  let expectedChunk, var blockReader else {
+                fail("Authenticated configuration read failed"); return
+            }
+            do {
+                let chunk = try HojaSecureBLEFrame.parseConfigChunk(value, matches: expectedChunk)
+                if let complete = try blockReader.append(chunk) { verifiedBlockLength = complete.count }
+                self.blockReader = blockReader
+                guard var codec,
+                      let write = characteristic.service?.characteristics?.first(where: { $0.uuid == command })
+                else { fail("Secure BLE configuration ACK could not start"); return }
+                let sequence = UInt32(expectedChunk[10]) | UInt32(expectedChunk[11]) << 8 |
+                               UInt32(expectedChunk[12]) << 16 | UInt32(expectedChunk[13]) << 24
+                let acknowledgement = try codec.encode(.acknowledge(sequence))
+                self.codec = codec
+                state = .sendingChunkAck
+                peripheral.writeValue(acknowledgement, for: write, type: .withResponse)
+                armTimeout(10, expected: .sendingChunkAck)
+            } catch { fail("Authenticated configuration block was invalid or changed during read") }
+            return
+        }
         guard state == .readingNonce, characteristic.uuid == nonce else { return }
         guard error == nil, let value = characteristic.value else {
             fail("Authenticated nonce read failed: \(error?.localizedDescription ?? "unknown error")")
@@ -218,7 +250,8 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                            didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
         guard self.peripheral === peripheral,
               (state == .sendingPing || state == .sendingAck ||
-               state == .sendingStatus || state == .sendingStatusAck),
+               state == .sendingStatus || state == .sendingStatusAck ||
+               state == .sendingChunk || state == .sendingChunkAck),
               characteristic.uuid == command else { return }
         if let error {
             fail("Secure BLE command rejected: \(error.localizedDescription)"); return
@@ -236,22 +269,49 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
             return
         }
         if state == .sendingStatusAck {
-            timer?.invalidate()
-            timer = nil
-            state = .passed
-            message = "Authenticated PING and power status passed. No settings changed."
-            central.cancelPeripheralConnection(peripheral)
-            self.peripheral = nil
-            self.expectedPing = nil
-            self.expectedStatus = nil
-            self.codec = nil
+            blockReader = HojaSecureConfigBlockReader(block: 0)
+            sendNextConfigChunk(to: peripheral, command: characteristic)
+            return
+        }
+        if state == .sendingChunkAck {
+            if let verifiedBlockLength {
+                timer?.invalidate()
+                timer = nil
+                state = .passed
+                message = "Authenticated PING, power status and \(verifiedBlockLength) configuration bytes passed. No settings changed."
+                central.cancelPeripheralConnection(peripheral)
+                self.peripheral = nil
+                self.expectedPing = nil
+                self.expectedStatus = nil
+                self.expectedChunk = nil
+                self.blockReader = nil
+                self.verifiedBlockLength = nil
+                self.codec = nil
+                return
+            }
+            sendNextConfigChunk(to: peripheral, command: characteristic)
             return
         }
         guard let readback = characteristic.service?.characteristics?.first(where: { $0.uuid == result }) else {
             fail("Secure BLE result attribute disappeared"); return
         }
-        state = state == .sendingStatus ? .readingStatus : .readingResult
+        state = state == .sendingStatus ? .readingStatus :
+                state == .sendingChunk ? .readingChunk : .readingResult
         peripheral.readValue(for: readback)
         armTimeout(10, expected: state)
+    }
+
+    private func sendNextConfigChunk(to peripheral: CBPeripheral, command: CBCharacteristic) {
+        guard var codec, let part = blockReader?.nextChunkIndex else {
+            fail("Secure BLE configuration sequence stopped"); return
+        }
+        do {
+            let request = try codec.encode(.configChunk(block: 0, part: part))
+            self.codec = codec
+            expectedChunk = request
+            state = .sendingChunk
+            peripheral.writeValue(request, for: command, type: .withResponse)
+            armTimeout(10, expected: .sendingChunk)
+        } catch { fail("Secure BLE configuration request failed") }
     }
 }

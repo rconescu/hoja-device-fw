@@ -17,12 +17,21 @@ public struct HojaSecureBLEStatus: Equatable, Sendable {
     public let rawPercent: UInt8?
 }
 
+public struct HojaSecureConfigChunk: Equatable, Sendable {
+    public let block: UInt8
+    public let part: UInt8
+    public let totalLength: Int
+    public let checksum: UInt32
+    public let bytes: Data
+}
+
 // Codec for the isolated GCU secure-service proposal. No live BLE path uses
 // this until the firmware exposes an authenticated nonce characteristic.
 public struct HojaSecureBLEFrame: Sendable {
     public enum Command: Sendable {
         case ping
         case status
+        case configChunk(block: UInt8, part: UInt8)
         case webPacket(Data)
         case acknowledge(UInt32)
     }
@@ -34,6 +43,7 @@ public struct HojaSecureBLEFrame: Sendable {
         case invalidReply
         case invalidAcknowledgement
         case invalidStatus
+        case invalidConfigChunk
     }
 
     private var nonce: Data
@@ -60,6 +70,9 @@ public struct HojaSecureBLEFrame: Sendable {
         case .status:
             operation = 4
             payload = Data()
+        case .configChunk(let block, let part):
+            operation = 5
+            payload = Data([block, part])
         case .webPacket(let packet):
             guard !packet.isEmpty, packet.count <= 64 else { throw Failure.invalidPacket }
             operation = 2
@@ -99,5 +112,25 @@ public struct HojaSecureBLEFrame: Sendable {
                                    gaugePresent: flags & 16 != 0,
                                    displayPercent: reply[15] == 0xff ? nil : reply[15],
                                    rawPercent: reply[16] == 0xff ? nil : reply[16])
+    }
+
+    public static func parseConfigChunk(_ reply: Data, matches request: Data) throws -> HojaSecureConfigChunk {
+        guard request.count == 16, request[0] == 1, request[1] == 5,
+              reply.count >= 24, reply.count <= 56,
+              reply.prefix(16) == request,
+              reply[16] == 0 else { throw Failure.invalidConfigChunk }
+        let length = Int(reply[17]) | Int(reply[18]) << 8
+        let part = Int(request[15])
+        let offset = part * 32
+        let count = Int(reply[23])
+        guard length > 0, length <= 4096,
+              part <= (length + 31) / 32,
+              count == max(0, min(32, length - offset)),
+              reply.count == 24 + count else { throw Failure.invalidConfigChunk }
+        let checksum = UInt32(reply[19]) | UInt32(reply[20]) << 8 |
+                       UInt32(reply[21]) << 16 | UInt32(reply[22]) << 24
+        return HojaSecureConfigChunk(block: request[14], part: request[15],
+                                     totalLength: length, checksum: checksum,
+                                     bytes: Data(reply.dropFirst(24)))
     }
 }

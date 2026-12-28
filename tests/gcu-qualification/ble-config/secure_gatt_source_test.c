@@ -21,10 +21,20 @@ static floss_err_t disconnect_result = FLOSS_OK;
 static uint16_t tracked_extra = 0xFFFFu;
 static battery_status_s test_battery;
 static fuelgauge_status_s test_gauge;
+static uint8_t test_config[2048];
+static uint32_t test_config_size = 65;
 static userConfig_s test_user;
 userConfig_s *user_config = &test_user;
 void battery_get_status(battery_status_s *out) { *out = test_battery; }
 void fuelgauge_get_status(fuelgauge_status_s *out) { *out = test_gauge; }
+bool settings_config_block_bytes(cfg_block_t block, uint8_t **data, uint32_t *size)
+{
+    if (block != CFG_BLOCK_GAMEPAD)
+        return false;
+    *data = test_config;
+    *size = test_config_size;
+    return true;
+}
 
 const hoja_config_s *hoja_config_get(void) { return NULL; }
 void floss_smp_get_config(floss_smp_config_t *out) { *out = policy; }
@@ -159,6 +169,37 @@ static void ack_reply(uint32_t response_sequence)
     assert(!_secure_reply_pending);
 }
 
+static void read_config_chunk(uint8_t block, uint8_t part, uint8_t status,
+                              uint8_t expected_count)
+{
+    uint8_t request[16] = {1, GCU_SECURE_OP_CONFIG_CHUNK};
+    uint32_t sequence = _secure_channel.next_sequence;
+    for (unsigned i = 0; i < 8; ++i)
+        request[2 + i] = (uint8_t)(_secure_channel.nonce >> (8u * i));
+    for (unsigned i = 0; i < 4; ++i)
+        request[10 + i] = (uint8_t)(sequence >> (8u * i));
+    request[14] = block;
+    request[15] = part;
+    assert(_secure_rx_write(1, 0, NULL, 0, request, sizeof request, 0) == 0);
+    uint8_t reply[BLE_SECURE_CONFIG_REPLY_HEADER + BLE_SECURE_CONFIG_CHUNK_LEN];
+    assert(_secure_reply_read(1, 0, NULL, 0, reply, 20) == 20);
+    assert(_secure_reply_read(1, 0, NULL, 20, reply + 20, sizeof reply - 20) ==
+           BLE_SECURE_CONFIG_REPLY_HEADER + expected_count - 20);
+    assert(memcmp(reply, request, GCU_SECURE_FRAME_HEADER) == 0);
+    assert(reply[14] == block && reply[15] == part && reply[16] == status);
+    assert(reply[23] == expected_count);
+    if (block == CFG_BLOCK_GAMEPAD)
+    {
+        assert(((uint32_t)reply[17] | (uint32_t)reply[18] << 8) == test_config_size);
+        uint32_t crc = crc32_compute(test_config, test_config_size);
+        for (unsigned i = 0; i < 4; ++i)
+            assert(reply[19 + i] == (uint8_t)(crc >> (8u * i)));
+        for (unsigned i = 0; i < expected_count; ++i)
+            assert(reply[24 + i] == test_config[(uint32_t)part * 32u + i]);
+    }
+    ack_reply(sequence);
+}
+
 int main(void)
 {
     assert(_secure_service[2].perms == FLOSS_GATT_P_READ);
@@ -244,6 +285,20 @@ int main(void)
     assert(status_reply[14] == 0 && status_reply[15] == 0xFF && status_reply[16] == 0xFF);
     ack_reply(5);
     assert(_secure_channel.next_sequence == 7);
+    for (unsigned i = 0; i < sizeof test_config; ++i)
+        test_config[i] = (uint8_t)(i ^ 0x5au);
+    read_config_chunk(CFG_BLOCK_GAMEPAD, 0, 0, 32);
+    read_config_chunk(CFG_BLOCK_GAMEPAD, 1, 0, 32);
+    read_config_chunk(CFG_BLOCK_GAMEPAD, 2, 0, 1);
+    read_config_chunk(CFG_BLOCK_GAMEPAD, 3, 0, 0);
+    read_config_chunk(CFG_BLOCK_GAMEPAD, 4, 2, 0);
+    test_config_size = sizeof test_config;
+    read_config_chunk(CFG_BLOCK_GAMEPAD, 63, 0, 32);
+    read_config_chunk(CFG_BLOCK_GAMEPAD, 64, 0, 0);
+    read_config_chunk(CFG_BLOCK_GAMEPAD, 65, 2, 0);
+    read_config_chunk(CFG_BLOCK_GAMEPAD, 255, 2, 0);
+    read_config_chunk(CFG_BLOCK_MAX, 0, 1, 0);
+    assert(_secure_channel.next_sequence == 27);
     assert(_secure_rx_write(1, 0, NULL, 0, ping, sizeof ping, 0) ==
            FLOSS_ATT_ERR_UNLIKELY);
     _secure_bond_confirmed = false;
@@ -251,13 +306,13 @@ int main(void)
            FLOSS_ATT_ERR_INSUFFICIENT_AUTHEN);
     _secure_bond_confirmed = true;
     ping[1] = GCU_SECURE_OP_WEBUSB;
-    ping[10] = 7;
+    ping[10] = 27;
     uint8_t sensitive[15];
     memcpy(sensitive, ping, sizeof ping);
     sensitive[14] = WEBUSB_ID_WRITE_CONFIG_BLOCK;
     assert(_secure_rx_write(1, 0, NULL, 0, sensitive, sizeof sensitive, 0) ==
            FLOSS_ATT_ERR_INVALID_VALUE_LEN);
-    assert(_secure_channel.next_sequence == 7);
+    assert(_secure_channel.next_sequence == 27);
     ping[1] = GCU_SECURE_OP_PING;
     assert(_secure_rx_write(1, 0, NULL, 0, ping, sizeof ping,
                             FLOSS_GATT_WRITE_F_CMD) == FLOSS_ATT_ERR_WRITE_NOT_PERMITTED);

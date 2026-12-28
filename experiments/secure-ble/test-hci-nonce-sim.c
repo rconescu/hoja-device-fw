@@ -194,6 +194,19 @@ TEST(explicit_mode_gates_att_before_security_request)
     floss_sim_pump(20);
     ASSERT_EQ(floss_sim_att_recv(link, response, sizeof response), 1);
     ASSERT_EQ(response[0], FLOSS_ATT_READ_BLOB_RSP);
+    gated_result_length = 56;
+    ASSERT_EQ(floss_sim_att_send(link, result_request, sizeof result_request), FLOSS_OK);
+    floss_sim_pump(20);
+    ASSERT_EQ(floss_sim_att_recv(link, response, sizeof response), 23);
+    ASSERT_EQ(floss_sim_att_send(link, blob_at_22, sizeof blob_at_22), FLOSS_OK);
+    floss_sim_pump(20);
+    ASSERT_EQ(floss_sim_att_recv(link, response, sizeof response), 23);
+    ASSERT_EQ(floss_sim_att_send(link, blob_at_44, sizeof blob_at_44), FLOSS_OK);
+    floss_sim_pump(20);
+    ASSERT_EQ(floss_sim_att_recv(link, response, sizeof response), 13);
+    ASSERT_EQ(response[0], FLOSS_ATT_READ_BLOB_RSP);
+    for (unsigned i = 0; i < 12; ++i)
+        ASSERT_EQ(response[i + 1], i + 44);
     gated_result_length = 22;
     ASSERT_EQ(floss_sim_att_send(link, result_request, sizeof result_request), FLOSS_OK);
     floss_sim_pump(20);
