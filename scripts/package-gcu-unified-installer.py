@@ -127,6 +127,23 @@ fi
 exec "$python" -E -s -B "$here/tools/gcu-picoboot-read.py" \\
   --libusb "$kit/tools/libusb-1.0.0.dylib" --libusb-sha256 "$libhash" "$@"
 """
+PRIVATE_COMPARE_LAUNCHER = """#!/bin/zsh
+set -euo pipefail
+here=${0:A:h}
+root=${here:h}
+python="$root/GCU-R4K-Recovery/runtime/bin/python3.13"
+if [[ ! -x "$python" ]]; then
+  print -u2 'Bundled recovery Python is missing.'
+  exit 1
+fi
+if (( $# != 2 )); then
+  print -u2 'Usage: PrivateTopCompare.command BEFORE-PRIVATE-DUMP AFTER-PRIVATE-DUMP'
+  exit 2
+fi
+cd "$here"
+shasum -a 256 -c SHA256SUMS >/dev/null
+exec "$python" -E -s -B "$here/tools/gcu-host-record-inspect.py" "$1" "$2"
+"""
 TOP_RESTORE_PLAN_LAUNCHER = """#!/bin/zsh
 set -euo pipefail
 here=${0:A:h}
@@ -288,6 +305,9 @@ def main():
     pool_launcher = output / "PrivateTopBackup.command"
     pool_launcher.write_text(HOST_POOL_LAUNCHER)
     pool_launcher.chmod(0o755)
+    compare_launcher = output / "PrivateTopCompare.command"
+    compare_launcher.write_text(PRIVATE_COMPARE_LAUNCHER)
+    compare_launcher.chmod(0o755)
     restore_plan_launcher = output / "PrivateTopRestorePlan.command"
     restore_plan_launcher.write_text(TOP_RESTORE_PLAN_LAUNCHER)
     restore_plan_launcher.chmod(0o755)
@@ -325,7 +345,8 @@ def main():
     (output / "SOURCE-REVISIONS.json").write_text(json.dumps(source_record, indent=2) + "\n")
     paths = ["compatibility.json", "Installer.command", "GuidedUpdate.command",
              "TurboSettings.command", "RGBSettings.command",
-             "SequenceSettings.command", "PrivateTopBackup.command", "PrivateTopRestorePlan.command",
+             "SequenceSettings.command", "PrivateTopBackup.command", "PrivateTopCompare.command",
+             "PrivateTopRestorePlan.command",
              "RecoveryPlan.command",
              "PrivateTopRestoreExperimental.command", "PrivateTopBindIdentity.command",
              "PRIVATE-TOP-RESTORE.md",

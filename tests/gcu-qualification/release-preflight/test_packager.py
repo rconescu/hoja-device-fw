@@ -52,6 +52,13 @@ class PackagerTests(unittest.TestCase):
         self.assertIn("shasum -a 256 -c SHA256SUMS", PACKAGER.TOP_BIND_LAUNCHER)
         self.assertNotIn("--execute-ram-id-probe", PACKAGER.TOP_BIND_LAUNCHER)
 
+    def test_private_comparison_launcher_requires_two_dumps_and_has_no_usb_path(self):
+        launcher = PACKAGER.PRIVATE_COMPARE_LAUNCHER
+        self.assertIn('if (( $# != 2 )); then', launcher)
+        self.assertIn('shasum -a 256 -c SHA256SUMS', launcher)
+        self.assertIn('gcu-host-record-inspect.py" "$1" "$2"', launcher)
+        self.assertNotIn('--execute', launcher)
+
     def test_guided_update_launcher_checks_both_offline_packages(self):
         self.assertIn("shasum -a 256 -c SHA256SUMS", PACKAGER.GUIDED_UPDATE_LAUNCHER)
         self.assertIn('shasum -a 256 -c SHA256SUMS >/dev/null',

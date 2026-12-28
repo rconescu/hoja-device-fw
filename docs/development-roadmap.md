@@ -1,6 +1,6 @@
 # GC Ultimate V1 sequential development roadmap
 
-**GCU-04/E06 private-state comparison:** The read-only record-pool tool can
+**GCU-04/E06 private-state comparison:** The owner-package read-only launcher can
 compare two private 64 KiB top-area captures without printing pairing data.
 It detects changes to prior active record payloads and to the four reserved
 settings/Bluetooth sectors; new optional records are allowed. Nine synthetic

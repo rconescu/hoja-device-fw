@@ -1,6 +1,8 @@
 # Private RP2040 top-area restoration (experimental)
 
-The read-only `gcu-host-record-inspect.py BEFORE AFTER` comparison accepts
+The owner package's read-only `PrivateTopCompare.command BEFORE AFTER` launcher
+verifies its own checksums, then runs `gcu-host-record-inspect.py` on the two
+private dumps. The comparison accepts
 private 48 KiB record-pool dumps or complete 64 KiB top-area dumps. It reports
 only IDs whose newest CRC-valid payload changed or disappeared, never their
 contents. A new optional record is allowed. With two complete 64 KiB dumps it
