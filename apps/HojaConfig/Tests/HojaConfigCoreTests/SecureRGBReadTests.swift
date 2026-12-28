@@ -10,9 +10,13 @@ final class SecureRGBReadTests: XCTestCase {
         var empty = HojaSecureRGBRead()
         XCTAssertFalse(empty.complete)
         try empty.acceptHeader(Data([0xB4, 1, 0, 0, 0]))
-        XCTAssertTrue(empty.complete)
+        XCTAssertTrue(empty.rulesComplete)
+        XCTAssertFalse(empty.complete)
         XCTAssertNil(empty.nextIndex)
         XCTAssertThrowsError(try empty.acceptRule(rule))
+        try empty.acceptThreshold(Data([0xB4, 1, 5, 0, 20]))
+        XCTAssertTrue(empty.complete)
+        XCTAssertThrowsError(try empty.acceptThreshold(Data([0xB4, 1, 5, 0, 20])))
 
         var one = HojaSecureRGBRead()
         try one.acceptHeader(Data([0xB4, 1, 0, 0, 1]))
@@ -23,9 +27,24 @@ final class SecureRGBReadTests: XCTestCase {
         XCTAssertThrowsError(try one.acceptRule(wrong))
         XCTAssertEqual(one.nextIndex, 0)
         try one.acceptRule(rule)
-        XCTAssertTrue(one.complete)
+        XCTAssertTrue(one.rulesComplete)
+        XCTAssertFalse(one.complete)
         XCTAssertEqual(one.rules.count, 1)
         XCTAssertThrowsError(try one.acceptRule(rule))
+        XCTAssertThrowsError(try one.acceptThreshold(Data([0xB4, 1, 5, 0, 4])))
+        try one.acceptThreshold(Data([0xB4, 1, 5, 0, 35]))
+        XCTAssertEqual(one.threshold, 35)
+        XCTAssertTrue(one.complete)
+        var repeated = HojaSecureRGBRead()
+        try repeated.acceptHeader(Data([0xB4, 1, 0, 0, 1]))
+        try repeated.acceptRule(rule)
+        try repeated.acceptThreshold(Data([0xB4, 1, 5, 0, 35]))
+        XCTAssertEqual(repeated, one)
+        var changed = HojaSecureRGBRead()
+        try changed.acceptHeader(Data([0xB4, 1, 0, 0, 1]))
+        try changed.acceptRule(rule)
+        try changed.acceptThreshold(Data([0xB4, 1, 5, 0, 20]))
+        XCTAssertNotEqual(changed, one)
     }
 
     func testInvalidHeaderAndRuleDoNotCompleteSet() throws {
@@ -33,6 +52,7 @@ final class SecureRGBReadTests: XCTestCase {
         XCTAssertThrowsError(try reader.acceptHeader(Data([0xB4, 1, 0, 0, 13])))
         XCTAssertNil(reader.count)
         try reader.acceptHeader(Data([0xB4, 1, 0, 0, 2]))
+        XCTAssertThrowsError(try reader.acceptThreshold(Data([0xB4, 1, 5, 0, 20])))
         var bad = rule
         bad[19] = 0
         XCTAssertThrowsError(try reader.acceptRule(bad))

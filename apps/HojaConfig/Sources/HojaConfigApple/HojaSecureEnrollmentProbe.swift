@@ -18,6 +18,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         case sendingIdentity, readingIdentity, sendingIdentityAck
         case sendingRGBHeader, readingRGBHeader, sendingRGBHeaderAck
         case sendingRGBRule, readingRGBRule, sendingRGBRuleAck
+        case sendingRGBThreshold, readingRGBThreshold, sendingRGBThresholdAck
     }
 
     @Published public private(set) var state: State = .unavailable
@@ -41,7 +42,9 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     private var rgbRulesRequested = false
     private var expectedRGBHeader: Data?
     private var expectedRGBRule: Data?
+    private var expectedRGBThreshold: Data?
     private var rgbReader: HojaSecureRGBRead?
+    private var firstRGBRead: HojaSecureRGBRead?
     private var rgbReadAttempts = 0
     private let service = CBUUID(nsuuid: HojaSecureBLE.service)
     private let nonce = CBUUID(nsuuid: HojaSecureBLE.nonce)
@@ -63,7 +66,9 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         firmwarePair = nil
         rgbRulesRequested = includeRGBRules
         rgbReader = nil
+        firstRGBRead = nil
         expectedRGBRule = nil
+        expectedRGBThreshold = nil
         state = .scanning
         central.scanForPeripherals(withServices: [service], options: nil)
         armTimeout(15, expected: .scanning)
@@ -93,7 +98,9 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         expectedIdentity = nil
         expectedRGBHeader = nil
         expectedRGBRule = nil
+        expectedRGBThreshold = nil
         rgbReader = nil
+        firstRGBRead = nil
         blockReader = nil
         verifiedBlockLength = nil
         codec = nil
@@ -133,7 +140,9 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         expectedIdentity = nil
         expectedRGBHeader = nil
         expectedRGBRule = nil
+        expectedRGBThreshold = nil
         rgbReader = nil
+        firstRGBRead = nil
         blockReader = nil
         verifiedBlockLength = nil
         codec = nil
@@ -284,7 +293,8 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
             } catch { fail("Authenticated firmware identity was invalid") }
             return
         }
-        if (state == .readingRGBHeader || state == .readingRGBRule) && characteristic.uuid == result {
+        if (state == .readingRGBHeader || state == .readingRGBRule ||
+            state == .readingRGBThreshold) && characteristic.uuid == result {
             if let error {
                 if Self.shouldRetryPendingRGBResult(error, attempts: rgbReadAttempts) {
                     rgbReadAttempts += 1
@@ -293,7 +303,8 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                                                             repeats: false) { [weak self, weak peripheral] _ in
                         guard let self, let peripheral,
                               self.peripheral === peripheral,
-                              (self.state == .readingRGBHeader || self.state == .readingRGBRule) else { return }
+                              (self.state == .readingRGBHeader || self.state == .readingRGBRule ||
+                               self.state == .readingRGBThreshold) else { return }
                         peripheral.readValue(for: characteristic)
                     }
                     return
@@ -302,7 +313,8 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                 return
             }
             guard let value = characteristic.value,
-                  let expected = state == .readingRGBHeader ? expectedRGBHeader : expectedRGBRule else {
+                  let expected = state == .readingRGBHeader ? expectedRGBHeader :
+                                 state == .readingRGBRule ? expectedRGBRule : expectedRGBThreshold else {
                 fail("Authenticated RGB result was missing"); return
             }
             replyRetryTimer?.invalidate()
@@ -313,8 +325,10 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                 var reader = rgbReader ?? HojaSecureRGBRead()
                 if state == .readingRGBHeader {
                     try reader.acceptHeader(packet)
-                } else {
+                } else if state == .readingRGBRule {
                     try reader.acceptRule(packet)
+                } else {
+                    try reader.acceptThreshold(packet)
                 }
                 rgbReader = reader
                 guard var codec,
@@ -326,7 +340,8 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                                UInt32(expected[13]) << 24
                 let acknowledgement = try codec.encode(.acknowledge(sequence))
                 self.codec = codec
-                state = state == .readingRGBHeader ? .sendingRGBHeaderAck : .sendingRGBRuleAck
+                state = state == .readingRGBHeader ? .sendingRGBHeaderAck :
+                        state == .readingRGBRule ? .sendingRGBRuleAck : .sendingRGBThresholdAck
                 peripheral.writeValue(acknowledgement, for: write, type: .withResponse)
                 armTimeout(10, expected: state)
             } catch { fail("Authenticated RGB result was invalid or timed out") }
@@ -359,7 +374,8 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                state == .sendingChunk || state == .sendingChunkAck ||
                state == .sendingIdentity || state == .sendingIdentityAck ||
                state == .sendingRGBHeader || state == .sendingRGBHeaderAck ||
-               state == .sendingRGBRule || state == .sendingRGBRuleAck),
+               state == .sendingRGBRule || state == .sendingRGBRuleAck ||
+               state == .sendingRGBThreshold || state == .sendingRGBThresholdAck),
               characteristic.uuid == command else { return }
         if let error {
             fail("Secure BLE command rejected: \(error.localizedDescription)"); return
@@ -395,13 +411,29 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
             return
         }
         if state == .sendingRGBHeaderAck {
-            if rgbReader?.complete == true { finishDiagnostic(peripheral) }
-            else { sendNextRGBRule(to: peripheral, command: characteristic) }
+            if rgbReader?.rulesComplete == true {
+                sendRGBThreshold(to: peripheral, command: characteristic)
+            } else { sendNextRGBRule(to: peripheral, command: characteristic) }
             return
         }
         if state == .sendingRGBRuleAck {
-            if rgbReader?.complete == true { finishDiagnostic(peripheral) }
-            else { sendNextRGBRule(to: peripheral, command: characteristic) }
+            if rgbReader?.rulesComplete == true {
+                sendRGBThreshold(to: peripheral, command: characteristic)
+            } else { sendNextRGBRule(to: peripheral, command: characteristic) }
+            return
+        }
+        if state == .sendingRGBThresholdAck {
+            guard let rgbReader, rgbReader.complete else {
+                fail("Secure BLE RGB threshold sequence stopped"); return
+            }
+            if let firstRGBRead {
+                if firstRGBRead == rgbReader { finishDiagnostic(peripheral) }
+                else { fail("RGB rules changed during authenticated read") }
+            } else {
+                firstRGBRead = rgbReader
+                self.rgbReader = nil
+                sendRGBHeader(to: peripheral, command: characteristic)
+            }
             return
         }
         guard let readback = characteristic.service?.characteristics?.first(where: { $0.uuid == result }) else {
@@ -411,9 +443,11 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                 state == .sendingChunk ? .readingChunk :
                 state == .sendingIdentity ? .readingIdentity :
                 state == .sendingRGBHeader ? .readingRGBHeader :
-                state == .sendingRGBRule ? .readingRGBRule : .readingResult
+                state == .sendingRGBRule ? .readingRGBRule :
+                state == .sendingRGBThreshold ? .readingRGBThreshold : .readingResult
         peripheral.readValue(for: readback)
-        armTimeout(state == .readingRGBHeader || state == .readingRGBRule ? 8 : 10,
+        armTimeout(state == .readingRGBHeader || state == .readingRGBRule ||
+                   state == .readingRGBThreshold ? 8 : 10,
                    expected: state)
     }
 
@@ -445,6 +479,21 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
         } catch { fail("Secure BLE RGB rule request failed") }
     }
 
+    private func sendRGBThreshold(to peripheral: CBPeripheral, command: CBCharacteristic) {
+        guard var codec, rgbReader?.rulesComplete == true else {
+            fail("Secure BLE RGB threshold read could not start"); return
+        }
+        do {
+            let request = try codec.encode(.webPacket(HojaRGBRules.thresholdRequest()))
+            self.codec = codec
+            expectedRGBThreshold = request
+            rgbReadAttempts = 0
+            state = .sendingRGBThreshold
+            peripheral.writeValue(request, for: command, type: .withResponse)
+            armTimeout(10, expected: .sendingRGBThreshold)
+        } catch { fail("Secure BLE RGB threshold request failed") }
+    }
+
     private func sendIdentity(to peripheral: CBPeripheral, command: CBCharacteristic) {
         guard var codec else { fail("Secure BLE identity read could not start"); return }
         do {
@@ -465,7 +514,8 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
         state = .passed
         message = "Authenticated PING, power status and \(verifiedBlockLength ?? 0) configuration bytes passed" +
                   (firmwarePair.map { ", RP2040 \($0.rp2040), ESP32 0x\(String($0.esp32, radix: 16))" } ?? "") +
-                  (rgbReader?.complete == true ? ", RGB rules read: \(rgbReader?.rules.count ?? 0)" : "") +
+                  (rgbReader?.complete == true ?
+                    ", RGB rules verified twice: \(rgbReader?.rules.count ?? 0), low threshold: \(rgbReader?.threshold ?? 0)%" : "") +
                   ". No settings changed."
         central.cancelPeripheralConnection(peripheral)
         self.peripheral = nil
@@ -475,7 +525,9 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
         expectedIdentity = nil
         expectedRGBHeader = nil
         expectedRGBRule = nil
+        expectedRGBThreshold = nil
         rgbReader = nil
+        firstRGBRead = nil
         blockReader = nil
         verifiedBlockLength = nil
         codec = nil
