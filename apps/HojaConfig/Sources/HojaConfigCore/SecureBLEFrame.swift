@@ -25,8 +25,8 @@ public struct HojaSecureConfigChunk: Equatable, Sendable {
     public let bytes: Data
 }
 
-// Codec for the isolated GCU secure-service proposal. No live BLE path uses
-// this until the firmware exposes an authenticated nonce characteristic.
+// Codec for the isolated GCU secure-service proposal. The debug Apple probe
+// uses it; installed firmware does not expose the authenticated service.
 public struct HojaSecureBLEFrame: Sendable {
     public enum Command: Sendable {
         case ping

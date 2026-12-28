@@ -14,6 +14,7 @@ public struct HojaConfigView: View {
     @StateObject private var client = HojaBluetoothClient()
 #if DEBUG
     @StateObject private var secureProbe = HojaSecureEnrollmentProbe()
+    @State private var secureRGBHeader = false
 #endif
     @State private var selectedBlock: HojaConfigBlock = .gamepad
     @State private var readError: String?
@@ -125,7 +126,8 @@ public struct HojaConfigView: View {
             }
 #if DEBUG
             Section("Experimental secure BLE check") {
-                Text("Only for an authorized opt-in firmware candidate. Hold HOME, Plus and Minus for two seconds, then scan. This checks a nonce and PING; it changes no settings.")
+                Text("Only for an authorized opt-in firmware candidate. Hold HOME, Plus and Minus for two seconds, then scan. This checks encrypted readback; it changes no settings.")
+                Toggle("Also read optional RGB header", isOn: $secureRGBHeader)
                 Text("Status: \(secureProbe.state.rawValue)")
                 if let message = secureProbe.message { Text(message) }
                 if let status = secureProbe.status {
@@ -134,7 +136,9 @@ public struct HojaConfigView: View {
                          "charging: \(status.charging ? "yes" : "no")")
                 }
                 HStack {
-                    Button("Find secure service") { secureProbe.scan() }
+                    Button("Find secure service") {
+                        secureProbe.scan(includeRGBHeader: secureRGBHeader)
+                    }
                         .disabled(client.state != .idle ||
                                   (secureProbe.state != .idle && secureProbe.state != .failed &&
                                    secureProbe.state != .passed))

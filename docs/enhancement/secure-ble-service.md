@@ -77,6 +77,11 @@ An isolated CoreBluetooth probe in the shared Apple app library scans only the
 new service, reads its nonce (allowing the OS to request pairing), sends one
 sequenced PING with a response, reads and acknowledges its result, then reads
 and acknowledges the cached STATUS and gamepad-block chunks before disconnecting.
+An explicit debug-only option additionally reads the RGB header through the
+restricted WebUSB route, retrying only ATT "insufficient resources" responses
+while a delayed result is pending. It ACKs the verified response and never
+sends a settings write. The live Apple retry sequence is not yet simulated or
+physically tested.
 It is deliberately not wired
 into the normal HHL configuration view while the secure service is absent from
 installed firmware. A successful future PING would establish a narrow live
