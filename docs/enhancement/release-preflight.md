@@ -20,6 +20,13 @@ processor's write confirmation. This catches a private host database that an
 older or incorrect manifest omitted. The 101-test release-preflight suite
 passes, including valid, malformed and torn host records. This is a source-only
 fail-closed guard; it does not restore host data or open the `hosts-v1` gate.
+Source commit `75977c0` produced the separate ignored owner-local
+`GCU-R4K-Enhancement-Guard-75977c0` qualification package. Its 35 files
+passed the exact `Installer.command` checksum check; `SHA256SUMS` hashes to
+`9b56dddff3e486bdb4029e7f0e2d96e40da63c6d32d91db93de7cc9385c8a4c4`.
+The launcher returned a plan-only transition with no controller operation.
+That manifest names an older image pair and is not a deployment candidate for
+the current `1798360006 / 0xB005` installation.
 
 The source-only top-area recovery backend now has a bounded flash-ID probe for
 future backup-to-board binding. It verifies the pinned `picotool` and libusb,
