@@ -19,6 +19,9 @@ Offline qualification at this source revision:
 - Four focused Swift tests passed, including 240 authenticated chunk replies
   spanning both passes, wrong order, wrong size, changed data, incomplete
   capture and invalid device binding.
+- The compiled production GATT callback served the same 240 ordered slices
+  across all nine manufacturer blocks under ASan/UBSan; block sizes came from
+  the manufacturer structs, including the 2,048-byte input block.
 - Full Swift suite passed: 73 Core tests, one owner-local skip, and one Apple
   test. Release Mac and iPhone app products built.
 - No physical BLE pairing, transfer-duration, export-sheet or manufacturer

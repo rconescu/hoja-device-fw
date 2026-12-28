@@ -23,6 +23,11 @@ static battery_status_s test_battery;
 static fuelgauge_status_s test_gauge;
 static uint8_t test_config[2048];
 static uint32_t test_config_size = 65;
+static const uint16_t test_block_sizes[CFG_BLOCK_MAX] = {
+    GAMEPAD_CFB_SIZE, HOVER_CFB_SIZE, ANALOG_CFB_SIZE, RGB_CFB_SIZE,
+    TRIGGER_CFB_SIZE, IMU_CFB_SIZE, HAPTIC_CFB_SIZE, USER_CFB_SIZE,
+    INPUT_CFB_SIZE
+};
 static userConfig_s test_user;
 userConfig_s *user_config = &test_user;
 void battery_get_status(battery_status_s *out) { *out = test_battery; }
@@ -30,10 +35,10 @@ void fuelgauge_get_status(fuelgauge_status_s *out) { *out = test_gauge; }
 uint16_t transport_bt_static_external_version(void) { return 0xB005u; }
 bool settings_config_block_bytes(cfg_block_t block, uint8_t **data, uint32_t *size)
 {
-    if (block != CFG_BLOCK_GAMEPAD)
+    if (block >= CFG_BLOCK_MAX)
         return false;
     *data = test_config;
-    *size = test_config_size;
+    *size = block == CFG_BLOCK_GAMEPAD ? test_config_size : test_block_sizes[block];
     return true;
 }
 
@@ -252,10 +257,11 @@ static void read_config_chunk(uint8_t block, uint8_t part, uint8_t status,
     assert(memcmp(reply, request, GCU_SECURE_FRAME_HEADER) == 0);
     assert(reply[14] == block && reply[15] == part && reply[16] == status);
     assert(reply[23] == expected_count);
-    if (block == CFG_BLOCK_GAMEPAD)
+    if (block < CFG_BLOCK_MAX)
     {
-        assert(((uint32_t)reply[17] | (uint32_t)reply[18] << 8) == test_config_size);
-        uint32_t crc = crc32_compute(test_config, test_config_size);
+        uint32_t size = block == CFG_BLOCK_GAMEPAD ? test_config_size : test_block_sizes[block];
+        assert(((uint32_t)reply[17] | (uint32_t)reply[18] << 8) == size);
+        uint32_t crc = crc32_compute(test_config, size);
         for (unsigned i = 0; i < 4; ++i)
             assert(reply[19 + i] == (uint8_t)(crc >> (8u * i)));
         for (unsigned i = 0; i < expected_count; ++i)
@@ -668,6 +674,23 @@ int main(void)
         }
         assert(_ble_cfg_rx_head == _ble_cfg_rx_tail);
     }
+    // Exercise the exact full-settings probe order against the compiled
+    // production callback, including the 2,048-byte final block. No flash.
+    test_config_size = test_block_sizes[CFG_BLOCK_GAMEPAD];
+    unsigned settings_chunks = 0;
+    for (unsigned pass = 0; pass < 2; ++pass)
+        for (uint8_t block = 0; block < CFG_BLOCK_MAX; ++block)
+        {
+            uint32_t size = test_block_sizes[block];
+            for (uint32_t offset = 0; offset < size; offset += 32u)
+            {
+                uint8_t part = (uint8_t)(offset / 32u);
+                uint8_t count = (uint8_t)(size - offset < 32u ? size - offset : 32u);
+                read_config_chunk(block, part, 0u, count);
+                ++settings_chunks;
+            }
+        }
+    assert(settings_chunks == 240u);
     uint32_t final_sequence = _secure_channel.next_sequence;
     memset(frame, 0, sizeof frame);
     frame[0] = 1;

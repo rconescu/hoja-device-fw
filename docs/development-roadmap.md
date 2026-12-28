@@ -248,8 +248,9 @@ handoff remain unverified. See [transport qualification](qualification/webusb-at
 
 **GCU-07 private settings read continuation:** The debug Mac/iPhone probe can
 optionally read all nine manufacturer blocks twice through the authenticated
-service and offer a device-bound private `.hjb2` archive. A 240-slice codec
-fixture, failure cases, full Swift suite and both release app builds pass.
+service and offer a device-bound private `.hjb2` archive. The 240-slice Swift
+codec and compiled production GATT callback fixtures, failure cases, full
+Swift suite and both release app builds pass.
 The installed controller remains unchanged; live secure pairing, export and
 HHL coexistence still require physical qualification. See [read qualification](qualification/secure-settings-read.md).
 

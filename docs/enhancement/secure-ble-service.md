@@ -9,6 +9,14 @@ The protected installed `1798360006 / 0xB005` pair is unchanged. The
 FLOSS patches, and is **not** a deployable configuration service. No persistent
 firmware write or physical radio test has occurred for this candidate.
 
+The debug Apple probe now has an optional complete manufacturer-settings
+read: it collects all nine blocks twice, checks every indexed chunk and
+block CRC, and offers the existing device-bound private `.hjb2` export only
+after both passes match. The compiled production GATT callback and Swift
+codec each passed the 240-slice sequence offline. See [full-settings read
+qualification](../qualification/secure-settings-read.md). This does not
+establish live Apple pairing, transfer timing or secure write behavior.
+
 The candidate registers a second GATT service before radio start, preserving
 the legacy HHL service's UUID, attributes and handle order. Its service UUID
 ends in `9e20`; a nonce read ends in `9e21`; a command write ends in `9e22`;
