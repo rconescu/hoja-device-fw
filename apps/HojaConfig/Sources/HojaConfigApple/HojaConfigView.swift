@@ -153,7 +153,7 @@ public struct HojaConfigView: View {
             }
 #if DEBUG
             Section("Experimental secure BLE check") {
-                Text("Only for an authorized opt-in firmware candidate. Hold HOME, Plus and Minus for two seconds, then scan. This checks encrypted readback; it changes no settings.")
+                Text("Only for an authorized opt-in firmware candidate. Hold HOME, Plus and Minus for two seconds, then scan. Ordinary checks are read-only; the separately confirmed turbo edit changes settings.")
                 Toggle("Also read all manufacturer settings twice", isOn: $secureAllSettings)
                     .disabled(secureProbeBusy)
                 Text("The settings backup contains private calibration and device identity. Save it in a private location.")

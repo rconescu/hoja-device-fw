@@ -2,8 +2,8 @@ import CoreBluetooth
 import Foundation
 import HojaConfigCore
 
-// A separate, read-only enrollment diagnostic for the opt-in service. Its
-// optional requests read manufacturer, RGB, turbo and sequence records; it never writes settings.
+// An isolated diagnostic for the opt-in service. Reads are the default; the
+// debug-only view can request one guarded turbo edit after private backups.
 public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     static func shouldRetryPendingWebResult(_ error: Error, attempts: Int) -> Bool {
         let att = error as NSError
