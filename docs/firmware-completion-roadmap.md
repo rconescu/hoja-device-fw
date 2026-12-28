@@ -61,9 +61,9 @@ normal return after every probe and image write. Never claim that software
 can execute after the RP2040 application is unable to run or communicate; in
 that exception the preserved immutable ROM/hardware route is the last resort.
 No release can guarantee that an untested image will never fail to boot.
-The historical unified installer backend still contains hidden-button prompts,
-but its execution route is disabled. Replace those prompts with the qualified
-software entry/exit route before using it for a working-controller release.
+The unified installer source backend now uses software ROM entry/exit and the
+HOJA application updater, but its execution route remains disabled until a
+generic resume receipt and mixed-pair radio migration are qualified.
 Qualify the private top-area ROM
 read/write through software BOOTSEL after separate write authorization. The
 older hardware-button entry check remains fallback evidence without requiring
@@ -114,7 +114,7 @@ promise that software can overcome a hardware limitation.
 
 | ID | Status | Evidence and next gate |
 | --- | --- | --- |
-| FW-01 | In progress | Normal USB verified installed `0006 / B005` and nine unchanged settings blocks. Fresh private capture matches the pre-install image byte for byte. Closed-case ESP32 ROM flash-ID and two full 64 KiB software-entered RP2040 ROM reads passed, including normal return. Legacy hidden-button installer execution is disabled pending a software-entry replacement. The [application-only UF2/BIN manifest and live-bootloader gates](qualification/closed-case-app-image.md) pass offline, including the pinned `0005` image; a future release pair must supply reviewed metadata and the execution backend remains open work. A consented changed-sector restore/readback remains open; hidden-switch operations are prohibited while the application boots. `hosts-v1` stays blocked. See [FW-01 qualification](qualification/fw-01-recovery-rebaseline.md). |
+| FW-01 | In progress | Normal USB verified installed `0006 / B005` and nine unchanged settings blocks. Fresh private capture matches the pre-install image byte for byte. Closed-case ESP32 ROM flash-ID and two full 64 KiB software-entered RP2040 ROM reads passed, including normal return. The [application-only UF2/BIN gate](qualification/closed-case-app-image.md) and [source-only software-route pair backend](qualification/closed-case-pair-backend.md) pass offline; unified execution remains disabled pending resume and mixed-pair qualification. A consented changed-sector restore/readback remains open; hidden-switch operations are prohibited while the application boots. `hosts-v1` stays blocked. See [FW-01 qualification](qualification/fw-01-recovery-rebaseline.md). |
 | FW-02 | Not started | Use installed `1798360006 / 0xB005` as protected wake control. |
 | FW-03 | Not started | Reuse opt-in source and existing targeted tests. |
 | FW-04 | Not started | Resume isolated ESP32 evidence; do not substitute speculative code in the integrated image. |

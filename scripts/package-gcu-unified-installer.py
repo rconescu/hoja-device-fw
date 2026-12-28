@@ -22,6 +22,10 @@ OUTPUT = LOCAL / "GCU-R4K-Enhancement"
 SOURCES = (
     "gcu-release-preflight.py",
     "gcu-uf2-app.py",
+    "gcu-closed-shell-install.py",
+    "gcu-closed-shell-radio.py",
+    "gcu-ch340-auto.py",
+    "gcu-closed-case-rom-top.py",
     "gcu-release-plan.py",
     "gcu-config-snapshot.py",
     "gcu-update-sequence.py",
@@ -269,9 +273,7 @@ def main():
     args = parser.parse_args()
     output = args.output.resolve()
     is_hotfix = output.name == "GCU-R4K-Enhancement-Installed-Hotfix-1798360005"
-    source_names = SOURCES + (("gcu-closed-shell-install.py", "gcu-closed-shell-radio.py",
-                               "gcu-ch340-auto.py", "gcu-closed-case-snapshot.py",
-                               "gcu-closed-case-rom-top.py")
+    source_names = SOURCES + (("gcu-closed-case-snapshot.py",)
                               if is_hotfix else ())
     if output.parent != LOCAL.resolve() or not output.is_dir() or output.is_symlink():
         raise ValueError("Output must be an existing direct child of GCU-R4K-Local")

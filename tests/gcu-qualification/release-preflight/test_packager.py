@@ -17,6 +17,9 @@ SPEC.loader.exec_module(PACKAGER)
 class PackagerTests(unittest.TestCase):
     def test_closed_case_image_validator_is_packaged_with_preflight(self):
         self.assertIn("gcu-uf2-app.py", PACKAGER.SOURCES)
+        for name in ("gcu-closed-shell-install.py", "gcu-closed-shell-radio.py",
+                     "gcu-ch340-auto.py", "gcu-closed-case-rom-top.py"):
+            self.assertIn(name, PACKAGER.SOURCES)
 
     def test_copy_requires_exact_pinned_picotool_and_preserves_layout(self):
         with tempfile.TemporaryDirectory() as directory:

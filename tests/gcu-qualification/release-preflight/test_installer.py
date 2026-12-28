@@ -43,14 +43,182 @@ def synthetic_host_top(version=1, *, crc_valid=True):
 
 
 class InstallerTests(unittest.TestCase):
-    def test_legacy_execute_stops_before_manifest_or_usb_access(self):
+    def test_software_rp2040_rom_entry_uses_same_port_command(self):
+        backend = object.__new__(INSTALLER.PhysicalBackend)
+        backend.source_name = "source"
+        backend.manifest = {"pairs": [{"name": "source", "rp2040": {"version": 22},
+                                       "esp32": {"version": "0xB005"}}]}
+        backend.topology = (1, (2,))
+        backend._same_port_rom = Mock(return_value="rom")
+        writes = []
+        class Pad:
+            device = SimpleNamespace(bus=1, port_numbers=(2,))
+            def __enter__(self): return self
+            def __exit__(self, *_): return False
+            def write(self, value): writes.append(value)
+        waiter = SimpleNamespace(wait_rom=Mock(return_value="rom"))
+        modules = {
+            "calibration": SimpleNamespace(COMMAND=9, StockUSB=lambda _: Pad()),
+            "usb": SimpleNamespace(core=SimpleNamespace(USBError=OSError)),
+            "usb.core": SimpleNamespace(USBError=OSError),
+            "ch340": SimpleNamespace(protocol_ch340=SimpleNamespace(usb_backend=lambda: "usb")),
+            "ch340.protocol_ch340": SimpleNamespace(usb_backend=lambda: "usb"),
+        }
+        with patch.dict(sys.modules, modules), patch.object(INSTALLER, "sibling", return_value=waiter), \
+                patch("builtins.input", side_effect=AssertionError("hidden-button prompt")):
+            self.assertEqual(backend._enter_rp_rom(), "rom")
+        self.assertEqual(writes, [bytes((9, 0, 10))])
+        waiter.wait_rom.assert_called_once_with((1, (2,)), "usb")
+
+    def test_software_rom_exit_uses_pinned_picotool_and_normal_return(self):
+        backend = object.__new__(INSTALLER.PhysicalBackend)
+        backend.package = Path("/owner-package")
+        backend.source_name = "source"
+        backend._same_port_rom = Mock(return_value=SimpleNamespace(bus=1, address=4))
+        backend._wait_pair = Mock()
+        helper = SimpleNamespace(verified_picotool=Mock(return_value=Path("/pinned/picotool")),
+                                 rom_selector=lambda _: ["--bus", "1", "--address", "4"])
+        with patch.object(INSTALLER, "sibling", return_value=helper), \
+                patch.object(INSTALLER.subprocess, "run") as run, \
+                patch("builtins.input", side_effect=AssertionError("hidden-button prompt")):
+            backend._exit_rp_rom()
+        self.assertEqual(run.call_args.args[0],
+                         ["/pinned/picotool", "reboot", "-a", "--bus", "1", "--address", "4"])
+        backend._wait_pair.assert_called_once_with("source")
+
+    def test_software_radio_entry_uses_altflash_and_returns_on_probe_failure(self):
+        backend = object.__new__(INSTALLER.PhysicalBackend)
+        backend.source_name = "source"
+        backend.manifest = {"pairs": [{"name": "source", "rp2040": {"version": 22},
+                                       "esp32": {"version": "0xB005"}}]}
+        backend.topology = (1, (2,))
+        writes = []
+        class Pad:
+            device = SimpleNamespace(bus=1, port_numbers=(2,))
+            def __enter__(self): return self
+            def __exit__(self, *_): return False
+            def write(self, value): writes.append(value)
+        backend._probe_esp_rom = Mock(side_effect=ValueError("injected ROM probe failure"))
+        backend._exit_esp_rom = Mock()
+        with patch.dict(sys.modules, {"calibration": SimpleNamespace(
+                COMMAND=9, StockUSB=lambda _: Pad())}), \
+                patch("builtins.input", side_effect=AssertionError("hidden-button prompt")):
+            with self.assertRaisesRegex(ValueError, "injected ROM"):
+                backend._enter_esp_rom()
+        self.assertEqual(writes, [bytes((9, 0, 2))])
+        backend._exit_esp_rom.assert_called_once()
+
+    def test_software_radio_probe_uses_same_port_and_auto_reset(self):
+        backend = object.__new__(INSTALLER.PhysicalBackend)
+        backend.package = Path("/owner-package")
+        backend.kit = Path("/recovery-kit")
+        backend.topology = (1, (2,))
+        helper = load("gcu_installer_radio_test", ROOT / "scripts/gcu-closed-shell-radio.py")
+        result = SimpleNamespace(returncode=0,
+                                 stdout="Chip is ESP32\nDetected flash size: 4MB\n")
+        with patch.dict(sys.modules, {"ch340": SimpleNamespace(
+                protocol_ch340=SimpleNamespace())}), \
+                patch.object(INSTALLER, "sibling", return_value=helper), \
+                patch.object(helper, "wait_ch340") as wait, \
+                patch.object(INSTALLER.subprocess, "run", return_value=result) as run:
+            backend._probe_esp_rom()
+        wait.assert_called_once_with(unittest.mock.ANY, (1, (2,)))
+        command = run.call_args.args[0]
+        self.assertEqual(command[command.index("--before") + 1], "default_reset")
+        self.assertEqual(command[command.index("--after") + 1], "no_reset")
+        self.assertEqual(command[-1], "flash_id")
+        self.assertNotIn("write_flash", command)
+
+    def test_closed_case_updater_checks_private_top_and_app_before_consent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            boot, top = b"B" * 0x8000, b"P" * 0x10000
+            backup = root / "rp2040-top-64k.bin"
+            backup.write_bytes(top)
+            backend = object.__new__(INSTALLER.PhysicalBackend)
+            backend.root = root
+            backend.package = root / "owner-package"
+            backend.source_name = "source"
+            backend.target_name = "target"
+            backend.manifest = {"pairs": [{"name": "source", "rp2040": {"version": 22},
+                                           "esp32": {"version": "0xB005"}},
+                                          {"name": "target", "rp2040": {"version": 23},
+                                           "esp32": {"version": "0xB005"}}]}
+            backend.topology = (1, (2,))
+            backend.top_backup = backup
+            backend.update_link = None
+            backend.rp_write_started = False
+            backend._wait_pair = Mock()
+            backend.preflight = SimpleNamespace(
+                verified_closed_case_application=Mock(return_value=b"A" * 4096))
+            writes = []
+            class Pad:
+                device = SimpleNamespace(bus=1, port_numbers=(2,))
+                def __enter__(self): return self
+                def __exit__(self, *_): return False
+                def write(self, value): writes.append(value)
+            link = SimpleNamespace(read=Mock(side_effect=lambda offset, length:
+                boot if offset == 0 else top), reboot=Mock(), close=Mock(), write_app=Mock())
+            updater = SimpleNamespace(BOOT_SIZE=0x8000, TOP_OFFSET=0xF0000,
+                                      FLASH_SIZE=0x100000,
+                                      wait_device=Mock(return_value="update-device"),
+                                      HojaLink=Mock(return_value=link))
+            modules = {"calibration": SimpleNamespace(COMMAND=9, StockUSB=lambda _: Pad()),
+                       "ch340": SimpleNamespace(protocol_ch340=SimpleNamespace(
+                           usb_backend=lambda: "usb")),
+                       "ch340.protocol_ch340": SimpleNamespace(usb_backend=lambda: "usb")}
+            with patch.dict(sys.modules, modules), patch.object(INSTALLER, "sibling",
+                    return_value=updater), \
+                    patch("builtins.input", side_effect=AssertionError("hidden-button prompt")):
+                backend.enter_and_probe_rp2040_rom()
+                self.assertEqual(writes, [bytes((9, 0, 1))])
+                self.assertEqual(backend.update_app, b"A" * 4096)
+                link.write_app.assert_not_called()
+                backend.write_and_verify_rp2040("target")
+            link.write_app.assert_called_once_with(b"A" * 4096)
+            link.reboot.assert_called_once()
+            link.close.assert_called_once()
+            backend.preflight.verified_closed_case_application.assert_called_once()
+            backend._wait_pair.assert_called_once_with("target")
+
+    def test_partial_app_write_stays_in_updater_for_reviewed_resume(self):
+        backend = object.__new__(INSTALLER.PhysicalBackend)
+        backend.target_name = "target"
+        backend.update_app = b"A" * 4096
+        backend.update_boot = "b" * 64
+        backend.update_top = "c" * 64
+        backend.rp_write_started = False
+        link = SimpleNamespace(write_app=Mock(side_effect=OSError("injected power loss")),
+                               reboot=Mock(), close=Mock())
+        backend.update_link = link
+        with self.assertRaisesRegex(OSError, "power loss"):
+            backend.write_and_verify_rp2040("target")
+        self.assertTrue(backend.rp_write_started)
+        backend.safe_stop("rp2040-write")
+        link.reboot.assert_not_called()
+        link.close.assert_called_once()
+
+    def test_prewrite_updater_failure_returns_to_source(self):
+        backend = object.__new__(INSTALLER.PhysicalBackend)
+        backend.source_name = "source"
+        backend.rp_write_started = False
+        backend._wait_pair = Mock()
+        link = SimpleNamespace(reboot=Mock(), close=Mock())
+        backend.update_link = link
+        backend.safe_stop("rp2040-updater-prewrite")
+        link.reboot.assert_called_once()
+        link.close.assert_called_once()
+        backend._wait_pair.assert_called_once_with("source")
+        self.assertIsNone(backend.update_link)
+
+    def test_unqualified_execute_stops_before_manifest_or_usb_access(self):
         result = subprocess.run(
             [sys.executable, str(ROOT / "scripts/gcu-unified-installer.py"),
              "--package-root", "/missing-owner-package", "--manifest", "/missing-manifest",
              "--from-pair", "source", "--to-pair", "target", "--execute"],
             capture_output=True, text=True, timeout=10)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Legacy execution is disabled", result.stderr)
+        self.assertIn("Unified execution is disabled", result.stderr)
         self.assertNotIn("SW15", result.stderr)
 
     @staticmethod
@@ -106,6 +274,9 @@ class InstallerTests(unittest.TestCase):
         self.target_schema(backend)
         backend.top_backup = None
         backend.top_backup_sha256 = None
+        backend.update_link = object()
+        backend.update_app = b"A"
+        backend.rp_write_started = False
         with patch("builtins.input", return_value="WRITE RP2040 candidate") as ask:
             with self.assertRaisesRegex(ValueError, "top-area backup"):
                 backend.confirm_processor_write("rp2040", "candidate")
@@ -116,35 +287,43 @@ class InstallerTests(unittest.TestCase):
             backend.top_backup = backup
             backend.top_backup_sha256 = hashlib.sha256(backup.read_bytes()).hexdigest()
             backup.write_bytes(bytes([1]) + bytes(0xFFFF))
-            with patch("builtins.input", return_value="WRITE ESP32 candidate") as ask:
+            with patch("builtins.input", return_value="WRITE RP2040 candidate") as ask:
                 with self.assertRaisesRegex(ValueError, "missing or changed"):
-                    backend.confirm_processor_write("esp32", "candidate")
+                    backend.confirm_processor_write("rp2040", "candidate")
             ask.assert_not_called()
             backup.write_bytes(bytes(0x10000))
             backend.top_backup_sha256 = hashlib.sha256(backup.read_bytes()).hexdigest()
             backup.chmod(0o644)
-            with patch("builtins.input", return_value="WRITE ESP32 candidate") as ask:
+            with patch("builtins.input", return_value="WRITE RP2040 candidate") as ask:
                 with self.assertRaisesRegex(ValueError, "missing or changed"):
-                    backend.confirm_processor_write("esp32", "candidate")
+                    backend.confirm_processor_write("rp2040", "candidate")
             ask.assert_not_called()
             backup.chmod(0o600)
-            with patch("builtins.input", return_value="WRITE ESP32 candidate") as ask:
+            with patch("builtins.input", return_value="WRITE RP2040 candidate") as ask:
                 with self.assertRaisesRegex(ValueError, "checksum sidecar"):
-                    backend.confirm_processor_write("esp32", "candidate")
+                    backend.confirm_processor_write("rp2040", "candidate")
             ask.assert_not_called()
             sidecar = Path(str(backup) + ".sha256")
             sidecar.write_text(backend.top_backup_sha256 + "\n")
             sidecar.chmod(0o600)
-            with patch("builtins.input", return_value="WRITE ESP32 candidate") as ask:
-                backend.confirm_processor_write("esp32", "candidate")
+            with patch("builtins.input", return_value="WRITE RP2040 candidate") as ask:
+                backend.confirm_processor_write("rp2040", "candidate")
             ask.assert_called_once()
             sidecar.write_text("0" * 64 + "\n")
-            with patch("builtins.input", return_value="WRITE ESP32 candidate") as ask:
+            with patch("builtins.input", return_value="WRITE RP2040 candidate") as ask:
                 with self.assertRaisesRegex(ValueError, "checksum sidecar"):
-                    backend.confirm_processor_write("esp32", "candidate")
+                    backend.confirm_processor_write("rp2040", "candidate")
             ask.assert_not_called()
 
-    def test_private_rom_capture_fails_closed_before_ram_helper(self):
+    def test_radio_write_is_rejected_before_consent(self):
+        backend = object.__new__(INSTALLER.PhysicalBackend)
+        with patch("builtins.input", side_effect=AssertionError("unexpected consent")):
+            with self.assertRaisesRegex(ValueError, "mixed-pair recovery"):
+                backend.confirm_processor_write("esp32", "candidate")
+            with self.assertRaisesRegex(ValueError, "mixed-pair recovery"):
+                backend.write_and_verify_esp32("candidate")
+
+    def test_private_rom_capture_failure_returns_before_radio_probe(self):
         backend = object.__new__(INSTALLER.PhysicalBackend)
         backend.topology = (1, (2,))
         backend.top_backup = None
@@ -159,15 +338,17 @@ class InstallerTests(unittest.TestCase):
             backend.launch = SimpleNamespace(VOLUME=root / "RPI-RP2")
             backend.snapshot = SimpleNamespace(checkout_root_for=lambda _: root / "public")
             backend._enter_rp_rom = Mock()
-            backend._start_esp_rom_from_rp_rom = Mock()
+            backend._exit_rp_rom = Mock()
+            backend._enter_esp_rom = Mock()
             reader = SimpleNamespace(capture_verified_top=Mock(side_effect=ValueError("short ROM read")))
             with patch.object(INSTALLER, "sibling", return_value=reader):
                 with self.assertRaisesRegex(ValueError, "short ROM read"):
                     backend.verify_both_rom_routes()
             backend._enter_rp_rom.assert_called_once()
-            backend._start_esp_rom_from_rp_rom.assert_not_called()
+            backend._exit_rp_rom.assert_called_once()
+            backend._enter_esp_rom.assert_not_called()
 
-    def test_private_rom_capture_precedes_ram_helper_and_is_hashed(self):
+    def test_private_rom_capture_precedes_radio_probe_and_is_hashed(self):
         backend = object.__new__(INSTALLER.PhysicalBackend)
         self.target_schema(backend)
         backend.topology = (1, (2,))
@@ -184,7 +365,9 @@ class InstallerTests(unittest.TestCase):
             backend.snapshot = SimpleNamespace(checkout_root_for=lambda _: None)
             order = []
             backend._enter_rp_rom = Mock(side_effect=lambda: order.append("rom"))
-            backend._start_esp_rom_from_rp_rom = Mock(side_effect=lambda: order.append("helper"))
+            backend._exit_rp_rom = Mock(side_effect=lambda: order.append("rom-return"))
+            backend._enter_esp_rom = Mock(side_effect=lambda: order.append("radio"))
+            backend._exit_esp_rom = Mock(side_effect=lambda: order.append("radio-return"))
             contents = bytes(0x10000)
             def capture(_, __, output, *args):
                 order.append("backup")
@@ -197,10 +380,9 @@ class InstallerTests(unittest.TestCase):
             reader = SimpleNamespace(TOP_SIZE=0x10000, capture_verified_top=capture)
             def selected(filename, _):
                 return HOST if filename == "gcu-host-record-inspect.py" else reader
-            with patch.object(INSTALLER, "sibling", side_effect=selected), \
-                    patch("builtins.input", return_value=""):
+            with patch.object(INSTALLER, "sibling", side_effect=selected):
                 backend.verify_both_rom_routes()
-            self.assertEqual(order, ["rom", "backup", "helper"])
+            self.assertEqual(order, ["rom", "backup", "rom-return", "radio", "radio-return"])
             self.assertEqual(backend.top_backup_sha256,
                              hashlib.sha256(backend.top_backup.read_bytes()).hexdigest())
             contents = synthetic_host_top()
@@ -210,7 +392,7 @@ class InstallerTests(unittest.TestCase):
             with patch.object(INSTALLER, "sibling", side_effect=selected), \
                     self.assertRaisesRegex(ValueError, "Private host database"):
                 backend.verify_both_rom_routes()
-            self.assertEqual(order, ["rom", "backup"])
+            self.assertEqual(order, ["rom", "backup", "rom-return"])
 
     def test_private_host_record_blocks_write_confirmation_without_disclosing_keys(self):
         for version, crc_valid in ((1, True), (2, True), (1, False)):
@@ -246,6 +428,9 @@ class InstallerTests(unittest.TestCase):
     def test_opaque_optional_record_blocks_downgrade_before_consent(self):
         backend = object.__new__(INSTALLER.PhysicalBackend)
         self.target_schema(backend, 9)
+        backend.update_link = object()
+        backend.update_app = b"A"
+        backend.rp_write_started = False
         top = bytearray([0xFF] * 0x10000)
         HOST.HEADER.pack_into(top, 0, HOST.MAGIC ^ 1, 10, 0xFFFF, 1, 0, 0)
         with tempfile.TemporaryDirectory() as directory:

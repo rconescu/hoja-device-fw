@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Historical GCU-R4K firmware-pair planner; execution is disabled.
+"""GCU-R4K firmware-pair planner and closed-case backend under qualification.
 
-The original execution backend prompts for hidden board switches despite
-requiring a working USB application. Keep it available for source inspection,
-but use the separately qualified closed-case tools for physical operations.
+Execution remains disabled until generic interrupted-update resume and
+radio-changing mixed-pair recovery are qualified. The backend uses the
+working application's USB commands and never requests hidden board switches.
 """
 
 import argparse
@@ -14,6 +14,7 @@ from pathlib import Path
 import stat
 import subprocess
 import sys
+import time
 
 
 def sibling(filename, name):
@@ -69,20 +70,27 @@ class PhysicalBackend:
         self.optional_backups = {}
         self.top_backup = None
         self.top_backup_sha256 = None
+        self.package = None  # Set by a reviewed owner package before software ROM entry.
+        self.update_link = None
+        self.update_app = None
+        self.update_boot = None
+        self.update_top = None
+        self.rp_write_started = False
+
+    def _normal_name(self, pair_name):
+        pair = pair_for(self.manifest, pair_name)
+        stock = pair["rp2040"]["version"] == 1752900969 and pair["esp32"]["version"] == "0xA02C"
+        return "GCU-R4K" if stock else "GCU 1"
 
     def _topology(self, pair_name):
         from calibration import StockUSB
-        pair = pair_for(self.manifest, pair_name)
-        stock = pair["rp2040"]["version"] == 1752900969 and pair["esp32"]["version"] == "0xA02C"
-        with StockUSB(("GCU-R4K" if stock else "GCU 1",)) as pad:
-            topology = pad.device.bus, pad.device.port_numbers
+        with StockUSB((self._normal_name(pair_name),)) as pad:
+            topology = pad.device.bus, tuple(pad.device.port_numbers or ())
         if not topology[1]:
             raise ValueError("Use a direct USB data cable and keep the same Mac port")
         return topology
 
     def read_pair(self, pair_name):
-        if pair_name == self.target_name:
-            input("Release SW16, tap SW14 if the RAM helper is running, reconnect to this Mac in normal USB mode, then press Return. ")
         version, radio, blocks = self.preflight.read_device_snapshot(self.root, self.manifest, pair_name)
         topology = self._topology(pair_name)
         if self.topology is None:
@@ -112,7 +120,7 @@ class PhysicalBackend:
             raise ValueError(f"Unknown optional settings record: {name}")
         helper = sibling(helpers[name], "gcu_optional_" + name.replace("-", "_"))
         with StockUSB(("GCU 1",)) as pad:
-            if (pad.device.bus, pad.device.port_numbers) != self.topology:
+            if (pad.device.bus, tuple(pad.device.port_numbers or ())) != self.topology:
                 raise ValueError("Optional settings reader found a different USB device or port")
             value = helper.read_settings_consistent(pad) if name == "rgb-v2" else \
                 helper.read_consistent(pad)
@@ -142,23 +150,70 @@ class PhysicalBackend:
                 raise ValueError(f"Optional {name} settings changed during firmware transition")
 
     def _same_port_rom(self):
-        self.launch.check_volume(self.launch.VOLUME)
-        import usb.core
+        if self.topology is None:
+            raise ValueError("Source controller USB port was not recorded")
+        volume = self.launch.VOLUME
+        if volume.is_symlink() or not volume.is_mount() or \
+                "Board-ID: RPI-RP2" not in (volume / "INFO_UF2.TXT").read_text():
+            raise ValueError("Software-entered RP2040 ROM drive is absent or unexpected")
         from ch340.protocol_ch340 import usb_backend
-        devices = list(usb.core.find(find_all=True, idVendor=0x2E8A, idProduct=0x0003,
-                                     backend=usb_backend()))
-        if len(devices) != 1 or (devices[0].bus, devices[0].port_numbers) != self.topology:
+        helper = sibling("gcu-closed-case-rom-top.py", "gcu_installer_rom_reader")
+        device = helper.rom_at(self.topology, usb_backend())
+        if device is None:
             raise ValueError("BOOTSEL ROM did not appear at the source controller's USB port")
+        return device
 
     def _enter_rp_rom(self):
-        input("Hold SW15, tap SW14, release SW15, and leave RPI-RP2 mounted. Press Return. ")
-        self._same_port_rom()
+        from calibration import COMMAND, StockUSB
+        import usb.core
+        with StockUSB((self._normal_name(self.source_name),)) as pad:
+            if (pad.device.bus, tuple(pad.device.port_numbers or ())) != self.topology:
+                raise ValueError("Controller moved from its recorded Mac USB port")
+            try:
+                pad.write(bytes((COMMAND, 0, 10)))
+            except usb.core.USBError:
+                pass  # ROM entry can detach the endpoint during the response.
+        from ch340.protocol_ch340 import usb_backend
+        helper = sibling("gcu-closed-case-rom-top.py", "gcu_installer_rom_wait")
+        helper.wait_rom(self.topology, usb_backend())
+        return self._same_port_rom()
+
+    def _exit_rp_rom(self):
+        if self.package is None:
+            raise ValueError("No reviewed owner package for software ROM return")
+        helper = sibling("gcu-closed-case-rom-top.py", "gcu_installer_rom_return")
+        device = self._same_port_rom()
+        picotool = helper.verified_picotool(self.package)
+        subprocess.run([str(picotool), "reboot", "-a", *helper.rom_selector(device)],
+                       check=True, timeout=15)
+        self._wait_pair(self.source_name)
+
+    def _wait_pair(self, pair_name, seconds=15):
+        deadline = time.monotonic() + seconds
+        while True:
+            try:
+                return self.read_pair(pair_name)
+            except ValueError as error:
+                if not str(error).startswith("Connect exactly one matching GCU-R4K") or \
+                        time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.2)
 
     def _probe_esp_rom(self):
-        self.radio_port = self.launch.radio_port()
-        base = self.recover.radio_command(self.kit, self.radio_port, "bridge")
-        probe = base[:base.index("write_flash")] + ["flash_id"]
-        subprocess.run(probe, check=True)
+        if self.package is None or self.topology is None:
+            raise ValueError("No reviewed owner package or source USB port for ESP32 probe")
+        from ch340 import protocol_ch340 as ch340
+        helper = sibling("gcu-closed-shell-radio.py", "gcu_installer_radio_probe")
+        helper.wait_ch340(ch340, self.topology)
+        command = helper.esptool_command(
+            self.kit / "runtime/bin/python3.13",
+            self.package / "tools/gcu-ch340-auto.py", self.kit, ["flash_id"])
+        result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                text=True, timeout=45)
+        if result.returncode or "Chip is ESP32" not in result.stdout or \
+                "Detected flash size:" not in result.stdout:
+            raise ValueError("Software-entered ESP32 ROM flash-ID probe failed")
+        self.radio_port = "ch340://"
         print("ESP32 ROM flash ID responded. No flash write requested by this probe.")
 
     def _capture_private_top_rom(self):
@@ -203,21 +258,33 @@ class PhysicalBackend:
         if inspector.optional_ids_at_risk(top, count):
             raise ValueError("Target record ID capacity could overwrite private optional settings")
 
-    def _start_esp_rom_from_rp_rom(self):
-        input("Hold SW16 and keep holding through the RAM helper and any later radio write. Press Return. ")
-        helper = self.kit / "ram-recovery/gcu-r4k-radio-recovery.uf2"
-        self.launch.copy_uf2(helper, "RAM-only radio helper")
-        self._probe_esp_rom()
-
     def _enter_esp_rom(self):
-        self._enter_rp_rom()
-        self._start_esp_rom_from_rp_rom()
+        from calibration import COMMAND, StockUSB
+        with StockUSB((self._normal_name(self.source_name),)) as pad:
+            if (pad.device.bus, tuple(pad.device.port_numbers or ())) != self.topology:
+                raise ValueError("Controller moved from its recorded Mac USB port")
+            pad.write(bytes((COMMAND, 0, 2)))
+        try:
+            self._probe_esp_rom()
+        except BaseException:
+            self._exit_esp_rom()
+            raise
+
+    def _exit_esp_rom(self):
+        prompt = ("Hold the external GCU Power button until it turns off, unplug USB, "
+                  "then reconnect to this Mac port holding A. Type READY after it lights: ")
+        if input(prompt).strip() != "READY":
+            raise ValueError("Normal USB return was not confirmed")
+        self._wait_pair(self.source_name)
 
     def verify_both_rom_routes(self):
         self._enter_rp_rom()
-        self._capture_private_top_rom()
-        self._start_esp_rom_from_rp_rom()
-        input("Release SW16, tap SW14, reconnect in normal USB mode, then press Return. ")
+        try:
+            self._capture_private_top_rom()
+        finally:
+            self._exit_rp_rom()
+        self._enter_esp_rom()
+        self._exit_esp_rom()
         # The sequence immediately rereads the source pair and all nine blocks.
 
     def require_source_unchanged(self, source_name, source):
@@ -229,9 +296,54 @@ class PhysicalBackend:
         self._enter_esp_rom()
 
     def enter_and_probe_rp2040_rom(self):
-        self._enter_rp_rom()
+        if self.package is None or self.top_backup is None:
+            raise ValueError("Reviewed package and private ROM backup are required before updater entry")
+        from calibration import COMMAND, StockUSB
+        from ch340.protocol_ch340 import usb_backend
+        updater = sibling("gcu-closed-shell-install.py", "gcu_pair_hoja_updater")
+        with StockUSB((self._normal_name(self.source_name),)) as pad:
+            if (pad.device.bus, tuple(pad.device.port_numbers or ())) != self.topology:
+                raise ValueError("Controller moved from its recorded Mac USB port")
+            pad.write(bytes((COMMAND, 0, 1)))
+        device = updater.wait_device(usb_backend(), self.topology)
+        link = updater.HojaLink(device)
+        self.update_link = link
+        try:
+            boot = link.read(0, updater.BOOT_SIZE)
+            top = link.read(updater.TOP_OFFSET, updater.FLASH_SIZE - updater.TOP_OFFSET)
+            if link.read(0, updater.BOOT_SIZE) != boot or \
+                    link.read(updater.TOP_OFFSET, updater.FLASH_SIZE - updater.TOP_OFFSET) != top or \
+                    len(top) != 0x10000 or top != self.top_backup.read_bytes():
+                raise ValueError("Protected HOJA flash differs from the fresh private ROM backup")
+            self.update_app = self.preflight.verified_closed_case_application(
+                self.root, pair_for(self.manifest, self.target_name), boot)
+            self.update_boot = hashlib.sha256(boot).hexdigest()
+            self.update_top = hashlib.sha256(top).hexdigest()
+        except BaseException:
+            self.safe_stop("rp2040-updater-prewrite")
+            raise
+
+    def safe_stop(self, stage):
+        """Return a prewrite updater to the app; retain update mode after a partial write."""
+        link = self.update_link
+        if link is None:
+            return
+        self.update_link = None
+        reboot_to_source = not self.rp_write_started
+        try:
+            if reboot_to_source:
+                link.reboot()
+            else:
+                print("RP2040 application write may be partial; keep the same Mac port "
+                      "and private backup for a reviewed closed-case resume.", file=sys.stderr)
+        finally:
+            link.close()
+        if reboot_to_source:
+            self._wait_pair(self.source_name)
 
     def confirm_processor_write(self, processor, target_name):
+        if processor == "esp32":
+            raise ValueError("Closed-case two-processor migration lacks qualified mixed-pair recovery")
         if self.top_backup is None or self.top_backup_sha256 is None or \
                 self.top_backup.is_symlink() or \
                 not self.top_backup.is_file() or \
@@ -246,23 +358,32 @@ class PhysicalBackend:
             raise ValueError("Private ROM checksum sidecar is missing or changed; no write allowed")
         self._require_no_unqualified_host_record(self.top_backup.read_bytes())
         self._require_target_record_capacity(self.top_backup.read_bytes())
+        if processor != "rp2040" or target_name != self.target_name or \
+                self.update_link is None or self.update_app is None or self.rp_write_started:
+            raise ValueError("Reviewed closed-case RP2040 updater preflight is missing")
         phrase = f"WRITE {processor.upper()} {target_name}"
         if input(f"Type {phrase} to authorize this processor write: ").strip() != phrase:
             raise ValueError("Owner canceled before processor write")
 
     def write_and_verify_esp32(self, target_name):
-        pair = pair_for(self.manifest, target_name)
-        base = self.recover.radio_command(self.kit, self.radio_port, "bridge")
-        command = radio_write_command(base, pair["esp32"]["segments"], self.root, self.preflight)
-        result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        if result.returncode or result.stdout.count("Hash of data verified.") != 3:
-            raise ValueError("ESP32 write did not confirm all three flash digests")
-        print("ESP32 bootloader, partition table and application flash digests verified. Release SW16.")
+        raise ValueError("Closed-case two-processor migration lacks qualified mixed-pair recovery")
 
     def write_and_verify_rp2040(self, target_name):
-        image = self.preflight.verified_file(self.root, pair_for(self.manifest, target_name)["rp2040"]["image"])
-        self._same_port_rom()
-        self.launch.copy_uf2(image, f"RP2040 {target_name}")
+        if target_name != self.target_name or self.update_link is None or \
+                self.update_app is None or self.update_boot is None or self.update_top is None:
+            raise ValueError("Reviewed HOJA application preflight is missing")
+        updater = sibling("gcu-closed-shell-install.py", "gcu_pair_hoja_write")
+        link = self.update_link
+        self.rp_write_started = True
+        link.write_app(self.update_app)
+        if hashlib.sha256(link.read(0, updater.BOOT_SIZE)).hexdigest() != self.update_boot or \
+                hashlib.sha256(link.read(updater.TOP_OFFSET,
+                                         updater.FLASH_SIZE - updater.TOP_OFFSET)).hexdigest() != self.update_top:
+            raise ValueError("Protected bootloader or private flash changed during RP2040 update")
+        link.reboot()
+        link.close()
+        self.update_link = None
+        self._wait_pair(target_name)
 
     def require_configuration_unchanged(self, backup, target):
         manifest = self.snapshot.verify_private_snapshot(backup, self.preflight.CONFIG_SIZES)
@@ -282,11 +403,12 @@ def main():
     parser.add_argument("--from-pair", required=True)
     parser.add_argument("--to-pair", required=True)
     parser.add_argument("--private-backup", type=Path)
-    parser.add_argument("--execute", action="store_true", help="Disabled legacy hidden-switch route")
+    parser.add_argument("--execute", action="store_true", help="Disabled pending closed-case recovery qualification")
     args = parser.parse_args()
     if args.execute:
-        raise ValueError("Legacy execution is disabled because it prompts for hidden board switches. "
-                         "Keep a booting GCU closed; use the qualified closed-case tools.")
+        raise ValueError("Unified execution is disabled pending closed-case resume and "
+                         "mixed-pair recovery qualification. Keep a booting GCU closed; "
+                         "use the separately qualified closed-case tools.")
     preflight = sibling("gcu-release-preflight.py", "gcu_preflight")
     plan_module = sibling("gcu-release-plan.py", "gcu_plan")
     snapshot = sibling("gcu-config-snapshot.py", "gcu_snapshot")
@@ -303,6 +425,8 @@ def main():
         return
     if not (plan["radio_write_required"] or plan["rp2040_write_required"]):
         raise ValueError("Selected pairs require no firmware write")
+    if plan["radio_write_required"]:
+        raise ValueError("Closed-case two-processor migration lacks qualified mixed-pair recovery")
     if args.private_backup is None:
         raise ValueError("--private-backup is required for execution")
     kit = preflight.safe_path(root, manifest["recovery"]["directory"])
@@ -311,10 +435,15 @@ def main():
     import recover
     backend = PhysicalBackend(root, manifest, args.from_pair, args.to_pair,
                               args.private_backup, preflight, snapshot, launch, recover)
+    backend.package = args.manifest.parent.resolve()
     print("Execution requires the owner at the controller. No write occurs until its exact processor confirmation.")
     try:
         sequence.run_transition(plan, backend)
     except sequence.TransitionFailure as error:
+        try:
+            backend.safe_stop(error.stage)
+        except (OSError, ValueError, subprocess.SubprocessError) as cleanup_error:
+            raise ValueError(f"{error}; normal USB return also failed: {cleanup_error}") from error
         raise ValueError(str(error)) from error
     print("Firmware pair and private configuration readback passed. Physical acceptance remains required.")
 

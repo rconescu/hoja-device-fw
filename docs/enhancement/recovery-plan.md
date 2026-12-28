@@ -38,9 +38,9 @@ The plan does not access USB, resume flashing or roll back automatically.
    ROM write; it is not part of automatic rollback.
 
 The top-area backup includes the full 64 KiB RP2040 private flash region. The
-historical installer double-reads it through BOOTSEL before either processor
-write, but its hidden-button execution route is disabled. A future closed-case
-installer must retain that private backup gate. A fresh restore pass double-
+unified installer double-reads it through software-entered BOOTSEL before a
+processor write, but its execution route remains disabled pending reviewed
+resume and mixed-pair recovery. A fresh restore pass double-
 reads the live region and changes only different sectors; after interruption,
 a new pass and new consent are needed.
 The `hosts-v1` install gate remains closed until physical top-area read/write

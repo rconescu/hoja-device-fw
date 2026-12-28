@@ -60,8 +60,8 @@ def transition_plan(manifest, source_name, target_name):
                            "action": "Stop. If the RP2040 still boots, use the closed-case ESP32 ROM path to restore the source radio image; then verify both source versions before retrying. Reserve independent hardware recovery for a nonbooting controller."})
     if rp_changed:
         steps.extend([
-            {"stage": "rp2040-rom", "action": "Enter same-port RP2040 BOOTSEL ROM through the working application's USB command and identify the ROM device"},
-            {"stage": "rp2040-write", "action": "Owner-authorized copy of the pinned target UF2; confirm ROM detaches"},
+            {"stage": "rp2040-rom", "action": "Enter same-port HOJA USB updater through the working application; verify protected bootloader/private flash and the exact pinned target application"},
+            {"stage": "rp2040-write", "action": "Owner-authorized application-slot write and complete readback; preserve bootloader and private flash"},
         ])
         on_failure.append({"after": "rp2040-write",
                            "action": "Stop. If the application still boots, use its closed-case updater or software-entered BOOTSEL ROM to restore the source RP2040 image; restore the radio source too if it changed. Reserve independent hardware recovery for a nonbooting controller, then verify the complete source pair."})
