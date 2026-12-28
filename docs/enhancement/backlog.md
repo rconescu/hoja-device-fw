@@ -502,3 +502,14 @@ prior response curves in live RAM before a checked save. Core transaction,
 layout and app build tests pass; live Bluetooth, actual centering, physical
 travel and reboot persistence remain open. No firmware or settings were
 changed. See [qualification](../qualification/native-stick-calibration.md).
+
+Latest E06/GCU-08 Mac installer hardening: the existing dedicated Firmware
+plan tab now requires a pinned, regular-file installer launcher before its
+bounded plan-only check. Its existing guided-update button requires a
+separately pinned launcher. The exact owner-local package passed the focused
+plan test. The rebuilt Mac tab loaded the owner package and displayed a
+successful plan-only result. The package's older default pair prompted a
+visible warning to read the actual controller versions first. A physical
+pair check and any installation remain open. No firmware or controller
+settings changed. See
+[qualification](../qualification/native-installer-plan-ui.md).

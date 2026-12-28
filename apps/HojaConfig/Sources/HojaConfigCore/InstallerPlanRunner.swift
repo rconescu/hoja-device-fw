@@ -1,4 +1,5 @@
 #if os(macOS)
+import CryptoKit
 import Darwin
 import Foundation
 
@@ -6,10 +7,42 @@ import Foundation
 // private temporary file so a noisy checksum pass cannot block the process or
 // hide the final plan. The file is removed before returning.
 public enum HojaInstallerPlanRunner {
-    public struct Result {
+    public struct Result: Sendable {
         public let exitCode: Int32
         public let timedOut: Bool
         public let output: String
+    }
+
+    // The app executes only the exact source-packaged, plan-only launcher.
+    // Its Python preflight checks package and recovery hashes before planning.
+    public static let trustedLauncherSHA256 =
+        "95e9a77ffa0a826dce24455fbc9f1c4c68c7b0bba41fae91ace12581a7ed020f"
+    public static let trustedGuidedLauncherSHA256 =
+        "a47b3b2df5c178af5b992a5e3fb77ed4a33711604c6208918e9735704d96545b"
+
+    public static func isTrustedGuidedLauncher(package: URL) -> Bool {
+        (try? checkLauncher(package.appendingPathComponent("GuidedUpdate.command"),
+                            digest: trustedGuidedLauncherSHA256)) != nil
+    }
+
+    public static func runTrusted(package: URL, plan: HojaInstallerPlan,
+                                  timeout: TimeInterval = 120) throws -> Result {
+        try checkLauncher(package.appendingPathComponent("Installer.command"),
+                          digest: trustedLauncherSHA256)
+        return try run(package: package, plan: plan, timeout: timeout)
+    }
+
+    private static func checkLauncher(_ launcher: URL, digest expected: String) throws {
+        let attributes = try FileManager.default.attributesOfItem(atPath: launcher.path)
+        let resource = try launcher.resourceValues(forKeys: [.isSymbolicLinkKey])
+        guard attributes[.type] as? FileAttributeType == .typeRegular,
+              let size = attributes[.size] as? NSNumber, size.intValue <= 4096,
+              resource.isSymbolicLink == false else {
+            throw HojaProtocolError.invalidState
+        }
+        let data = try Data(contentsOf: launcher)
+        let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        guard digest == expected else { throw HojaProtocolError.invalidState }
     }
 
     public static func run(package: URL, plan: HojaInstallerPlan,

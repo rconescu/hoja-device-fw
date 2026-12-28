@@ -61,6 +61,20 @@ final class InstallerPlanTests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(start), 4)
     }
 
+    func testTrustedRunnerRejectsOtherLaunchersBeforeExecution() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("gcu-untrusted-plan-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let script = directory.appendingPathComponent("Installer.command")
+        try Data("#!/bin/zsh\nprint -r -- unexpected\n".utf8).write(to: script)
+        let plan = try HojaInstallerPlan(source: "installed", target: "original",
+                                         available: ["installed", "original"])
+        XCTAssertThrowsError(try HojaInstallerPlanRunner.runTrusted(package: directory,
+                                                                     plan: plan))
+        XCTAssertFalse(HojaInstallerPlanRunner.isTrustedGuidedLauncher(package: directory))
+    }
+
     func testOwnerLocalPackagePlanWhenAvailable() throws {
         guard let path = ProcessInfo.processInfo.environment["GCU_OWNER_PLAN_PACKAGE"] else {
             throw XCTSkip("Set GCU_OWNER_PLAN_PACKAGE to exercise the owner-local kit")
@@ -70,10 +84,24 @@ final class InstallerPlanTests: XCTestCase {
         let names = try HojaInstallerPlan.availablePairs(in: manifest)
         let plan = try HojaInstallerPlan(source: "installed-1798120004-b005",
                                          target: "original-1752900969-a02c", available: names)
-        let result = try HojaInstallerPlanRunner.run(package: package, plan: plan)
+        let result = try HojaInstallerPlanRunner.runTrusted(package: package, plan: plan)
         XCTAssertFalse(result.timedOut)
         XCTAssertEqual(result.exitCode, 0, result.output)
         XCTAssertTrue(result.output.contains("Plan only. No controller operation requested."))
+        XCTAssertTrue(HojaInstallerPlanRunner.isTrustedGuidedLauncher(package: package))
+        let linked = FileManager.default.temporaryDirectory
+            .appendingPathComponent("gcu-linked-plan-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: linked, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: linked) }
+        try FileManager.default.createSymbolicLink(
+            at: linked.appendingPathComponent("Installer.command"),
+            withDestinationURL: package.appendingPathComponent("Installer.command"))
+        try FileManager.default.createSymbolicLink(
+            at: linked.appendingPathComponent("GuidedUpdate.command"),
+            withDestinationURL: package.appendingPathComponent("GuidedUpdate.command"))
+        XCTAssertThrowsError(try HojaInstallerPlanRunner.runTrusted(package: linked,
+                                                                     plan: plan))
+        XCTAssertFalse(HojaInstallerPlanRunner.isTrustedGuidedLauncher(package: linked))
     }
     #endif
 }

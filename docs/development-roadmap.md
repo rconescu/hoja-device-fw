@@ -838,3 +838,12 @@ Core, C layout and both app build results are recorded in
 [qualification](qualification/native-stick-calibration.md). Physical BLE,
 calibration quality and reboot persistence remain open; the installed
 firmware and controller settings were unchanged.
+
+**GCU-08 existing Mac installer hardening:** The dedicated Firmware plan tab
+already selected an owner-local package and ran a plan without the execution
+flag. Its plan path now pins the source-generated installer launcher hash,
+and its guided-update button requires the separate pinned launcher. Changed,
+symlinked or oversized launchers are rejected. Focused exact-package tests
+and app builds are in [qualification](qualification/native-installer-plan-ui.md).
+The rebuilt tab loaded the owner package and displayed its read-only plan;
+physical pair verification and any later installation remain separate gates.

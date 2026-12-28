@@ -31,6 +31,7 @@ struct HojaInstallerPlanView: View {
                     Picker("Requested firmware pair", selection: $target) {
                         ForEach(pairs, id: \.self) { Text($0).tag($0) }
                     }
+                    Text("Pair names come from this package, not from the connected controller. Read the actual firmware versions before choosing Current firmware pair. The standalone updater rejects a mismatched source pair before any write.")
                     Button("Verify package and show read-only plan") { runPlan() }
                         .disabled(running)
                     Button("Open guided firmware update in Terminal") {
@@ -116,7 +117,7 @@ struct HojaInstallerPlanView: View {
         guard !running, let package, package == verifiedPackage,
               let verifiedPlan, verifiedPlan.source == source,
               verifiedPlan.target == target else { return false }
-        return isRegularFile(package.appendingPathComponent("GuidedUpdate.command"))
+        return HojaInstallerPlanRunner.isTrustedGuidedLauncher(package: package)
     }
 
     private func openGuidedUpdate() {
@@ -164,7 +165,7 @@ struct HojaInstallerPlanView: View {
             let scoped = package.startAccessingSecurityScopedResource()
             defer { if scoped { package.stopAccessingSecurityScopedResource() } }
             do {
-                let check = try HojaInstallerPlanRunner.run(package: package, plan: plan)
+                let check = try HojaInstallerPlanRunner.runTrusted(package: package, plan: plan)
                 DispatchQueue.main.async {
                     running = false
                     if !check.timedOut && check.exitCode == 0 {
