@@ -254,6 +254,16 @@ Swift suite and both release app builds pass.
 The installed controller remains unchanged; live secure pairing, export and
 HHL coexistence still require physical qualification. See [read qualification](qualification/secure-settings-read.md).
 
+**GCU-07 authenticated edit continuation:** The debug-only native view can
+now prepare a one-shot turbo edit after exported private device-bound settings
+and turbo backups match fresh twice-read snapshots. The service carries one
+authenticated B3 SET result; the client requires its ACK and two target
+readbacks, and treats a disrupted write as uncertain without retry. Three
+focused Swift tests, the 76-test Core suite, one Apple test, production GATT
+ASan/UBSan and Mac/iPhone app bundles pass. Live level-4 pairing, CoreBluetooth
+ordering, durable settings and HHL coexistence remain physical gates; no
+image was installed. See [edit qualification](qualification/secure-turbo-edit.md).
+
 **GCU-05 offline continuation (candidate prepared; status remains Blocked):**
 
 An ignored owner-local, single-host powered-standby RP2040 candidate and a

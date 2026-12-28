@@ -17,6 +17,13 @@ codec each passed the 240-slice sequence offline. See [full-settings read
 qualification](../qualification/secure-settings-read.md). This does not
 establish live Apple pairing, transfer timing or secure write behavior.
 
+A debug-only one-shot turbo edit now uses this read path as an identity gate:
+both private archives must have been exported, fresh authenticated reads must
+match them, and the app checks a single B3 SET result followed by two target
+readbacks. A disrupted SET is not retried. The compiled GATT callback and
+Swift transaction tests pass offline, but live BLE writes and HHL coexistence
+remain unverified. See [secure turbo edit qualification](../qualification/secure-turbo-edit.md).
+
 The candidate registers a second GATT service before radio start, preserving
 the legacy HHL service's UUID, attributes and handle order. Its service UUID
 ends in `9e20`; a nonce read ends in `9e21`; a command write ends in `9e22`;

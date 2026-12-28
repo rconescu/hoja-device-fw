@@ -17,6 +17,7 @@ public struct HojaConfigView: View {
     @State private var secureAllSettings = false
     @State private var secureSettingsBackupDocument: HojaBackupDocument?
     @State private var exportingSecureSettingsBackup = false
+    @State private var exportedSecureSettingsBackup: Data?
     @State private var secureRGBRules = false
     @State private var secureTurbo = false
     @State private var secureFaceSequences = false
@@ -25,6 +26,8 @@ public struct HojaConfigView: View {
     @State private var secureExportError: String?
     @State private var secureTurboBackupDocument: HojaTurboBackupDocument?
     @State private var exportingSecureTurboBackup = false
+    @State private var exportedSecureTurboBackup: Data?
+    @State private var confirmingSecureTurboEdit = false
     @State private var secureFaceBackupDocument: HojaFaceSequenceBackupDocument?
     @State private var exportingSecureFaceBackup = false
 #endif
@@ -152,6 +155,7 @@ public struct HojaConfigView: View {
             Section("Experimental secure BLE check") {
                 Text("Only for an authorized opt-in firmware candidate. Hold HOME, Plus and Minus for two seconds, then scan. This checks encrypted readback; it changes no settings.")
                 Toggle("Also read all manufacturer settings twice", isOn: $secureAllSettings)
+                    .disabled(secureProbeBusy)
                 Text("The settings backup contains private calibration and device identity. Save it in a private location.")
                 if secureAllSettings && secureProbe.state != .idle {
                     Text("Settings blocks verified: \(secureProbe.settingsBlocksVerified) of \(HojaSecureConfigurationRead.totalBlocks)")
@@ -169,13 +173,19 @@ public struct HojaConfigView: View {
                               document: secureSettingsBackupDocument,
                               contentType: .data,
                               defaultFilename: "gcu-secure-settings.hjb2") { result in
-                    if case .failure(let error) = result {
+                    switch result {
+                    case .success: exportedSecureSettingsBackup = secureSettingsBackupDocument?.contents
+                    case .failure(let error):
+                        exportedSecureSettingsBackup = nil
                         secureExportError = "Secure settings export failed: \(error)"
                     }
                 }
                 Toggle("Also read optional RGB rules", isOn: $secureRGBRules)
+                    .disabled(secureProbeBusy)
                 Toggle("Also read optional turbo profiles", isOn: $secureTurbo)
+                    .disabled(secureProbeBusy)
                 Toggle("Also read optional face sequences", isOn: $secureFaceSequences)
+                    .disabled(secureProbeBusy)
                 Text("Status: \(secureProbe.state.rawValue)")
                 if let message = secureProbe.message { Text(message) }
                 if let secureExportError { Text(secureExportError).foregroundStyle(.red) }
@@ -209,9 +219,41 @@ public struct HojaConfigView: View {
                               document: secureTurboBackupDocument,
                               contentType: .data,
                               defaultFilename: "gcu-secure-turbo.gctb") { result in
-                    if case .failure(let error) = result {
+                    switch result {
+                    case .success: exportedSecureTurboBackup = secureTurboBackupDocument?.contents
+                    case .failure(let error):
+                        exportedSecureTurboBackup = nil
                         secureExportError = "Secure turbo export failed: \(error)"
                     }
+                }
+                Button("Edit turbo through authenticated BLE") {
+                    confirmingSecureTurboEdit = true
+                }
+                .disabled(client.state != .idle || secureProbe.state != .passed ||
+                          exportedSecureSettingsBackup == nil ||
+                          exportedSecureSettingsBackup != secureProbe.settingsBackupData ||
+                          exportedSecureTurboBackup == nil ||
+                          exportedSecureTurboBackup != secureProbe.turboBackupData ||
+                          turboProfile < 1 || turboProfile > 3)
+                .confirmationDialog("Start authenticated turbo edit?",
+                                    isPresented: $confirmingSecureTurboEdit) {
+                    Button("Scan, write and verify") {
+                        guard let settings = exportedSecureSettingsBackup,
+                              let turbo = exportedSecureTurboBackup else { return }
+                        let value = HojaTurboSetting(faceMask: UInt8(turboMask),
+                            dutyPercent: turboMask == 0 ? 0 : UInt8(turboDuty),
+                            periodMs: turboMask == 0 ? 0 : UInt16(turboPeriod))
+                        do {
+                            try secureProbe.scanForTurboEdit(profile: UInt8(turboProfile),
+                                setting: value, exportedSettings: settings,
+                                exportedTurbo: turbo)
+                            secureExportError = nil
+                        } catch {
+                            secureExportError = "Secure edit could not start; verify both private backups"
+                        }
+                    }
+                } message: {
+                    Text("This changes persistent turbo settings. The app reconnects, verifies the same controller and both backups, writes once, then requires two matching readbacks. Reopen secure mode on the controller and choose it from the scan. A timeout requires a fresh read before retrying.")
                 }
                 Button("Export verified secure face-sequence backup") {
                     guard let data = secureProbe.faceBackupData else { return }

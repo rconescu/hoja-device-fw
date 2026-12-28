@@ -124,12 +124,24 @@ bool webusb_command_handler_session(webusb_session_s session,
         ++dispatched_config_packets;
     else
     {
-        assert(size == 3u && data[0] == 0xB4u && data[1] == 1u);
         ++secure_config_packets;
         if (!suppress_secure_reply)
         {
-            uint8_t reply[64] = {0xB4u, 1u, data[2]};
-            const uint16_t reply_size = data[2] == 3u ? sizeof reply : 3u;
+            uint8_t reply[64] = {0};
+            uint16_t reply_size;
+            if (size == 8u && data[0] == 0xB3u && data[1] == 1u && data[2] == 1u)
+            {
+                memcpy(reply, (const uint8_t[]){0xB3u, 1u, 1u, 0u, data[3]}, 5);
+                reply_size = 5u;
+            }
+            else
+            {
+                assert(size == 3u && data[0] == 0xB4u && data[1] == 1u);
+                reply[0] = 0xB4u;
+                reply[1] = 1u;
+                reply[2] = data[2];
+                reply_size = data[2] == 3u ? sizeof reply : 3u;
+            }
             assert(_secure_sink_send_session(session, reply, reply_size));
         }
     }
@@ -691,6 +703,28 @@ int main(void)
             }
         }
     assert(settings_chunks == 240u);
+    // A guarded native edit sends B3 only after its fresh private identity
+    // and old-value comparisons. The production GATT callback must carry the
+    // queued write result and require its exact ACK before the next read.
+    suppress_secure_reply = false;
+    webusb_set_sink(&_secure_webusb_sink);
+    _secure_webusb_session = webusb_session_capture();
+    uint8_t turbo_set[22] = {1, GCU_SECURE_OP_WEBUSB};
+    uint32_t turbo_sequence = _secure_channel.next_sequence;
+    memcpy(turbo_set + 2, nonce, sizeof nonce);
+    for (unsigned i = 0; i < 4; ++i)
+        turbo_set[10 + i] = (uint8_t)(turbo_sequence >> (8u * i));
+    memcpy(turbo_set + 14,
+           (const uint8_t[]){0xB3u, 1u, 1u, 1u, 2u, 50u, 100u, 0u}, 8);
+    assert(_secure_rx_write(1, 0, NULL, 0, turbo_set, sizeof turbo_set, 0) == 0);
+    assert(_secure_reply_read(1, 0, NULL, 0, web_reply, sizeof web_reply) ==
+           -FLOSS_ATT_ERR_INSUFFICIENT_RESOURCES);
+    _secure_task(now_us, &quiet);
+    assert(_secure_reply_read(1, 0, NULL, 0, web_reply, sizeof web_reply) == 21);
+    assert(memcmp(web_reply, turbo_set, GCU_SECURE_FRAME_HEADER) == 0);
+    assert(web_reply[14] == 0u && web_reply[15] == 5u);
+    assert(memcmp(web_reply + 16, (const uint8_t[]){0xB3u, 1u, 1u, 0u, 1u}, 5) == 0);
+    ack_reply(turbo_sequence);
     uint32_t final_sequence = _secure_channel.next_sequence;
     memset(frame, 0, sizeof frame);
     frame[0] = 1;

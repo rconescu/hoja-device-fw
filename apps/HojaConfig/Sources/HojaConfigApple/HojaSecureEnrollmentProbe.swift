@@ -20,6 +20,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         case sendingRGBRule, readingRGBRule, sendingRGBRuleAck
         case sendingRGBThreshold, readingRGBThreshold, sendingRGBThresholdAck
         case sendingTurbo, readingTurbo, sendingTurboAck
+        case sendingTurboWrite, readingTurboWrite, sendingTurboWriteAck
         case sendingFace, readingFace, sendingFaceAck
     }
 
@@ -59,6 +60,16 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     private var expectedTurbo: Data?
     private var turboSnapshot: HojaTurboSnapshot?
     private var firstTurboSnapshot: HojaTurboSnapshot?
+    private struct TurboEditRequest {
+        let profile: UInt8
+        let setting: HojaTurboSetting
+        let settingsBackup: Data
+        let turboBackup: Data
+    }
+    private var turboEditRequest: TurboEditRequest?
+    private var turboEdit: HojaTurboEdit?
+    private var expectedTurboWrite: Data?
+    private var turboWriteAttempted = false
     private var faceRequested = false
     private var expectedFace: Data?
     private var faceReader: HojaSecureFaceRead?
@@ -102,12 +113,38 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         expectedTurbo = nil
         turboSnapshot = nil
         firstTurboSnapshot = nil
+        turboEditRequest = nil
+        turboEdit = nil
+        expectedTurboWrite = nil
+        turboWriteAttempted = false
         expectedFace = nil
         faceReader = nil
         firstFaceRead = nil
         state = .scanning
         central.scanForPeripherals(withServices: [service], options: nil)
         armTimeout(15, expected: .scanning)
+    }
+
+    // A one-shot edit scans afresh. It never trusts an earlier authenticated
+    // link or a backup that merely happens to match the firmware version.
+    public func scanForTurboEdit(profile: UInt8, setting: HojaTurboSetting,
+                                 exportedSettings: Data, exportedTurbo: Data) throws {
+        guard central.state == .poweredOn, peripheral == nil,
+              profile < 4, setting.isValid(for: profile),
+              state == .idle || state == .passed || state == .failed else {
+            throw HojaProtocolError.invalidState
+        }
+        let settings = try HojaBoundConfigurationBackup.decode(exportedSettings)
+        let turbo = try HojaTurboBackup.decode(exportedTurbo)
+        guard settings.firmware.rp2040 == turbo.rp2040,
+              settings.firmware.esp32 == turbo.esp32 else {
+            throw HojaProtocolError.invalidState
+        }
+        scan(includeAllSettings: true, includeTurbo: true)
+        guard state == .scanning else { throw HojaProtocolError.invalidState }
+        turboEditRequest = TurboEditRequest(profile: profile, setting: setting,
+                                            settingsBackup: exportedSettings,
+                                            turboBackup: exportedTurbo)
     }
 
     public func connect(_ id: UUID) {
@@ -121,6 +158,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     }
 
     public func disconnect() {
+        let uncertainEdit = turboWriteAttempted
         stopScan()
         timer?.invalidate()
         timer = nil
@@ -155,6 +193,13 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         settingsBlocksVerified = 0
         settingsReader = nil
         completedBlockData = nil
+        turboEditRequest = nil
+        turboEdit = nil
+        expectedTurboWrite = nil
+        turboWriteAttempted = false
+        if uncertainEdit {
+            message = "Turbo edit outcome unknown after disconnect. Read settings again before retrying."
+        }
         state = central.state == .poweredOn ? .idle : .unavailable
     }
 
@@ -176,6 +221,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     }
 
     private func fail(_ reason: String) {
+        let uncertainEdit = turboWriteAttempted
         central.stopScan()
         timer?.invalidate()
         timer = nil
@@ -210,7 +256,12 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         settingsBlocksVerified = 0
         settingsReader = nil
         completedBlockData = nil
-        message = reason
+        turboEditRequest = nil
+        turboEdit = nil
+        expectedTurboWrite = nil
+        turboWriteAttempted = false
+        message = reason + (uncertainEdit ?
+            ". Turbo edit outcome unknown; read settings again before retrying." : "")
         state = .failed
     }
 }
@@ -412,6 +463,47 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
             } catch { fail("Authenticated RGB result was invalid or timed out") }
             return
         }
+        if state == .readingTurboWrite && characteristic.uuid == result {
+            if let error {
+                if Self.shouldRetryPendingWebResult(error, attempts: pendingReadAttempts) {
+                    pendingReadAttempts += 1
+                    replyRetryTimer?.invalidate()
+                    replyRetryTimer = Timer.scheduledTimer(withTimeInterval: 0.2,
+                                                            repeats: false) { [weak self, weak peripheral] _ in
+                        guard let self, let peripheral,
+                              self.peripheral === peripheral,
+                              self.state == .readingTurboWrite else { return }
+                        peripheral.readValue(for: characteristic)
+                    }
+                    return
+                }
+                fail("Authenticated turbo write result failed: \(error.localizedDescription)")
+                return
+            }
+            guard let value = characteristic.value, let expectedTurboWrite,
+                  var turboEdit else { fail("Authenticated turbo write result was missing"); return }
+            replyRetryTimer?.invalidate()
+            replyRetryTimer = nil
+            do {
+                let packet = try HojaSecureBLEFrame.parseWebPacketReply(
+                    value, matches: expectedTurboWrite)
+                _ = try turboEdit.acceptAck(packet)
+                self.turboEdit = turboEdit
+                guard var codec,
+                      let write = characteristic.service?.characteristics?.first(where: { $0.uuid == command })
+                else { fail("Secure BLE turbo write ACK could not start"); return }
+                let sequence = UInt32(expectedTurboWrite[10]) |
+                               UInt32(expectedTurboWrite[11]) << 8 |
+                               UInt32(expectedTurboWrite[12]) << 16 |
+                               UInt32(expectedTurboWrite[13]) << 24
+                let acknowledgement = try codec.encode(.acknowledge(sequence))
+                self.codec = codec
+                state = .sendingTurboWriteAck
+                peripheral.writeValue(acknowledgement, for: write, type: .withResponse)
+                armTimeout(10, expected: .sendingTurboWriteAck)
+            } catch { fail("Authenticated turbo write was rejected or unverified") }
+            return
+        }
         if state == .readingTurbo && characteristic.uuid == result {
             if let error {
                 if Self.shouldRetryPendingWebResult(error, attempts: pendingReadAttempts) {
@@ -437,6 +529,10 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
             do {
                 let packet = try HojaSecureBLEFrame.parseWebPacketReply(value, matches: expectedTurbo)
                 turboSnapshot = try HojaTurboSnapshot.decode(packet)
+                if var turboEdit {
+                    _ = try turboEdit.acceptRead(packet)
+                    self.turboEdit = turboEdit
+                }
                 guard var codec,
                       let write = characteristic.service?.characteristics?.first(where: { $0.uuid == command })
                 else { fail("Secure BLE turbo ACK could not start"); return }
@@ -520,6 +616,7 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                state == .sendingRGBRule || state == .sendingRGBRuleAck ||
                state == .sendingRGBThreshold || state == .sendingRGBThresholdAck ||
                state == .sendingTurbo || state == .sendingTurboAck ||
+               state == .sendingTurboWrite || state == .sendingTurboWriteAck ||
                state == .sendingFace || state == .sendingFaceAck),
               characteristic.uuid == command else { return }
         if let error {
@@ -615,6 +712,12 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
         }
         if state == .sendingTurboAck {
             guard let turboSnapshot else { fail("Secure BLE turbo sequence stopped"); return }
+            if let turboEdit {
+                firstTurboSnapshot = turboSnapshot
+                if turboEdit.phase == .complete { finishDiagnostic(peripheral) }
+                else { self.turboSnapshot = nil; sendTurbo(to: peripheral, command: characteristic) }
+                return
+            }
             if let firstTurboSnapshot {
                 if firstTurboSnapshot == turboSnapshot {
                     if faceRequested { sendNextFace(to: peripheral, command: characteristic) }
@@ -626,6 +729,12 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                 self.turboSnapshot = nil
                 sendTurbo(to: peripheral, command: characteristic)
             }
+            return
+        }
+        if state == .sendingTurboWriteAck {
+            firstTurboSnapshot = nil
+            turboSnapshot = nil
+            sendTurbo(to: peripheral, command: characteristic)
             return
         }
         if state == .sendingFaceAck {
@@ -652,11 +761,12 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                 state == .sendingRGBRule ? .readingRGBRule :
                 state == .sendingRGBThreshold ? .readingRGBThreshold :
                 state == .sendingTurbo ? .readingTurbo :
+                state == .sendingTurboWrite ? .readingTurboWrite :
                 state == .sendingFace ? .readingFace : .readingResult
         peripheral.readValue(for: readback)
         armTimeout(state == .readingRGBHeader || state == .readingRGBRule ||
                    state == .readingRGBThreshold || state == .readingTurbo ||
-                   state == .readingFace ? 8 : 10,
+                   state == .readingFace || state == .readingTurboWrite ? 8 : 10,
                    expected: state)
     }
 
@@ -714,6 +824,24 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
             peripheral.writeValue(request, for: command, type: .withResponse)
             armTimeout(10, expected: .sendingTurbo)
         } catch { fail("Secure BLE turbo request failed") }
+    }
+
+    private func sendTurboWrite(_ edit: HojaTurboEdit, to peripheral: CBPeripheral) {
+        guard var codec,
+              let command = peripheral.services?.first(where: { $0.uuid == service })?
+                  .characteristics?.first(where: { $0.uuid == self.command }) else {
+            fail("Secure BLE turbo write attribute disappeared"); return
+        }
+        do {
+            let request = try codec.encode(.webPacket(edit.writeRequest()))
+            self.codec = codec
+            expectedTurboWrite = request
+            pendingReadAttempts = 0
+            state = .sendingTurboWrite
+            turboWriteAttempted = true
+            peripheral.writeValue(request, for: command, type: .withResponse)
+            armTimeout(10, expected: .sendingTurboWrite)
+        } catch { fail("Secure BLE turbo write could not start") }
     }
 
     private func sendNextFace(to peripheral: CBPeripheral, command: CBCharacteristic) {
@@ -791,12 +919,32 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                     replies: faceReader.replies)
             } catch { fail("Secure face-sequence backup could not be encoded"); return }
         }
+        if let turboEditRequest, turboEdit == nil {
+            guard let firmwarePair, let settingsBackupData, let turboSnapshot else {
+                fail("Secure turbo edit needs verified live settings"); return
+            }
+            do {
+                let edit = try HojaSecureOptionalEdit.turbo(
+                    profile: turboEditRequest.profile, setting: turboEditRequest.setting,
+                    exportedSettings: turboEditRequest.settingsBackup,
+                    liveSettings: settingsBackupData,
+                    exportedTurbo: turboEditRequest.turboBackup,
+                    liveTurbo: turboSnapshot, firmware: firmwarePair)
+                turboEdit = edit
+                sendTurboWrite(edit, to: peripheral)
+            } catch { fail("Secure turbo edit backup or controller identity changed") }
+            return
+        }
+        if turboEditRequest != nil && turboEdit?.phase != .complete {
+            fail("Secure turbo edit did not pass two readbacks"); return
+        }
         timer?.invalidate()
         timer = nil
         replyRetryTimer?.invalidate()
         replyRetryTimer = nil
         state = .passed
-        message = "Authenticated PING and power status passed" +
+        message = (turboEditRequest == nil ? "Authenticated PING and power status passed" :
+                   "Authenticated turbo edit saved and verified twice") +
                   (fullSettingsRequested ? ", all nine settings blocks verified twice" :
                    ", \(verifiedBlockLength ?? 0) configuration bytes passed") +
                   (firmwarePair.map { ", RP2040 \($0.rp2040), ESP32 0x\(String($0.esp32, radix: 16))" } ?? "") +
@@ -804,7 +952,7 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                     ", RGB rules verified twice: \(rgbReader?.rules.count ?? 0), low threshold: \(rgbReader?.threshold ?? 0)%" : "") +
                   (turboSnapshot != nil ? ", turbo profiles verified twice" : "") +
                   (faceReader?.complete == true ? ", face-sequence profiles verified twice" : "") +
-                  ". No settings changed."
+                  (turboEditRequest == nil ? ". No settings changed." : ". Re-export the updated private turbo backup before another edit.")
         central.cancelPeripheralConnection(peripheral)
         self.peripheral = nil
         expectedPing = nil
@@ -825,6 +973,10 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
         blockReader = nil
         settingsReader = nil
         completedBlockData = nil
+        turboEditRequest = nil
+        turboEdit = nil
+        expectedTurboWrite = nil
+        turboWriteAttempted = false
         verifiedBlockLength = nil
         codec = nil
     }
