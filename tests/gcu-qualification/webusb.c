@@ -19,6 +19,8 @@ extern uint8_t _webusb_focused_hover;
 static unsigned analog_reinits, config_commands, static_reads, sends, sink_changes;
 static unsigned foreign_sends, newer_sends;
 static bool handoff_after_foreign_reply;
+static bool handoff_before_dispatch;
+static unsigned profile_dispatches, legacy_profile_dispatches;
 static unsigned newer_ready_calls;
 static bool newer_ready = true;
 static bool interval_allow = true;
@@ -105,7 +107,24 @@ void analog_init(void) { ++analog_reinits; }
 bool haptics_init(void) { return true; }
 void rgb_init(int mode, int brightness) { (void)mode; (void)brightness; }
 void anm_authentic_refresh(void) {}
-void profiles_webusb(const uint8_t *data, uint32_t size) { (void)data; (void)size; }
+void profiles_webusb(const uint8_t *data, uint32_t size)
+{
+    (void)data; (void)size;
+    ++legacy_profile_dispatches;
+}
+void profiles_webusb_session(const uint8_t *data, uint32_t size,
+                             webusb_session_s session)
+{
+    (void)data; (void)size;
+    if (webusb_session_current(session)) ++profile_dispatches;
+}
+
+void webusb_test_before_command_dispatch(void)
+{
+    if (!handoff_before_dispatch) return;
+    handoff_before_dispatch = false;
+    webusb_set_sink(&newer_sink);
+}
 void snapback_capture_arm(uint8_t stick) { (void)stick; }
 uint32_t sys_hal_core_num(void) { return fixture_core; }
 uint32_t sys_hal_irq_save(void) { return 0; }
@@ -343,6 +362,16 @@ int main(void)
     assert(sends == before_config_read + 1u && newer_sends == before_newer);
     assert(last_reply[0] == WEBUSB_ID_READ_CONFIG_BLOCK && last_reply[3] == 0u);
     webusb_set_sink(&foreign_sink);
+    uint8_t profile_info[] = {WEBUSB_ID_PROFILE, 0u, 0u};
+    handoff_before_dispatch = true;
+    assert(webusb_command_handler_owned(&foreign_sink, profile_info,
+                                        sizeof profile_info));
+    assert(!handoff_before_dispatch && webusb_get_sink() == &newer_sink);
+    assert(profile_dispatches == 0u && legacy_profile_dispatches == 0u);
+    webusb_set_sink(&foreign_sink);
+    assert(webusb_command_handler_owned(&foreign_sink, profile_info,
+                                        sizeof profile_info));
+    assert(profile_dispatches == 1u && legacy_profile_dispatches == 0u);
     focus[2] = 1;
     assert(!webusb_command_handler_owned(NULL, focus, sizeof focus));
     assert(_webusb_focused_hover == MAPPER_INPUT_COUNT - 1);

@@ -1,5 +1,14 @@
 # Persistent enhancement backlog and blocker ledger
 
+E13 command admission continuation: the WebUSB dispatcher now carries its
+original session through manufacturer profile and optional host/RGB/turbo/
+sequence/profile handlers. A forced handoff fails on the prior dispatcher and
+passes on the corrected source; production handler stale-session cases,
+sanitizers, 21 official HHL virtual operations and ordinary/optional RP2040
+builds pass. Manufacturer writes and callback paths still need review; see
+[qualification](../qualification/webusb-command-admission.md). No controller
+update ran.
+
 E13 manufacturer read ownership: fingerprint, configuration/static block and
 saved-profile snapshot replies now retain the requesting WebUSB session.
 Forced handoff cases, sanitizer-backed production WebUSB tests, seven profile

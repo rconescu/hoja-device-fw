@@ -95,6 +95,14 @@ int main(void)
     const uint8_t mac[6] = {1, 2, 3, 4, 5, 6};
     const uint8_t key[16] = {9, 8, 7, 6, 5, 4, 3, 2, 1};
     assert(console_hosts_remember_classic(mac, key, 0));
+    const uint8_t stale_select[] = {0xB2, 1, CONSOLE_HOSTS_CONTROL_SELECT,
+                                    CONSOLE_HOSTS_AUTO};
+    webusb_session_s stale_admission = webusb_session_capture();
+    atomic_fetch_add(&session_generation, 2u);
+    console_hosts_control_command_session(stale_select, sizeof(stale_select),
+                                          stale_admission);
+    console_hosts_control_task();
+    assert(atomic_load(&responses) == 0u);
     pthread_t producer, task;
     assert(pthread_create(&producer, NULL, writer, NULL) == 0);
     assert(pthread_create(&task, NULL, consumer, NULL) == 0);

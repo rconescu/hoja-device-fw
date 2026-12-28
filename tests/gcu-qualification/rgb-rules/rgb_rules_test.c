@@ -230,6 +230,11 @@ int main(void)
     assert(rgb_rules_load(&loaded) && loaded.rules[0].priority == 1);
 
     uint8_t header[] = {RGB_RULES_CONFIG_ID, 1, RGB_RULES_CONFIG_HEADER};
+    webusb_session_s stale_admission = webusb_session_capture();
+    atomic_fetch_add(&session_generation, 2u);
+    response_len = 0;
+    rgb_rules_config_command_session(header, sizeof(header), stale_admission);
+    assert(!rgb_rules_config_task() && response_len == 0);
     rgb_rules_config_command(header, sizeof(header));
     assert(response_len == 0); // All extension replies run on the settings task.
     assert(rgb_rules_config_task() && response_len == 5 && response[4] == 6);

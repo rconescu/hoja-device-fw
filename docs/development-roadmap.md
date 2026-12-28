@@ -128,6 +128,13 @@ This is the authoritative execution ledger for the enhancement Goal. The owner h
 
 ## Current-state inventory
 
+GCU-07 source qualification now carries the original transport session from
+WebUSB admission into the profile and default-off optional command handlers.
+The forced-handoff negative control and production handler tests pass; see
+[command admission qualification](qualification/webusb-command-admission.md).
+Manufacturer write/callback admission and physical BLE coexistence remain
+open. No enhancement image was installed.
+
 The latest source-only GCU-07 continuation binds manufacturer configuration
 and static-block reads, fingerprints and saved-profile snapshots to their
 requesting WebUSB session. The forced-handoff fixture and actual official HHL

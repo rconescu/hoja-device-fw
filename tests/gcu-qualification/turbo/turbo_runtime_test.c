@@ -130,6 +130,11 @@ int main(void)
     assert(response_len == 5 && response[3] == 1 && writes == 1);
     uint8_t set_cmd[] = {TURBO_CONFIG_ID, TURBO_CONFIG_VERSION, TURBO_CONFIG_SET,
                          2, 2, 50, 100, 0};
+    webusb_session_s stale_admission = webusb_session_capture();
+    atomic_fetch_add(&session_generation, 2u);
+    response_len = 0;
+    turbo_config_command_session(set_cmd, sizeof(set_cmd), stale_admission);
+    assert(!turbo_config_task() && writes == 1 && response_len == 0);
     unsigned stale_writes = writes;
     response_len = 0;
     turbo_config_command(set_cmd, sizeof(set_cmd));

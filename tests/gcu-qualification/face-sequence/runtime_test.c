@@ -121,8 +121,12 @@ int main(void)
            response[6] == 1 && response[9] == 2 && response[11] == 100);
     uint8_t set_cmd[40] = {FACE_SEQUENCE_CONFIG_ID, 1, FACE_SEQUENCE_CONFIG_SET, 1,
                            9, 1, 0, 0, 4, 0, 120, 0};
+    webusb_session_s stale_admission = webusb_session_capture();
+    atomic_fetch_add(&session_generation, 2u);
     response_len = 0;
     unsigned before = writes;
+    face_sequence_config_command_session(set_cmd, sizeof(set_cmd), stale_admission);
+    assert(!face_sequence_config_task() && writes == before && response_len == 0);
     face_sequence_config_command(set_cmd, sizeof(set_cmd));
     assert(response_len == 0 && writes == before); // Queued, no flash on callback.
     atomic_fetch_add(&session_generation, 2u);
