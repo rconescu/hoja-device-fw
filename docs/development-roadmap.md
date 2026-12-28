@@ -191,8 +191,9 @@ settings write. The production GATT ASan/UBSan fixture, 64 Swift Core tests
 target builds pass. This is uninstalled source. See [identity qualification](qualification/secure-ble-identity.md).
 
 **GCU-07 read-only RGB continuation:** The debug secure-service probe can
-inspect the full bounded RGB rule set and low-battery threshold twice with ordered, exact-session responses
-and no settings write. Pure Swift reader tests, full app tests and native
+inspect the full bounded RGB rule set and low-battery threshold twice with ordered, exact-session responses,
+then export a checked `.gcrb` backup without a settings write. Pure Swift
+reader tests, full app tests and native
 builds pass; CoreBluetooth and radio coexistence remain physical gates. See
 [RGB qualification](qualification/secure-rgb-read.md).
 

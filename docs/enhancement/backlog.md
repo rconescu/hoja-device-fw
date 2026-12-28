@@ -35,7 +35,7 @@ further writes and requires readback because the save outcome may be unknown.
 The compiled production GATT and WebUSB fixtures pass ASan/UBSan, WebUSB
 passes ThreadSanitizer, default and combined RP2040 targets build, and the
 official HHL app passes 21 production-handler virtual operations. The debug
-Mac/iPhone app reads the authenticated firmware pair and can optionally read the full ordered RGB rule set and low-battery threshold twice over this route, with a
+Mac/iPhone app reads the authenticated firmware pair and can optionally read the full ordered RGB rule set and low-battery threshold twice and export a local `.gcrb` backup over this route, with a
 bounded Apple ATT retry test. The normal optional editors still use the
 legacy app channel and cannot yet use this secure route. Live Apple pairing,
 transport handoff and Switch coexistence are not qualified; do not deploy a

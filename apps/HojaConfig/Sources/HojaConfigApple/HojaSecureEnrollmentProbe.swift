@@ -26,6 +26,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     @Published public private(set) var discovered: [UUID: String] = [:]
     @Published public private(set) var status: HojaSecureBLEStatus?
     @Published public private(set) var firmwarePair: HojaFirmwarePair?
+    @Published public private(set) var rgbBackupData: Data?
 
     private var central: CBCentralManager!
     private var peripheral: CBPeripheral?
@@ -64,6 +65,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         message = nil
         status = nil
         firmwarePair = nil
+        rgbBackupData = nil
         rgbRulesRequested = includeRGBRules
         rgbReader = nil
         firstRGBRead = nil
@@ -106,6 +108,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         codec = nil
         status = nil
         firmwarePair = nil
+        rgbBackupData = nil
         state = central.state == .poweredOn ? .idle : .unavailable
     }
 
@@ -148,6 +151,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         codec = nil
         status = nil
         firmwarePair = nil
+        rgbBackupData = nil
         message = reason
         state = .failed
     }
@@ -507,6 +511,17 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
     }
 
     private func finishDiagnostic(_ peripheral: CBPeripheral) {
+        if rgbRulesRequested {
+            guard let firmwarePair, let rgbReader, rgbReader.complete,
+                  firstRGBRead == rgbReader, let threshold = rgbReader.threshold else {
+                fail("Secure RGB backup requires two matching complete reads"); return
+            }
+            do {
+                rgbBackupData = try HojaRGBBackup.encode(
+                    rp2040: firmwarePair.rp2040, esp32: firmwarePair.esp32,
+                    rules: rgbReader.rules.map(\.rule), threshold: threshold)
+            } catch { fail("Secure RGB backup could not be encoded"); return }
+        }
         timer?.invalidate()
         timer = nil
         replyRetryTimer?.invalidate()

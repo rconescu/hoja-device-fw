@@ -15,6 +15,9 @@ public struct HojaConfigView: View {
 #if DEBUG
     @StateObject private var secureProbe = HojaSecureEnrollmentProbe()
     @State private var secureRGBRules = false
+    @State private var secureRGBBackupDocument: HojaRGBBackupDocument?
+    @State private var exportingSecureRGBBackup = false
+    @State private var secureRGBExportError: String?
 #endif
     @State private var selectedBlock: HojaConfigBlock = .gamepad
     @State private var readError: String?
@@ -130,6 +133,24 @@ public struct HojaConfigView: View {
                 Toggle("Also read optional RGB rules", isOn: $secureRGBRules)
                 Text("Status: \(secureProbe.state.rawValue)")
                 if let message = secureProbe.message { Text(message) }
+                if let secureRGBExportError { Text(secureRGBExportError).foregroundStyle(.red) }
+                Button("Export verified secure RGB backup") {
+                    guard let data = secureProbe.rgbBackupData else { return }
+                    do {
+                        secureRGBExportError = nil
+                        secureRGBBackupDocument = try HojaRGBBackupDocument(contents: data)
+                        exportingSecureRGBBackup = true
+                    } catch { secureRGBExportError = "Secure RGB backup is invalid: \(error)" }
+                }
+                .disabled(secureProbe.state != .passed || secureProbe.rgbBackupData == nil)
+                .fileExporter(isPresented: $exportingSecureRGBBackup,
+                              document: secureRGBBackupDocument,
+                              contentType: .data,
+                              defaultFilename: "gcu-secure-rgb.gcrb") { result in
+                    if case .failure(let error) = result {
+                        secureRGBExportError = "Secure RGB export failed: \(error)"
+                    }
+                }
                 if let status = secureProbe.status {
                     Text("Battery: \(status.displayPercent.map { "\($0)%" } ?? "unavailable") · " +
                          "external power: \(status.externalPower ? "yes" : "no") · " +
@@ -137,6 +158,7 @@ public struct HojaConfigView: View {
                 }
                 HStack {
                     Button("Find secure service") {
+                        secureRGBExportError = nil
                         secureProbe.scan(includeRGBRules: secureRGBRules)
                     }
                         .disabled(client.state != .idle ||
