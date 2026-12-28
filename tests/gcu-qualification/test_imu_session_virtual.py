@@ -44,6 +44,9 @@ class IMUSessionTests(unittest.TestCase):
         reconnected = self.run_commands("E 1", "R 040501", "J", "I")
         self.assertEqual(reconnected, [])
 
+    def test_stale_admission_does_not_begin_calibration(self):
+        self.assertEqual(self.run_commands("N"), ["stale-imu-unchanged 1"])
+
 
 if __name__ == "__main__":
     unittest.main()

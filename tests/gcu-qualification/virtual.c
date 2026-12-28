@@ -207,6 +207,11 @@ void macro_tourney_set(bool enabled) { (void)enabled; }
 bool macro_tourney_check(void) { return false; }
 void mapper_config_command(uint8_t cmd, webreport_cmd_confirm_t cb) { cb(CFG_BLOCK_INPUT, cmd, false, NULL, 0); }
 void haptic_config_cmd(haptic_cmd_t cmd, webreport_cmd_confirm_t cb) { cb(CFG_BLOCK_HAPTIC, cmd, false, NULL, 0); }
+void haptic_config_cmd_session(haptic_cmd_t cmd, webreport_cmd_confirm_t cb,
+                               webusb_session_s session)
+{
+    if (webusb_session_current(session)) haptic_config_cmd(cmd, cb);
+}
 
 static void packet(char *line)
 {
@@ -322,6 +327,21 @@ int main(int argc, char **argv)
             case 'I':
                 for (unsigned i = 0; i < 2100; i++) imu_task(simulated_time += 4000);
                 break;
+            case 'N':
+            {
+                uint8_t before[IMU_CFB_SIZE];
+                memcpy(before, live_settings.imu_configuration_block, sizeof(before));
+                const webusb_session_s old = webusb_session_capture();
+                webusb_set_sink(NULL);
+                imu_config_cmd_session(IMU_CMD_CALIBRATE_START,
+                                       webusb_command_confirm_cb, old);
+                for (unsigned i = 0; i < 2100u; ++i)
+                    imu_task(simulated_time += 4000);
+                printf("stale-imu-unchanged %u\n",
+                       memcmp(before, live_settings.imu_configuration_block,
+                              sizeof(before)) == 0);
+                break;
+            }
             case 'F': write_limit = atoi(line + 2); break;
             case 'P':
             {

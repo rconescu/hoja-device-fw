@@ -1,5 +1,14 @@
 # Persistent enhancement backlog and blocker ledger
 
+E13 calibration command admission: the HHL IMU calibration and haptic test
+handlers now receive the original WebUSB session. Stale admission cannot
+start either operation, and delayed confirmations retain their original
+requester. Production command fixtures, HHL's 21-operation virtual workflow,
+WebUSB regression and ordinary/optional RP2040 builds pass. Live transport
+handoff and other manufacturer callbacks/block writes remain open; see
+[qualification](../qualification/webusb-calibration-admission.md). The E14
+Change Grip/Order fix stays default-off and was not installed.
+
 E13 manufacturer SAVE_ALL continuation: the WebUSB admission ticket now
 reaches profile save and its delayed acknowledgement. A simulated same-port
 reconnect rejects the stale save with zero record writes; a fresh save and

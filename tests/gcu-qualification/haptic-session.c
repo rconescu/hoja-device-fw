@@ -24,6 +24,10 @@ webusb_session_s webusb_session_capture(void)
 {
     return (webusb_session_s){NULL, generation};
 }
+bool webusb_session_current(webusb_session_s ticket)
+{
+    return ticket.sink == NULL && ticket.generation == generation;
+}
 static void reconnect(void) { generation += 2u; }
 void webusb_command_confirm_cb_session(webusb_session_s ticket, uint8_t block,
                                        uint8_t cmd, bool success, uint8_t *data,
@@ -55,6 +59,11 @@ static void other_callback(uint8_t block, uint8_t cmd, bool success,
 }
 int main(void)
 {
+    webusb_session_s stale_admission = webusb_session_capture();
+    reconnect();
+    haptic_config_cmd_session(HAPTIC_CMD_TEST_STRENGTH,
+                              webusb_command_confirm_cb, stale_admission);
+    assert(_haptic_test_remaining == 0u && _test_cb == NULL);
     haptic_config_cmd(HAPTIC_CMD_TEST_STRENGTH, webusb_command_confirm_cb);
     reconnect();
     run_test();

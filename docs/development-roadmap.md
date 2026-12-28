@@ -898,3 +898,13 @@ symlinked or oversized launchers are rejected. Focused exact-package tests
 and app builds are in [qualification](qualification/native-installer-plan-ui.md).
 The rebuilt tab loaded the owner package and displayed its read-only plan;
 physical pair verification and any later installation remain separate gates.
+
+**GCU-07 manufacturer delayed-command admission:** IMU calibration and the
+timed haptic test now receive the dispatcher's original WebUSB session.
+Stale commands do not start those operations, and delayed replies remain
+bound to the original requester. Production command fixtures, compiled
+WebUSB regression, 21 actual HHL virtual operations and both affected
+target builds pass; [evidence and limits](qualification/webusb-calibration-admission.md).
+Other manufacturer command callbacks and block writes remain open. E14
+Change Grip/Order remains an uninstalled, default-off backlog item. The
+installed controller and its settings were not changed.
