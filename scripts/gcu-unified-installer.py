@@ -178,6 +178,11 @@ class PhysicalBackend:
         if output.stat().st_size != helper.TOP_SIZE or \
                 hashlib.sha256(output.read_bytes()).hexdigest() != digest:
             raise ValueError("Private ROM backup failed disk readback")
+        sidecar = Path(str(output) + ".sha256")
+        if sidecar.is_symlink() or not sidecar.is_file() or \
+                stat.S_IMODE(sidecar.stat().st_mode) & 0o077 or \
+                sidecar.read_text(encoding="ascii") != digest + "\n":
+            raise ValueError("Private ROM checksum sidecar is missing or changed")
         self.top_backup = output
         self.top_backup_sha256 = digest
         print("Fresh private ROM top-area backup verified before any processor write.")
@@ -218,6 +223,11 @@ class PhysicalBackend:
                 self.top_backup.stat().st_size != 0x10000 or \
                 hashlib.sha256(self.top_backup.read_bytes()).hexdigest() != self.top_backup_sha256:
             raise ValueError("Private ROM top-area backup is missing or changed; no write allowed")
+        sidecar = Path(str(self.top_backup) + ".sha256")
+        if sidecar.is_symlink() or not sidecar.is_file() or \
+                stat.S_IMODE(sidecar.stat().st_mode) & 0o077 or \
+                sidecar.read_text(encoding="ascii") != self.top_backup_sha256 + "\n":
+            raise ValueError("Private ROM checksum sidecar is missing or changed; no write allowed")
         phrase = f"WRITE {processor.upper()} {target_name}"
         if input(f"Type {phrase} to authorize this processor write: ").strip() != phrase:
             raise ValueError("Owner canceled before processor write")

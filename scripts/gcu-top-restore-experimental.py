@@ -44,10 +44,31 @@ def _private_backup(path, expected_sha256):
     return backup
 
 
+def _backup_digest(path, supplied):
+    sidecar = Path(str(path) + ".sha256")
+    recorded = None
+    if sidecar.exists() or sidecar.is_symlink():
+        if sidecar.is_symlink() or not sidecar.is_file() or \
+                stat.S_IMODE(sidecar.stat().st_mode) & 0o077:
+            raise ValueError("Private backup checksum must be an owner-only regular file")
+        text = sidecar.read_text(encoding="ascii")
+        if not text.endswith("\n") or not SHA256.fullmatch(text[:-1]):
+            raise ValueError("Private backup checksum file is malformed")
+        recorded = text[:-1]
+    if supplied is not None and not SHA256.fullmatch(supplied):
+        raise ValueError("Expected a lowercase SHA-256")
+    if supplied is not None and recorded is not None and supplied != recorded:
+        raise ValueError("Supplied SHA-256 differs from the private backup checksum file")
+    if supplied is None and recorded is None:
+        raise ValueError("Provide --backup-sha256 or the private .sha256 file")
+    return supplied or recorded
+
+
 def restore(args, *, backend_factory=None, prompt=input):
     if not args.execute_private_restore:
         raise ValueError("Explicit --execute-private-restore is required")
-    backup = _private_backup(args.backup, args.backup_sha256)
+    expected_sha256 = _backup_digest(args.backup, args.backup_sha256)
+    backup = _private_backup(args.backup, expected_sha256)
     if args.bus < 0 or not args.ports or any(port < 0 for port in args.ports):
         raise ValueError("Use the recorded nonnegative USB bus and port path")
     if prompt("Confirm this board is your GCU-R4K. Type GCU-R4K: ").strip() != "GCU-R4K":
@@ -58,13 +79,14 @@ def restore(args, *, backend_factory=None, prompt=input):
                               args.libusb_sha256, args.bus, args.ports, volume=args.volume,
                               ask=prompt)
     sequence = _sibling("gcu-top-restore-sequence.py", "gcu_top_restore_sequence")
-    return sequence.restore_top(backup, args.backup_sha256, backend)
+    return sequence.restore_top(backup, expected_sha256, backend)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--backup", type=Path, required=True)
-    parser.add_argument("--backup-sha256", required=True)
+    parser.add_argument("--backup-sha256",
+                        help="Optional when an owner-only .sha256 file is beside the backup")
     parser.add_argument("--picotool", type=Path, required=True)
     parser.add_argument("--picotool-sha256", required=True)
     parser.add_argument("--libusb", type=Path, required=True)

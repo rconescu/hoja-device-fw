@@ -52,6 +52,15 @@ suite passes 63 tests. No physical write or ROM read was made; actual USB
 exclusivity and an owner-usable restore workflow remain unqualified, so the
 `hosts-v1` installer gate remains closed.
 
+The ROM backup helper now writes an adjacent owner-only `.sha256` file
+atomically with each fresh private 64 KiB capture. The guided installer checks
+both files before processor consent, and the separately gated restore launcher
+can read the sidecar instead of requiring a checksum copied from a terminal
+log. A missing, changed or broadly readable sidecar stops before any write.
+The 85-test release-preflight suite passes. This improves owner recovery
+bookkeeping but does not bind the raw backup to a device identity, qualify a
+physical ROM write or lift the `hosts-v1` transition gate.
+
 As a second ROM transport, Raspberry Pi's [picotool](https://github.com/raspberrypi/picotool) 2.3.1 was built from pinned source commit `2041936441b48a3cc53ae3da9e805229fe8f4e18` for Apple Silicon with USB support. A separate ignored owner-local `Picotool-Qualification-2.3.1` folder contains the locally signed binary, adjacent recovery-kit libusb, licenses and checksum list; `SHA256SUMS` hashes to `46fa937622e97e26b6b817ca612d5a3b00ff436f72372bf0d653a5b1106c9487`. Its `version` and `help save/load` commands ran without internet or a device, its Mach-O dependencies resolve to the adjacent libusb and macOS system libraries, and code-signature verification passed. Picotool's documented ranged save/load and verify commands offer a supported route for a future complete top-area recovery workflow. They have not been run on the GCU-R4K; no flash-changing command is enabled by the project installer. The custom Python ROM reader also gained a full saved-file disk hash readback before reporting success.
 
 The working compatibility manifest is owner-local at `GCU-R4K-Local/GCU-R4K-Enhancement/compatibility.json` and is ignored by Git. It names the exact installed `1798120004 / 0xB005` pair and original `1752900969 / 0xA02C` pair. Its private backup references and contents stay outside public repositories. From the project root, run:

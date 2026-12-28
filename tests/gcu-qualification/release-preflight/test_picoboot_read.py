@@ -67,11 +67,20 @@ class PicobootReadTests(unittest.TestCase):
             private.mkdir()
             data = bytes(READER.TOP_SIZE)
             output = private / "pool.bin"
-            self.assertEqual(len(READER.save_private(output, data, root)), 64)
+            digest = READER.save_private(output, data, root)
+            self.assertEqual(len(digest), 64)
             self.assertEqual(output.read_bytes(), data)
             self.assertEqual(os.stat(output).st_mode & 0o777, 0o600)
+            sidecar = private / "pool.bin.sha256"
+            self.assertEqual(sidecar.read_text(), digest + "\n")
+            self.assertEqual(os.stat(sidecar).st_mode & 0o777, 0o600)
             with self.assertRaises(FileExistsError):
                 READER.save_private(output, data, root)
+            collision = private / "collision.bin"
+            (private / "collision.bin.sha256").write_text("occupied")
+            with self.assertRaises(FileExistsError):
+                READER.save_private(collision, data, root)
+            self.assertFalse(collision.exists())
             with self.assertRaisesRegex(ValueError, "public source"):
                 READER.save_private(root / "tracked.bin", data, root)
             outside_checkout = root / "standalone"

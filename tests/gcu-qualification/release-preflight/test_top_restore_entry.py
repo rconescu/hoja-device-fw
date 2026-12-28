@@ -107,6 +107,26 @@ class RestoreEntryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "board identity"):
             ENTRY.restore(self.args, backend_factory=forbidden, prompt=lambda _: "no")
 
+    def test_private_checksum_sidecar_can_replace_manual_digest(self):
+        sidecar = Path(str(self.path) + ".sha256")
+        sidecar.write_text(self.digest + "\n")
+        sidecar.chmod(0o600)
+        self.args.backup_sha256 = None
+        backend = FakeBackend(self.backup, lambda _: self.fail("No write consent for no-op"))
+        result = ENTRY.restore(self.args, backend_factory=lambda *_, **__: backend,
+                               prompt=lambda _: "GCU-R4K")
+        self.assertEqual(result["sectors_restored"], 0)
+        self.assertEqual(result["verified_sha256"], self.digest)
+        self.args.backup_sha256 = "0" * 64
+        with self.assertRaisesRegex(ValueError, "differs"):
+            ENTRY.restore(self.args, backend_factory=lambda *_, **__: backend,
+                          prompt=lambda _: "GCU-R4K")
+        self.args.backup_sha256 = None
+        sidecar.chmod(0o644)
+        with self.assertRaisesRegex(ValueError, "owner-only"):
+            ENTRY.restore(self.args, backend_factory=lambda *_, **__: backend,
+                          prompt=lambda _: "GCU-R4K")
+
     def test_symlink_and_short_backup_are_rejected(self):
         link = Path(self.temp.name) / "link.bin"
         link.symlink_to(self.path)

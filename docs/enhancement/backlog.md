@@ -146,3 +146,10 @@ paths check the negotiated ATT limit before dispatch. The production B5 GATT
 callback fixture, 78 Swift Core tests (one owner-local skip) and two Apple
 tests pass offline. Physical BLE and manufacturer coexistence remain open;
 the protected firmware was not installed or changed. See [face qualification](../qualification/secure-face-read.md).
+
+Latest E06 recovery bookkeeping: each fresh private ROM top-area backup now
+has an owner-only checksum sidecar. The installer verifies it immediately
+before processor consent, and the experimental restore launcher can consume
+it without a copied command log. The 85-test release-preflight suite passes;
+device binding, physical ROM restoration and `hosts-v1` installation remain
+closed. See [recovery guide](private-top-restoration.md).

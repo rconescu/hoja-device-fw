@@ -286,6 +286,13 @@ fixture under ASan/UBSan pass. Live BLE ordering, actual settings durability,
 HHL coexistence and physical radio behavior remain unqualified; the installed
 pair is unchanged. See [face qualification](qualification/secure-face-read.md).
 
+**GCU-04/GCU-08 recovery bookkeeping continuation:** Fresh private ROM
+top-area captures now include a mode-0600 checksum sidecar. The guided
+installer rechecks it before either processor consent, and the separate
+restore entry can use it instead of a copied terminal hash. Eighty-five
+release-preflight tests pass. This does not lift the `hosts-v1` gate or
+qualify a physical ROM write. See [restore guide](enhancement/private-top-restoration.md).
+
 **GCU-05 offline continuation (candidate prepared; status remains Blocked):**
 
 An ignored owner-local, single-host powered-standby RP2040 candidate and a

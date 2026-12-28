@@ -96,6 +96,22 @@ class InstallerTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "missing or changed"):
                     backend.confirm_processor_write("esp32", "candidate")
             ask.assert_not_called()
+            backup.chmod(0o600)
+            with patch("builtins.input", return_value="WRITE ESP32 candidate") as ask:
+                with self.assertRaisesRegex(ValueError, "checksum sidecar"):
+                    backend.confirm_processor_write("esp32", "candidate")
+            ask.assert_not_called()
+            sidecar = Path(str(backup) + ".sha256")
+            sidecar.write_text(backend.top_backup_sha256 + "\n")
+            sidecar.chmod(0o600)
+            with patch("builtins.input", return_value="WRITE ESP32 candidate") as ask:
+                backend.confirm_processor_write("esp32", "candidate")
+            ask.assert_called_once()
+            sidecar.write_text("0" * 64 + "\n")
+            with patch("builtins.input", return_value="WRITE ESP32 candidate") as ask:
+                with self.assertRaisesRegex(ValueError, "checksum sidecar"):
+                    backend.confirm_processor_write("esp32", "candidate")
+            ask.assert_not_called()
 
     def test_private_rom_capture_fails_closed_before_ram_helper(self):
         backend = object.__new__(INSTALLER.PhysicalBackend)
@@ -140,7 +156,11 @@ class InstallerTests(unittest.TestCase):
             def capture(_, __, output, *args):
                 order.append("backup")
                 output.write_bytes(bytes(0x10000))
-                return hashlib.sha256(output.read_bytes()).hexdigest()
+                digest = hashlib.sha256(output.read_bytes()).hexdigest()
+                sidecar = Path(str(output) + ".sha256")
+                sidecar.write_text(digest + "\n")
+                sidecar.chmod(0o600)
+                return digest
             reader = SimpleNamespace(TOP_SIZE=0x10000, capture_verified_top=capture)
             with patch.object(INSTALLER, "sibling", return_value=reader), \
                     patch("builtins.input", return_value=""):
