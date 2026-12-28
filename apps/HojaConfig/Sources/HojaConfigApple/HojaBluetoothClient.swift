@@ -4,7 +4,7 @@ import Foundation
 import HojaConfigCore
 
 public enum HojaConnectionState: String {
-    case unavailable, idle, scanning, connecting, authenticating, pairing, ready
+    case unavailable, idle, scanning, connecting, authenticating, pairing, ready, disconnecting
 }
 
 public struct HojaDiscoveredController: Identifiable {
@@ -16,6 +16,8 @@ public struct HojaDiscoveredController: Identifiable {
 // A bundle with NSBluetoothAlwaysUsageDescription is required. The controller
 // must open its short-lived configuration beacon with Plus + Minus first.
 public final class HojaBluetoothClient: NSObject, ObservableObject {
+    private static let disconnectTimeoutMessage =
+        "Bluetooth disconnect did not finish; restart the app before reconnecting"
     @Published public private(set) var state: HojaConnectionState = .unavailable
     @Published public private(set) var pairingCode: String?
     @Published public private(set) var pairingProgress: String?
@@ -125,6 +127,8 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     private var keepalive: Timer?
     private var scanTimer: Timer?
     private var connectionTimer: Timer?
+    private var disconnectingPeripheral: CBPeripheral?
+    private var disconnectTimer: Timer?
     private var discoveredPeripherals: [UUID: CBPeripheral] = [:]
 
     public override init() {
@@ -133,7 +137,8 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     }
 
     public func scan() {
-        guard central.state == .poweredOn, peripheral == nil else { return }
+        guard central.state == .poweredOn, state == .idle,
+              peripheral == nil, disconnectingPeripheral == nil else { return }
         pairingCode = nil
         pairingProgress = nil
         lastError = nil
@@ -157,6 +162,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
 
     public func connect(to id: UUID) {
         guard state == .scanning || state == .idle,
+              disconnectingPeripheral == nil,
               let found = discoveredPeripherals[id] else { return }
         stopScan()
         peripheral = found
@@ -186,8 +192,35 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         } else if profileRestore != nil {
             lastError = "Saved-profile restore interrupted; reconnect and inspect the durable profiles"
         }
-        if let peripheral { central.cancelPeripheralConnection(peripheral) }
+        let toCancel = peripheral
+        if let toCancel, disconnectingPeripheral == nil {
+            disconnectingPeripheral = toCancel
+        }
         reset()
+        if let pending = disconnectingPeripheral {
+            state = central.state == .poweredOn ? .disconnecting : .unavailable
+            if toCancel === pending {
+                disconnectTimer?.invalidate()
+                disconnectTimer = Timer.scheduledTimer(withTimeInterval: 20, repeats: false) {
+                    [weak self, weak pending] _ in
+                    guard let self, let pending,
+                          self.disconnectingPeripheral === pending else { return }
+                    self.lastError = Self.disconnectTimeoutMessage
+                }
+                pending.delegate = nil
+                central.cancelPeripheralConnection(pending)
+            }
+        }
+    }
+
+    private func finishPendingDisconnect(_ candidate: CBPeripheral) -> Bool {
+        guard disconnectingPeripheral === candidate else { return false }
+        disconnectTimer?.invalidate()
+        disconnectTimer = nil
+        disconnectingPeripheral = nil
+        if lastError == Self.disconnectTimeoutMessage { lastError = nil }
+        state = central.state == .poweredOn ? .idle : .unavailable
+        return true
     }
 
     // Public manufacturer block reads and restores must not overlap an edit or
@@ -1387,6 +1420,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
 extension HojaBluetoothClient: CBCentralManagerDelegate {
     public func centralManagerDidUpdateState(_ central: CBCentralManager) {
         if central.state != .poweredOn { disconnect() }
+        else if disconnectingPeripheral != nil { state = .disconnecting }
         else if peripheral == nil { state = .idle }
     }
 
@@ -1409,12 +1443,15 @@ extension HojaBluetoothClient: CBCentralManagerDelegate {
 
     public func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral,
                                error: Error?) {
+        if finishPendingDisconnect(peripheral) { return }
         guard self.peripheral === peripheral, state == .connecting else { return }
-        fail("Bluetooth connection failed")
+        lastError = "Bluetooth connection failed"
+        reset()
     }
 
     public func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral,
                                error: Error?) {
+        if finishPendingDisconnect(peripheral) { return }
         guard self.peripheral === peripheral else { return }
         if restore != nil {
             lastError = "Settings restore interrupted; reconnect and read current settings before another write"

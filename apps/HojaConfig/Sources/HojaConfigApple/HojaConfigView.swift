@@ -234,7 +234,8 @@ public struct HojaConfigView: View {
                     Button("Stop scan") { client.stopScan() }
                         .disabled(client.state != .scanning)
                     Button("Disconnect") { client.disconnect() }
-                        .disabled(client.state == .idle || client.state == .unavailable)
+                        .disabled(client.state == .idle || client.state == .unavailable ||
+                                  client.state == .disconnecting)
                 }
                 ForEach(client.discovered) { item in
                     Button("Connect \(item.name) (\(item.id.uuidString.prefix(8)), RSSI \(item.rssi))") {

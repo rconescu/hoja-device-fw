@@ -1,5 +1,13 @@
 # GC Ultimate V1 sequential development roadmap
 
+**GCU-08 native Bluetooth disconnect fence:** The Mac/iPhone configuration
+client now waits for Core Bluetooth's terminal callback after disconnect
+before allowing another scan or connection. A missing callback leaves an
+explicit restart-required state. The Swift suite and both release app builds
+pass; live callback ordering remains unverified. The controller was not
+modified. See [qualification](qualification/native-bluetooth-disconnect-fence.md).
+E14 Change Grip/Order remains default-off pending the actual console event.
+
 **GCU-08 native notch snap editor:** The Mac/iPhone apps now offer a guarded
 one-notch snap-width edit through the existing manufacturer settings restore.
 It changes only one float and refuses maps that either the installed or new

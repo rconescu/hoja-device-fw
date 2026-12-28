@@ -1,5 +1,13 @@
 # Persistent enhancement backlog and blocker ledger
 
+E07 native app connection lifecycle: Mac/iPhone Core Bluetooth disconnect now
+waits for the matching terminal callback before another scan or connect; an
+overdue cancellation fails closed with a restart instruction. Full Swift
+tests and both app builds pass, but live callback ordering remains a physical
+app test. See [qualification](../qualification/native-bluetooth-disconnect-fence.md).
+No controller firmware or settings changed. E14 Change Grip/Order remains
+default-off and uninstalled.
+
 E06/GCU-08 Mac recovery entry: the app now pins the exact owner-kit
 `Recover.command` before opening it in Terminal, matching its existing
 guided-updater launcher check. The owner-local launcher passes; altered and
