@@ -934,3 +934,10 @@ virtual fault injection for hold/forget, compiled WebUSB regression, 21 HHL
 virtual operations and ordinary/optional target builds pass; [evidence and
 limits](qualification/webusb-gamepad-command-admission.md). Hardware-side
 handoff and physical HHL behavior remain open. The installed pair is unchanged.
+
+**GCU-10 Wii Classic packet coverage:** A focused production adapter and
+vendor encoder test now checks analog triggers, L/R click thresholds, stick
+extremes and Classic extension placement in `0x32`, `0x34`–`0x37` and `0x3D`.
+The ASan/UBSan case passes. [Report evidence](enhancement/report-serializer-tests.md)
+remains offline only; physical Wii behavior is unverified. No firmware was
+changed or installed.

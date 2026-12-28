@@ -1,5 +1,12 @@
 # Persistent enhancement backlog and blocker ledger
 
+E08/E12 Wii report coverage: the production adapter and packet encoder now
+pass a focused Classic Controller test for both analog triggers, click
+thresholds, opposite stick extremes and extension bytes across `0x32`,
+`0x34`–`0x37` and `0x3D` layouts under ASan/UBSan. This closes those offline
+packet-field cases; actual Wii hardware behavior remains open. See
+[report qualification](report-serializer-tests.md). No firmware changed.
+
 E13 gamepad command ownership: HHL gamepad commands now retain the original
 WebUSB session for admission and confirmation. Reboot, mode, hold, tournament
 and host-forget operations recheck ownership before their state change. A

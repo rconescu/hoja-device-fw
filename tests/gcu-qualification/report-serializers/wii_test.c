@@ -149,12 +149,41 @@ int main(void)
     assert((packet[7] & (0x08 | 0x20)) == 0); // HOME and L held
     assert((packet[8] & 0x10) == 0);          // A held
 
+    // The Classic extension packs both analog triggers and the two sticks
+    // across byte boundaries. Keep the manufacturer mapping and vendor
+    // encoder in one test, including the click threshold and active-low L/R.
+    mapped.inputs[WII_CODE_CC_L] = 3899;
+    mapped.inputs[WII_CODE_CC_R] = 2048;
+    mapped.inputs[WII_CODE_CC_LX_RIGHT] = 4095;
+    mapped.inputs[WII_CODE_CC_RY_DOWN] = 4095;
+    report = (nwii_input_s){0};
+    nwii_api_hook_get_input(&report);
+    assert(!report.classic.l && !report.classic.r);
+    assert(report.classic.lt == 3899 && report.classic.rt == 2048);
+    assert(report.classic.ls_x == 4095 && report.classic.rs_y == 0);
+    assert(nwii_api_generate_inputreport(packet, &length));
+    assert(length == 11 && packet[0] == 0x32);
+    assert((packet[3] & 0x3f) == 55); // Left X toward its positive limit.
+    assert((packet[5] & 0x1f) == 4);  // Right Y toward its negative limit.
+    assert((packet[6] & 0x1f) == 16); // Right analog trigger, half travel.
+    assert((packet[7] & 0x22) == 0x22); // L/R clicks still released.
+
+    mapped.inputs[WII_CODE_CC_L] = 4095;
+    mapped.inputs[WII_CODE_CC_R] = 4095;
+    report = (nwii_input_s){0};
+    nwii_api_hook_get_input(&report);
+    assert(report.classic.l && report.classic.r);
+    assert(nwii_api_generate_inputreport(packet, &length));
+    assert((packet[5] & 0x60) == 0x60); // Left analog trigger high bits.
+    assert((packet[6] & 0x1f) == 31);   // Right analog trigger full travel.
+    assert((packet[7] & 0x22) == 0);    // Active-low L/R clicks.
+
     // Exercise every remaining report layout through the production encoder.
     // A Classic extension is attached here; 0x3D contains extension data only.
     mapped.presses[WII_CODE_A] = true;
-    static const struct { uint8_t mode; uint8_t length; } layouts[] = {
-        {0x31, 6}, {0x33, 18}, {0x34, 22}, {0x35, 22},
-        {0x36, 22}, {0x37, 22}, {0x3D, 22},
+    static const struct { uint8_t mode; uint8_t length; uint8_t extension_at; } layouts[] = {
+        {0x31, 6, 0}, {0x33, 18, 0}, {0x34, 22, 3}, {0x35, 22, 6},
+        {0x36, 22, 13}, {0x37, 22, 16}, {0x3D, 22, 1},
     };
     for (unsigned i = 0; i < sizeof(layouts) / sizeof(layouts[0]); ++i)
     {
@@ -165,6 +194,8 @@ int main(void)
         assert(length == layouts[i].length && packet[0] == layouts[i].mode);
         if (layouts[i].mode != 0x3D)
             assert((packet[2] & 0x08) == 0x08); // Remote A survives each layout.
+        if (layouts[i].extension_at)
+            assert((packet[layouts[i].extension_at] & 0x3f) == 55);
     }
     // The production aim helper synthesizes two sensor-bar dots. The vendor
     // encoder must hide them until IR is enabled and then serialize both in

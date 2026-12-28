@@ -75,3 +75,11 @@ half-axis movement and both saturation limits through the actual stick
 concat callback. It preserves ordinary button fields while the axis inputs
 change. All eight sanitizer-backed report-mode tests pass. The host fixture
 does not model the physical stick ADC, calibration or N64 console bus timing.
+
+The Wii production adapter and pinned packet encoder now also pass a focused
+Classic Controller regression for both analog triggers, their L/R click
+threshold and active-low button bits, and two opposing stick extremes. The
+same left-stick sample is found at the documented extension offset in
+`0x32`, `0x34`–`0x37` and `0x3D` reports. The focused ASan/UBSan test passes;
+firmware source and the installed controller were unchanged. Physical Wii
+input, radio timing and accessory compatibility still require hardware.
