@@ -1,10 +1,11 @@
 # GCU 1 closed-case RP2040 update
 
-**Current operating rule:** If the GCU boots and appears over USB, keep the
-case closed. Use its software ROM/updater and radio-upload commands; do not
+**Current operating rule:** If the GCU boots, keep the case closed. Use its
+software ROM/updater and radio-upload commands when USB communicates; do not
 use SW14, SW15 or SW16 for routine preflight, installation or recovery. The
 separate hardware-button recovery guide applies only if the controller cannot
-boot or communicate. Software entry depends on a working application and
+boot. If it boots but USB does not communicate, diagnose the connection before
+considering any other recovery path. Software entry depends on a working application and
 cannot guarantee recovery from an image that fails before USB starts.
 
 This package is for the GCU-R4K currently running RP2040 `1798120004` and
@@ -52,8 +53,11 @@ the application slot. A resumed flash write requires separate authorization.
 The `1798360005` install steps above are historical and must not be run on the
 currently installed `1798360006` pair. The package also contains older
 commands for other pairs; do not follow a board-button instruction while the
-controller boots. The recovery kit and original images remain available for
-a nonbooting failure. A finished application that hangs before USB can
+controller boots. For the current pair,
+`PrivateClosedCaseROMTop.command --probe --snapshot PATH` verifies the full
+private area through software-entered RP2040 ROM and returns to normal USB
+without a flash write; see `PRIVATE-CLOSED-CASE-ROM-TOP.md`. The recovery kit
+and original images remain available for a nonbooting failure. A finished application that hangs before USB can
 start is outside what the currently installed updater can recover by cable
 alone. This installer minimizes that risk by preserving the bootloader and
 writing only the verified application slot; it cannot eliminate it.

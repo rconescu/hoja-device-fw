@@ -2,7 +2,10 @@
 
 E06 closed-case operating rule: on installed `1798360006 / 0xB005`, USB
 software entry into RP2040 ROM, read-only record access and software return
-to normal firmware passed. The application-dependent ESP32 ALTFLASH/CH340
+to normal firmware passed. A separate exact-package probe also double-read
+all 64 KiB of private top flash through that software-entered ROM, matched
+the fresh private capture and reverified normal firmware/settings afterward.
+The application-dependent ESP32 ALTFLASH/CH340
 ROM flash-ID probe and external-Power return also passed. The working controller
 must remain closed; SW14/SW15/SW16 are reserved for a controller that cannot
 boot or communicate. The historical unified installer still prompts for board

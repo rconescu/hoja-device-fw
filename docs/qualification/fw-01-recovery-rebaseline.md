@@ -63,6 +63,17 @@ remained valid and matched the active Classic host. No pairing address or key
 was printed or published. This physically verifies **software entry and exit**
 from RP2040 ROM, not application-independent entry after a failed boot.
 
+A separate checksummed owner-package tool, `PrivateClosedCaseROMTop.command`,
+then completed a full-area test on the same installed pair. It entered RP2040
+ROM through the working USB application, twice read all 64 KiB of the private
+top area with pinned picotool, matched the fresh owner-only capture byte for
+byte, rebooted the ROM to normal firmware and reverified both versions and
+all nine settings blocks. No flash erase or write command exists in this
+probe. The affected recovery suite passed 122 tests with one existing skip;
+the exact 48-file package, default plan and packaged interrupted-restore
+simulation passed. The remaining unqualified step is an authorized changed-
+sector restore and readback, not ROM read access through a working app.
+
 Owner policy is closed-case for every booting and communicating controller.
 The current owner recovery kit's original hardware-button guide is retained
 with its historical checksums as the nonbooting last resort; the active
