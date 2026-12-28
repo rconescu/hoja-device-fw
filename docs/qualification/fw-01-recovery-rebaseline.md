@@ -106,6 +106,11 @@ The affected release-preflight suite passed 123 tests with one existing skip,
 including a command-line test that rejects legacy execution before any
 manifest or USB access. Closed-case execution for a future integrated pair
 still needs a reviewed implementation and separate physical write approval.
+The final 48-file owner package was rebuilt from tool commit `f8500aa` and
+its `SHA256SUMS` SHA-256 is
+`5bb3f4bd8523f7b0d35c9358bd2e2458587521b1a06c581b856e424a6194630e`.
+Every file, the plan-only ROM command and the exact packaged interrupted-
+restore simulation passed again. The installed controller was not flashed.
 
 **FW-01 status: physical restoration gate open.** The current application-
 dependent USB backup and radio ROM probe passed. Historical board-button
