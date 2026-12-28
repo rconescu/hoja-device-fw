@@ -50,6 +50,14 @@ opt-in RP2040 target builds pass. This guards command admission, while
 session-bound asynchronous replies and an exclusive sink claim remain open;
 secure writes remain disabled. See [source ownership qualification](qualification/webusb-source-ownership.md).
 
+**GCU-07 guarded release continuation (library `1ef2d7d`):** BLE disconnect and dongle stop now
+release the WebUSB reply sink only while they still own it. The production
+WebUSB sanitizer fixture covers a stale release after transport handoff;
+default and experimental target builds pass. A stale saved predecessor sink,
+cross-core ownership and delayed reply binding remain open. This is source
+qualification only; installed firmware is unchanged. See [source ownership
+qualification](qualification/webusb-source-ownership.md).
+
 **GCU-05 offline continuation (candidate prepared; status remains Blocked):**
 An ignored owner-local, single-host powered-standby RP2040 candidate and a
 33-file guided installer package are pinned to device source `b36d7fd` and

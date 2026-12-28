@@ -35,3 +35,24 @@ its originating session, cap the response queue, validate an explicit write
 allowlist, and inject disconnect, competing-transport and power-loss failures.
 The official HHL application has not been physically retested against this
 source revision.
+
+## Guarded transport release
+
+The BLE configuration disconnect and dongle stop paths now call
+`webusb_set_sink_if_current` with their own static sink. A delayed disconnect
+cannot reset a different transport's active sink or release its game-input
+hold. The compiled production WebUSB fixture exercises a stale BLE-like
+release after another sink has taken over, the successful current-owner
+release, and a repeated stale release. ASan/UBSan passes. Default and
+experimental secure-mode target builds pass at the pinned timestamp; their
+UF2 SHA-256 values are respectively
+`0b159712a180b8ab676e130ab2ad6b9617a861ad820f678e96d27d2249d3ea7a`
+and `32fa40f092be1bf038bfd098bb3eeeef37083a0954a68cf7d56fc23e9877fc4f`.
+These ignored artifacts are not installed or approved for deployment.
+
+This guard covers stale release in the transport task, where sink changes
+originate. It does not establish cross-core exclusive ownership, prevent a
+previously saved sink from becoming obsolete while BLE owns the sink, or bind
+deferred confirmations to a session. Secure writes remain disabled pending
+those changes and fault-injection coverage. Physical HHL compatibility also
+remains untested for this revision.

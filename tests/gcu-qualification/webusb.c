@@ -8,13 +8,13 @@
 #include "utilities/settings.h"
 
 extern uint8_t _webusb_focused_hover;
-static unsigned analog_reinits, config_commands, static_reads, sends;
+static unsigned analog_reinits, config_commands, static_reads, sends, sink_changes;
 static uint8_t last_reply[64];
 static uint16_t reply_size;
 
 void imu_set_read_mode(imu_mode_t mode) { (void)mode; }
 void mapper_app_heard(void) {}
-void mapper_hold_game_inputs(bool hold) { (void)hold; }
+void mapper_hold_game_inputs(bool hold) { (void)hold; ++sink_changes; }
 void mapper_webusb_remap_preview_end(void) {}
 void mapper_init(void) {}
 void hover_init(void) {}
@@ -39,6 +39,12 @@ bool hhl_tusb_webusb_report_send(const uint8_t *data, uint16_t size)
 }
 
 static const webusb_sink_s foreign_sink = {
+    .send = hhl_tusb_webusb_report_send,
+    .send_input = hhl_tusb_webusb_report_send,
+    .ready = hhl_tusb_webusb_report_ready_blocking,
+};
+
+static const webusb_sink_s newer_sink = {
     .send = hhl_tusb_webusb_report_send,
     .send_input = hhl_tusb_webusb_report_send,
     .ready = hhl_tusb_webusb_report_ready_blocking,
@@ -143,5 +149,16 @@ int main(void)
     assert(bytes[992] != original_byte);
     webusb_command_handler(focus, sizeof focus);
     assert(_webusb_focused_hover == 2);
-    puts("PASS compiled WebUSB dispatch, settings serializer and source ownership");
+    webusb_set_sink(&foreign_sink);
+    webusb_set_sink(&newer_sink);
+    unsigned before_stale_release = sink_changes;
+    assert(!webusb_set_sink_if_current(&foreign_sink, NULL));
+    assert(webusb_get_sink() == &newer_sink);
+    assert(sink_changes == before_stale_release);
+    assert(webusb_set_sink_if_current(&newer_sink, &foreign_sink));
+    assert(webusb_get_sink() == &foreign_sink);
+    assert(!webusb_set_sink_if_current(&newer_sink, NULL));
+    assert(webusb_set_sink_if_current(&foreign_sink, NULL));
+    assert(webusb_get_sink() == NULL);
+    puts("PASS compiled WebUSB dispatch, settings serializer and guarded sink release");
 }
