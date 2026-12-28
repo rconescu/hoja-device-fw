@@ -246,6 +246,13 @@ pass sanitizer checks, and protected/combined target builds compile. Library
 `3dceffe` is synchronized. Radio-queue acceptance and live cross-transport
 handoff remain unverified. See [transport qualification](qualification/webusb-atomic-claim.md).
 
+**GCU-07 private settings read continuation:** The debug Mac/iPhone probe can
+optionally read all nine manufacturer blocks twice through the authenticated
+service and offer a device-bound private `.hjb2` archive. A 240-slice codec
+fixture, failure cases, full Swift suite and both release app builds pass.
+The installed controller remains unchanged; live secure pairing, export and
+HHL coexistence still require physical qualification. See [read qualification](qualification/secure-settings-read.md).
+
 **GCU-05 offline continuation (candidate prepared; status remains Blocked):**
 
 An ignored owner-local, single-host powered-standby RP2040 candidate and a

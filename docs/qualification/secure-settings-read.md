@@ -1,0 +1,29 @@
+# Authenticated full-settings read candidate
+
+The debug Mac/iPhone probe can optionally read all nine manufacturer settings
+blocks over the separate authenticated BLE service. It reads the authenticated
+firmware pair first, then collects the blocks in manufacturer order twice.
+Each 32-byte wire slice is checked for block, part, length and a full-block
+CRC. The second complete pass must match the first before the app can export
+the existing device-MAC/firmware-pair-bound private `.hjb2` archive. The
+existing one-block diagnostic remains the default. No settings write is added.
+
+The archive contains calibration and device identity. The app offers a local
+export sheet only; no archive or pairing material is committed or uploaded.
+Stopping the probe, losing the link, a changed block, wrong length/order or an
+invalid device MAC discards the incomplete read. The secure service is opt-in
+source code and is not installed on the owner's controller.
+
+Offline qualification at this source revision:
+
+- Four focused Swift tests passed, including 240 authenticated chunk replies
+  spanning both passes, wrong order, wrong size, changed data, incomplete
+  capture and invalid device binding.
+- Full Swift suite passed: 73 Core tests, one owner-local skip, and one Apple
+  test. Release Mac and iPhone app products built.
+- No physical BLE pairing, transfer-duration, export-sheet or manufacturer
+  coexistence result is claimed. The first live test requires a separately
+  authorized secure-service firmware installation and a private export check.
+
+The observed Change Grip/Order issue remains a separate, uninstalled E14
+candidate. This app change does not alter radio reconnect or LED behavior.

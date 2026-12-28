@@ -14,6 +14,9 @@ public struct HojaConfigView: View {
     @StateObject private var client = HojaBluetoothClient()
 #if DEBUG
     @StateObject private var secureProbe = HojaSecureEnrollmentProbe()
+    @State private var secureAllSettings = false
+    @State private var secureSettingsBackupDocument: HojaBackupDocument?
+    @State private var exportingSecureSettingsBackup = false
     @State private var secureRGBRules = false
     @State private var secureTurbo = false
     @State private var secureFaceSequences = false
@@ -148,6 +151,25 @@ public struct HojaConfigView: View {
 #if DEBUG
             Section("Experimental secure BLE check") {
                 Text("Only for an authorized opt-in firmware candidate. Hold HOME, Plus and Minus for two seconds, then scan. This checks encrypted readback; it changes no settings.")
+                Toggle("Also read all manufacturer settings twice", isOn: $secureAllSettings)
+                Text("The settings backup contains private calibration and device identity. Save it in a private location.")
+                Button("Export verified secure settings backup") {
+                    guard let data = secureProbe.settingsBackupData else { return }
+                    do {
+                        secureExportError = nil
+                        secureSettingsBackupDocument = try HojaBackupDocument(contents: data)
+                        exportingSecureSettingsBackup = true
+                    } catch { secureExportError = "Secure settings backup is invalid: \(error)" }
+                }
+                .disabled(secureProbe.state != .passed || secureProbe.settingsBackupData == nil)
+                .fileExporter(isPresented: $exportingSecureSettingsBackup,
+                              document: secureSettingsBackupDocument,
+                              contentType: .data,
+                              defaultFilename: "gcu-secure-settings.hjb2") { result in
+                    if case .failure(let error) = result {
+                        secureExportError = "Secure settings export failed: \(error)"
+                    }
+                }
                 Toggle("Also read optional RGB rules", isOn: $secureRGBRules)
                 Toggle("Also read optional turbo profiles", isOn: $secureTurbo)
                 Toggle("Also read optional face sequences", isOn: $secureFaceSequences)
@@ -213,7 +235,8 @@ public struct HojaConfigView: View {
                 HStack {
                     Button("Find secure service") {
                         secureExportError = nil
-                        secureProbe.scan(includeRGBRules: secureRGBRules,
+                        secureProbe.scan(includeAllSettings: secureAllSettings,
+                                         includeRGBRules: secureRGBRules,
                                          includeTurbo: secureTurbo,
                                          includeFaceSequences: secureFaceSequences)
                     }

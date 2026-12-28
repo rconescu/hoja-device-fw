@@ -3,7 +3,7 @@ import Foundation
 import HojaConfigCore
 
 // A separate, read-only enrollment diagnostic for the opt-in service. Its
-// optional WebUSB requests read RGB, turbo and sequence records; it never writes settings.
+// optional requests read manufacturer, RGB, turbo and sequence records; it never writes settings.
 public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     static func shouldRetryPendingWebResult(_ error: Error, attempts: Int) -> Bool {
         let att = error as NSError
@@ -31,6 +31,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     @Published public private(set) var rgbBackupData: Data?
     @Published public private(set) var turboBackupData: Data?
     @Published public private(set) var faceBackupData: Data?
+    @Published public private(set) var settingsBackupData: Data?
 
     private var central: CBCentralManager!
     private var peripheral: CBPeripheral?
@@ -41,6 +42,9 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     private var expectedIdentity: Data?
     private var blockReader: HojaSecureConfigBlockReader?
     private var verifiedBlockLength: Int?
+    private var completedBlockData: Data?
+    private var settingsReader: HojaSecureConfigurationRead?
+    private var fullSettingsRequested = false
     private var codec: HojaSecureBLEFrame?
     private var timer: Timer?
     private var replyRetryTimer: Timer?
@@ -69,7 +73,8 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         central = CBCentralManager(delegate: self, queue: .main)
     }
 
-    public func scan(includeRGBRules: Bool = false, includeTurbo: Bool = false,
+    public func scan(includeAllSettings: Bool = false, includeRGBRules: Bool = false,
+                     includeTurbo: Bool = false,
                      includeFaceSequences: Bool = false) {
         guard central.state == .poweredOn, peripheral == nil else { return }
         stopScan()
@@ -81,6 +86,10 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         rgbBackupData = nil
         turboBackupData = nil
         faceBackupData = nil
+        settingsBackupData = nil
+        fullSettingsRequested = includeAllSettings
+        settingsReader = nil
+        completedBlockData = nil
         rgbRulesRequested = includeRGBRules
         turboRequested = includeTurbo
         faceRequested = includeFaceSequences
@@ -140,6 +149,9 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         rgbBackupData = nil
         turboBackupData = nil
         faceBackupData = nil
+        settingsBackupData = nil
+        settingsReader = nil
+        completedBlockData = nil
         state = central.state == .poweredOn ? .idle : .unavailable
     }
 
@@ -191,6 +203,9 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         rgbBackupData = nil
         turboBackupData = nil
         faceBackupData = nil
+        settingsBackupData = nil
+        settingsReader = nil
+        completedBlockData = nil
         message = reason
         state = .failed
     }
@@ -301,7 +316,10 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
             }
             do {
                 let chunk = try HojaSecureBLEFrame.parseConfigChunk(value, matches: expectedChunk)
-                if let complete = try blockReader.append(chunk) { verifiedBlockLength = complete.count }
+                if let complete = try blockReader.append(chunk) {
+                    verifiedBlockLength = complete.count
+                    completedBlockData = complete
+                }
                 self.blockReader = blockReader
                 guard var codec,
                       let write = characteristic.service?.characteristics?.first(where: { $0.uuid == command })
@@ -516,12 +534,36 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
             return
         }
         if state == .sendingStatusAck {
+            if fullSettingsRequested {
+                sendIdentity(to: peripheral, command: characteristic)
+                return
+            }
             blockReader = HojaSecureConfigBlockReader(block: 0)
             sendNextConfigChunk(to: peripheral, command: characteristic)
             return
         }
         if state == .sendingChunkAck {
             if verifiedBlockLength != nil {
+                if fullSettingsRequested {
+                    guard var settingsReader, let completedBlockData,
+                          let block = HojaConfigBlock(rawValue: blockReader?.block ?? 0xff) else {
+                        fail("Secure BLE settings block was incomplete"); return
+                    }
+                    do {
+                        try settingsReader.accept(block: block, bytes: completedBlockData)
+                    } catch { fail("Secure BLE settings blocks changed or were out of order"); return }
+                    self.settingsReader = settingsReader
+                    self.completedBlockData = nil
+                    verifiedBlockLength = nil
+                    if let next = settingsReader.nextBlock {
+                        blockReader = HojaSecureConfigBlockReader(block: next.rawValue)
+                        sendNextConfigChunk(to: peripheral, command: characteristic)
+                    } else {
+                        blockReader = nil
+                        startOptionalReads(to: peripheral, command: characteristic)
+                    }
+                    return
+                }
                 sendIdentity(to: peripheral, command: characteristic)
                 return
             }
@@ -529,10 +571,11 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
             return
         }
         if state == .sendingIdentityAck {
-            if rgbRulesRequested { sendRGBHeader(to: peripheral, command: characteristic) }
-            else if turboRequested { sendTurbo(to: peripheral, command: characteristic) }
-            else if faceRequested { sendNextFace(to: peripheral, command: characteristic) }
-            else { finishDiagnostic(peripheral) }
+            if fullSettingsRequested {
+                settingsReader = HojaSecureConfigurationRead()
+                blockReader = HojaSecureConfigBlockReader(block: HojaConfigBlock.gamepad.rawValue)
+                sendNextConfigChunk(to: peripheral, command: characteristic)
+            } else { startOptionalReads(to: peripheral, command: characteristic) }
             return
         }
         if state == .sendingRGBHeaderAck {
@@ -695,7 +738,21 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
         } catch { fail("Secure BLE identity request failed") }
     }
 
+    private func startOptionalReads(to peripheral: CBPeripheral, command: CBCharacteristic) {
+        if rgbRulesRequested { sendRGBHeader(to: peripheral, command: command) }
+        else if turboRequested { sendTurbo(to: peripheral, command: command) }
+        else if faceRequested { sendNextFace(to: peripheral, command: command) }
+        else { finishDiagnostic(peripheral) }
+    }
+
     private func finishDiagnostic(_ peripheral: CBPeripheral) {
+        if fullSettingsRequested {
+            guard let firmwarePair, let settingsReader, settingsReader.complete else {
+                fail("Secure settings backup requires two complete reads"); return
+            }
+            do { settingsBackupData = try settingsReader.archive(firmware: firmwarePair) }
+            catch { fail("Secure settings backup could not be bound to this controller"); return }
+        }
         if rgbRulesRequested {
             guard let firmwarePair, let rgbReader, rgbReader.complete,
                   firstRGBRead == rgbReader, let threshold = rgbReader.threshold else {
@@ -734,7 +791,9 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
         replyRetryTimer?.invalidate()
         replyRetryTimer = nil
         state = .passed
-        message = "Authenticated PING, power status and \(verifiedBlockLength ?? 0) configuration bytes passed" +
+        message = "Authenticated PING and power status passed" +
+                  (fullSettingsRequested ? ", all nine settings blocks verified twice" :
+                   ", \(verifiedBlockLength ?? 0) configuration bytes passed") +
                   (firmwarePair.map { ", RP2040 \($0.rp2040), ESP32 0x\(String($0.esp32, radix: 16))" } ?? "") +
                   (rgbReader?.complete == true ?
                     ", RGB rules verified twice: \(rgbReader?.rules.count ?? 0), low threshold: \(rgbReader?.threshold ?? 0)%" : "") +
@@ -759,16 +818,18 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
         faceReader = nil
         firstFaceRead = nil
         blockReader = nil
+        settingsReader = nil
+        completedBlockData = nil
         verifiedBlockLength = nil
         codec = nil
     }
 
     private func sendNextConfigChunk(to peripheral: CBPeripheral, command: CBCharacteristic) {
-        guard var codec, let part = blockReader?.nextChunkIndex else {
+        guard var codec, let blockReader, let part = blockReader.nextChunkIndex else {
             fail("Secure BLE configuration sequence stopped"); return
         }
         do {
-            let request = try codec.encode(.configChunk(block: 0, part: part))
+            let request = try codec.encode(.configChunk(block: blockReader.block, part: part))
             self.codec = codec
             expectedChunk = request
             state = .sendingChunk
