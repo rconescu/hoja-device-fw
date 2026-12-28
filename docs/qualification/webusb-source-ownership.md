@@ -335,3 +335,10 @@ and `aeb1f470b5eb8f6a254dd9276f166fa11911a1767fd951b30fe3a5fd4e804e88`.
 This closes the secure reply's same-sink generation check, not the separate
 atomic sink-claim or live mutable-handle questions for other transports.
 No firmware was installed.
+
+Subsequent GCU-07 work atomically claims the sink generation before replacing
+the owner and uses that claim for secure BLE enrollment. The concurrent
+check/claim and stale-close cases now pass, while in-flight sends and
+pointer-only legacy claims remain separate questions. See the newer
+[atomic claim qualification](webusb-atomic-claim.md) for source revisions,
+tests, resource figures and the uninstalled target hashes.

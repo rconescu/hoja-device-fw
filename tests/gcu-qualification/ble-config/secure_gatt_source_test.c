@@ -89,7 +89,9 @@ const floss_le_link_t *floss_le_link(uint16_t handle)
 int floss_le_link_index(uint16_t handle) { return handle == tracked_extra ? 1 : -1; }
 void mapper_app_heard(void) {}
 static const webusb_sink_s *test_sink;
+static const webusb_sink_s interloper_sink = {0};
 static uint32_t test_sink_generation = 2u;
+static bool interloper_on_claim;
 static unsigned dispatched_config_packets;
 static unsigned secure_config_packets;
 static bool suppress_secure_reply;
@@ -142,6 +144,10 @@ bool webusb_set_sink_if_current(const webusb_sink_s *expected,
 bool webusb_set_sink_if_session(webusb_session_s expected,
                                 const webusb_sink_s *replacement)
 {
+    if (interloper_on_claim) {
+        interloper_on_claim = false;
+        webusb_set_sink(&interloper_sink);
+    }
     if (!webusb_session_current(expected))
         return false;
     webusb_set_sink(replacement);
@@ -315,7 +321,7 @@ int main(void)
     _secure_smp_saved = true;
     _secure_link_epoch = 3;
     _secure_nonce.ready = true;
-    const uint8_t nonce[8] = {1, 2, 3, 4, 5, 6, 7, 8};
+    uint8_t nonce[8] = {1, 2, 3, 4, 5, 6, 7, 8};
     memcpy(_secure_nonce.value, nonce, sizeof nonce);
     security_level = 3;
     assert(_secure_nonce_read(1, 0, NULL, 0, readback, sizeof readback) ==
@@ -329,6 +335,14 @@ int main(void)
                               .handle = 1, .bonded = true, .level = 4};
     _secure_smp_event(&bonded, NULL);
     assert(_secure_bond_confirmed);
+    interloper_on_claim = true;
+    assert(_secure_nonce_read(1, 0, NULL, 0, readback, sizeof readback) ==
+           -FLOSS_ATT_ERR_INSUFFICIENT_RESOURCES);
+    assert(test_sink == &interloper_sink && !_secure_channel.session.active);
+    webusb_set_sink(NULL);
+    nonce[0]++;
+    _secure_nonce.ready = true;
+    memcpy(_secure_nonce.value, nonce, sizeof nonce);
     assert(_secure_nonce_read(1, 0, NULL, 0, readback, sizeof readback) == 8);
     assert(memcmp(readback, nonce, sizeof nonce) == 0);
     assert(_secure_channel.session.active && !_secure_nonce.ready);
@@ -570,6 +584,7 @@ int main(void)
     security_level = 4;
     _ble_cfg_rx_head = _ble_cfg_rx_tail = 0;
     gcu_secure_channel_close(&_secure_channel);
+    nonce[0] = 1; // This separate malformed-frame session uses the original fixture nonce.
     assert(gcu_secure_channel_open(&_secure_channel, 1, 11, 0x0807060504030201ULL,
                                    now_us, false, false));
     gcu_secure_channel_security(&_secure_channel, 1, 11, 4);

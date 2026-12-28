@@ -24,6 +24,39 @@ static uint16_t reply_size;
 static _Thread_local uint32_t fixture_core = 1u;
 static atomic_bool queue_producer_done;
 static webusb_session_s queue_session;
+static const webusb_sink_s foreign_sink;
+static const webusb_sink_s newer_sink;
+
+typedef struct {
+    atomic_bool *go;
+    webusb_session_s session;
+    const webusb_sink_s *replacement;
+    bool claimed;
+} sink_claim_worker_s;
+
+static void *sink_claim_worker(void *opaque)
+{
+    sink_claim_worker_s *worker = opaque;
+    fixture_core = 0u;
+    while (!atomic_load_explicit(worker->go, memory_order_acquire)) sched_yield();
+    worker->claimed = webusb_set_sink_if_session(worker->session, worker->replacement);
+    return NULL;
+}
+
+typedef struct {
+    atomic_bool *go;
+    bool close_old;
+} sink_handoff_worker_s;
+
+static void *sink_handoff_worker(void *opaque)
+{
+    sink_handoff_worker_s *worker = opaque;
+    fixture_core = 0u;
+    while (!atomic_load_explicit(worker->go, memory_order_acquire)) sched_yield();
+    if (worker->close_old) (void)webusb_set_sink_if_current(&foreign_sink, NULL);
+    else webusb_set_sink(&newer_sink);
+    return NULL;
+}
 
 static void *queue_producer(void *unused)
 {
@@ -91,7 +124,6 @@ static bool newer_send(const uint8_t *data, uint16_t size)
     return hhl_tusb_webusb_report_send(data, size);
 }
 
-static const webusb_sink_s newer_sink;
 void webusb_test_before_direct_send(void)
 {
     if (!handoff_target) return;
@@ -327,5 +359,39 @@ int main(void)
     assert(sends == previous_sends && webusb_get_sink() == &settings_only_sink);
     assert(!webusb_session_current(stale_settings));
     webusb_set_sink(NULL);
+    // Two transports may observe the same empty session. Exactly one may
+    // claim it, even when they try from different cores at the same time.
+    for (unsigned i = 0; i < 200u; ++i)
+    {
+        webusb_session_s empty = webusb_session_capture();
+        assert(empty.sink == NULL);
+        atomic_bool go = ATOMIC_VAR_INIT(false);
+        sink_claim_worker_s first = {&go, empty, &foreign_sink, false};
+        sink_claim_worker_s second = {&go, empty, &newer_sink, false};
+        pthread_t a, b;
+        assert(pthread_create(&a, NULL, sink_claim_worker, &first) == 0);
+        assert(pthread_create(&b, NULL, sink_claim_worker, &second) == 0);
+        atomic_store_explicit(&go, true, memory_order_release);
+        assert(pthread_join(a, NULL) == 0 && pthread_join(b, NULL) == 0);
+        assert(first.claimed != second.claimed);
+        assert(webusb_get_sink() == (first.claimed ? &foreign_sink : &newer_sink));
+        webusb_set_sink(NULL);
+    }
+    // A stale close must never erase a newer unconditional owner, regardless
+    // of which setter wins the race to claim the old generation first.
+    for (unsigned i = 0; i < 200u; ++i)
+    {
+        webusb_set_sink(&foreign_sink);
+        atomic_bool go = ATOMIC_VAR_INIT(false);
+        sink_handoff_worker_s close = {&go, true};
+        sink_handoff_worker_s newer = {&go, false};
+        pthread_t a, b;
+        assert(pthread_create(&a, NULL, sink_handoff_worker, &close) == 0);
+        assert(pthread_create(&b, NULL, sink_handoff_worker, &newer) == 0);
+        atomic_store_explicit(&go, true, memory_order_release);
+        assert(pthread_join(a, NULL) == 0 && pthread_join(b, NULL) == 0);
+        assert(webusb_get_sink() == &newer_sink);
+        webusb_set_sink(NULL);
+    }
     puts("PASS compiled WebUSB dispatch, session replies and cross-core deferred queue");
 }
