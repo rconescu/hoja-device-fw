@@ -30,8 +30,8 @@ input flow with the original ESP32 remains a physical test, not an offline
 conclusion. The separate HCI `LE_Rand` request supplies a nonzero eight-byte
 nonce; a level-4 read returns it, and a write must then contain that nonce
 and a strictly increasing sequence. The accepted requests are PING, read-only
-STATUS and indexed read-only CONFIG_CHUNK; an ACK acknowledges each response.
-None changes settings.
+STATUS, indexed read-only CONFIG_CHUNK and a restricted WebUSB packet; an ACK
+acknowledges each response. Only the opt-in WebUSB packet can change settings.
 The callback refuses the nonce until FLOSS reports a durably saved level-4
 new bond or a level-4 reconnect with an existing bond. Encryption during
 first-pair key distribution alone does not pass this gate. A failed bond save
@@ -42,15 +42,17 @@ external power, charging, charge complete, gauge present in bits 0–4), cached
 display percentage, and cached raw percentage. `0xFF` means unavailable for
 either percentage. Both snapshots are cached; STATUS does no ADC or flash work
 on the ATT callback. The result
-attribute can hold a frame up to 78 bytes for later protocol versions, and
+attribute can hold a frame up to 80 bytes, and
 supports ATT Read Blob offsets, including a zero-byte read at the end of an
 exact MTU multiple. Another request is rejected until a sequenced, level-4 ACK
 names the pending response sequence. The ACK consumes its own command sequence
 and clears that one reply; a wrong target leaves the reply intact. This avoids
 discarding a reply after the first fragment of a multi-read exchange. A reply read after session
-expiry fails and mode exit erases the pending reply. WebUSB configuration packets
-and firmware updates are rejected. There is no general settings reply or
-notification path yet.
+expiry fails and mode exit erases the pending reply. The WebUSB route admits
+only optional turbo (`0xB3`), RGB (`0xB4`) and face sequence (`0xB5`) handlers
+when their separate build flags are enabled. Manufacturer block writes, host
+controls, profile restore and firmware updates remain rejected. There is no
+general settings or notification path yet.
 
 CONFIG_CHUNK (operation 5) takes `[block][part]` after the 14-byte command
 header. It uses the existing manufacturer configuration block pointer and
@@ -179,16 +181,33 @@ The preceding default-off target build passed at GCU 1 BIN SHA-256
 `afeccdfbe2d364c9bbdb6535264065dd7d454b3189303e6b0cf0330f35acdf42`.
 These are local qualification artifacts, not release or installation images.
 
-Before sensitive configuration can be enabled: add bounded asynchronous
-settings replies and queued command dispatch; prove that the secure session
-owns the WebUSB sink exclusively; restrict write commands by operation; build
-the Mac/iPhone client; test physical LE pairing, bond persistence, HHL
-coexistence and Switch 2 wake/gameplay; then review recovery and obtain
-separate installation authorization. The current candidate remains opt-in
-source only.
+Before a deployable configuration service: qualify exclusive sink ownership
+across concurrent transport handoffs, complete the Mac/iPhone write workflow,
+test physical LE pairing, bond persistence, HHL coexistence and Switch 2
+wake/gameplay, then review recovery and obtain separate installation
+authorization. The current candidate remains opt-in source only.
 
 A [source-ownership prerequisite](../qualification/webusb-source-ownership.md)
 now prevents queued USB, legacy BLE or dongle commands from running after a
-different transport owns WebUSB replies. This is not yet an atomic sink claim
-or a session-bound asynchronous reply path, so the secure service still
-rejects all WebUSB writes.
+different transport owns WebUSB replies. The restricted WebUSB route copies
+one authenticated packet out of the GATT callback, dispatches it on the
+settings task and binds its immediate or delayed reply to the captured sink
+generation. A five-second missing-reply result fences further WebUSB writes
+for that session; status 2 means the write outcome is **indeterminate** and
+requires a later readback. The route has no live input stream. It is not an
+atomic sink claim across task/core handoff, and a client workflow has not yet
+been exercised on real radio hardware.
+
+The production GATT source fixture passed ASan/UBSan for B3/B4/B5 admission,
+legacy and sensitive packet refusal, 80-byte result fragmentation, missing
+reply timeout, and a competing transport taking the sink before dispatch.
+The production WebUSB fixture passed ASan/UBSan and ThreadSanitizer for
+session generation, deferred replies and a settings-only sink without input
+streaming. The Swift codec passed eight focused tests, including maximum reply
+size and timeout status. The ordinary and fully opted-in RP2040 target builds
+passed at `SOURCE_DATE_EPOCH=1798412810`; their GCU 1 UF2 SHA-256 values are
+`366199e01eaaa40170958eb8d931c75ac54669328d6f72f9dec8e10577e12f5a`
+and `7ccf5cd44b64bc94f8f652b804cc6b128bc54f8cf0b30faf5da9d4b926efc528`.
+These are ignored source qualification artifacts, not approved installer
+images. Live CoreBluetooth behavior, actual command completion timing and
+simultaneous USB/radio ownership require physical qualification.

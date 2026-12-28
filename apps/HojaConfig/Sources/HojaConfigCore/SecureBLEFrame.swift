@@ -44,6 +44,7 @@ public struct HojaSecureBLEFrame: Sendable {
         case invalidAcknowledgement
         case invalidStatus
         case invalidConfigChunk
+        case webPacketFailed(UInt8)
     }
 
     private var nonce: Data
@@ -74,7 +75,10 @@ public struct HojaSecureBLEFrame: Sendable {
             operation = 5
             payload = Data([block, part])
         case .webPacket(let packet):
-            guard !packet.isEmpty, packet.count <= 64 else { throw Failure.invalidPacket }
+            guard packet.count >= 3, packet.count <= 64,
+                  [UInt8(0xb3), 0xb4, 0xb5].contains(packet[0]) else {
+                throw Failure.invalidPacket
+            }
             operation = 2
             payload = packet
         case .acknowledge(let responseSequence):
@@ -132,5 +136,26 @@ public struct HojaSecureBLEFrame: Sendable {
         return HojaSecureConfigChunk(block: request[14], part: request[15],
                                      totalLength: length, checksum: checksum,
                                      bytes: Data(reply.dropFirst(24)))
+    }
+
+    // The production settings handler's one reply is carried after a status
+    // and length. No reply is exposed until the settings task completes.
+    public static func parseWebPacketReply(_ reply: Data, matches request: Data) throws -> Data {
+        guard request.count >= 17, request.count <= 78,
+              request[0] == 1, request[1] == 2,
+              reply.count >= 16, reply.count <= 80,
+              reply.prefix(14) == request.prefix(14) else {
+            throw Failure.invalidReply
+        }
+        let status = reply[14]
+        let length = Int(reply[15])
+        if status != 0 {
+            guard (status == 1 || status == 2), length == 0,
+                  reply.count == 16 else { throw Failure.invalidReply }
+            throw Failure.webPacketFailed(status)
+        }
+        guard length > 0, length <= 64, reply.count == 16 + length,
+              reply[16] == request[14] else { throw Failure.invalidReply }
+        return Data(reply.dropFirst(16))
     }
 }

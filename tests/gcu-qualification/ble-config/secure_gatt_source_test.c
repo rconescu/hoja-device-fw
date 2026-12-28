@@ -90,6 +90,8 @@ void mapper_app_heard(void) {}
 static const webusb_sink_s *test_sink;
 static uint32_t test_sink_generation = 2u;
 static unsigned dispatched_config_packets;
+static unsigned secure_config_packets;
+static bool suppress_secure_reply;
 const webusb_sink_s *webusb_get_sink(void) { return test_sink; }
 void webusb_set_sink(const webusb_sink_s *sink)
 {
@@ -109,14 +111,35 @@ bool webusb_command_handler_session(webusb_session_s session,
 {
     if (!webusb_session_current(session))
         return false;
-    assert(size == 2u && data[0] == 1u && data[1] == 2u);
-    ++dispatched_config_packets;
+    if (size == 2u && data[0] == 1u && data[1] == 2u)
+        ++dispatched_config_packets;
+    else
+    {
+        assert(size == 3u && data[0] == 0xB4u && data[1] == 1u);
+        ++secure_config_packets;
+        if (!suppress_secure_reply)
+        {
+            uint8_t reply[64] = {0xB4u, 1u, data[2]};
+            const uint16_t reply_size = data[2] == 3u ? sizeof reply : 3u;
+            assert(_secure_sink_send(reply, reply_size));
+        }
+    }
     return true;
 }
+void webusb_send_rawinput(uint64_t timestamp) { (void)timestamp; }
+void webusb_drain_replies(void) {}
 bool webusb_set_sink_if_current(const webusb_sink_s *expected,
                                 const webusb_sink_s *replacement)
 {
     if (test_sink != expected)
+        return false;
+    webusb_set_sink(replacement);
+    return true;
+}
+bool webusb_set_sink_if_session(webusb_session_s expected,
+                                const webusb_sink_s *replacement)
+{
+    if (!webusb_session_current(expected))
         return false;
     webusb_set_sink(replacement);
     return true;
@@ -268,6 +291,12 @@ int main(void)
     assert(_secure_service[2].perms == FLOSS_GATT_P_READ);
     assert(_secure_service[4].perms == FLOSS_GATT_P_WRITE);
     assert(_secure_service[6].perms == FLOSS_GATT_P_READ);
+    assert(_secure_webusb_allowed((const uint8_t[]){0xB3u, 1u, 0u}, 3u));
+    assert(_secure_webusb_allowed((const uint8_t[]){0xB4u, 1u, 0u}, 3u));
+    assert(_secure_webusb_allowed((const uint8_t[]){0xB5u, 1u, 0u}, 3u));
+    assert(!_secure_webusb_allowed((const uint8_t[]){0xB2u, 1u, 0u}, 3u));
+    assert(!_secure_webusb_allowed((const uint8_t[]){0xB7u, 1u, 0u}, 3u));
+    assert(!_secure_webusb_allowed((const uint8_t[]){0xB4u, 1u}, 2u));
     uint8_t readback[8] = {0};
     assert(_secure_nonce_read(1, 0, NULL, 0, readback, sizeof readback) ==
            -FLOSS_ATT_ERR_READ_NOT_PERMITTED);
@@ -374,9 +403,56 @@ int main(void)
     memcpy(sensitive, ping, sizeof ping);
     sensitive[14] = WEBUSB_ID_WRITE_CONFIG_BLOCK;
     assert(_secure_rx_write(1, 0, NULL, 0, sensitive, sizeof sensitive, 0) ==
-           FLOSS_ATT_ERR_INVALID_VALUE_LEN);
+           FLOSS_ATT_ERR_WRITE_NOT_PERMITTED);
     assert(_secure_channel.next_sequence == 27);
+    uint8_t secure_web[17] = {1, GCU_SECURE_OP_WEBUSB};
+    memcpy(secure_web + 2, nonce, sizeof nonce);
+    secure_web[10] = 27;
+    secure_web[14] = 0xB4u;
+    secure_web[15] = 1u;
+    secure_web[16] = 2u;
+    assert(_secure_rx_write(1, 0, NULL, 0, secure_web,
+                            sizeof secure_web, 0) == 0);
+    uint8_t web_reply[BLE_SECURE_REPLY_MAX] = {0};
+    assert(_secure_reply_read(1, 0, NULL, 0, web_reply, sizeof web_reply) ==
+           -FLOSS_ATT_ERR_INSUFFICIENT_RESOURCES);
+    mapper_input_s quiet = {0};
+    _secure_task(now_us, &quiet);
+    assert(secure_config_packets == 1u);
+    assert(_secure_reply_read(1, 0, NULL, 0, web_reply, sizeof web_reply) == 19);
+    assert(memcmp(web_reply, secure_web, GCU_SECURE_FRAME_HEADER) == 0);
+    assert(web_reply[14] == 0u && web_reply[15] == 3u &&
+           web_reply[16] == 0xB4u && web_reply[17] == 1u && web_reply[18] == 2u);
+    ack_reply(27);
+    secure_web[10] = 29;
+    secure_web[16] = 3u;
+    assert(_secure_rx_write(1, 0, NULL, 0, secure_web,
+                            sizeof secure_web, 0) == 0);
+    _secure_task(now_us, &quiet);
+    assert(_secure_reply_read(1, 0, NULL, 0, web_reply, 20) == 20);
+    assert(_secure_reply_read(1, 0, NULL, 20, web_reply + 20, 60) == 60);
+    assert(web_reply[14] == 0u && web_reply[15] == 64u &&
+           web_reply[16] == 0xB4u && web_reply[18] == 3u);
+    ack_reply(29);
+    suppress_secure_reply = true;
+    secure_web[10] = 31;
+    assert(_secure_rx_write(1, 0, NULL, 0, secure_web,
+                            sizeof secure_web, 0) == 0);
+    _secure_task(now_us, &quiet);
+    assert(secure_config_packets == 3u);
+    assert(_secure_reply_read(1, 0, NULL, 0, web_reply, sizeof web_reply) ==
+           -FLOSS_ATT_ERR_INSUFFICIENT_RESOURCES);
+    _secure_task(now_us + BLE_SECURE_COMMAND_TIMEOUT_US, &quiet);
+    assert(_secure_reply_read(1, 0, NULL, 0, web_reply, sizeof web_reply) == 16);
+    assert(web_reply[14] == 2u && web_reply[15] == 0u);
+    ack_reply(31);
+    secure_web[10] = 33;
+    assert(!_secure_sink_send((const uint8_t[]){0xB4u, 1u, 2u}, 3u));
+    assert(_secure_rx_write(1, 0, NULL, 0, secure_web,
+                            sizeof secure_web, 0) == FLOSS_ATT_ERR_WRITE_NOT_PERMITTED);
+    assert(_secure_channel.next_sequence == 33);
     ping[1] = GCU_SECURE_OP_PING;
+    ping[10] = 33;
     assert(_secure_rx_write(1, 0, NULL, 0, ping, sizeof ping,
                             FLOSS_GATT_WRITE_F_CMD) == FLOSS_ATT_ERR_WRITE_NOT_PERMITTED);
     security_level = 3;
@@ -635,5 +711,33 @@ int main(void)
     assert(!_secure_mode && !_secure_smp_saved);
     assert(!_secure_passkey.active && passkey_replies == before_passkey);
     assert(_secure_policy_equal(&policy, &external_policy));
+    // A queued settings command must not run after another transport takes
+    // the sink, even if the GATT connection has not closed yet.
+    webusb_set_sink(&_secure_webusb_sink);
+    _secure_webusb_session = webusb_session_capture();
+    _secure_mode = true;
+    _secure_conn = 1;
+    _secure_active_smp = policy;
+    _secure_previous_smp = policy;
+    _secure_smp_saved = true;
+    _secure_command_queued = true;
+    _secure_command_len = 3;
+    memcpy(_secure_command, (const uint8_t[]){0xB4u, 1u, 2u}, 3);
+    unsigned before_dispatch = secure_config_packets;
+    webusb_set_sink(&replacement_sink);
+    _secure_task(retry_time + 3u + BLE_SECURE_HOLD_US, &no_buttons);
+    assert(!_secure_mode && !_secure_command_queued);
+    assert(secure_config_packets == before_dispatch);
+    assert(test_sink == &replacement_sink);
+    // A late close from an old secure link cannot release a new claim that
+    // happens to reuse the same static sink pointer.
+    webusb_set_sink(&_secure_webusb_sink);
+    _secure_webusb_session = webusb_session_capture();
+    webusb_set_sink(&_secure_webusb_sink);
+    _secure_mode = true;
+    _secure_conn = 1;
+    _secure_exit(false);
+    assert(test_sink == &_secure_webusb_sink);
+    webusb_set_sink(NULL);
     return 0;
 }

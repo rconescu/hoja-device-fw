@@ -269,3 +269,28 @@ The operations themselves can still run to completion after the requesting
 link closes. Immediate manufacturer read and command replies, transport
 send/handoff overlap and live HHL Bluetooth interoperability remain separate
 qualification work. This does not enable sensitive wireless writes.
+
+## Restricted authenticated BLE settings route
+
+The default-off secure GATT service now claims a generation-tagged WebUSB
+reply sink only after its level-4 bond and nonce gate. It accepts optional
+`0xB3`, `0xB4` and `0xB5` packets only when their matching build flags are
+enabled. One packet is copied from the GATT callback into a bounded slot and
+dispatched in the settings task; the reply returns through the captured
+session. A missing reply times out after five seconds and fences later WebUSB
+writes on that connection. Because a save may finish after the timeout, its
+status is indeterminate until a fresh readback. The restricted sink has no
+live input stream, and deferred confirmations drain without the readiness
+wait used by input streaming.
+
+The compiled production GATT fixture passed ASan/UBSan, including a queued
+packet invalidated by transport handoff, 80-byte read fragments, refused
+sensitive commands and timeout fencing. The production WebUSB fixture passed
+ASan/UBSan and ThreadSanitizer, including a settings-only sink. The Swift
+codec passed eight focused tests; full Swift and Mac/iPhone app builds and
+the pinned HHL app's 21 production-handler virtual operations passed earlier
+in this source change. Final ordinary and combined RP2040 target builds pass;
+see [the service record](../enhancement/secure-ble-service.md) for hashes.
+No new firmware was installed. Atomic sink claiming, live SMP/CoreBluetooth
+pairing, cross-core send/handoff overlap, real HHL coexistence and a normal
+native-app settings workflow remain unqualified.

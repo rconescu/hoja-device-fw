@@ -7,8 +7,13 @@
 
 #include "hoja.h"
 #include "input/imu.h"
+#include "input/analog.h"
+#include "input/mapper.h"
+#include "devices/battery.h"
+#include "devices/fuelgauge.h"
 #include "usb/webusb.h"
 #include "utilities/settings.h"
+#include "utilities/interval.h"
 
 extern uint8_t _webusb_focused_hover;
 static unsigned analog_reinits, config_commands, static_reads, sends, sink_changes;
@@ -17,7 +22,6 @@ static uint16_t reply_size;
 static _Thread_local uint32_t fixture_core = 1u;
 static atomic_bool queue_producer_done;
 static webusb_session_s queue_session;
-extern void webusb_test_drain_deferred(void);
 
 static void *queue_producer(void *unused)
 {
@@ -38,6 +42,20 @@ void mapper_app_heard(void) {}
 void mapper_hold_game_inputs(bool hold) { (void)hold; ++sink_changes; }
 void mapper_webusb_remap_preview_end(void) {}
 void mapper_init(void) {}
+mapper_input_s mapper_get_translated_input(void) { return (mapper_input_s){0}; }
+void imu_access_safe(imu_data_s *out) { memset(out, 0, sizeof *out); }
+void analog_access_safe(analog_data_s *out, analog_access_t type)
+{
+    (void)type;
+    memset(out, 0, sizeof *out);
+}
+void battery_get_status(battery_status_s *out) { memset(out, 0, sizeof *out); }
+void fuelgauge_get_status(fuelgauge_status_s *out) { memset(out, 0, sizeof *out); }
+bool interval_run(uint64_t timestamp, uint32_t interval, interval_s *state)
+{
+    (void)timestamp; (void)interval; (void)state;
+    return true; // Would send input if the settings-only guard were absent.
+}
 void hover_init(void) {}
 void analog_init(void) { ++analog_reinits; }
 bool haptics_init(void) { return true; }
@@ -68,6 +86,12 @@ static const webusb_sink_s foreign_sink = {
 static const webusb_sink_s newer_sink = {
     .send = hhl_tusb_webusb_report_send,
     .send_input = hhl_tusb_webusb_report_send,
+    .ready = hhl_tusb_webusb_report_ready_blocking,
+};
+
+static const webusb_sink_s settings_only_sink = {
+    .send = hhl_tusb_webusb_report_send,
+    .send_input = NULL,
     .ready = hhl_tusb_webusb_report_ready_blocking,
 };
 
@@ -205,7 +229,7 @@ int main(void)
     assert(webusb_send_bulk_session(new_session, old_reply, sizeof(old_reply)));
     fixture_core = 1u;
     assert(sends == previous_sends);
-    webusb_test_drain_deferred();
+    webusb_drain_replies();
     assert(sends == previous_sends + 1 && last_reply[0] == 0xB4);
     fixture_core = 0u;
     assert(webusb_send_bulk_session(new_session, old_reply, sizeof(old_reply)));
@@ -213,7 +237,7 @@ int main(void)
     webusb_set_sink(NULL);
     webusb_set_sink(&foreign_sink);
     previous_sends = sends;
-    webusb_test_drain_deferred();
+    webusb_drain_replies();
     assert(sends == previous_sends); // Old session's queued reply was discarded.
     queue_session = webusb_session_capture();
     previous_sends = sends;
@@ -221,11 +245,22 @@ int main(void)
     assert(pthread_create(&producer, NULL, queue_producer, NULL) == 0);
     while (!atomic_load(&queue_producer_done) || sends < previous_sends + 2000u)
     {
-        webusb_test_drain_deferred();
+        webusb_drain_replies();
         sched_yield();
     }
     assert(pthread_join(producer, NULL) == 0);
     assert(sends == previous_sends + 2000u);
+    // Secure settings sessions drain delayed replies without activating the
+    // normal 8 ms input stream or blocking on its ready check.
+    webusb_set_sink(&settings_only_sink);
+    webusb_session_s settings_session = webusb_session_capture();
+    previous_sends = sends;
+    fixture_core = 0u;
+    assert(webusb_send_bulk_session(settings_session, old_reply, sizeof old_reply));
+    fixture_core = 1u;
+    webusb_send_rawinput(100000u);
+    assert(sends == previous_sends + 1u && last_reply[0] == 0xB4u);
+    webusb_set_sink(&foreign_sink);
     webusb_session_s queued_command = webusb_session_capture();
     webusb_set_sink(NULL);
     webusb_set_sink(&foreign_sink);
@@ -238,6 +273,12 @@ int main(void)
     assert(bytes[992] == sample[4]);
     sample[4] = current_byte;
     assert(webusb_command_handler_session(current_command, sample, sizeof sample));
+    webusb_session_s older_claim = webusb_session_capture();
+    webusb_set_sink(&foreign_sink);
+    assert(!webusb_set_sink_if_session(older_claim, NULL));
+    assert(webusb_get_sink() == &foreign_sink);
+    assert(webusb_set_sink_if_session(webusb_session_capture(), NULL));
+    assert(webusb_get_sink() == NULL);
     webusb_set_sink(NULL);
     puts("PASS compiled WebUSB dispatch, session replies and cross-core deferred queue");
 }

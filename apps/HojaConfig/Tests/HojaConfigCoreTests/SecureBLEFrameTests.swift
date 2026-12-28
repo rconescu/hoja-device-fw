@@ -27,8 +27,8 @@ final class SecureBLEFrameTests: XCTestCase {
         let nonce = Data([0x81, 0xc3, 0x74, 0xf0, 0x1a, 0x2d, 0x65, 0x9d])
         var codec = try HojaSecureBLEFrame(authenticatedNonce: nonce)
         XCTAssertEqual(try codec.encode(.ping), Data([1, 1]) + nonce + Data([1, 0, 0, 0]))
-        XCTAssertEqual(try codec.encode(.webPacket(Data([0xa5]))),
-                       Data([1, 2]) + nonce + Data([2, 0, 0, 0, 0xa5]))
+        XCTAssertEqual(try codec.encode(.webPacket(Data([0xb4, 1, 2]))),
+                       Data([1, 2]) + nonce + Data([2, 0, 0, 0, 0xb4, 1, 2]))
         XCTAssertEqual(try codec.encode(.acknowledge(1)),
                        Data([1, 3]) + nonce + Data([3, 0, 0, 0, 1, 0, 0, 0]))
     }
@@ -40,14 +40,41 @@ final class SecureBLEFrameTests: XCTestCase {
         let nonce = Data([1, 0, 0, 0, 0, 0, 0, 0])
         var codec = try HojaSecureBLEFrame(authenticatedNonce: nonce)
         XCTAssertThrowsError(try codec.encode(.webPacket(Data())))
+        XCTAssertThrowsError(try codec.encode(.webPacket(Data([0x02, 1, 2]))))
         XCTAssertThrowsError(try codec.encode(.webPacket(Data(repeating: 1, count: 65))))
         XCTAssertThrowsError(try codec.encode(.acknowledge(0)))
         XCTAssertThrowsError(try codec.encode(.acknowledge(1)))
-        XCTAssertEqual(try codec.encode(.webPacket(Data(repeating: 7, count: 64))).count, 78)
+        XCTAssertEqual(try codec.encode(.webPacket(Data([0xb4, 1, 2]) +
+                                                     Data(repeating: 7, count: 61))).count, 78)
         XCTAssertThrowsError(try codec.encode(.acknowledge(2)))
         XCTAssertEqual(try codec.encode(.ping), Data([1, 1]) + nonce + Data([2, 0, 0, 0]))
         XCTAssertEqual(try codec.encode(.acknowledge(1)),
                        Data([1, 3]) + nonce + Data([3, 0, 0, 0, 1, 0, 0, 0]))
+    }
+
+    func testAuthenticatedWebPacketReplyAndFailureAreSessionBound() throws {
+        var codec = try HojaSecureBLEFrame(authenticatedNonce: Data([1, 2, 3, 4, 5, 6, 7, 8]))
+        let request = try codec.encode(.webPacket(Data([0xb4, 1, 2])))
+        let response = Data([0xb4, 1, 2])
+        XCTAssertEqual(try HojaSecureBLEFrame.parseWebPacketReply(
+            Data(request.prefix(14)) + Data([0, 3]) + response, matches: request), response)
+        let maximumResponse = Data([0xb4]) + Data(repeating: 0x5a, count: 63)
+        XCTAssertEqual(try HojaSecureBLEFrame.parseWebPacketReply(
+            Data(request.prefix(14)) + Data([0, 64]) + maximumResponse,
+            matches: request), maximumResponse)
+        for status: UInt8 in [1, 2] {
+            XCTAssertThrowsError(try HojaSecureBLEFrame.parseWebPacketReply(
+                Data(request.prefix(14)) + Data([status, 0]), matches: request)) { error in
+                XCTAssertEqual(error as? HojaSecureBLEFrame.Failure, .webPacketFailed(status))
+            }
+        }
+        var stale = Data(request.prefix(14)) + Data([0, 3]) + response
+        stale[10] = 9
+        XCTAssertThrowsError(try HojaSecureBLEFrame.parseWebPacketReply(stale, matches: request))
+        stale = Data(request.prefix(14)) + Data([0, 4]) + response
+        XCTAssertThrowsError(try HojaSecureBLEFrame.parseWebPacketReply(stale, matches: request))
+        stale = Data(request.prefix(14)) + Data([0, 3, 0xb2, 1, 2])
+        XCTAssertThrowsError(try HojaSecureBLEFrame.parseWebPacketReply(stale, matches: request))
     }
 
     func testReadOnlyStatusReplyRequiresExactRequestAndValidFields() throws {
