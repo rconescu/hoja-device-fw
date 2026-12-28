@@ -663,6 +663,15 @@ Switch 12-bit clamp. The source fix preserves normal mapped bytes; the focused
 and eight-mode ASan/UBSan suites and flag-off target build pass. Source and
 tests only; physical stick calibration and Switch gameplay remain to verify.
 
+**GCU-10 integration after the input fix:** Two opt-in GCU-R4K builds with
+host routing, power-on wake, RGB, automation, secure BLE and the pinned FLOSS
+durability/MTU patches match at UF2 SHA-256
+`38fd1921e979ad4b629e7c2ff3039041adbc222595147dcd216ee5b0e1b05f63`
+for `SOURCE_DATE_EPOCH=1798360008`. The build uses 473,900 bytes of
+application flash and 137,464 bytes of RAM; 17 linked reconnect callback
+cases pass. The E14 grip shutdown and diagnostic flags were **off**. This is
+an offline integration check, not an installer package or physical release.
+
 **GCU-08 native manufacturer RGB editor:** Both apps now guard the HHL base
 animation, speed, brightness and idle-glow fields through the existing private-backup/verified
 restore flow. The C layout guard, two focused Swift tests, 106 Core tests
