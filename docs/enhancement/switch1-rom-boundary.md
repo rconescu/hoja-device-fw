@@ -1,5 +1,33 @@
 # Switch 1 radio ROM boundary
 
+The isolated controller-state probe now checks two **live** function-table
+entries without calling them or changing the table. In the pinned ESP-IDF
+5.5.7 controller archive, disassembly of `config_hci_funcs_reset` stores the
+`r_hci_bt_acl_bdaddr_register_hack` relocation at table offset `0x174`, and
+`config_lc_funcs_reset` stores `r_lc_start_hack` at `0x2b4`. The probe first
+checks that the table pointer and final entry lie in mapped ESP32 DRAM, then
+reports only whether each entry matches its linked archive function. It never
+logs pointers or pairing material. This is an independent archive cross-check
+of the proposed ACL handoff hooks, beyond checking that the symbols link.
+
+The exact probe source passes a host execution test under ASan/UBSan. The test
+covers a disabled controller, both matching hooks, each hook missing alone,
+unmapped and misaligned tables, a table whose final entry falls outside mapped
+memory, and a non-idle CSB receiver. The non-flashing final `controller-probe`
+target build at `.git/qualification/ns1-hook-probe-audited-20261227/receipt.json`
+passed against the pinned bridge, library and IDF. Its application is 445,792
+bytes, leaving 602,784 bytes in the one MiB app partition; local image
+SHA-256 is
+`9e842f5f5adbc803213c48bcf7601ee956118f762a6f9a247ab2f0e954778a9e`.
+The build script itself verifies both store offsets and symbol relocations in
+the pinned archive before compiling; its positive and changed-offset tests
+pass. The archived image is kept owner-local and excluded from the normal
+installation package.
+This is an uninstalled diagnostic variant, not a wake backend or release
+image. A live positive match would establish the initialized controller's
+hook-table contents, but not the private receive descriptor layout, RF
+timestamp accuracy, safe link-state mutation, Switch 1 wake, or gameplay.
+
 The installed `1798120004 / 0xB005` pair was not accessed or changed. This is a static comparison of the pinned local ESP-IDF `v5.5.7` [ESP32 ROM linker map](https://github.com/espressif/esp-idf/blob/v5.5.7/components/esp_rom/esp32/ld/esp32.rom.ld) with the public wake demonstration's described controller requirements. It does not execute ROM functions or establish compatibility with the physical ESP32-PICO-V3-02 revision 3.1.
 
 | Needed operation or state | Published ROM map | Remaining proof |

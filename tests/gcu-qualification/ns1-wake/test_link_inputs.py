@@ -41,6 +41,21 @@ class LinkInputTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "pinned ESP-IDF"):
                 LINK.verify_inputs(LINK.ROOT / "library/HOJA-LIB-RP2040")
 
+    def test_pinned_archive_hook_offsets(self):
+        LINK.verify_controller_hook_offsets()
+
+    def test_changed_archive_hook_is_rejected(self):
+        hci = "<config_hci_funcs_reset>:\n  s32i a9, a8, 0x174\n\n"
+        lc = "<config_lc_funcs_reset>:\n  s32i a9, a8, 0x2b0\n\n"
+        relocations = ("RELOCATION RECORDS FOR [.text.config_hci_funcs_reset]:\n"
+                       "00000018 R_XTENSA_32 r_hci_bt_acl_bdaddr_register_hack\n\n"
+                       "RELOCATION RECORDS FOR [.text.config_lc_funcs_reset]:\n"
+                       "0000000c R_XTENSA_32 r_lc_start_hack\n\n")
+        with patch.object(LINK.subprocess, "check_output",
+                          side_effect=[hci, lc, relocations]):
+            with self.assertRaisesRegex(ValueError, "hook-table evidence changed"):
+                LINK.verify_controller_hook_offsets()
+
 
 if __name__ == "__main__":
     unittest.main()

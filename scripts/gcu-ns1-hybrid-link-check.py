@@ -32,6 +32,9 @@ CONTROLLER_SYMBOLS = (
     "hci_rec_sync_train_cmd_handler",
     "r_hci_bt_acl_bdaddr_register_hack",
 )
+CONTROLLER_ARCHIVE = IDF / "components/bt/controller/lib_esp32/esp32/libbtdm_app.a"
+OBJDUMP = (TOOLS / "tools/xtensa-esp-elf/esp-14.2.0_20241119"
+           / "xtensa-esp-elf/bin/xtensa-esp32-elf-objdump")
 
 
 def git(repo: Path, *args: str) -> str:
@@ -53,6 +56,32 @@ def replace_once(path: Path, old: str, new: str) -> None:
     if content.count(old) != 1:
         raise ValueError(f"Pinned source shape changed: {path.name}")
     path.write_text(content.replace(old, new))
+
+
+def verify_controller_hook_offsets() -> None:
+    """Check the two diagnostic table offsets against the pinned archive."""
+    disassembly = subprocess.check_output(
+        [str(OBJDUMP), "-d", "--disassemble=config_hci_funcs_reset", str(CONTROLLER_ARCHIVE)],
+        text=True)
+    disassembly += subprocess.check_output(
+        [str(OBJDUMP), "-d", "--disassemble=config_lc_funcs_reset", str(CONTROLLER_ARCHIVE)],
+        text=True)
+    relocations = subprocess.check_output(
+        [str(OBJDUMP), "-r", str(CONTROLLER_ARCHIVE)], text=True)
+    checks = (
+        ("config_hci_funcs_reset", "0x174", "00000018", "r_hci_bt_acl_bdaddr_register_hack"),
+        ("config_lc_funcs_reset", "0x2b4", "0000000c", "r_lc_start_hack"),
+    )
+    for function, table_offset, relocation_offset, hook in checks:
+        label = f"<{function}>:"
+        section = f"RELOCATION RECORDS FOR [.text.{function}]:"
+        if label not in disassembly or section not in relocations:
+            raise ValueError(f"Missing pinned controller function: {function}")
+        body = disassembly.split(label, 1)[1].split("\n\n", 1)[0]
+        records = relocations.split(section, 1)[1].split("\n\n", 1)[0]
+        if not re.search(rf"\bs32i\s+[^\n]*,\s*{table_offset}\b", body) or not re.search(
+                rf"^{relocation_offset}\s+R_XTENSA_32\s+{hook}$", records, re.MULTILINE):
+            raise ValueError(f"Pinned controller hook-table evidence changed: {hook}")
 
 
 def stage(output: Path, mode: str) -> Path:
@@ -147,6 +176,8 @@ def main() -> None:
         raise ValueError("Output must be a new direct child of .git/qualification")
     library = ROOT / "library/HOJA-LIB-RP2040"
     verify_inputs(library)
+    if args.mode == "controller-probe":
+        verify_controller_hook_offsets()
 
     output.mkdir()
     source = stage(output, args.mode)
@@ -191,6 +222,7 @@ def main() -> None:
                "wake_backend": False,
                "contains_runtime_controller_state_probe": args.mode == "controller-probe",
                "hardware_executed": False,
+               "archive_hook_offsets_verified": args.mode == "controller-probe",
                "linked_controller_symbols": linked_symbols,
                "bridge_revision": BRIDGE_REV,
                "idf": "v5.5.7", "idf_revision": IDF_REV,

@@ -1,5 +1,12 @@
 # Persistent enhancement backlog and blocker ledger
 
+E10 archive-hook qualification: the isolated ESP32 controller probe can now
+check the two live ACL handoff function-table entries against independently
+disassembled offsets in the pinned controller archive. Its target build and
+source/link receipt passed; it was not flashed or run. This narrows a future
+revision-specific diagnostic but leaves the raw RF backend and Switch 1 wake
+unimplemented. See [ROM boundary](switch1-rom-boundary.md).
+
 E04 Auto-slot continuation: the optional HAL now lets HHL Auto recognize a
 usable saved secondary Switch host when the legacy pair is empty, attempts
 the bounded secondary host list during Auto's Switch turn and advances to the

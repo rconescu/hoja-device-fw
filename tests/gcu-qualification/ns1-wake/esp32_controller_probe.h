@@ -12,6 +12,8 @@ typedef struct {
     bool csb_rx_idle;
     bool csb_tx_idle;
     bool function_table_in_dram;
+    bool hci_register_hook_installed;
+    bool lc_start_hook_installed;
 } ns1_controller_probe_result_t;
 
 bool ns1_controller_probe(ns1_controller_probe_result_t *result);

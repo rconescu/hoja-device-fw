@@ -1,5 +1,14 @@
 # GC Ultimate V1 sequential development roadmap
 
+**GCU-09 controller-hook diagnostic:** The isolated, uninstalled ESP32 probe
+now checks two initialized ACL handoff function-table entries against offsets
+independently verified in the pinned controller archive. Exact-source host
+ASan/UBSan cases and an ESP32 target build pass; the final image and receipt
+remain owner-local outside the release package. The bridge still lacks raw
+Switch 1 RF transmit, receive timestamp and safe gameplay handoff. See
+[ROM boundary](enhancement/switch1-rom-boundary.md). No installed firmware
+changed.
+
 **GCU-06/GCU-10 optional-record preservation:** The GCU record-pool scan now
 reserves IDs 0–10 across optional-feature builds so a later flag-off build
 cannot reuse a saved turbo or face-sequence sector during a settings write.
