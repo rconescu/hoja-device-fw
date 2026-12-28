@@ -517,3 +517,12 @@ tests (one optional owner-local skip), two Apple tests and both release app
 builds pass. The installed firmware lacks B6; live BLE, HHL round trip and
 physical persistence are unverified. No controller firmware was installed.
 See [qualification](qualification/native-profile-copy.md).
+
+**GCU-07 authenticated RGB threshold continuation:** The debug native view
+now offers one authenticated B4 low-battery threshold SET after fresh,
+twice-read settings and RGB snapshots match exported private backups. The
+exact result and ACK are followed by two full RGB readbacks, including an
+unchanged-rule check. The 96-test Core suite (one optional owner-local skip),
+two Apple tests, production GATT callback ASan/UBSan fixture and both release
+app builds pass. Live radio and HHL coexistence are not qualified. The
+installed firmware was untouched. See [qualification](qualification/secure-rgb-threshold-edit.md).

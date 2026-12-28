@@ -25,6 +25,10 @@ final class SecureEnrollmentProbeTests: XCTestCase {
         XCTAssertEqual(turbo.count, 22)
         XCTAssertFalse(HojaSecureEnrollmentProbe.canWrite(turbo, maximum: 20))
         XCTAssertTrue(HojaSecureEnrollmentProbe.canWrite(turbo, maximum: 22))
+        let rgb = try frame.encode(.webPacket(HojaRGBRules.setThreshold(25)))
+        XCTAssertEqual(rgb.count, 18)
+        XCTAssertFalse(HojaSecureEnrollmentProbe.canWrite(rgb, maximum: 17))
+        XCTAssertTrue(HojaSecureEnrollmentProbe.canWrite(rgb, maximum: 18))
         let face = try frame.encode(.webPacket(HojaFaceSequence.set(profile: 2,
             value: HojaFaceSequenceValue(triggerMask: 3,
                 steps: [HojaFaceSequenceStep(faceMask: 4, durationMs: 100)]))))

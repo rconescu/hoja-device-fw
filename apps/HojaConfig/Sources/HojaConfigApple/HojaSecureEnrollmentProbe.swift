@@ -23,6 +23,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         case sendingRGBHeader, readingRGBHeader, sendingRGBHeaderAck
         case sendingRGBRule, readingRGBRule, sendingRGBRuleAck
         case sendingRGBThreshold, readingRGBThreshold, sendingRGBThresholdAck
+        case sendingRGBThresholdWrite, readingRGBThresholdWrite, sendingRGBThresholdWriteAck
         case sendingTurbo, readingTurbo, sendingTurboAck
         case sendingTurboWrite, readingTurboWrite, sendingTurboWriteAck
         case sendingFace, readingFace, sendingFaceAck
@@ -64,6 +65,16 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     private var expectedRGBThreshold: Data?
     private var rgbReader: HojaSecureRGBRead?
     private var firstRGBRead: HojaSecureRGBRead?
+    private var rgbBeforeEdit: HojaSecureRGBRead?
+    private struct RGBThresholdRequest {
+        let percent: UInt8
+        let settingsBackup: Data
+        let rgbBackup: Data
+    }
+    private var rgbThresholdRequest: RGBThresholdRequest?
+    private var rgbThresholdEdit: HojaRGBThresholdEdit?
+    private var expectedRGBThresholdWrite: Data?
+    private var rgbWriteAttempted = false
     private var turboRequested = false
     private var expectedTurbo: Data?
     private var turboSnapshot: HojaTurboSnapshot?
@@ -150,6 +161,11 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         faceRequested = includeFaceSequences
         rgbReader = nil
         firstRGBRead = nil
+        rgbBeforeEdit = nil
+        rgbThresholdRequest = nil
+        rgbThresholdEdit = nil
+        expectedRGBThresholdWrite = nil
+        rgbWriteAttempted = false
         expectedRGBRule = nil
         expectedRGBThreshold = nil
         expectedTurbo = nil
@@ -195,6 +211,27 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         turboEditRequest = TurboEditRequest(profile: profile, setting: setting,
                                             settingsBackup: exportedSettings,
                                             turboBackup: exportedTurbo)
+    }
+
+    public func scanForRGBThresholdEdit(_ percent: UInt8,
+                                        exportedSettings: Data,
+                                        exportedRGB: Data) throws {
+        guard central.state == .poweredOn, peripheral == nil,
+              (5...50).contains(percent),
+              state == .idle || state == .passed || state == .failed else {
+            throw HojaProtocolError.invalidState
+        }
+        let settings = try HojaBoundConfigurationBackup.decode(exportedSettings)
+        let rgb = try HojaRGBBackup.decode(exportedRGB)
+        guard settings.firmware.rp2040 == rgb.rp2040,
+              settings.firmware.esp32 == rgb.esp32 else {
+            throw HojaProtocolError.invalidState
+        }
+        scan(includeAllSettings: true, includeRGBRules: true)
+        guard state == .scanning else { throw HojaProtocolError.invalidState }
+        rgbThresholdRequest = RGBThresholdRequest(
+            percent: percent, settingsBackup: exportedSettings,
+            rgbBackup: exportedRGB)
     }
 
     public func scanForFaceEdit(profile: UInt8, value: HojaFaceSequenceValue,
@@ -244,7 +281,8 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
 
     public func disconnect() {
         let uncertainHostSelection = hostWriteAttempted
-        let uncertainEdit = turboWriteAttempted || faceWriteAttempted || hostWriteAttempted
+        let uncertainEdit = turboWriteAttempted || faceWriteAttempted ||
+                            rgbWriteAttempted || hostWriteAttempted
         stopScan()
         timer?.invalidate()
         timer = nil
@@ -261,6 +299,11 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         expectedRGBThreshold = nil
         rgbReader = nil
         firstRGBRead = nil
+        rgbBeforeEdit = nil
+        rgbThresholdRequest = nil
+        rgbThresholdEdit = nil
+        expectedRGBThresholdWrite = nil
+        rgbWriteAttempted = false
         expectedTurbo = nil
         turboSnapshot = nil
         firstTurboSnapshot = nil
@@ -323,7 +366,8 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
 
     private func fail(_ reason: String) {
         let uncertainHostSelection = hostWriteAttempted
-        let uncertainEdit = turboWriteAttempted || faceWriteAttempted || hostWriteAttempted
+        let uncertainEdit = turboWriteAttempted || faceWriteAttempted ||
+                            rgbWriteAttempted || hostWriteAttempted
         central.stopScan()
         timer?.invalidate()
         timer = nil
@@ -340,6 +384,11 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         expectedRGBThreshold = nil
         rgbReader = nil
         firstRGBRead = nil
+        rgbBeforeEdit = nil
+        rgbThresholdRequest = nil
+        rgbThresholdEdit = nil
+        expectedRGBThresholdWrite = nil
+        rgbWriteAttempted = false
         expectedTurbo = nil
         turboSnapshot = nil
         firstTurboSnapshot = nil
@@ -658,6 +707,45 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
             } catch { fail("Authenticated RGB result was invalid or timed out") }
             return
         }
+        if state == .readingRGBThresholdWrite && characteristic.uuid == result {
+            if let error {
+                if Self.shouldRetryPendingWebResult(error, attempts: pendingReadAttempts) {
+                    pendingReadAttempts += 1
+                    replyRetryTimer?.invalidate()
+                    replyRetryTimer = Timer.scheduledTimer(withTimeInterval: 0.2,
+                                                            repeats: false) { [weak self, weak peripheral] _ in
+                        guard let self, let peripheral,
+                              self.peripheral === peripheral,
+                              self.state == .readingRGBThresholdWrite else { return }
+                        peripheral.readValue(for: characteristic)
+                    }
+                    return
+                }
+                fail("Authenticated RGB threshold write result failed: \(error.localizedDescription)")
+                return
+            }
+            guard let value = characteristic.value, let expectedRGBThresholdWrite,
+                  var rgbThresholdEdit else {
+                fail("Authenticated RGB threshold write result was missing"); return
+            }
+            replyRetryTimer?.invalidate()
+            replyRetryTimer = nil
+            do {
+                let packet = try HojaSecureBLEFrame.parseWebPacketReply(
+                    value, matches: expectedRGBThresholdWrite)
+                try rgbThresholdEdit.acceptAck(packet)
+                self.rgbThresholdEdit = rgbThresholdEdit
+                guard var codec,
+                      let write = characteristic.service?.characteristics?.first(where: { $0.uuid == command })
+                else { fail("Secure BLE RGB threshold ACK could not start"); return }
+                let acknowledgement = try codec.acknowledge(expectedRGBThresholdWrite)
+                self.codec = codec
+                state = .sendingRGBThresholdWriteAck
+                peripheral.writeValue(acknowledgement, for: write, type: .withResponse)
+                armTimeout(10, expected: .sendingRGBThresholdWriteAck)
+            } catch { fail("Authenticated RGB threshold write was rejected or unverified") }
+            return
+        }
         if state == .readingTurboWrite && characteristic.uuid == result {
             if let error {
                 if Self.shouldRetryPendingWebResult(error, attempts: pendingReadAttempts) {
@@ -843,6 +931,7 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                state == .sendingRGBHeader || state == .sendingRGBHeaderAck ||
                state == .sendingRGBRule || state == .sendingRGBRuleAck ||
                state == .sendingRGBThreshold || state == .sendingRGBThresholdAck ||
+               state == .sendingRGBThresholdWrite || state == .sendingRGBThresholdWriteAck ||
                state == .sendingTurbo || state == .sendingTurboAck ||
                state == .sendingTurboWrite || state == .sendingTurboWriteAck ||
                state == .sendingFace || state == .sendingFaceAck ||
@@ -929,6 +1018,19 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
             }
             if let firstRGBRead {
                 if firstRGBRead == rgbReader {
+                    if var edit = rgbThresholdEdit {
+                        guard let rgbBeforeEdit else {
+                            fail("RGB threshold edit lacked its original snapshot"); return
+                        }
+                        do {
+                            try HojaSecureOptionalEdit.verifyRGBThresholdPostWrite(
+                                before: rgbBeforeEdit, first: firstRGBRead,
+                                second: rgbReader, edit: &edit)
+                            rgbThresholdEdit = edit
+                        } catch {
+                            fail("RGB threshold edit changed rules or lacked two readbacks"); return
+                        }
+                    }
                     if turboRequested { sendTurbo(to: peripheral, command: characteristic) }
                     else if faceRequested { sendNextFace(to: peripheral, command: characteristic) }
                     else if hostsRequested { sendNextHost(to: peripheral, command: characteristic) }
@@ -968,6 +1070,12 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
             firstTurboSnapshot = nil
             turboSnapshot = nil
             sendTurbo(to: peripheral, command: characteristic)
+            return
+        }
+        if state == .sendingRGBThresholdWriteAck {
+            firstRGBRead = nil
+            rgbReader = nil
+            sendRGBHeader(to: peripheral, command: characteristic)
             return
         }
         if state == .sendingFaceWriteAck {
@@ -1031,6 +1139,7 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                 state == .sendingRGBHeader ? .readingRGBHeader :
                 state == .sendingRGBRule ? .readingRGBRule :
                 state == .sendingRGBThreshold ? .readingRGBThreshold :
+                state == .sendingRGBThresholdWrite ? .readingRGBThresholdWrite :
                 state == .sendingTurbo ? .readingTurbo :
                 state == .sendingTurboWrite ? .readingTurboWrite :
                 state == .sendingFaceWrite ? .readingFaceWrite :
@@ -1040,6 +1149,7 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
         peripheral.readValue(for: readback)
         armTimeout(state == .readingRGBHeader || state == .readingRGBRule ||
                    state == .readingRGBThreshold || state == .readingTurbo ||
+                   state == .readingRGBThresholdWrite ||
                    state == .readingFace || state == .readingTurboWrite ||
                    state == .readingFaceWrite || state == .readingHost ||
                    state == .readingHostWrite ? 8 : 10,
@@ -1122,6 +1232,30 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
             peripheral.writeValue(request, for: command, type: .withResponse)
             armTimeout(10, expected: .sendingTurboWrite)
         } catch { fail("Secure BLE turbo write could not start") }
+    }
+
+    private func sendRGBThresholdWrite(_ edit: HojaRGBThresholdEdit,
+                                       to peripheral: CBPeripheral) {
+        guard var codec,
+              let command = peripheral.services?.first(where: { $0.uuid == service })?
+                  .characteristics?.first(where: { $0.uuid == self.command }) else {
+            fail("Secure BLE RGB threshold attribute disappeared"); return
+        }
+        do {
+            let request = try codec.encode(.webPacket(edit.writeRequest()))
+            guard Self.canWrite(request,
+                    maximum: peripheral.maximumWriteValueLength(for: .withResponse)) else {
+                fail("Secure RGB threshold edit needs a larger Bluetooth write length"); return
+            }
+            self.codec = codec
+            expectedRGBThresholdWrite = request
+            pendingReadAttempts = 0
+            rgbBackupData = nil
+            state = .sendingRGBThresholdWrite
+            rgbWriteAttempted = true
+            peripheral.writeValue(request, for: command, type: .withResponse)
+            armTimeout(10, expected: .sendingRGBThresholdWrite)
+        } catch { fail("Secure BLE RGB threshold write could not start") }
     }
 
     private func sendFaceWrite(_ edit: HojaFaceSequenceEdit, to peripheral: CBPeripheral) {
@@ -1282,6 +1416,24 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
         if hostsRequested && verifiedHosts == nil {
             fail("Secure host list needs two matching complete reads"); return
         }
+        if let rgbThresholdRequest, rgbThresholdEdit == nil {
+            guard let firmwarePair, let settingsBackupData,
+                  let rgbReader, rgbReader.complete else {
+                fail("Secure RGB threshold edit needs verified live settings"); return
+            }
+            do {
+                let edit = try HojaSecureOptionalEdit.rgbThreshold(
+                    rgbThresholdRequest.percent,
+                    exportedSettings: rgbThresholdRequest.settingsBackup,
+                    liveSettings: settingsBackupData,
+                    exportedRGB: rgbThresholdRequest.rgbBackup,
+                    liveRGB: rgbReader, firmware: firmwarePair)
+                rgbBeforeEdit = rgbReader
+                rgbThresholdEdit = edit
+                sendRGBThresholdWrite(edit, to: peripheral)
+            } catch { fail("Secure RGB threshold backup or controller identity changed") }
+            return
+        }
         if let turboEditRequest, turboEdit == nil {
             guard let firmwarePair, let settingsBackupData, let turboSnapshot else {
                 fail("Secure turbo edit needs verified live settings"); return
@@ -1334,6 +1486,9 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
         if turboEditRequest != nil && turboEdit?.phase != .complete {
             fail("Secure turbo edit did not pass two readbacks"); return
         }
+        if rgbThresholdRequest != nil && rgbThresholdEdit?.phase != .complete {
+            fail("Secure RGB threshold edit did not pass two readbacks"); return
+        }
         if faceEditRequest != nil && faceEdit?.phase != .complete {
             fail("Secure face edit did not pass two readbacks"); return
         }
@@ -1345,7 +1500,8 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
         replyRetryTimer?.invalidate()
         replyRetryTimer = nil
         state = .passed
-        let editName = turboEditRequest != nil ? "turbo" :
+        let editName = rgbThresholdRequest != nil ? "RGB threshold" :
+                       turboEditRequest != nil ? "turbo" :
                        faceEditRequest != nil ? "face sequence" :
                        hostSelectionRequest != nil ? "host selection" : nil
         message = (editName.map { "Authenticated \($0) edit saved and verified twice" } ??
@@ -1374,6 +1530,11 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
         expectedFace = nil
         rgbReader = nil
         firstRGBRead = nil
+        rgbBeforeEdit = nil
+        rgbThresholdRequest = nil
+        rgbThresholdEdit = nil
+        expectedRGBThresholdWrite = nil
+        rgbWriteAttempted = false
         turboSnapshot = nil
         firstTurboSnapshot = nil
         faceReader = nil

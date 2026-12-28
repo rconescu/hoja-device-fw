@@ -244,3 +244,12 @@ Core tests (one owner-local skip), two Apple tests and both release app builds
 pass. The installed firmware lacks the opt-in snapshot command, so this
 source-only workflow is unavailable there and has no physical qualification.
 See [copy qualification](../qualification/native-profile-copy.md).
+
+Latest E07/E13 authenticated RGB threshold continuation: the debug native
+view now offers one B4 low-battery threshold SET after fresh authenticated
+settings and RGB snapshots match exported private backups. It requires an
+exact sequenced result, ACK and two complete RGB readbacks with unchanged
+rules. The 96-test Swift Core suite (one owner-local skip), two Apple tests,
+production GATT callback sanitizer fixture and both release app builds pass.
+The installed firmware lacks the service; live radio and HHL coexistence are
+unverified. See [threshold qualification](../qualification/secure-rgb-threshold-edit.md).

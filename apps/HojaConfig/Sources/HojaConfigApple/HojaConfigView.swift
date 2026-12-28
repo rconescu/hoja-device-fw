@@ -26,6 +26,8 @@ public struct HojaConfigView: View {
     @State private var confirmingSecureHostSelection = false
     @State private var secureRGBBackupDocument: HojaRGBBackupDocument?
     @State private var exportingSecureRGBBackup = false
+    @State private var exportedSecureRGBBackup: Data?
+    @State private var confirmingSecureRGBThresholdEdit = false
     @State private var secureExportError: String?
     @State private var secureTurboBackupDocument: HojaTurboBackupDocument?
     @State private var exportingSecureTurboBackup = false
@@ -269,8 +271,43 @@ public struct HojaConfigView: View {
                               document: secureRGBBackupDocument,
                               contentType: .data,
                               defaultFilename: "gcu-secure-rgb.gcrb") { result in
-                    if case .failure(let error) = result {
+                    switch result {
+                    case .success:
+                        exportedSecureRGBBackup = secureRGBBackupDocument?.contents
+                    case .failure(let error):
+                        exportedSecureRGBBackup = nil
                         secureExportError = "Secure RGB export failed: \(error)"
+                    }
+                }
+                if let rgbData = secureProbe.rgbBackupData,
+                   let snapshot = try? HojaRGBBackup.decode(rgbData) {
+                    Stepper("Secure low-battery lighting: \(rgbLowBatteryThreshold)%",
+                            value: $rgbLowBatteryThreshold, in: 5...50)
+                    Button("Edit RGB threshold through authenticated BLE") {
+                        confirmingSecureRGBThresholdEdit = true
+                    }
+                    .disabled(client.state != .idle || secureProbe.state != .passed ||
+                              exportedSecureSettingsBackup == nil ||
+                              exportedSecureSettingsBackup != secureProbe.settingsBackupData ||
+                              exportedSecureRGBBackup == nil ||
+                              exportedSecureRGBBackup != rgbData ||
+                              rgbLowBatteryThreshold == Int(snapshot.threshold))
+                    .confirmationDialog("Start authenticated RGB threshold edit?",
+                                        isPresented: $confirmingSecureRGBThresholdEdit) {
+                        Button("Scan, write and verify") {
+                            guard let settings = exportedSecureSettingsBackup,
+                                  let rgb = exportedSecureRGBBackup,
+                                  let percent = UInt8(exactly: rgbLowBatteryThreshold) else { return }
+                            do {
+                                try secureProbe.scanForRGBThresholdEdit(percent,
+                                    exportedSettings: settings, exportedRGB: rgb)
+                                secureExportError = nil
+                            } catch {
+                                secureExportError = "Secure RGB threshold edit could not start; verify both private backups"
+                            }
+                        }
+                    } message: {
+                        Text("This changes the persistent low-battery lighting threshold. The app reconnects, verifies both backups, writes once and reads all RGB rules and the threshold twice. Reopen secure mode and choose the controller from the scan. After a timeout, read and export fresh backups before retrying.")
                     }
                 }
                 Button("Export verified secure turbo backup") {

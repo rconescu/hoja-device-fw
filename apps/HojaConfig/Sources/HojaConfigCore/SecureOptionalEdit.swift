@@ -39,6 +39,36 @@ public enum HojaSecureOptionalEdit {
                                         rp2040: firmware.rp2040, esp32: firmware.esp32)
     }
 
+    public static func rgbThreshold(_ percent: UInt8,
+                                    exportedSettings: Data, liveSettings: Data,
+                                    exportedRGB: Data, liveRGB: HojaSecureRGBRead,
+                                    firmware: HojaFirmwarePair) throws -> HojaRGBThresholdEdit {
+        try verifyDevice(exportedSettings: exportedSettings,
+                         liveSettings: liveSettings, firmware: firmware)
+        guard liveRGB.complete, let current = liveRGB.threshold else {
+            throw HojaProtocolError.invalidState
+        }
+        return try HojaRGBThresholdEdit(percent: percent, current: current,
+            rules: liveRGB.rules.map(\.rule), backup: exportedRGB,
+            rp2040: firmware.rp2040, esp32: firmware.esp32)
+    }
+
+    public static func verifyRGBThresholdPostWrite(before: HojaSecureRGBRead,
+                                                    first: HojaSecureRGBRead,
+                                                    second: HojaSecureRGBRead,
+                                                    edit: inout HojaRGBThresholdEdit) throws {
+        guard before.complete, first.complete, second.complete,
+              first == second, before.rules == second.rules,
+              let firstThreshold = first.threshold,
+              let secondThreshold = second.threshold else {
+            throw HojaProtocolError.invalidState
+        }
+        try edit.acceptReadback(first: first.rules.map(\.rule),
+                                second: second.rules.map(\.rule),
+                                firstThreshold: firstThreshold,
+                                secondThreshold: secondThreshold)
+    }
+
     public static func verifyFacePostWrite(before: HojaSecureFaceRead,
                                            first: HojaSecureFaceRead,
                                            second: HojaSecureFaceRead,

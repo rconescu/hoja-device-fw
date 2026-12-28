@@ -29,6 +29,52 @@ final class SecureOptionalEditTests: XCTestCase {
         return read
     }
 
+    private func rgbRead(threshold: UInt8) throws -> HojaSecureRGBRead {
+        var read = HojaSecureRGBRead()
+        try read.acceptHeader(Data([0xB4, 1, 0, 0, 0]))
+        try read.acceptThreshold(Data([0xB4, 1, 5, 0, threshold]))
+        return read
+    }
+
+    func testSecureRGBThresholdRequiresIdentityBackupAckAndTwoReads() throws {
+        let identity = try settings()
+        let before = try rgbRead(threshold: 20)
+        let backup = try HojaRGBBackup.encode(rp2040: pair.rp2040,
+                                             esp32: pair.esp32, rules: [], threshold: 20)
+        var edit = try HojaSecureOptionalEdit.rgbThreshold(25,
+            exportedSettings: identity, liveSettings: identity,
+            exportedRGB: backup, liveRGB: before, firmware: pair)
+        XCTAssertEqual(try edit.writeRequest(), Data([0xB4, 1, 6, 25]))
+        XCTAssertThrowsError(try edit.acceptAck(Data([0xB4, 1, 6, 0, 24])))
+        var codec = try HojaSecureBLEFrame(authenticatedNonce: Data([1, 2, 3, 4, 5, 6, 7, 8]))
+        let write = try codec.encode(.webPacket(edit.writeRequest()))
+        let reply = Data(write.prefix(14)) + Data([0, 5, 0xB4, 1, 6, 0, 25])
+        try edit.acceptAck(HojaSecureBLEFrame.parseWebPacketReply(reply, matches: write))
+        let sequence = UInt32(write[10]) | UInt32(write[11]) << 8 |
+                       UInt32(write[12]) << 16 | UInt32(write[13]) << 24
+        _ = try codec.encode(.acknowledge(sequence))
+        XCTAssertThrowsError(try HojaSecureBLEFrame.parseWebPacketReply(reply,
+                                                                        matches: Data([0])))
+        let after = try rgbRead(threshold: 25)
+        try HojaSecureOptionalEdit.verifyRGBThresholdPostWrite(
+            before: before, first: after, second: after, edit: &edit)
+        XCTAssertEqual(edit.phase, .complete)
+
+        XCTAssertThrowsError(try HojaSecureOptionalEdit.rgbThreshold(25,
+            exportedSettings: identity,
+            liveSettings: settings(mac: [2, 3, 4, 5, 6, 8]),
+            exportedRGB: backup, liveRGB: before, firmware: pair))
+        XCTAssertThrowsError(try HojaSecureOptionalEdit.rgbThreshold(20,
+            exportedSettings: identity, liveSettings: identity,
+            exportedRGB: backup, liveRGB: before, firmware: pair))
+        var unverified = try HojaSecureOptionalEdit.rgbThreshold(25,
+            exportedSettings: identity, liveSettings: identity,
+            exportedRGB: backup, liveRGB: before, firmware: pair)
+        try unverified.acceptAck(Data([0xB4, 1, 6, 0, 25]))
+        XCTAssertThrowsError(try HojaSecureOptionalEdit.verifyRGBThresholdPostWrite(
+            before: before, first: after, second: before, edit: &unverified))
+    }
+
     func testExactPrivateIdentityAndTurboBackupAdmitGuardedEdit() throws {
         let identity = try settings()
         let backup = try HojaTurboBackup.encode(rp2040: pair.rp2040,

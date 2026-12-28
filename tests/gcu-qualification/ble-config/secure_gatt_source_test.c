@@ -140,6 +140,12 @@ bool webusb_command_handler_session(webusb_session_s session,
                 memcpy(reply, (const uint8_t[]){0xB5u, 1u, 1u, 0u, data[3]}, 5);
                 reply_size = 5u;
             }
+            else if (size == 4u && data[0] == 0xB4u && data[1] == 1u &&
+                     data[2] == 6u && data[3] >= 5u && data[3] <= 50u)
+            {
+                memcpy(reply, (const uint8_t[]){0xB4u, 1u, 6u, 0u, data[3]}, 5);
+                reply_size = 5u;
+            }
             else if (size == 3u && data[0] == 0xB1u && data[1] == 1u && data[2] == 0xffu)
             {
                 reply[0] = 0xB1u;
@@ -804,6 +810,23 @@ int main(void)
     assert(web_reply[14] == 0u && web_reply[15] == 5u);
     assert(memcmp(web_reply + 16, (const uint8_t[]){0xB5u, 1u, 1u, 0u, 2u}, 5) == 0);
     ack_reply(face_sequence);
+    uint8_t rgb_threshold_set[18] = {1, GCU_SECURE_OP_WEBUSB};
+    uint32_t rgb_threshold_sequence = _secure_channel.next_sequence;
+    memcpy(rgb_threshold_set + 2, nonce, sizeof nonce);
+    for (unsigned i = 0; i < 4; ++i)
+        rgb_threshold_set[10 + i] = (uint8_t)(rgb_threshold_sequence >> (8u * i));
+    memcpy(rgb_threshold_set + 14, (const uint8_t[]){0xB4u, 1u, 6u, 25u}, 4);
+    assert(_secure_rx_write(1, 0, NULL, 0, rgb_threshold_set,
+                            sizeof rgb_threshold_set, 0) == 0);
+    assert(_secure_reply_read(1, 0, NULL, 0, web_reply, sizeof web_reply) ==
+           -FLOSS_ATT_ERR_INSUFFICIENT_RESOURCES);
+    _secure_task(now_us, &quiet);
+    assert(_secure_reply_read(1, 0, NULL, 0, web_reply, sizeof web_reply) == 21);
+    assert(memcmp(web_reply, rgb_threshold_set, GCU_SECURE_FRAME_HEADER) == 0);
+    assert(web_reply[14] == 0u && web_reply[15] == 5u);
+    assert(memcmp(web_reply + 16,
+                  (const uint8_t[]){0xB4u, 1u, 6u, 0u, 25u}, 5) == 0);
+    ack_reply(rgb_threshold_sequence);
     uint32_t final_sequence = _secure_channel.next_sequence;
     memset(frame, 0, sizeof frame);
     frame[0] = 1;
