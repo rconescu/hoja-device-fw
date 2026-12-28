@@ -51,7 +51,7 @@ const cases = [
   ...(symbols._bt_hal_switch_hid_liveness_poll !== undefined
     ? [{ name: 'stale HID session starts the saved-host path', hidStale: true, page: true }]
     : []),
-  ...(symbols._bt_hal_on_control !== undefined ? [
+  ...(symbols._bt_hal_switch_suspend_tick !== undefined ? [
     { name: 'HID suspend is canceled by immediate resume', suspend: 'cancel' },
     { name: nativeStandby ? 'HID suspend requests guarded standby' : 'HID suspend requests shutdown', suspend: 'standby' },
     { name: nativeStandby ? 'HID resume cancels pending suspend standby' : 'HID resume after shutdown request remains pending', suspend: 'late-cancel' },

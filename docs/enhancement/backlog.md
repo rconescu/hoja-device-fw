@@ -31,6 +31,9 @@ explicit host HID virtual-cable-unplug before FLOSS reports its ensuing local
 the isolated channel patch; compiled RP2040 callbacks pass 27 option-on and
 18 flag-off cases. This is a modeled candidate, not proof of the actual
 Switch menu signal, and it was not installed. See [E14 qualification](../qualification/change-grip-order.md).
+The supported candidate-without-wake build also revealed and fixed a
+missed-HID-callback path that left its connected flag set after GAP shutdown.
+Its 24 compiled callback cases pass; the installed wake path was unchanged.
 
 E06 installer guard: a fresh RP2040 top-area ROM backup now stops a firmware
 transition if it contains an ID 5 host-record header, even if an older manifest

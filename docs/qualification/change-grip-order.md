@@ -13,6 +13,18 @@ The branch is still OFF in normal and installed firmware. It does not erase
 the manufacturer's pair record, and it leaves the existing suspend/resume,
 other-mode and flag-off behavior intact.
 
+A separate supported build with reconnect grace and this candidate, but no
+Switch wake variant, exposed a missed-HID-callback gap: its GAP close could
+request shutdown while leaving the application connected flag set. The
+existing session-close/liveness helpers are now compiled for the candidate
+independently of wake. The compiled no-wake target passes 24 callback cases,
+including the missed HID callback; the wake-enabled combined target retains
+its byte-identical image and 27 passing cases. The no-wake candidate UF2
+SHA-256 is
+`0c3b5b81ec6ee68585b15cbcb734d88b18c28a6c00f1d4e2b25244d54341ac6f`.
+This is a source correction
+for the isolated candidate, not evidence of the real menu event.
+
 The pinned FLOSS simulator now confirms callback order, bond deletion and
 local `0x16` close for a synthetic virtual-cable-unplug message: 9/9 cases
 pass both with and without the isolated HID-channel patch. Compiled RP2040

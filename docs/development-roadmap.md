@@ -5,6 +5,9 @@ shutdown rule now covers an explicit host HID virtual-cable-unplug ahead of
 FLOSS's local ACL close. Nine pinned FLOSS simulator cases and 27 option-on /
 18 flag-off compiled RP2040 callback cases pass. The real Switch 2 menu event
 has not been captured, so this rule remains off and physically unqualified.
+The separate no-wake candidate now runs the same GAP session-close fallback;
+its 24 compiled callback cases pass after a missed-HID-callback defect was
+corrected. The installed firmware was not touched.
 See [E14 qualification](qualification/change-grip-order.md).
 
 **GCU-03/E04 optional Auto-slot continuation:** The source-only HAL now
