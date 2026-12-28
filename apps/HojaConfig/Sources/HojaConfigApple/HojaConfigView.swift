@@ -70,6 +70,12 @@ public struct HojaConfigView: View {
     @State private var curveRight = 100
     @State private var confirmingCurveEdit = false
     @State private var curveError: String?
+    @State private var hapticSnapshot: HojaHapticSnapshot?
+    @State private var hapticSourceArchive: Data?
+    @State private var hapticStrength = 255
+    @State private var hapticTriggers = true
+    @State private var confirmingHapticEdit = false
+    @State private var hapticError: String?
     @State private var rgbBackupDocument: HojaRGBBackupDocument?
     @State private var exportingRGBBackup = false
     @State private var exportedRGBBackup: Data?
@@ -684,6 +690,36 @@ public struct HojaConfigView: View {
                 }
                 if let curveError { Text(curveError).foregroundStyle(.red) }
                 Text("Only the changed curve bytes are written. The existing guarded restore verifies the analog block before save and all nine settings blocks after save.")
+            }
+            Section("Haptics") {
+                Text("Export a current private active-settings backup first. The manufacturer stores motor strength as 0–255 and trigger rumble as on or off.")
+                Button("Load haptics from verified backup") {
+                    guard let data = exportedBackup, data == client.backupData else { return }
+                    do {
+                        let snapshot = try HojaHapticSnapshot(archive: data)
+                        hapticSnapshot = snapshot
+                        hapticSourceArchive = data
+                        hapticStrength = Int(snapshot.settings.strength)
+                        hapticTriggers = snapshot.settings.triggerRumble
+                        hapticError = nil
+                    } catch {
+                        hapticSnapshot = nil
+                        hapticSourceArchive = nil
+                        hapticError = "Haptic block layout or values need the official HHL editor"
+                    }
+                }.disabled(client.state != .ready || exportedBackup == nil ||
+                           exportedBackup != client.backupData)
+                if hapticSnapshot != nil, hapticSourceArchive == exportedBackup,
+                   exportedBackup == client.backupData {
+                    Stepper("Motor strength: \(hapticStrength) / 255", value: $hapticStrength, in: 0...255)
+                    Toggle("Trigger rumble", isOn: $hapticTriggers)
+                    Button("Apply and verify haptics") { confirmingHapticEdit = true }
+                        .disabled(client.state != .ready || exportedBackup == nil ||
+                                  exportedBackup != client.backupData ||
+                                  hapticSourceArchive != exportedBackup)
+                }
+                if let hapticError { Text(hapticError).foregroundStyle(.red) }
+                Text("Only the changed haptic bytes are written. Motor strength is initialized at controller startup, so restart after a verified save to apply it. The official HHL app remains available.")
             }
             Section("Saved consoles") {
                 Button("Read host metadata") {
@@ -1373,6 +1409,27 @@ public struct HojaConfigView: View {
             }
         } message: {
             Text("The app will re-read current settings twice before writing the analog block. Keep your exported backup. If saving or verification fails, inspect current settings before another edit.")
+        }
+        .confirmationDialog("Change haptic settings?",
+                            isPresented: $confirmingHapticEdit) {
+            Button("Write, save and verify haptics") {
+                guard let current = exportedBackup, current == client.backupData,
+                      current == hapticSourceArchive,
+                      let hapticSnapshot,
+                      let strength = UInt8(exactly: hapticStrength) else { return }
+                do {
+                    let desired = HojaHapticSettings(strength: strength,
+                                                     triggerRumble: hapticTriggers)
+                    let target = try hapticSnapshot.targetArchive(desired)
+                    try client.restoreActiveSettings(targetArchive: target,
+                                                     exportedCurrentBackup: current)
+                    self.hapticSnapshot = nil
+                    hapticSourceArchive = nil
+                    hapticError = nil
+                } catch { hapticError = "Haptic edit could not start; read and export current settings again" }
+            }
+        } message: {
+            Text("The app will re-read current settings twice before changing only the haptic block, then verify all nine blocks after save. Keep your exported backup. Restart the controller for a motor-strength change.")
         }
         .confirmationDialog("Activate profile \(selectedProfile + 1)?",
                             isPresented: $confirmingProfileSwitch) {

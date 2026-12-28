@@ -596,3 +596,10 @@ preserves it under ASan/UBSan. Default RP2040 target and two matching
 fixed-timestamp builds pass; library source is `1904b91`. No installed image
 changed, and physical timing remains open. See
 [qualification](qualification/task-signal-claim.md).
+
+**GCU-08 native haptic editor:** The shared app now guards the manufacturer's
+motor strength and trigger-rumble bytes through the existing private-backup
+and verified-restore workflow. Two focused tests, the full Swift suite and
+both release app builds pass. The installed firmware was not changed;
+physical BLE/HHL editing and motor behavior remain open. See
+[qualification](qualification/native-haptic-edit.md).

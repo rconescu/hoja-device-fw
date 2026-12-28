@@ -262,6 +262,14 @@ build and two identical fixed-timestamp UF2 builds pass. This is a source-only
 freshness correction, not a measured latency gain or installed firmware.
 See [scheduler qualification](../qualification/task-signal-claim.md).
 
+Latest E07/GCU-08 native haptics: the existing backup-bound settings restore
+now has a guarded editor for the manufacturer's strength and trigger-rumble
+bytes. It preserves reserved and unrelated bytes, rejects unknown layouts,
+and requires save acknowledgement plus two full readbacks. Two focused and
+the full Swift suite pass; Mac and unsigned iPhone release bundles build.
+Physical BLE/HHL round trips and applied haptic behavior remain open. See
+[haptic qualification](../qualification/native-haptic-edit.md).
+
 Latest E07/GCU-08 saved-profile copy: the native apps now expose HHL's COPY
 only between two inactive profiles, after exported private backups and two
 fresh raw reads of each record. The exact deferred ACK and two complete
