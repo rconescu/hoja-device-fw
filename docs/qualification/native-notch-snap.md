@@ -27,3 +27,12 @@ was not changed for this editor; its preceding 21-operation virtual app suite
 remains applicable. Actual Bluetooth exchange, physical stick feel,
 manufacturer coexistence and persistence after power cycling still require
 physical validation. No controller firmware or settings were changed.
+
+The subsequent source-only combined RP2040 build enabled power-on wake,
+automatic host routing, RGB rules, turbo, face sequences, saved-profile
+snapshot/restore and secure configuration with its pinned FLOSS patches. It
+kept `GCU_GRIP_SHUTDOWN=OFF`. The target linked at 474,700 application FLASH
+bytes and 137,476 RAM bytes; its UF2 SHA-256 was
+`9c143ec2daaba58f80f4a3005e2692466affdbba885967cd9c5d89e318fb2bd2`.
+This checks coexistence at compile/link time only. It is not a deployment
+image and does not validate live multi-host, encrypted BLE or E14 behavior.
