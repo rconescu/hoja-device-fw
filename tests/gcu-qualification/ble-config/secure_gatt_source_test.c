@@ -281,6 +281,13 @@ int main(void)
     test_sink = &replacement_sink;
     _ble_cfg_allow(false);
     assert(test_sink == &replacement_sink); // A newer owner keeps its sink.
+    _ble_cfg_allow(true);
+    webusb_session_s stale_ble = _ble_cfg_session;
+    webusb_set_sink(&_ble_cfg_sink); // Same pointer, but a new transport claim.
+    assert(!webusb_session_current(stale_ble));
+    _ble_cfg_allow(false);
+    assert(test_sink == &_ble_cfg_sink); // The stale close cannot release it.
+    webusb_set_sink(NULL);
     test_sink = NULL;
     _ble_cfg_conn = 1u;
     _ble_cfg_allow(true);
