@@ -14,6 +14,16 @@ menu's actual HID control and HCI disconnect reason have not been captured.
 In particular, a remote-user termination (`0x13`) is a candidate, not a
 verified console signal.
 
+The installed firmware does not expose its HID/GAP disconnect reason through
+the normal USB configuration interface. The existing closed-shell SRAM-only
+diagnostics replace the running application while active, so they cannot
+observe the original application's live Switch gameplay disconnect callback.
+A passive Mac Bluetooth scan can observe advertising but cannot read the
+reason on a Classic link between the GCU and console. Capturing the decisive
+event therefore requires a separately authorized instrumented firmware
+session or suitable external Bluetooth link analysis; neither is part of the
+current non-writing work. No LED observation alone identifies the HCI reason.
+
 An opt-in `GCU_GRIP_SHUTDOWN=ON` source candidate cancels grace on remote-user
 termination (`0x13`) or remote-power-off (`0x15`), both in the HID callback and
 when GAP reports the reason later. Supervision timeout and an unspecified HID
@@ -46,9 +56,11 @@ do not silently turn every disconnect into shutdown.
 
 1. Capture the GCU-side HID control event, GAP reason and timing when the
    owner opens Change Grip/Order. Capture the same fields for console sleep
-   and a transient out-of-range event. A volatile diagnostic or a temporary
-   read-only trace is acceptable; do not install this candidate just to infer
-   the event from LEDs.
+   and a transient out-of-range event. Use a separately reviewed diagnostic
+   installation or external link analyzer after its recovery plan is approved;
+   the existing SRAM-only helpers cannot run alongside the installed gameplay
+   application. Do not install the shutdown candidate just to infer the event
+   from LEDs.
 2. If the menu uses `0x13` or `0x15`, review and separately authorize one
    candidate installation. Repeat Change Grip/Order with another controller
    ready. Confirm no re-page, LED fade and battery shutdown.

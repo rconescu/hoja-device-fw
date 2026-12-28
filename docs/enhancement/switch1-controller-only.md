@@ -1,6 +1,8 @@
 # Switch 1 wake-only controller path
 
-The protected `1798120004 / 0xB005` pair remains installed and unchanged. This is an isolated source design and host test, **not** a radio implementation or a Switch 1 wake result.
+The protected installed `1798360006 / 0xB005` pair remains unchanged. This
+is an isolated source design and host test, **not** a radio implementation or
+a Switch 1 wake result.
 
 The [public Switch 1 protocol description](https://github.com/608/NS1-Wakeup-Demo/blob/main/docs/wakeup-protocol.en.md) requires a raw BR/EDR access code, a timed receive, a controller identity response and an ACL handoff. The pinned demonstration uses Bluedroid GAP/HID for its own bonding and gameplay as well as direct ESP32 controller ROM/shared-memory operations for wake. The GCU already delegates Classic pairing and gameplay to the RP2040 through the `0xB005` VHCI bridge. This leaves a second architectural option: keep the ESP32 controller-only build and add a short, mutually exclusive wake-only baseband phase before restoring VHCI ownership. It might avoid a Bluedroid host and its flash/RAM cost. It still requires the same private controller scheduling, raw receive and ACL handoff capabilities, which have **not** been established on this GCU's ESP32 revision.
 
