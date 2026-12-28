@@ -87,8 +87,17 @@ const floss_le_link_t *floss_le_link(uint16_t handle)
 }
 int floss_le_link_index(uint16_t handle) { return handle == tracked_extra ? 1 : -1; }
 void mapper_app_heard(void) {}
-const webusb_sink_s *webusb_get_sink(void) { return NULL; }
-void webusb_set_sink(const webusb_sink_s *sink) { (void)sink; }
+static const webusb_sink_s *test_sink;
+const webusb_sink_s *webusb_get_sink(void) { return test_sink; }
+void webusb_set_sink(const webusb_sink_s *sink) { test_sink = sink; }
+bool webusb_set_sink_if_current(const webusb_sink_s *expected,
+                                const webusb_sink_s *replacement)
+{
+    if (test_sink != expected)
+        return false;
+    test_sink = replacement;
+    return true;
+}
 void floss_le_adv_params_defaults(floss_le_adv_params_t *p) { memset(p, 0, sizeof *p); }
 floss_err_t floss_le_adv_set_params(const floss_le_adv_params_t *p)
 {
@@ -202,6 +211,22 @@ static void read_config_chunk(uint8_t block, uint8_t part, uint8_t status,
 
 int main(void)
 {
+    static const webusb_sink_s dongle_sink = {0};
+    static const webusb_sink_s replacement_sink = {0};
+    test_sink = &dongle_sink;
+    _ble_cfg_allow(true);
+    assert(test_sink == &_ble_cfg_sink && _ble_cfg_prev_sink == &dongle_sink);
+    _ble_cfg_allow(false);
+    assert(test_sink == &dongle_sink); // A live predecessor is restored.
+    _ble_cfg_allow(true);
+    ble_config_dongle_stopped();
+    _ble_cfg_allow(false);
+    assert(test_sink == NULL); // A stopped dongle is not resurrected.
+    _ble_cfg_allow(true);
+    test_sink = &replacement_sink;
+    _ble_cfg_allow(false);
+    assert(test_sink == &replacement_sink); // A newer owner keeps its sink.
+    test_sink = NULL;
     assert(_secure_service[2].perms == FLOSS_GATT_P_READ);
     assert(_secure_service[4].perms == FLOSS_GATT_P_WRITE);
     assert(_secure_service[6].perms == FLOSS_GATT_P_READ);

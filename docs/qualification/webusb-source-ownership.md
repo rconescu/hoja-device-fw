@@ -178,3 +178,22 @@ BLE session is active. These cases need a transport-level ownership policy
 and physical interoperability tests before secure wireless writes are
 enabled. Earlier sections record the state at their respective checkpoints;
 this section supersedes their description of the deferred ring.
+
+## BLE predecessor invalidation
+
+A BLE configuration session can temporarily take the dongle's WebUSB sink.
+Previously, if the dongle stopped during that session, the BLE disconnect
+restored the stopped dongle as reply owner. The dongle stop path now tells BLE
+to discard that predecessor before it releases its own sink. The production
+BLE callback fixture passed ASan/UBSan for three transitions: restoring a
+still-running predecessor, falling back to USB after dongle stop, and leaving
+a newer owner intact after a late BLE close. Default-off and combined opt-in
+RP2040 target builds passed at the pinned timestamp, with UF2 SHA-256
+`7ca9e135b2d31803e8cf2d7e02151c26ec8b6a78790f56509f9bf031e7e2d4a5`
+and `e17f7542b5d267f194a4187e6d78e416902acbcbd6128747b4c73ef224c64680`.
+Both are ignored, uninstalled qualification images.
+
+This fixes the known stopped-dongle predecessor. It does not serialize a
+transport send with a concurrent ownership change, nor establish an
+encrypted, authenticated settings-write channel. The official HHL app's BLE
+workflow and the physical dongle/BLE overlap remain to be tested on hardware.

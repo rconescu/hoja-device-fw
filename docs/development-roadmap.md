@@ -116,6 +116,13 @@ handoff, and BLE can retain an obsolete predecessor sink; secure writes stay
 disabled and no image was installed. See [source ownership
 qualification](qualification/webusb-source-ownership.md).
 
+**GCU-07 BLE predecessor continuation (library `5a8f40e`):** A dongle stop now invalidates its
+sink if a BLE configuration session had temporarily displaced it. A compiled
+production BLE callback fixture passed three ownership transitions under
+ASan/UBSan; default and combined RP2040 target builds pass. The installed
+pair is unchanged. Concurrent send/handoff and authenticated wireless
+writes remain open. See [source ownership qualification](qualification/webusb-source-ownership.md).
+
 **GCU-05 offline continuation (candidate prepared; status remains Blocked):**
 An ignored owner-local, single-host powered-standby RP2040 candidate and a
 33-file guided installer package are pinned to device source `b36d7fd` and
