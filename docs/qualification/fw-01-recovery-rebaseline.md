@@ -53,6 +53,14 @@ The RP2040 version and all nine blocks still matched. This verifies the
 closed-case, **application-dependent** radio route, not independent ESP32 ROM
 access after a dead RP2040 application.
 
+The 45-file owner package was rebuilt from tool commit `270d038` with the
+normal-USB retry fix. Its current `SHA256SUMS` SHA-256 is
+`23fddd6a1f39347f3da17657abace5abbdfc2a9dd36c99210d2f732c1798c925`.
+All package checksums, the plan-only capture launcher, exact installed-pair
+preflight and packaged interrupted-restore simulation passed. This new
+package build was not used for a second physical capture; the first saved
+capture was verified independently after the GCU returned to normal USB.
+
 **FW-01 status: physical restoration gate open.** The current application-
 dependent USB backup and radio ROM probe passed. Historical board-button
 BOOTSEL and ESP32 ROM entry evidence still needs a current independent
