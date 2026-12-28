@@ -16,11 +16,14 @@ public struct HojaConfigView: View {
     @StateObject private var secureProbe = HojaSecureEnrollmentProbe()
     @State private var secureRGBRules = false
     @State private var secureTurbo = false
+    @State private var secureFaceSequences = false
     @State private var secureRGBBackupDocument: HojaRGBBackupDocument?
     @State private var exportingSecureRGBBackup = false
     @State private var secureExportError: String?
     @State private var secureTurboBackupDocument: HojaTurboBackupDocument?
     @State private var exportingSecureTurboBackup = false
+    @State private var secureFaceBackupDocument: HojaFaceSequenceBackupDocument?
+    @State private var exportingSecureFaceBackup = false
 #endif
     @State private var selectedBlock: HojaConfigBlock = .gamepad
     @State private var readError: String?
@@ -135,6 +138,7 @@ public struct HojaConfigView: View {
                 Text("Only for an authorized opt-in firmware candidate. Hold HOME, Plus and Minus for two seconds, then scan. This checks encrypted readback; it changes no settings.")
                 Toggle("Also read optional RGB rules", isOn: $secureRGBRules)
                 Toggle("Also read optional turbo profiles", isOn: $secureTurbo)
+                Toggle("Also read optional face sequences", isOn: $secureFaceSequences)
                 Text("Status: \(secureProbe.state.rawValue)")
                 if let message = secureProbe.message { Text(message) }
                 if let secureExportError { Text(secureExportError).foregroundStyle(.red) }
@@ -172,6 +176,23 @@ public struct HojaConfigView: View {
                         secureExportError = "Secure turbo export failed: \(error)"
                     }
                 }
+                Button("Export verified secure face-sequence backup") {
+                    guard let data = secureProbe.faceBackupData else { return }
+                    do {
+                        secureExportError = nil
+                        secureFaceBackupDocument = try HojaFaceSequenceBackupDocument(contents: data)
+                        exportingSecureFaceBackup = true
+                    } catch { secureExportError = "Secure face-sequence backup is invalid: \(error)" }
+                }
+                .disabled(secureProbe.state != .passed || secureProbe.faceBackupData == nil)
+                .fileExporter(isPresented: $exportingSecureFaceBackup,
+                              document: secureFaceBackupDocument,
+                              contentType: .data,
+                              defaultFilename: "gcu-secure-face.gcsq") { result in
+                    if case .failure(let error) = result {
+                        secureExportError = "Secure face-sequence export failed: \(error)"
+                    }
+                }
                 if let status = secureProbe.status {
                     Text("Battery: \(status.displayPercent.map { "\($0)%" } ?? "unavailable") · " +
                          "external power: \(status.externalPower ? "yes" : "no") · " +
@@ -181,7 +202,8 @@ public struct HojaConfigView: View {
                     Button("Find secure service") {
                         secureExportError = nil
                         secureProbe.scan(includeRGBRules: secureRGBRules,
-                                         includeTurbo: secureTurbo)
+                                         includeTurbo: secureTurbo,
+                                         includeFaceSequences: secureFaceSequences)
                     }
                         .disabled(client.state != .idle ||
                                   (secureProbe.state != .idle && secureProbe.state != .failed &&

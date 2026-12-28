@@ -3,7 +3,7 @@ import Foundation
 import HojaConfigCore
 
 // A separate, read-only enrollment diagnostic for the opt-in service. Its
-// optional WebUSB requests read RGB and turbo records; it never writes settings.
+// optional WebUSB requests read RGB, turbo and sequence records; it never writes settings.
 public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     static func shouldRetryPendingWebResult(_ error: Error, attempts: Int) -> Bool {
         let att = error as NSError
@@ -20,6 +20,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         case sendingRGBRule, readingRGBRule, sendingRGBRuleAck
         case sendingRGBThreshold, readingRGBThreshold, sendingRGBThresholdAck
         case sendingTurbo, readingTurbo, sendingTurboAck
+        case sendingFace, readingFace, sendingFaceAck
     }
 
     @Published public private(set) var state: State = .unavailable
@@ -29,6 +30,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     @Published public private(set) var firmwarePair: HojaFirmwarePair?
     @Published public private(set) var rgbBackupData: Data?
     @Published public private(set) var turboBackupData: Data?
+    @Published public private(set) var faceBackupData: Data?
 
     private var central: CBCentralManager!
     private var peripheral: CBPeripheral?
@@ -52,6 +54,10 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     private var expectedTurbo: Data?
     private var turboSnapshot: HojaTurboSnapshot?
     private var firstTurboSnapshot: HojaTurboSnapshot?
+    private var faceRequested = false
+    private var expectedFace: Data?
+    private var faceReader: HojaSecureFaceRead?
+    private var firstFaceRead: HojaSecureFaceRead?
     private var pendingReadAttempts = 0
     private let service = CBUUID(nsuuid: HojaSecureBLE.service)
     private let nonce = CBUUID(nsuuid: HojaSecureBLE.nonce)
@@ -63,7 +69,8 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         central = CBCentralManager(delegate: self, queue: .main)
     }
 
-    public func scan(includeRGBRules: Bool = false, includeTurbo: Bool = false) {
+    public func scan(includeRGBRules: Bool = false, includeTurbo: Bool = false,
+                     includeFaceSequences: Bool = false) {
         guard central.state == .poweredOn, peripheral == nil else { return }
         stopScan()
         discovered = [:]
@@ -73,8 +80,10 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         firmwarePair = nil
         rgbBackupData = nil
         turboBackupData = nil
+        faceBackupData = nil
         rgbRulesRequested = includeRGBRules
         turboRequested = includeTurbo
+        faceRequested = includeFaceSequences
         rgbReader = nil
         firstRGBRead = nil
         expectedRGBRule = nil
@@ -82,6 +91,9 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         expectedTurbo = nil
         turboSnapshot = nil
         firstTurboSnapshot = nil
+        expectedFace = nil
+        faceReader = nil
+        firstFaceRead = nil
         state = .scanning
         central.scanForPeripherals(withServices: [service], options: nil)
         armTimeout(15, expected: .scanning)
@@ -117,6 +129,9 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         expectedTurbo = nil
         turboSnapshot = nil
         firstTurboSnapshot = nil
+        expectedFace = nil
+        faceReader = nil
+        firstFaceRead = nil
         blockReader = nil
         verifiedBlockLength = nil
         codec = nil
@@ -124,6 +139,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         firmwarePair = nil
         rgbBackupData = nil
         turboBackupData = nil
+        faceBackupData = nil
         state = central.state == .poweredOn ? .idle : .unavailable
     }
 
@@ -164,6 +180,9 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         expectedTurbo = nil
         turboSnapshot = nil
         firstTurboSnapshot = nil
+        expectedFace = nil
+        faceReader = nil
+        firstFaceRead = nil
         blockReader = nil
         verifiedBlockLength = nil
         codec = nil
@@ -171,6 +190,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         firmwarePair = nil
         rgbBackupData = nil
         turboBackupData = nil
+        faceBackupData = nil
         message = reason
         state = .failed
     }
@@ -408,6 +428,46 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
             } catch { fail("Authenticated turbo result was invalid or timed out") }
             return
         }
+        if state == .readingFace && characteristic.uuid == result {
+            if let error {
+                if Self.shouldRetryPendingWebResult(error, attempts: pendingReadAttempts) {
+                    pendingReadAttempts += 1
+                    replyRetryTimer?.invalidate()
+                    replyRetryTimer = Timer.scheduledTimer(withTimeInterval: 0.2,
+                                                            repeats: false) { [weak self, weak peripheral] _ in
+                        guard let self, let peripheral,
+                              self.peripheral === peripheral,
+                              self.state == .readingFace else { return }
+                        peripheral.readValue(for: characteristic)
+                    }
+                    return
+                }
+                fail("Authenticated face-sequence read failed: \(error.localizedDescription)")
+                return
+            }
+            guard let value = characteristic.value, let expectedFace else {
+                fail("Authenticated face-sequence result was missing"); return
+            }
+            replyRetryTimer?.invalidate()
+            replyRetryTimer = nil
+            do {
+                let packet = try HojaSecureBLEFrame.parseWebPacketReply(value, matches: expectedFace)
+                var reader = faceReader ?? HojaSecureFaceRead()
+                try reader.accept(packet)
+                faceReader = reader
+                guard var codec,
+                      let write = characteristic.service?.characteristics?.first(where: { $0.uuid == command })
+                else { fail("Secure BLE face-sequence ACK could not start"); return }
+                let sequence = UInt32(expectedFace[10]) | UInt32(expectedFace[11]) << 8 |
+                               UInt32(expectedFace[12]) << 16 | UInt32(expectedFace[13]) << 24
+                let acknowledgement = try codec.encode(.acknowledge(sequence))
+                self.codec = codec
+                state = .sendingFaceAck
+                peripheral.writeValue(acknowledgement, for: write, type: .withResponse)
+                armTimeout(10, expected: .sendingFaceAck)
+            } catch { fail("Authenticated face-sequence result was invalid or timed out") }
+            return
+        }
         guard state == .readingNonce, characteristic.uuid == nonce else { return }
         guard error == nil, let value = characteristic.value else {
             fail("Authenticated nonce read failed: \(error?.localizedDescription ?? "unknown error")")
@@ -437,7 +497,8 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                state == .sendingRGBHeader || state == .sendingRGBHeaderAck ||
                state == .sendingRGBRule || state == .sendingRGBRuleAck ||
                state == .sendingRGBThreshold || state == .sendingRGBThresholdAck ||
-               state == .sendingTurbo || state == .sendingTurboAck),
+               state == .sendingTurbo || state == .sendingTurboAck ||
+               state == .sendingFace || state == .sendingFaceAck),
               characteristic.uuid == command else { return }
         if let error {
             fail("Secure BLE command rejected: \(error.localizedDescription)"); return
@@ -470,6 +531,7 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
         if state == .sendingIdentityAck {
             if rgbRulesRequested { sendRGBHeader(to: peripheral, command: characteristic) }
             else if turboRequested { sendTurbo(to: peripheral, command: characteristic) }
+            else if faceRequested { sendNextFace(to: peripheral, command: characteristic) }
             else { finishDiagnostic(peripheral) }
             return
         }
@@ -492,6 +554,7 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
             if let firstRGBRead {
                 if firstRGBRead == rgbReader {
                     if turboRequested { sendTurbo(to: peripheral, command: characteristic) }
+                    else if faceRequested { sendNextFace(to: peripheral, command: characteristic) }
                     else { finishDiagnostic(peripheral) }
                 }
                 else { fail("RGB rules changed during authenticated read") }
@@ -505,13 +568,30 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
         if state == .sendingTurboAck {
             guard let turboSnapshot else { fail("Secure BLE turbo sequence stopped"); return }
             if let firstTurboSnapshot {
-                if firstTurboSnapshot == turboSnapshot { finishDiagnostic(peripheral) }
+                if firstTurboSnapshot == turboSnapshot {
+                    if faceRequested { sendNextFace(to: peripheral, command: characteristic) }
+                    else { finishDiagnostic(peripheral) }
+                }
                 else { fail("Turbo settings changed during authenticated read") }
             } else {
                 firstTurboSnapshot = turboSnapshot
                 self.turboSnapshot = nil
                 sendTurbo(to: peripheral, command: characteristic)
             }
+            return
+        }
+        if state == .sendingFaceAck {
+            guard let faceReader else { fail("Secure BLE face-sequence sequence stopped"); return }
+            if faceReader.complete {
+                if let firstFaceRead {
+                    if firstFaceRead == faceReader { finishDiagnostic(peripheral) }
+                    else { fail("Face sequences changed during authenticated read") }
+                } else {
+                    firstFaceRead = faceReader
+                    self.faceReader = nil
+                    sendNextFace(to: peripheral, command: characteristic)
+                }
+            } else { sendNextFace(to: peripheral, command: characteristic) }
             return
         }
         guard let readback = characteristic.service?.characteristics?.first(where: { $0.uuid == result }) else {
@@ -523,10 +603,12 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                 state == .sendingRGBHeader ? .readingRGBHeader :
                 state == .sendingRGBRule ? .readingRGBRule :
                 state == .sendingRGBThreshold ? .readingRGBThreshold :
-                state == .sendingTurbo ? .readingTurbo : .readingResult
+                state == .sendingTurbo ? .readingTurbo :
+                state == .sendingFace ? .readingFace : .readingResult
         peripheral.readValue(for: readback)
         armTimeout(state == .readingRGBHeader || state == .readingRGBRule ||
-                   state == .readingRGBThreshold || state == .readingTurbo ? 8 : 10,
+                   state == .readingRGBThreshold || state == .readingTurbo ||
+                   state == .readingFace ? 8 : 10,
                    expected: state)
     }
 
@@ -586,6 +668,21 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
         } catch { fail("Secure BLE turbo request failed") }
     }
 
+    private func sendNextFace(to peripheral: CBPeripheral, command: CBCharacteristic) {
+        guard var codec, let profile = (faceReader ?? HojaSecureFaceRead()).nextProfile else {
+            fail("Secure BLE face-sequence sequence stopped"); return
+        }
+        do {
+            let request = try codec.encode(.webPacket(HojaFaceSequence.read(profile: profile)))
+            self.codec = codec
+            expectedFace = request
+            pendingReadAttempts = 0
+            state = .sendingFace
+            peripheral.writeValue(request, for: command, type: .withResponse)
+            armTimeout(10, expected: .sendingFace)
+        } catch { fail("Secure BLE face-sequence request failed") }
+    }
+
     private func sendIdentity(to peripheral: CBPeripheral, command: CBCharacteristic) {
         guard var codec else { fail("Secure BLE identity read could not start"); return }
         do {
@@ -621,6 +718,17 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                     settings: turboSnapshot.settings)
             } catch { fail("Secure turbo backup could not be encoded"); return }
         }
+        if faceRequested {
+            guard let firmwarePair, let faceReader, faceReader.complete,
+                  firstFaceRead == faceReader else {
+                fail("Secure face-sequence backup requires two matching complete reads"); return
+            }
+            do {
+                faceBackupData = try HojaFaceSequenceBackup.encode(
+                    rp2040: firmwarePair.rp2040, esp32: firmwarePair.esp32,
+                    replies: faceReader.replies)
+            } catch { fail("Secure face-sequence backup could not be encoded"); return }
+        }
         timer?.invalidate()
         timer = nil
         replyRetryTimer?.invalidate()
@@ -631,6 +739,7 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                   (rgbReader?.complete == true ?
                     ", RGB rules verified twice: \(rgbReader?.rules.count ?? 0), low threshold: \(rgbReader?.threshold ?? 0)%" : "") +
                   (turboSnapshot != nil ? ", turbo profiles verified twice" : "") +
+                  (faceReader?.complete == true ? ", face-sequence profiles verified twice" : "") +
                   ". No settings changed."
         central.cancelPeripheralConnection(peripheral)
         self.peripheral = nil
@@ -642,10 +751,13 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
         expectedRGBRule = nil
         expectedRGBThreshold = nil
         expectedTurbo = nil
+        expectedFace = nil
         rgbReader = nil
         firstRGBRead = nil
         turboSnapshot = nil
         firstTurboSnapshot = nil
+        faceReader = nil
+        firstFaceRead = nil
         blockReader = nil
         verifiedBlockLength = nil
         codec = nil
