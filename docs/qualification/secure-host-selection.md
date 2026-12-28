@@ -30,6 +30,11 @@ Offline checks:
   passed and the debug Mac/iPhone targets compiled. Both release products
   built with `swift build -c release --package-path apps/HojaConfig --product
   HojaConfigMac` and the corresponding `HojaConfigIOS` product.
+- The pinned official HHL browser app passed 21 operations against a freshly
+  compiled production-handler virtual controller with optional host controls
+  enabled, including calibration, profiles, save/restore, torn records and
+  record-pool wrap. This exercises the ordinary HHL route; it does not emulate
+  CoreBluetooth or the new secure service.
 
 CoreBluetooth callbacks, service enrollment, a real save, console
 reconnection, HHL coexistence and physical host-list persistence are not

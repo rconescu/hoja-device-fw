@@ -1,8 +1,9 @@
 import Foundation
 
-// Optional GCU extension carried inside the existing authenticated HOJA BLE
-// WebUSB packet. The manufacturer configuration blocks retain their IDs and
-// sizes. A reply contains host metadata only, never the Classic link key.
+// Optional GCU extension carried by the HOJA WebUSB packet protocol. The
+// manufacturer BLE route uses a reusable token; the separate opt-in secure
+// route requires an encrypted, authenticated session. Configuration block IDs
+// and sizes remain unchanged. Replies never include the Classic link key.
 public enum HojaConsoleHosts {
     public static let id: UInt8 = 0xB1
     public static let version: UInt8 = 1

@@ -164,7 +164,8 @@ compares a fresh, twice-read full host list and firmware pair with the
 owner-reviewed snapshot before one guarded edit. It requires the existing
 saved-record ACK and two header/selected-row readbacks; a lost link after the
 write has an unknown result and is never retried automatically. Core and
-Apple tests and both app product builds pass. Physical authenticated BLE,
+Apple tests, both app product builds and 21 official HHL app operations against
+the production-handler virtual controller pass. Physical authenticated BLE,
 multi-host save/reconnect and HHL coexistence remain open. See [host-selection
 qualification](../qualification/secure-host-selection.md).
 
