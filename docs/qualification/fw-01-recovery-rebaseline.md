@@ -120,6 +120,12 @@ application-dependent access from independent recovery after a nonbooting
 failure. The affected release-preflight suite passed 125 tests with one
 existing skip. This corrects instructions only; it does not enable the
 historical installer's disabled execution backend or qualify a flash write.
+The exact 48-file package was rebuilt from tool commit `bbe07d5` with
+`SHA256SUMS` SHA-256
+`9dc053fab782e442a41299232e0f161b4f928029e1fd29051fa7c44e892262d0`.
+Its full checksums, RP2040-only and two-processor read-only plans, plan-only
+ROM probe and interrupted-restore simulation passed. No live USB operation
+was needed for these planner changes.
 
 **FW-01 status: physical restoration gate open.** The current application-
 dependent USB backup and radio ROM probe passed. Historical board-button
