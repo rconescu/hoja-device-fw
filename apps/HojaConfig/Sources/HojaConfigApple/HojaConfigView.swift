@@ -937,7 +937,7 @@ public struct HojaConfigView: View {
                 Text("The app checks all nine settings blocks before calibration, reads the IMU offsets twice, saves with the manufacturer command and verifies all blocks twice. If interrupted, reconnect and compare settings with your private backup. Re-export the new backup after success.")
             }
             Section("Trigger calibration") {
-                Text("Export a current private active-settings backup first. Start sampling, fully release and squeeze both triggers several times, then select Finish. Keep the controller connected throughout.")
+                Text("Export a current private active-settings backup first. Start sampling, press each trigger to the membrane and release 3–4 times without clicking the digital stage, then select Finish. Keep the controller connected throughout.")
                 Button("Start trigger calibration") { confirmingTriggerCalibration = true }
                     .disabled(client.state != .ready || exportedBackup == nil ||
                               exportedBackup != client.backupData)
@@ -1800,7 +1800,7 @@ public struct HojaConfigView: View {
                 }
             }
         } message: {
-            Text("Keep the exported private backup. Release and squeeze both triggers fully after sampling starts, then select Finish. If the link fails, power cycle before gameplay and compare settings. The app will save only after both ranges are checked.")
+            Text("Keep the exported private backup. Press each trigger to the membrane and release 3–4 times without clicking its digital stage, then select Finish. If the link fails, power cycle before gameplay and compare settings. The app will save only after both ranges are checked.")
         }
         .confirmationDialog("Change default operating modes?",
                             isPresented: $confirmingDefaultModeEdit) {

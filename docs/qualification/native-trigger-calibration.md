@@ -7,8 +7,9 @@ firmware command or settings format. The official HHL app remains available.
 The owner must export a fresh private, device-bound `.hjb2` active-settings
 backup first. The transaction reads all nine manufacturer blocks twice and
 requires exact equality with that backup. It sends hover `START_ALL`
-`[04, 01, 7F, FF]` and waits for `[04, 01, 7F, 01]`. The owner then releases
-and fully squeezes both triggers several times and selects Finish. The app
+`[04, 01, 7F, FF]` and waits for `[04, 01, 7F, 01]`. The owner then presses
+each trigger to the membrane without clicking its digital stage, releases
+it 3–4 times and selects Finish. The app
 sends hover `STOP` `[04, 01, 00, FF]` and requires `[04, 01, 00, 01]`.
 It reads the 256-byte hover block twice and checks both copies match. Only
 the calibration flag, GCU trigger slots 11 and 13, and the manufacturer's
