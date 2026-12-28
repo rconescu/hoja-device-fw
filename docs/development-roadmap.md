@@ -78,6 +78,20 @@ and opt-in target builds. Remaining optional handlers, manufacturer callbacks,
 cross-core queue synchronization and write ownership still block secure
 wireless settings writes. See [source ownership qualification](qualification/webusb-source-ownership.md).
 
+**GCU-07 automation reply continuation:** The optional turbo and face-sequence
+queues now reject work from a prior same-transport session before saving and
+bind immediate and delayed replies to the captured session. Six sanitizer
+targets, a combined RP2040 build and 21 official-HHL browser/virtual checks
+pass. Source-only work remains in progress; no new firmware was installed.
+See [source ownership qualification](qualification/webusb-source-ownership.md).
+
+**GCU-07 host-control reply continuation (library `792a753`):** Optional host selection, owner
+classification, wake preference and priority writes now reject queued work
+from a prior session. A 20,000-request production-handler concurrency test,
+ASan/UBSan host-record checks, combined target build and 21 official-HHL
+virtual checks pass. This does not enable sensitive wireless writes or change
+the installed controller. See [source ownership qualification](qualification/webusb-source-ownership.md).
+
 **GCU-05 offline continuation (candidate prepared; status remains Blocked):**
 An ignored owner-local, single-host powered-standby RP2040 candidate and a
 33-file guided installer package are pinned to device source `b36d7fd` and

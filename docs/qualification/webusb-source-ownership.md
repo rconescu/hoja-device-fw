@@ -90,3 +90,34 @@ RGB task's last prewrite check. Exclusive session ownership through the
 whole write and a safe cross-core deferred queue remain prerequisites before
 enabling sensitive wireless configuration writes. The legacy unencrypted
 token path is not suitable for those writes.
+
+## Reconnect-bound automation settings
+
+The optional turbo and face-sequence setting queues now use the same session
+ticket. A command queued before a transport reconnect is dropped without a
+flash write or reply to the new session. Each task rechecks its session before
+saving; the immediate read and error replies also use the captured ticket.
+Their production handlers passed six ASan/UBSan host test targets, including
+same-sink reconnect write suppression and existing failed-flash, profile and
+input behavior. The combined secure-service/RGB/turbo/sequence target built
+with UF2 SHA-256
+`ff92bff5f66e9bc2ab8edcc7ca07a5144f8fae955f9a9cca455f847cfb69d9dd`.
+The pinned official HHL app passed 21 checks again against the rebuilt
+production-handler virtual controller. The combined image remains ignored
+and uninstalled; these checks do not establish wireless security or physical
+compatibility.
+
+## Reconnect-bound host control
+
+The optional `0xB2` host selection and preference queue also captures a
+session ticket. It drops a command queued before a same-transport reconnect,
+rechecks before persistent save, and refuses to send a delayed confirmation
+to the new link. Its production handler passed the 20,000-request concurrency
+fixture and host-record tests under ASan/UBSan, including a stale queued
+clear-confirm command that made no record change or reply. The combined
+secure/RGB/automation/host-control RP2040 target built at the pinned timestamp
+with UF2 SHA-256
+`a91261e14e586d854d14c7419df245790f34672e103f06d0a3f13a02e3a6df51`.
+The official HHL app again passed 21 browser/virtual-controller checks.
+This is uninstalled source qualification; live host switching and wireless
+authorization remain unverified.

@@ -19,6 +19,7 @@ static atomic_uint successes;
 static atomic_uint failures;
 static atomic_uint last_status;
 static atomic_bool writer_done;
+static atomic_uint session_generation = 2u;
 static const webusb_sink_s sink = {0};
 
 const uint8_t *record_hal_find(uint16_t id, uint32_t *len)
@@ -38,6 +39,22 @@ bool record_hal_write(uint16_t id, const record_hal_part_s *parts, uint8_t count
 }
 
 const webusb_sink_s *webusb_get_sink(void) { return &sink; }
+webusb_session_s webusb_session_capture(void)
+{
+    return (webusb_session_s){&sink, atomic_load(&session_generation)};
+}
+bool webusb_session_current(webusb_session_s session)
+{
+    return session.sink == &sink && session.generation == atomic_load(&session_generation);
+}
+bool webusb_send_bulk_session(webusb_session_s session,
+                              const uint8_t *data, uint16_t size)
+{
+    if (!webusb_session_current(session))
+        return false;
+    webusb_send_bulk(data, size);
+    return true;
+}
 void webusb_send_bulk(const uint8_t *data, uint16_t size)
 {
     assert(size == 5 && data[0] == CONSOLE_HOSTS_CONTROL_ID && data[1] == 1);
@@ -200,6 +217,12 @@ int main(void)
     console_hosts_control_command(malformed, sizeof(malformed));
     console_hosts_control_task();
     assert(console_hosts_load(&result) &&
+           result.hosts[0].console_type == CONSOLE_TYPE_SWITCH_2);
+    unsigned old_responses = atomic_load(&responses);
+    console_hosts_control_command(clear, sizeof(clear));
+    atomic_fetch_add(&session_generation, 2u); // Same transport, new link.
+    console_hosts_control_task();
+    assert(atomic_load(&responses) == old_responses && console_hosts_load(&result) &&
            result.hosts[0].console_type == CONSOLE_TYPE_SWITCH_2);
     return 0;
 }

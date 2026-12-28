@@ -24,8 +24,25 @@ static atomic_bool done;
 static face_sequence_s profiles[FACE_SEQUENCE_PROFILE_COUNT];
 static uint8_t response[64];
 static uint16_t response_len;
+static atomic_uint session_generation = 2u;
 
 const webusb_sink_s *webusb_get_sink(void) { return NULL; }
+webusb_session_s webusb_session_capture(void)
+{
+    return (webusb_session_s){NULL, atomic_load(&session_generation)};
+}
+bool webusb_session_current(webusb_session_s session)
+{
+    return session.sink == NULL && session.generation == atomic_load(&session_generation);
+}
+bool webusb_send_bulk_session(webusb_session_s session,
+                              const uint8_t *data, uint16_t size)
+{
+    if (!webusb_session_current(session))
+        return false;
+    webusb_send_bulk(data, size);
+    return true;
+}
 void webusb_send_bulk(const uint8_t *data, uint16_t size)
 {
     assert(size <= sizeof(response));
@@ -108,6 +125,9 @@ int main(void)
     unsigned before = writes;
     face_sequence_config_command(set_cmd, sizeof(set_cmd));
     assert(response_len == 0 && writes == before); // Queued, no flash on callback.
+    atomic_fetch_add(&session_generation, 2u);
+    assert(face_sequence_config_task() && writes == before && response_len == 0);
+    face_sequence_config_command(set_cmd, sizeof(set_cmd));
     face_sequence_config_command(set_cmd, sizeof(set_cmd));
     assert(response_len == 5 && response[3] == 2); // Busy.
     assert(face_sequence_config_task() && response[3] == 0 && writes == before + 1);

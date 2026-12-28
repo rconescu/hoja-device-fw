@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <pthread.h>
+#include <stdatomic.h>
 
 #include "hal/record_hal.h"
 #include "input/turbo_runtime.h"
@@ -22,8 +23,25 @@ static unsigned writes;
 static bool fail_write;
 static uint8_t response[64];
 static uint16_t response_len;
+static atomic_uint session_generation = 2u;
 
 const webusb_sink_s *webusb_get_sink(void) { return NULL; }
+webusb_session_s webusb_session_capture(void)
+{
+    return (webusb_session_s){NULL, atomic_load(&session_generation)};
+}
+bool webusb_session_current(webusb_session_s session)
+{
+    return session.sink == NULL && session.generation == atomic_load(&session_generation);
+}
+bool webusb_send_bulk_session(webusb_session_s session,
+                              const uint8_t *data, uint16_t size)
+{
+    if (!webusb_session_current(session))
+        return false;
+    webusb_send_bulk(data, size);
+    return true;
+}
 void webusb_send_bulk(const uint8_t *data, uint16_t size)
 {
     assert(size <= sizeof(response));
@@ -112,6 +130,11 @@ int main(void)
     assert(response_len == 5 && response[3] == 1 && writes == 1);
     uint8_t set_cmd[] = {TURBO_CONFIG_ID, TURBO_CONFIG_VERSION, TURBO_CONFIG_SET,
                          2, 2, 50, 100, 0};
+    unsigned stale_writes = writes;
+    response_len = 0;
+    turbo_config_command(set_cmd, sizeof(set_cmd));
+    atomic_fetch_add(&session_generation, 2u);
+    assert(turbo_config_task() && writes == stale_writes && response_len == 0);
     turbo_config_command(set_cmd, sizeof(set_cmd));
     assert(writes == 1); // No flash write in the transport callback.
     turbo_config_command(set_cmd, sizeof(set_cmd));
