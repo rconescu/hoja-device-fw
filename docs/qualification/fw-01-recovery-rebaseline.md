@@ -68,9 +68,10 @@ The current owner recovery kit's original hardware-button guide is retained
 with its historical checksums as the nonbooting last resort; the active
 closed-case package guide and roadmap supersede it for normal operation.
 
-The 45-file owner package was rebuilt from tool commit `270d038` with the
-normal-USB retry fix. Its current `SHA256SUMS` SHA-256 is
-`23fddd6a1f39347f3da17657abace5abbdfc2a9dd36c99210d2f732c1798c925`.
+The 45-file owner package was rebuilt from tool commit `0d481bc` with the
+normal-USB retry fix and closed-case owner guide. Its current `SHA256SUMS`
+SHA-256 is
+`c95da04391e611836b767bc63c7edee986b04a26c1f18c44e04368923c9738b6`.
 All package checksums, the plan-only capture launcher, exact installed-pair
 preflight and packaged interrupted-restore simulation passed. This new
 package build was not used for a second physical capture; the first saved
