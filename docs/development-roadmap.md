@@ -1016,6 +1016,13 @@ Classic-to-Upright wraparound. All eight ASan/UBSan report serializer cases
 pass. This is modeled input and packet behavior; physical shutdown and Wii
 radio acceptance remain open. See [report evidence](enhancement/report-serializer-tests.md).
 
+**GCU-10/E09 scheduler registration boundary:** Overflow of the eight-slot
+required or motion task list can no longer create an impossible report-ready
+bit. The prior library reproduces the stall; the current library passes the
+same ASan/UBSan test, existing scheduler and profile timing checks, and an
+RP2040 build with protected wake flags. Normal task counts are below the
+limit and remain unchanged. See [qualification](qualification/task-registration-capacity.md).
+
 **GCU-07 release secure diagnostic:** The native Mac and iPhone release
 views now offer an explicit read-only secure-service check with firmware-pair
 and battery display. Optional secure editors remain debug-only. The 127 Core

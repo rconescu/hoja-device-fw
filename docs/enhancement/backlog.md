@@ -692,3 +692,10 @@ app builds pass. The protected installed pair has no secure service; live
 Apple pairing, bond persistence, radio coexistence and physical readback
 remain unverified. No controller image or settings changed. See
 [secure BLE service](secure-ble-service.md).
+
+Latest E09/E12 scheduler capacity correction: a ninth required or motion
+registration previously set a completion bit without entering its eight-slot
+run list, blocking report readiness. The prior source reproduces the failure;
+the corrected production scheduler passes ASan/UBSan and leaves all existing
+task counts and modeled timings unchanged. Protected-wake target compilation
+passes; no device image was installed. See [capacity qualification](../qualification/task-registration-capacity.md).
