@@ -1,5 +1,13 @@
 # Persistent enhancement backlog and blocker ledger
 
+E04 joined Auto routing: an ASan/UBSan fixture now executes extracted
+production HHL Auto and HAL sweep functions together. It verifies two-host
+failure progression to Wii, sole-secondary success and bounded stuck
+teardown; the separate HAL route suite also passes. Radio, flash and timers
+are modeled, so full-board and physical multi-console qualification remain.
+See [host selection](host-selection.md). No firmware was installed, and E14
+Change Grip/Order stays disabled.
+
 E07 native notch tuning continuation: the existing guarded Mac/iPhone
 one-notch editor now allows output angle and output distance alongside snap
 width. It never moves physical input angle or calibration distance, refuses

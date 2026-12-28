@@ -1,5 +1,13 @@
 # GC Ultimate V1 sequential development roadmap
 
+**GCU-03/E04 joined Auto routing:** A sanitizer-backed fixture now runs
+production HHL Auto planning with the production HAL host-page sweep and
+completion callbacks in one process. It checks fallback only after both
+Switch pages fail, sole-secondary success, and stuck teardown. The existing
+separate HAL suite passes. Radio, timers and flash remain modeled; physical
+multi-console behavior is unverified. See [host selection](enhancement/host-selection.md).
+No controller write ran; E14 remains off.
+
 **GCU-08 native notch tuning continuation:** The existing private-backup-
 guarded app editor now offers one enabled notch's output angle and distance
 alongside snap width. It preserves physical calibration and byte-identical

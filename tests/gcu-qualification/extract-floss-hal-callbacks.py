@@ -40,6 +40,7 @@ required = {
     "_bt_hal_host_auto_stop": ("_host_last_valid = false",),
     "_bt_hal_host_auto_advance": ("_bt_hal_host_page(", "_bt_hal_host_auto_stop()"),
     "_bt_hal_host_page_tick": ("floss_hid_disconnect()", "_bt_hal_host_auto_advance()"),
+    "_bt_hal_call_done": ("autodetect_bt_call_result(connected)",),
     "_bt_hal_call_timeout": ("_bt_hal_host_page_tick(", "_bt_hal_call_done(false)"),
     "_bt_hal_reconnect_saved_host": ("console_hosts_plan_attempts(", "floss_hid_connect(",
                                      "floss_gap_bond_find("),

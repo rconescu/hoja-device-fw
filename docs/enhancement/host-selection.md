@@ -1,5 +1,19 @@
 # Multi-console selection without changing the HHL pair record
 
+## Joined Auto and HAL sweep qualification
+
+`test-autodetect-host-route.sh` now extracts the production HHL Auto mode
+planner and the production RP2040 HAL sweep/timeout functions into one
+ASan/UBSan fixture. A two-entry Switch plan pages the HHL pair, then the
+secondary saved host; only after both fail does Auto offer Wii. A sole
+secondary host can complete Auto successfully. A stalled HID disconnect
+reaches the bounded cancellation limit without paging the secondary, then
+offers Wii. The existing separate HAL routing fixture also passes through
+`test-host-route.sh`. The test substitutes radio state, timers and flash
+records, so it does not execute the full RP2040 firmware or demonstrate RF
+timing, exact bond durability, or console acceptance. No firmware source or
+installed image changed.
+
 ## Optional HHL Auto-mode Switch slot continuation
 
 HHL Auto mode checks one saved host per mode before calling that mode. The
