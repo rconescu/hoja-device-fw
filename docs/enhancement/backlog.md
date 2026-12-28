@@ -4,6 +4,12 @@ For execution order, start with [docs/development-roadmap.md](../development-roa
 
 Status values: `done`, `active`, `queued`, `physical`, `blocked`. Each item remains open until its listed evidence exists. Preserve the installed `1798360006 / 0xB005` pair and private settings; do not install this backlog's fixes without separate authorization.
 
+E14 diagnostic continuation: the default-off Change Grip trace now records
+owned HID channel closures before the eventual ACL reason, using an isolated
+pinned FLOSS patch. Simulator, sanitizer and target-build evidence are in the
+[E14 qualification](../qualification/change-grip-order.md). The installed
+controller is unchanged; the menu's real disconnect event is still unknown.
+
 E06 installer guard: a fresh RP2040 top-area ROM backup now stops a firmware
 transition if it contains an ID 5 host-record header, even if an older manifest
 omits `hosts-v1`. Torn headers also stop the transition. The check repeats

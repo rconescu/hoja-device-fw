@@ -14,6 +14,7 @@ EVENTS = {
     1: "boot", 2: "HID control", 3: "HID disconnect",
     4: "GAP disconnect", 5: "connect failed", 6: "shutdown",
     7: "reconnect grace begin", 8: "reconnect grace end",
+    9: "HID channel close",
 }
 
 

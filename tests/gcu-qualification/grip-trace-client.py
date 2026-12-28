@@ -45,6 +45,10 @@ class GripClientTest(unittest.TestCase):
                  packet(0, 1, rows), packet(1, 1, []), packet(2, 1, [])]
         self.assertEqual(client.read_trace(FakeUSB(pages)), (1, rows))
 
+    def test_channel_close_event(self):
+        row = (123, 9, 0, 0x42)
+        self.assertEqual(client.decode_page(packet(0, 1, [row]), 0), (1, [row]))
+
     def test_corruption_and_missing_page(self):
         good = packet(0, 1, [(11, 1, 0, 0)])
         for bad in (good[:-1], bytes((0xB7,)) + good[1:],

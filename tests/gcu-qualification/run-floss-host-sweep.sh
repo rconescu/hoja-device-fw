@@ -4,8 +4,11 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 floss="${GCU_FLOSS_TEST_SOURCE:-$root/library/HOJA-LIB-RP2040/external/floss}"
 build="${GCU_FLOSS_TEST_BUILD:-$root/.git/qualification/floss-host-sweep}"
 bond_test_flag=""
-if [ -n "${GCU_FLOSS_TEST_SOURCE:-}" ]; then
+if [ -n "${GCU_FLOSS_TEST_SOURCE:-}" ] && [ "${GCU_FLOSS_GRIP_CHANNEL_TRACE:-0}" != 1 ]; then
   bond_test_flag="-DGCU_FLOSS_BOND_TEST=1"
+fi
+if [ "${GCU_FLOSS_GRIP_CHANNEL_TRACE:-0}" = 1 ]; then
+  bond_test_flag="$bond_test_flag -DGCU_FLOSS_GRIP_CHANNEL_TRACE=1"
 fi
 cmake -S "$floss" -B "$build" -DFLOSS_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug
 cmake --build "$build" --target floss floss_sim floss_h4 --parallel 4

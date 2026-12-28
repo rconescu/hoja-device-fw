@@ -174,3 +174,32 @@ owner authorization, followed by a capture of the menu, ordinary sleep and
 transient loss. If the trace is erased before USB access, use a suitable
 external Bluetooth analyzer or a separately reviewed persistent trace design.
 The current opt-in shutdown rule remains OFF pending that evidence.
+
+### HID channel-close discriminator
+
+The first trace build omitted the HID channel-close event that can precede a
+local `0x16` ACL disconnect. A separate pinned-source FLOSS patch now adds an
+optional callback when an owned HID control or interrupt channel closes.
+Only the opt-in trace build applies it in an isolated source copy; the pinned
+FLOSS checkout and ordinary firmware build remain unchanged. Trace event 9
+records the ACL handle and two detail bits: bit 0 is control (otherwise
+interrupt), and bit 1 means FLOSS had already begun local teardown. Neither
+bit proves which side sent the L2CAP disconnect request, but an interrupt
+close with local-teardown bit clear before a `0x16` ACL reason identifies the
+previously missing channel-first path.
+
+The pinned FLOSS simulator passes eight host-sweep cases with this callback,
+including a peer interrupt-channel close before the local `0x16` ACL result.
+The C trace ring passes ASan/UBSan and the read-only client passes four packet
+tests. Seventeen linked RP2040 reconnect callback cases pass with the shutdown
+candidate still off. The full target build links the callback and retained trace ring. This
+is still source-only evidence; no controller firmware was installed and the
+actual Change Grip/Order signal remains unknown.
+
+Two isolated target builds at `SOURCE_DATE_EPOCH=1798360007` produced the
+same UF2 SHA-256
+`9c195ecb24176e5fb7b190d2439de169702d5c3580125da01ff028392d3f354f`.
+The exact FLOSS patch SHA-256 is
+`2b5ae89dc08472a26b5e464be0a8dd7a9087413dc5a408f66b9ac8db527b8cdc`.
+These images were built under `/tmp` for qualification, not packaged or
+installed as a release.

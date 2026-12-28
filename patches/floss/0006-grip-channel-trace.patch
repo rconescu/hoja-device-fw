@@ -1,0 +1,25 @@
+diff --git a/include/floss/floss_hid.h b/include/floss/floss_hid.h
+--- a/include/floss/floss_hid.h
++++ b/include/floss/floss_hid.h
+@@ -273,6 +273,8 @@
+      * FLOSS_L2CAP_STATUS_*), 0 if no channel failed.
+      */
+     void (*on_connect_failed)(uint8_t reason, uint16_t channel_status);
++    /** Diagnostic: an owned HID channel closed before the ACL reason is known. */
++    void (*on_channel_close)(bool control, bool local_teardown, uint16_t handle);
+ } floss_hid_callbacks_t;
+ 
+ /** Initialise. Call after floss_init(), before floss_start(). cfg and descriptor must stay valid. */
+diff --git a/src/hid/floss_hid.c b/src/hid/floss_hid.c
+--- a/src/hid/floss_hid.c
++++ b/src/hid/floss_hid.c
+@@ -1599,6 +1599,9 @@
+     floss_l2cap_chan_t **slot = is_ctrl ? &hid.ctrl : &hid.intr;
+     if (*slot != ch) {
+         return; /* not ours (refused duplicate) or session already ended */
++    }
++    if (hid.cb->on_channel_close) {
++        hid.cb->on_channel_close(is_ctrl, hid.local_teardown, ch->handle);
+     }
+     *slot = NULL;
+     if (is_ctrl) {

@@ -9,6 +9,11 @@ le_bond_patch_mode=${GCU_FLOSS_LE_BOND_DURABILITY:-0}
 smp_getter_mode=${GCU_FLOSS_SMP_CONFIG_GETTER:-0}
 att_mtu_mode=${GCU_FLOSS_ATT_MTU_GUARD:-0}
 secure_ble_mode=${GCU_SECURE_BLE_CONFIG:-0}
+grip_trace_mode=${GCU_GRIP_TRACE:-OFF}
+if [ "$grip_trace_mode" != OFF ] && [ "$grip_trace_mode" != ON ]; then
+    printf '%s\n' 'GCU_GRIP_TRACE must be OFF or ON.' >&2
+    exit 1
+fi
 if [ "$bond_patch_mode" != 0 ] && [ "$bond_patch_mode" != 1 ]; then
     printf '%s\n' 'GCU_FLOSS_BOND_DURABILITY must be 0 or 1.' >&2
     exit 1
@@ -69,10 +74,23 @@ fi
 if [ "$att_mtu_mode" = 1 ]; then
     work="$work/att-mtu-guard"
 fi
+if [ "$grip_trace_mode" = ON ]; then
+    work="$work/grip-channel-trace"
+fi
 mkdir -p "$work"
 work=$(cd "$work" && pwd)
 library="$root/library/HOJA-LIB-RP2040"
 library_source="$library"
+if [ "$grip_trace_mode" = ON ] && [ "$bond_patch_mode" != 1 ]; then
+    floss="$library/external/floss"
+    if [ "$(git -C "$floss" rev-parse HEAD)" != 02cd2e3a9a93a3ae9c731c7627510ad70e322efb ]; then
+        printf '%s\n' 'Pinned FLOSS source changed; review before building.' >&2
+        exit 1
+    fi
+    library_source="$work/patched-library"
+    mkdir -p "$library_source"
+    rsync -a --delete --exclude='.git' "$library/" "$library_source/"
+fi
 if [ "$bond_patch_mode" = 1 ]; then
     floss="$library/external/floss"
     patch="$root/patches/floss/0001-classic-bond-durability.patch"
@@ -128,6 +146,16 @@ if [ "$bond_patch_mode" = 1 ]; then
         git -C "$library_source/external/floss" apply --check "$att_patch"
         git -C "$library_source/external/floss" apply "$att_patch"
     fi
+fi
+if [ "$grip_trace_mode" = ON ]; then
+    trace_patch="$root/patches/floss/0006-grip-channel-trace.patch"
+    trace_expected=2b5ae89dc08472a26b5e464be0a8dd7a9087413dc5a408f66b9ac8db527b8cdc
+    if [ "$(shasum -a 256 "$trace_patch" | cut -d ' ' -f 1)" != "$trace_expected" ]; then
+        printf '%s\n' 'Pinned grip trace patch changed; review before building.' >&2
+        exit 1
+    fi
+    git -C "$library_source/external/floss" apply --check "$trace_patch"
+    git -C "$library_source/external/floss" apply "$trace_patch"
 fi
 : "${PICO_SDK_PATH:?Set PICO_SDK_PATH to a Pico SDK 2.2.0 checkout with TinyUSB and BTstack initialized}"
 sdk=$(cd "$PICO_SDK_PATH" && pwd)

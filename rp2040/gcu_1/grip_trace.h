@@ -14,6 +14,7 @@ enum {
     GCU_GRIP_TRACE_SHUTDOWN,
     GCU_GRIP_TRACE_GRACE_BEGIN,
     GCU_GRIP_TRACE_GRACE_END,
+    GCU_GRIP_TRACE_HID_CHANNEL_CLOSE,
 };
 
 void gcu_grip_trace_init(void);

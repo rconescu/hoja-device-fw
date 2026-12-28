@@ -34,6 +34,23 @@ static unsigned hid_disconnect_count;
 static uint8_t gap_disconnect_reason;
 static uint8_t hid_disconnect_reason;
 static uint16_t gap_disconnect_handle;
+#if defined(GCU_FLOSS_GRIP_CHANNEL_TRACE)
+static unsigned channel_close_count;
+static bool first_channel_control;
+static bool first_channel_local;
+static uint16_t first_channel_handle;
+
+static void on_channel_close(bool control, bool local_teardown, uint16_t handle)
+{
+    if (!channel_close_count)
+    {
+        first_channel_control = control;
+        first_channel_local = local_teardown;
+        first_channel_handle = handle;
+    }
+    ++channel_close_count;
+}
+#endif
 
 static void on_gap_event(const floss_gap_evt_t *evt, void *user)
 {
@@ -76,6 +93,9 @@ static const floss_hid_callbacks_t callbacks = {
     .on_connected = on_connected,
     .on_connect_failed = on_connect_failed,
     .on_disconnected = on_disconnected,
+#if defined(GCU_FLOSS_GRIP_CHANNEL_TRACE)
+    .on_channel_close = on_channel_close,
+#endif
 };
 
 static bool ready(void *unused)
@@ -102,6 +122,12 @@ static void start(floss_transport_t *transport)
     gap_disconnect_reason = 0;
     hid_disconnect_reason = 0;
     gap_disconnect_handle = 0;
+#if defined(GCU_FLOSS_GRIP_CHANNEL_TRACE)
+    channel_close_count = 0;
+    first_channel_control = false;
+    first_channel_local = false;
+    first_channel_handle = 0;
+#endif
     memset(&connected_host, 0, sizeof connected_host);
     floss_tc_hid_config(&config, 0);
     config.auto_reconnect = false;
@@ -286,6 +312,12 @@ TEST(remote_hid_channel_close_eventually_reports_a_link_reason)
     ASSERT_TRUE(floss_hid_connected());
     ASSERT_EQ(floss_sim_l2cap_disconnect(interrupt), FLOSS_OK);
     floss_sim_pump_us(1500000);
+#if defined(GCU_FLOSS_GRIP_CHANNEL_TRACE)
+    ASSERT_TRUE(channel_close_count >= 1);
+    ASSERT_FALSE(first_channel_control); // interrupt PSM closed first
+    ASSERT_FALSE(first_channel_local);   // FLOSS had not begun local teardown
+    ASSERT_EQ(first_channel_handle, handle);
+#endif
     ASSERT_EQ(gap_disconnect_count, 1);
     ASSERT_EQ(gap_disconnect_handle, handle);
     ASSERT_EQ(hid_disconnect_count, 1);

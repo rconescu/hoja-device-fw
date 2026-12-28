@@ -475,6 +475,13 @@ the owner expressly did not authorize installing its candidate. Continue
 other offline work without treating any source increment as a deployment
 request.
 
+The optional E14 RAM diagnostic now records HID channel closures through an
+isolated pinned FLOSS callback, distinguishing the modeled channel-first
+`0x16` path from direct ACL termination. Eight FLOSS simulator cases, the
+sanitized trace ring, four client tests and two matching integrated target
+builds pass. No firmware was installed. The actual menu event, RAM retention
+after shutdown and behavior with a second controller remain physical gates.
+
 **GCU-04 installer guard continuation:** The guided installer now checks the
 fresh ROM top-area backup for a private ID 5 host-record header, even if the
 selected manifest declares no `hosts-v1` record. A whole or torn header stops

@@ -1,5 +1,12 @@
 # Pinned FLOSS Classic bond durability patch
 
+`0006-grip-channel-trace.patch` is a separate, diagnostic-only callback for
+owned HID channel closures. `GCU_GRIP_TRACE=ON` applies it to an isolated copy
+of the pinned FLOSS source; the ordinary build does not apply it. The callback
+reports control versus interrupt, whether local teardown had begun, and the
+ACL handle. It records no host address or pairing material. See
+[Change Grip/Order qualification](../../docs/qualification/change-grip-order.md).
+
 The installed controller and the source dependency in `library/HOJA-LIB-RP2040/external/floss` are unchanged. The patch targets FLOSS commit `02cd2e3a9a93a3ae9c731c7627510ad70e322efb`. `GCU_FLOSS_BOND_DURABILITY=1 sh scripts/build-gcu-v1.sh` copies the pinned library to an isolated build directory, verifies this patch's hash, applies it there, and links the patched FLOSS sources into an opt-in GCU image. The ordinary build remains unchanged. The opt-in image is not installed or approved for deployment.
 
 `0001-classic-bond-durability.patch` verifies the stored Classic record after a write, reconciles RAM after failure, returns an error from `floss_gap_bond_add()`, and emits a failed rather than successful durable-pairing event when a live pairing's store write fails. If a replacement fails, its old key remains in flash for reboot recovery but is hidden from this boot's bond lookup and host selection. A later failed reuse of its slot cannot expose that stale key. Its deterministic test HAL injects a rejected write and a completed write followed by an I/O error. The unmodified dependency returned `FLOSS_OK` on a rejected write; the patched focused and full nonperformance suites pass.
