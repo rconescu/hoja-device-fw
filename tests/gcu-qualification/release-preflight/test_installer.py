@@ -42,6 +42,12 @@ def synthetic_host_top(version=1, *, crc_valid=True):
 
 
 class InstallerTests(unittest.TestCase):
+    @staticmethod
+    def target_schema(backend, count=9):
+        backend.manifest = {"pairs": [{"name": "candidate", "record_id_count": count}]}
+        backend.target_name = "candidate"
+        backend.preflight = PREFLIGHT
+
     def test_radio_command_rejects_changed_recovery_kit_layout(self):
         base = ["esptool", "--chip", "esp32", "write_flash", "--no-compress",
                 "--flash_mode", "keep", "--flash_freq", "keep", "--flash_size", "keep",
@@ -86,6 +92,7 @@ class InstallerTests(unittest.TestCase):
 
     def test_private_rom_backup_is_required_before_processor_consent(self):
         backend = object.__new__(INSTALLER.PhysicalBackend)
+        self.target_schema(backend)
         backend.top_backup = None
         backend.top_backup_sha256 = None
         with patch("builtins.input", return_value="WRITE RP2040 candidate") as ask:
@@ -151,6 +158,7 @@ class InstallerTests(unittest.TestCase):
 
     def test_private_rom_capture_precedes_ram_helper_and_is_hashed(self):
         backend = object.__new__(INSTALLER.PhysicalBackend)
+        self.target_schema(backend)
         backend.topology = (1, (2,))
         backend.top_backup = None
         backend.top_backup_sha256 = None
@@ -223,6 +231,30 @@ class InstallerTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "Private host database"):
                     backend.confirm_processor_write("rp2040", "candidate")
             ask.assert_not_called()
+
+    def test_opaque_optional_record_blocks_downgrade_before_consent(self):
+        backend = object.__new__(INSTALLER.PhysicalBackend)
+        self.target_schema(backend, 9)
+        top = bytearray([0xFF] * 0x10000)
+        HOST.HEADER.pack_into(top, 0, HOST.MAGIC ^ 1, 10, 0xFFFF, 1, 0, 0)
+        with tempfile.TemporaryDirectory() as directory:
+            backup = Path(directory) / "rp2040-top-64k.bin"
+            backup.write_bytes(top)
+            backup.chmod(0o600)
+            digest = hashlib.sha256(top).hexdigest()
+            sidecar = Path(str(backup) + ".sha256")
+            sidecar.write_text(digest + "\n")
+            sidecar.chmod(0o600)
+            backend.top_backup = backup
+            backend.top_backup_sha256 = digest
+            with patch("builtins.input", return_value="WRITE RP2040 candidate") as ask:
+                with self.assertRaisesRegex(ValueError, "record ID capacity"):
+                    backend.confirm_processor_write("rp2040", "candidate")
+            ask.assert_not_called()
+            self.target_schema(backend, 11)
+            with patch("builtins.input", return_value="WRITE RP2040 candidate") as ask:
+                backend.confirm_processor_write("rp2040", "candidate")
+            ask.assert_called_once()
 
     def test_declared_optional_records_have_private_verified_source_backup(self):
         backend = object.__new__(INSTALLER.PhysicalBackend)

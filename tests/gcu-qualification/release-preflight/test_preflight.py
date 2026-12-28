@@ -39,6 +39,18 @@ class PreflightTests(unittest.TestCase):
     def test_valid_pair(self):
         self.verify(self.pair)
 
+    def test_explicit_record_capacity_matches_optional_features(self):
+        pair = copy.deepcopy(self.pair)
+        pair["optional_records"] = ["turbo-v1", "sequence-v1"]
+        pair["record_id_count"] = 9
+        with self.assertRaisesRegex(ValueError, "Record ID capacity"):
+            self.verify(pair)
+        pair["record_id_count"] = 11
+        self.verify(pair)
+        pair["record_id_count"] = True
+        with self.assertRaisesRegex(ValueError, "Record ID capacity"):
+            self.verify(pair)
+
     def test_optional_record_declaration_is_strict(self):
         pair = copy.deepcopy(self.pair)
         pair["optional_records"] = ["rgb-v1", "turbo-v1", "sequence-v1"]

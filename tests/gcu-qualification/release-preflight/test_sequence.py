@@ -111,6 +111,8 @@ class SequenceTests(unittest.TestCase):
         manifest = {"hardware": MANIFEST["hardware"], "pairs": [dict(pair) for pair in MANIFEST["pairs"]]}
         for pair in manifest["pairs"]:
             pair["optional_records"] = ["rgb-v1", "turbo-v1", "sequence-v1"] if pair["name"] == "source" else []
+            if pair["name"] == "target":
+                pair["record_id_count"] = 11
         plan = PLAN.transition_plan(manifest, "source", "target")
         backend = FakeBackend()
         SEQUENCE.run_transition(plan, backend)
@@ -133,6 +135,15 @@ class SequenceTests(unittest.TestCase):
             with self.subTest(field=field), self.assertRaisesRegex(ValueError, "Host database"):
                 SEQUENCE.run_transition(plan, backend)
             self.assertEqual(backend.calls, [])
+
+    def test_tampered_target_record_capacity_stops_before_usb(self):
+        plan = self.plan()
+        plan["source_optional_records"] = ["turbo-v1", "sequence-v1"]
+        plan["target_record_id_count"] = 9
+        backend = FakeBackend()
+        with self.assertRaisesRegex(ValueError, "record ID capacity"):
+            SEQUENCE.run_transition(plan, backend)
+        self.assertEqual(backend.calls, [])
 
     def test_every_failure_stops_without_retry_or_implicit_rollback(self):
         baseline = FakeBackend()

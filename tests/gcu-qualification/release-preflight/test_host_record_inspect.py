@@ -33,6 +33,18 @@ def put(pool, sector, sequence, payload, *, crc_valid=True):
 
 
 class HostPoolTests(unittest.TestCase):
+    def test_opaque_optional_ids_survive_target_capacity_check(self):
+        pool = bytearray([0xFF] * INSPECT.POOL_SIZE)
+        for sector, record_id in ((0, 9), (1, 10)):
+            INSPECT.HEADER.pack_into(pool, sector * INSPECT.SECTOR_SIZE,
+                                     INSPECT.MAGIC ^ 1, record_id, 0xFFFF, 1, 0, 0)
+        self.assertEqual(INSPECT.optional_ids_at_risk(pool, 9), [9, 10])
+        self.assertEqual(INSPECT.optional_ids_at_risk(pool, 10), [10])
+        self.assertEqual(INSPECT.optional_ids_at_risk(pool, 11), [])
+        self.assertEqual(INSPECT.optional_ids_at_risk(pool + bytes(0x4000), 9), [9, 10])
+        with self.assertRaises(ValueError):
+            INSPECT.optional_ids_at_risk(pool, True)
+
     def test_absent_torn_and_newest_whole_record(self):
         pool = bytearray([0xFF] * INSPECT.POOL_SIZE)
         self.assertEqual(INSPECT.inspect_pool(pool), {"host_record": "absent"})

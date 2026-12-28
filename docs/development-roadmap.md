@@ -15,6 +15,13 @@ cases. The 103-test preflight suite passes with one optional package skip;
 the physical host-record restoration gate remains closed. See
 [release preflight](enhancement/release-preflight.md).
 
+**GCU-04/E06 optional-record rollback guard:** A future target pair may
+declare the RP2040 record ID count. Planner and runner reject a target too
+small for declared source records, and the private ROM backup scan also
+catches latent ID 9/10 sectors absent from the source manifest. The 108-test
+preflight suite passes with one optional package skip. No image was flashed;
+see [release preflight](enhancement/release-preflight.md).
+
 **GCU-10/E14 uninstalled disconnect candidate continuation:** The optional
 shutdown rule now covers an explicit host HID virtual-cable-unplug ahead of
 FLOSS's local ACL close. Nine pinned FLOSS simulator cases and 27 option-on /

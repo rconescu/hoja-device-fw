@@ -33,6 +33,13 @@ def transition_plan(manifest, source_name, target_name):
     if "hosts-v1" in source.get("optional_records", []) or \
             "hosts-v1" in target.get("optional_records", []):
         raise ValueError("Host database backup/restore is not qualified; no firmware transition is allowed")
+    target_count = load_preflight().record_id_count(target)
+    if type(target_count) is not int or target_count not in (9, 10, 11):
+        raise ValueError("Target record ID capacity is invalid")
+    source_optional = source.get("optional_records", [])
+    if ("sequence-v1" in source_optional and target_count < 11) or \
+            ("turbo-v1" in source_optional and target_count < 10):
+        raise ValueError("Target record ID capacity cannot preserve source optional records")
     old_rp, old_radio = image_hashes(source)
     new_rp, new_radio = image_hashes(target)
     radio_changed = old_radio != new_radio
@@ -67,7 +74,8 @@ def transition_plan(manifest, source_name, target_name):
             "to": target_name, "radio_write_required": radio_changed,
             "rp2040_write_required": rp_changed,
             "source_optional_records": source.get("optional_records", []),
-            "target_optional_records": target.get("optional_records", []), "steps": steps,
+            "target_optional_records": target.get("optional_records", []),
+            "target_record_id_count": target_count, "steps": steps,
             "on_failure": on_failure,
             "automatic_execution_available": False}
 

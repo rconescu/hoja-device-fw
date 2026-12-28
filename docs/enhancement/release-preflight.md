@@ -37,6 +37,27 @@ plan-only launch; `SHA256SUMS` SHA-256 is
 The packaged guard rejected synthetic damaged-ID and damaged-magic records.
 The plan reported no controller operation. This package reuses existing image
 references and is qualification evidence, not a new deployment candidate.
+
+## Optional-record rollback capacity
+
+A newer GCU image can retain opaque turbo (ID 9) and face-sequence (ID 10)
+records even when those features are off. An older image with a shorter record
+table can then erase those records during an unrelated settings save. The
+compatibility manifest may now declare `record_id_count` (9, 10 or 11) for an
+RP2040 pair. Without it, the planner assumes only the minimum implied by the
+pair's declared optional features; an empty legacy declaration means 9. A
+source pair that declares turbo or face sequences cannot transition to a
+target whose declared capacity is too small. The transition runner repeats
+that check before contacting hardware.
+
+The installer also checks the fresh private 64 KiB BOOTSEL backup for ID 9 or
+10 fields, including damaged headers. It blocks a target that would treat any
+such sector as free, even if the source manifest did not declare that latent
+record. It repeats the check before each processor's write prompt. This
+blocks unsafe downgrades; it does not erase, migrate or restore optional data.
+`record_id_count` is release metadata asserted by the packager, not a value
+the verifier can derive from a UF2, so new image manifests require source
+review. The host-record restore gate remains separate and closed.
 Source commit `75977c0` produced the separate ignored owner-local
 `GCU-R4K-Enhancement-Guard-75977c0` qualification package. Its 35 files
 passed the exact `Installer.command` checksum check; `SHA256SUMS` hashes to

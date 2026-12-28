@@ -63,6 +63,13 @@ def run_transition(plan, backend):
             if name in target_optional] or \
             ("rgb-v1" in target_optional and "rgb-v2" in target_optional):
         raise ValueError("Invalid target optional-record plan")
+    target_count = plan.get("target_record_id_count")
+    if type(target_count) is not int or target_count not in (9, 10, 11) or \
+            ("sequence-v1" in optional and target_count < 11) or \
+            ("turbo-v1" in optional and target_count < 10) or \
+            ("sequence-v1" in target_optional and target_count < 11) or \
+            ("turbo-v1" in target_optional and target_count < 10):
+        raise ValueError("Target record ID capacity cannot preserve optional records")
     stages = [entry["stage"] for entry in plan["steps"]]
     expected = ["identify", "backup", "recovery"]
     if plan["radio_write_required"]:

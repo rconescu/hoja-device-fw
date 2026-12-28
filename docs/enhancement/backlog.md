@@ -59,6 +59,11 @@ E06 private-host guard now detects an ID 5 field or host payload signature
 even when the other record-header bytes are damaged. The previous exact-header
 check missed these cases. The source preflight suite passes 103 tests with
 one optional package skip; `hosts-v1` restoration remains physically gated.
+E06 rollback capacity guard now checks manifest-declared RP2040 record ID
+capacity and scans the private ROM backup for latent ID 9/10 headers before
+either flash prompt. An older target cannot silently reuse those sectors.
+The source-only preflight suite passes 108 tests with one optional package
+skip; the existing firmware and private records were not modified.
 
 E06 installer guard: a fresh RP2040 top-area ROM backup now stops a firmware
 transition if it contains an ID 5 host-record header, even if an older manifest

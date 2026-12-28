@@ -114,9 +114,17 @@ def verify_current_snapshot(root, entry):
         require(block.stat().st_size == expected_size, "Invalid private configuration block size")
 
 
+def record_id_count(pair):
+    """Declared capacity, or the minimum implied by older pair manifests."""
+    if "record_id_count" in pair:
+        return pair["record_id_count"]
+    records = pair.get("optional_records", [])
+    return 11 if "sequence-v1" in records else 10 if "turbo-v1" in records else 9
+
+
 def verify_pair(root, pair, uf2_span):
-    require(set(pair) in ({"name", "rp2040", "esp32"},
-                          {"name", "rp2040", "esp32", "optional_records"}),
+    require({"name", "rp2040", "esp32"} <= set(pair) and
+            set(pair) <= {"name", "rp2040", "esp32", "optional_records", "record_id_count"},
             "Invalid pair description")
     if "optional_records" in pair:
         records = pair["optional_records"]
@@ -125,6 +133,11 @@ def verify_pair(root, pair, uf2_span):
                             if name in records] and
                 not ("rgb-v1" in records and "rgb-v2" in records),
                 "Invalid or duplicate optional record declaration")
+    count = record_id_count(pair)
+    require(type(count) is int and count in (9, 10, 11) and
+            count >= (11 if "sequence-v1" in pair.get("optional_records", []) else
+                      10 if "turbo-v1" in pair.get("optional_records", []) else 9),
+            "Record ID capacity is invalid or below a declared optional record")
     rp = pair["rp2040"]
     radio = pair["esp32"]
     require(set(rp) == {"version", "image"} and type(rp["version"]) is int and

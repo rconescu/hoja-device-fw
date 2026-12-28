@@ -57,6 +57,17 @@ class PlanTests(unittest.TestCase):
             with self.subTest(source=source), self.assertRaisesRegex(ValueError, "Host database"):
                 PLAN.transition_plan(self.manifest, source, target)
 
+    def test_optional_record_downgrade_requires_target_capacity(self):
+        self.manifest["pairs"][1]["optional_records"] = ["turbo-v1", "sequence-v1"]
+        with self.assertRaisesRegex(ValueError, "record ID capacity"):
+            PLAN.transition_plan(self.manifest, "candidate", "original")
+        self.manifest["pairs"][0]["record_id_count"] = 11
+        plan = PLAN.transition_plan(self.manifest, "candidate", "original")
+        self.assertEqual(plan["target_record_id_count"], 11)
+        self.manifest["pairs"][0]["record_id_count"] = True
+        with self.assertRaisesRegex(ValueError, "record ID capacity"):
+            PLAN.transition_plan(self.manifest, "candidate", "original")
+
     def test_interrupted_recovery_plan_tracks_each_processor_at_risk(self):
         cases = (("recovery", False, False), ("esp32-consent", False, False),
                  ("esp32-write", True, False), ("rp2040-rom", True, False),

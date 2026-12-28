@@ -37,6 +37,21 @@ def has_host_record_header(top: bytes) -> bool:
     return False
 
 
+def optional_ids_at_risk(top: bytes, target_record_id_count: int) -> list[int]:
+    """Report opaque optional ID fields an older target could treat as free."""
+    if len(top) == 0x10000:
+        top = top[:POOL_SIZE]
+    if len(top) != POOL_SIZE or type(target_record_id_count) is not int or \
+            target_record_id_count not in (9, 10, 11):
+        raise ValueError("Invalid private record pool or target ID capacity")
+    found = set()
+    for sector in range(POOL_SIZE // SECTOR_SIZE):
+        record_id = struct.unpack_from("<H", top, sector * SECTOR_SIZE + 4)[0]
+        if record_id in (9, 10) and record_id >= target_record_id_count:
+            found.add(record_id)
+    return sorted(found)
+
+
 def inspect_pool(pool: bytes) -> dict:
     if len(pool) == 0x10000:
         pool = pool[:POOL_SIZE]  # The final four sectors hold other private settings and bonds.
