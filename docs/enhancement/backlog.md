@@ -26,6 +26,12 @@ both platform release bundles pass. This is application source only; the
 installed firmware and settings were not changed. Live startup and official
 HHL coexistence remain physical gates. See [qualification](../qualification/native-default-mode-editor.md).
 
+Latest E07 Switch mapping editor: both native views now guard A/X/B/Y output
+remaps within the existing HHL Switch input block. The production layout
+check, focused/full Swift tests and app release builds pass. Firmware and
+settings were untouched; live HHL comparison and wake regression remain
+physical gates. See [qualification](../qualification/native-switch-face-editor.md).
+
 Latest E12 report qualification: the Wii production adapter and vendor
 encoder pass deterministic Sideways motion `0x31`, IR-enable `0x33` and
 stick-driven pointer movement tests under

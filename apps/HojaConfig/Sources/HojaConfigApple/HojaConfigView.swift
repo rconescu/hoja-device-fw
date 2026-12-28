@@ -82,6 +82,14 @@ public struct HojaConfigView: View {
     @State private var defaultModeWireless: HojaDefaultMode = .automatic
     @State private var confirmingDefaultModeEdit = false
     @State private var defaultModeError: String?
+    @State private var faceRemapSnapshot: HojaSwitchFaceRemapSnapshot?
+    @State private var faceRemapSourceArchive: Data?
+    @State private var faceA: HojaSwitchFaceOutput = .a
+    @State private var faceX: HojaSwitchFaceOutput = .x
+    @State private var faceB: HojaSwitchFaceOutput = .b
+    @State private var faceY: HojaSwitchFaceOutput = .y
+    @State private var confirmingFaceRemap = false
+    @State private var faceRemapError: String?
     @State private var baseRGBSnapshot: HojaBaseRGBSnapshot?
     @State private var baseRGBSourceArchive: Data?
     @State private var baseRGBMode: HojaBaseRGBMode = .authentic
@@ -744,6 +752,60 @@ public struct HojaConfigView: View {
                 }
                 if let defaultModeError { Text(defaultModeError).foregroundStyle(.red) }
                 Text("Changing the battery default can change Switch 2 wake behavior. New defaults apply at the next controller startup; the official HHL app remains available.")
+            }
+            Section("Switch face buttons") {
+                Text("Export a current private active-settings backup first. This editor changes only A, X, B and Y outputs in the manufacturer's Switch profile. Other mappings remain available in HHL Gamepad Config.")
+                Button("Load Switch mapping from verified backup") {
+                    guard let data = exportedBackup, data == client.backupData else { return }
+                    do {
+                        let snapshot = try HojaSwitchFaceRemapSnapshot(archive: data)
+                        faceRemapSnapshot = snapshot
+                        faceRemapSourceArchive = data
+                        faceA = snapshot.assignments.physicalA
+                        faceX = snapshot.assignments.physicalX
+                        faceB = snapshot.assignments.physicalB
+                        faceY = snapshot.assignments.physicalY
+                        faceRemapError = nil
+                    } catch {
+                        faceRemapSnapshot = nil
+                        faceRemapSourceArchive = nil
+                        faceRemapError = "Switch mapping layout or existing outputs need the official HHL editor"
+                    }
+                }.disabled(client.state != .ready || exportedBackup == nil ||
+                           exportedBackup != client.backupData)
+                if let faceRemapSnapshot, faceRemapSourceArchive == exportedBackup,
+                   exportedBackup == client.backupData {
+                    Picker("Physical A", selection: $faceA) {
+                        ForEach(HojaSwitchFaceOutput.allCases) { output in
+                            Text(output.title).tag(output)
+                        }
+                    }
+                    Picker("Physical X", selection: $faceX) {
+                        ForEach(HojaSwitchFaceOutput.allCases) { output in
+                            Text(output.title).tag(output)
+                        }
+                    }
+                    Picker("Physical B", selection: $faceB) {
+                        ForEach(HojaSwitchFaceOutput.allCases) { output in
+                            Text(output.title).tag(output)
+                        }
+                    }
+                    Picker("Physical Y", selection: $faceY) {
+                        ForEach(HojaSwitchFaceOutput.allCases) { output in
+                            Text(output.title).tag(output)
+                        }
+                    }
+                    Button("Apply and verify Switch mapping") { confirmingFaceRemap = true }
+                        .disabled(client.state != .ready || exportedBackup == nil ||
+                                  exportedBackup != client.backupData ||
+                                  faceRemapSourceArchive != exportedBackup ||
+                                  (faceA == faceRemapSnapshot.assignments.physicalA &&
+                                   faceX == faceRemapSnapshot.assignments.physicalX &&
+                                   faceB == faceRemapSnapshot.assignments.physicalB &&
+                                   faceY == faceRemapSnapshot.assignments.physicalY))
+                }
+                if let faceRemapError { Text(faceRemapError).foregroundStyle(.red) }
+                Text("Only changed output-code bytes are written. The guarded restore checks the input block before save and all nine settings blocks after save. Recheck A + Power startup and HOME wake after a physical mapping change.")
             }
             Section("Haptics") {
                 Text("Export a current private active-settings backup first. The manufacturer stores motor strength as 0–255 and trigger rumble as on or off.")
@@ -1509,6 +1571,29 @@ public struct HojaConfigView: View {
             }
         } message: {
             Text("The app will re-read current settings twice before writing the analog block. Keep your exported backup. If saving or verification fails, inspect current settings before another edit.")
+        }
+        .confirmationDialog("Change Switch face-button mapping?",
+                            isPresented: $confirmingFaceRemap) {
+            Button("Write, save and verify mapping") {
+                guard let current = exportedBackup, current == client.backupData,
+                      current == faceRemapSourceArchive,
+                      let faceRemapSnapshot else { return }
+                do {
+                    let desired = HojaSwitchFaceAssignments(
+                        physicalA: faceA, physicalX: faceX,
+                        physicalB: faceB, physicalY: faceY)
+                    let target = try faceRemapSnapshot.targetArchive(desired)
+                    try client.restoreActiveSettings(targetArchive: target,
+                                                     exportedCurrentBackup: current)
+                    self.faceRemapSnapshot = nil
+                    faceRemapSourceArchive = nil
+                    faceRemapError = nil
+                } catch {
+                    faceRemapError = "Switch mapping edit could not start; read and export current settings again"
+                }
+            }
+        } message: {
+            Text("The app will re-read current settings twice before changing only selected Switch face-button outputs, then verify all nine blocks after save. Keep your exported backup.")
         }
         .confirmationDialog("Change haptic settings?",
                             isPresented: $confirmingHapticEdit) {

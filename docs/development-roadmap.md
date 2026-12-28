@@ -482,6 +482,14 @@ sanitized trace ring, four client tests and two matching integrated target
 builds pass. No firmware was installed. The actual menu event, RAM retention
 after shutdown and behavior with a second controller remain physical gates.
 
+The GCU-08/E07 native views now offer a guarded A/X/B/Y remap editor for the
+manufacturer's existing Switch input profile. It passed a production layout
+guard, two focused and 108 full Core Swift tests (one optional owner-kit
+skip), two Apple tests and both app release builds. This did not change
+firmware or controller settings. HHL comparison, save persistence and
+Switch 2 wake/input regression require physical validation. See
+[qualification](qualification/native-switch-face-editor.md).
+
 **GCU-04 installer guard continuation:** The guided installer now checks the
 fresh ROM top-area backup for a private ID 5 host-record header, even if the
 selected manifest declares no `hosts-v1` record. A whole or torn header stops
