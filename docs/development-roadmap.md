@@ -789,13 +789,15 @@ unsigned arm64 iPhoneOS bundle pass. Firmware and controller settings were
 unchanged; live LED current, persistence, HHL comparison and Bluetooth editing
 remain physical. See [qualification](qualification/native-base-rgb-editor.md).
 
-**GCU-08 native transaction gate continuation:** Manufacturer block reads,
-firmware-identity refresh, private backup capture and bound restore now reject every active client edit,
+**GCU-08 native transaction gate continuation:** Manufacturer block and
+host/profile/optional-setting reads, firmware-identity refresh, private backup
+capture, saved-profile backup/restore and bound restore now reject every active client edit,
 including host-priority, RGB-threshold and profile operations that their older
 separate guards omitted. The identity refresh previously could clear a pending
 face-sequence edit. This prevents an interleaved reply or edit from being
-accepted as a coherent settings snapshot. The shared gate is source-qualified
-by 112 Core Swift tests (one owner-kit skip), two Apple tests, the ad hoc
-signed Mac bundle and unsigned arm64 iPhoneOS bundle; real CoreBluetooth callback
-ordering and an edit/backup race remain physical qualification. Firmware and
+accepted as a coherent settings snapshot. Internal RGB edit readback remains
+available after its acknowledgement. The client compiled, 112 Core Swift
+tests (one owner-kit skip) and two Apple tests passed, and the ad hoc signed
+Mac and unsigned arm64 iPhoneOS bundles built. A direct concurrent-edit test
+and real CoreBluetooth callback ordering remain unverified. Firmware and
 the installed controller are unchanged.
