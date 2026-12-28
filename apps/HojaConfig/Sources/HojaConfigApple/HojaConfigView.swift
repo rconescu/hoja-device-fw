@@ -21,6 +21,7 @@ public struct HojaConfigView: View {
     @State private var secureRGBRules = false
     @State private var secureTurbo = false
     @State private var secureFaceSequences = false
+    @State private var secureHosts = false
     @State private var secureRGBBackupDocument: HojaRGBBackupDocument?
     @State private var exportingSecureRGBBackup = false
     @State private var secureExportError: String?
@@ -188,6 +189,11 @@ public struct HojaConfigView: View {
                     .disabled(secureProbeBusy)
                 Toggle("Also read optional face sequences", isOn: $secureFaceSequences)
                     .disabled(secureProbeBusy)
+                Toggle("Also verify console-host metadata twice", isOn: $secureHosts)
+                    .disabled(secureProbeBusy)
+                if let hosts = secureProbe.verifiedHosts {
+                    Text("Verified console hosts: \(hosts.count). Addresses are hidden in this view.")
+                }
                 Text("Status: \(secureProbe.state.rawValue)")
                 if let message = secureProbe.message { Text(message) }
                 if let secureExportError { Text(secureExportError).foregroundStyle(.red) }
@@ -341,7 +347,8 @@ public struct HojaConfigView: View {
                         secureProbe.scan(includeAllSettings: secureAllSettings,
                                          includeRGBRules: secureRGBRules,
                                          includeTurbo: secureTurbo,
-                                         includeFaceSequences: secureFaceSequences)
+                                         includeFaceSequences: secureFaceSequences,
+                                         includeHosts: secureHosts)
                     }
                         .disabled(client.state != .idle ||
                                   (secureProbe.state != .idle && secureProbe.state != .failed &&

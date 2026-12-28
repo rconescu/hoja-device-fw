@@ -77,11 +77,13 @@ bytes are rejected; `0xB2` host edits remain rejected. Manufacturer block
 writes, profile restore and firmware updates also remain rejected. There is
 no general settings or notification path yet.
 
-The shared Swift codec can carry this authenticated host read and decode the
-existing host header. The native apps have not migrated host management to the
-secure service: the legacy token path still exposes `0xB1`, and no live
-Bluetooth exchange has been qualified. The manufacturer service and installed
-firmware remain unchanged.
+The shared Swift codec carries this authenticated host read and decodes the
+existing host header. The debug Apple diagnostic reads the complete list twice
+and publishes only matching rows, without displaying addresses in its view.
+Ordinary native-app host management has not migrated to the secure service:
+the legacy token path still exposes `0xB1`, and no live Bluetooth exchange
+has been qualified. The manufacturer service and installed firmware remain
+unchanged.
 
 CONFIG_CHUNK (operation 5) takes `[block][part]` after the 14-byte command
 header. It uses the existing manufacturer configuration block pointer and
