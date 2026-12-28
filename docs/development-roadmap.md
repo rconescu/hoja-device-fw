@@ -69,6 +69,15 @@ and library Git bundles are in that directory. This archive is owner-local
 and untracked. The single-worktree checkpoint gate now passes; no unique
 hotfix edits were merged into the protected wake baseline.
 
+**GCU-07 reconnect-bound reply continuation (library `0d553f2`):** A WebUSB session generation
+now distinguishes repeated claims by the same BLE, dongle or USB sink. The
+RGB rule queue drops work accepted by a previous session and replies through
+that captured session; deferred replies carry the generation. Compiled
+production WebUSB and RGB handler tests pass under sanitizers, with default
+and opt-in target builds. Remaining optional handlers, manufacturer callbacks,
+cross-core queue synchronization and write ownership still block secure
+wireless settings writes. See [source ownership qualification](qualification/webusb-source-ownership.md).
+
 **GCU-05 offline continuation (candidate prepared; status remains Blocked):**
 An ignored owner-local, single-host powered-standby RP2040 candidate and a
 33-file guided installer package are pinned to device source `b36d7fd` and

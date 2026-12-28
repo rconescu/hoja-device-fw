@@ -56,3 +56,37 @@ previously saved sink from becoming obsolete while BLE owns the sink, or bind
 deferred confirmations to a session. Secure writes remain disabled pending
 those changes and fault-injection coverage. Physical HHL compatibility also
 remains untested for this revision.
+
+## Reconnect-bound RGB replies
+
+WebUSB now assigns a generation to each sink claim, including a reconnect by
+the same sink pointer. The RGB rule queue captures that session when accepting
+an operation. Its task drops an operation queued before a disconnect and sends
+its reply only to the originating session; a same-transport reconnect cannot
+receive the old reply. Deferred WebUSB output also carries the generation and
+is discarded when that generation is no longer current. The source uses
+atomic loads for the sink pointer and owner core; the deferred ring itself is
+not yet a fully synchronized cross-core queue.
+
+The compiled production WebUSB fixture passed ASan/UBSan with same-pointer
+reconnect and stale-reply refusal. The production RGB rule handler passed a
+host test with a queued read and a queued write invalidated by a same-sink
+reconnect, plus the existing record, fault and stress cases under ASan/UBSan.
+The default-off RP2040 target and an opt-in secure-service plus RGB target
+built successfully at `SOURCE_DATE_EPOCH=1798412810`; their UF2 SHA-256 values
+are `10fbe47754946aaaaa7b43147ff82cdf6aa53aa81ecca0b71254b6ea500d8627`
+and `2c7a57c10afdcddf7a2c293d3c5bb4bd79ff462881fb6e527f219a887b16bbec`.
+These are ignored, uninstalled qualification images.
+
+The official HHL Gamepad Config checkout at `811c6e0` also passed all 21
+browser-to-virtual-controller checks with the production WebUSB, settings and
+optional RGB/turbo/sequence/profile handlers compiled. This exercises the
+manufacturer application and virtual USB/flash behavior, not a physical BLE
+handoff.
+
+Other queued vendor handlers and manufacturer confirmation callbacks still
+use pointer-only or current-sink replies. A sink can also change after the
+RGB task's last prewrite check. Exclusive session ownership through the
+whole write and a safe cross-core deferred queue remain prerequisites before
+enabling sensitive wireless configuration writes. The legacy unencrypted
+token path is not suitable for those writes.

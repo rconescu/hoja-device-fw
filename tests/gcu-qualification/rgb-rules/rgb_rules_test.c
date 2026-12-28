@@ -21,6 +21,7 @@ static uint16_t response_len;
 static pthread_mutex_t response_lock = PTHREAD_MUTEX_INITIALIZER;
 static atomic_bool producer_done;
 static atomic_bool rule_writer_done;
+static atomic_uint session_generation = 2u;
 
 static void *replace_active_rules(void *unused)
 {
@@ -61,6 +62,22 @@ static void *read_active_rules(void *unused)
 }
 
 const webusb_sink_s *webusb_get_sink(void) { return NULL; }
+webusb_session_s webusb_session_capture(void)
+{
+    return (webusb_session_s){NULL, atomic_load(&session_generation)};
+}
+bool webusb_session_current(webusb_session_s session)
+{
+    return session.sink == NULL && session.generation == atomic_load(&session_generation);
+}
+bool webusb_send_bulk_session(webusb_session_s session,
+                              const uint8_t *data, uint16_t size)
+{
+    if (!webusb_session_current(session))
+        return false;
+    webusb_send_bulk(data, size);
+    return true;
+}
 void webusb_send_bulk(const uint8_t *data, uint16_t size)
 {
     assert(size <= sizeof(response));
@@ -216,6 +233,12 @@ int main(void)
     rgb_rules_config_command(header, sizeof(header));
     assert(response_len == 0); // All extension replies run on the settings task.
     assert(rgb_rules_config_task() && response_len == 5 && response[4] == 6);
+    response_len = 0;
+    rgb_rules_config_command(header, sizeof(header));
+    atomic_fetch_add(&session_generation, 2u); // Same USB sink, later session.
+    assert(rgb_rules_config_task() && response_len == 0);
+    rgb_rules_config_command(header, sizeof(header));
+    assert(rgb_rules_config_task() && response_len == 5);
     uint8_t read[] = {RGB_RULES_CONFIG_ID, 1, RGB_RULES_CONFIG_RULE, 0};
     rgb_rules_config_command(read, sizeof(read));
     assert(rgb_rules_config_task() && response_len == 21 && response[4] == 0);
@@ -224,6 +247,10 @@ int main(void)
                      RGB_RULE_CONTEXT_CONNECTED, 0, 0, 0, 0, 0, 0, 0,
                      0x30, 0x20, 0x10, 0, RGB_RULE_ALL_GROUPS, 5, 1, 0};
     unsigned before = writes;
+    response_len = 0;
+    rgb_rules_config_command(put, sizeof(put));
+    atomic_fetch_add(&session_generation, 2u);
+    assert(rgb_rules_config_task() && writes == before && response_len == 0);
     rgb_rules_config_command(put, sizeof(put));
     assert(writes == before);
     rgb_rules_config_command(put, sizeof(put));

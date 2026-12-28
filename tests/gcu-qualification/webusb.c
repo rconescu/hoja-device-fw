@@ -160,5 +160,19 @@ int main(void)
     assert(!webusb_set_sink_if_current(&newer_sink, NULL));
     assert(webusb_set_sink_if_current(&foreign_sink, NULL));
     assert(webusb_get_sink() == NULL);
-    puts("PASS compiled WebUSB dispatch, settings serializer and guarded sink release");
+    webusb_set_sink(&foreign_sink);
+    webusb_session_s old_session = webusb_session_capture();
+    assert(webusb_session_current(old_session));
+    webusb_set_sink(NULL);
+    webusb_set_sink(&foreign_sink); // The same sink pointer represents a new link.
+    assert(!webusb_session_current(old_session));
+    uint8_t old_reply[] = {0xB4, 1, 0, 0, 0};
+    previous_sends = sends;
+    assert(!webusb_send_bulk_session(old_session, old_reply, sizeof old_reply));
+    assert(sends == previous_sends);
+    webusb_session_s new_session = webusb_session_capture();
+    assert(webusb_send_bulk_session(new_session, old_reply, sizeof old_reply));
+    assert(sends == previous_sends + 1);
+    webusb_set_sink(NULL);
+    puts("PASS compiled WebUSB dispatch, guarded release and reconnect-bound reply");
 }
