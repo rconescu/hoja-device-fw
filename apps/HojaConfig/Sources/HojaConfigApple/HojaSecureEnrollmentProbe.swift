@@ -16,7 +16,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     }
 
     public enum State: String {
-        case unavailable, idle, scanning, connecting, readingNonce, sendingPing, readingResult, sendingAck
+        case unavailable, idle, scanning, connecting, disconnecting, readingNonce, sendingPing, readingResult, sendingAck
         case sendingStatus, readingStatus, sendingStatusAck, passed, failed
         case sendingChunk, readingChunk, sendingChunkAck
         case sendingIdentity, readingIdentity, sendingIdentityAck
@@ -37,6 +37,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
 
     @Published public private(set) var state: State = .unavailable
     @Published public private(set) var message: String?
+    @Published public private(set) var closingError: String?
     @Published public private(set) var discovered: [UUID: String] = [:]
     @Published public private(set) var status: HojaSecureBLEStatus?
     @Published public private(set) var firmwarePair: HojaFirmwarePair?
@@ -51,6 +52,9 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
 
     private var central: CBCentralManager!
     private var peripheral: CBPeripheral?
+    private var closingPeripheral: CBPeripheral?
+    private var closingReturnState: State = .idle
+    private var closingTimer: Timer?
     private var candidates: [UUID: CBPeripheral] = [:]
     private var expectedPing: Data?
     private var expectedStatus: Data?
@@ -152,7 +156,9 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
                      includeFaceSequences: Bool = false,
                      includeHosts: Bool = false,
                      includeProfiles: Bool = false) {
-        guard central.state == .poweredOn, peripheral == nil else { return }
+        guard central.state == .poweredOn, peripheral == nil,
+              closingPeripheral == nil,
+              state == .idle || state == .passed || state == .failed else { return }
         stopScan()
         discovered = [:]
         candidates = [:]
@@ -322,7 +328,8 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     }
 
     public func connect(_ id: UUID) {
-        guard state == .scanning, let found = candidates[id] else { return }
+        guard state == .scanning, closingPeripheral == nil,
+              let found = candidates[id] else { return }
         stopScan()
         peripheral = found
         found.delegate = self
@@ -342,7 +349,8 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         timer = nil
         replyRetryTimer?.invalidate()
         replyRetryTimer = nil
-        if let peripheral { central.cancelPeripheralConnection(peripheral) }
+        if let peripheral { beginClosing(peripheral, returningTo: .idle) }
+        else if closingPeripheral != nil { closingReturnState = .idle }
         peripheral = nil
         expectedPing = nil
         expectedStatus = nil
@@ -411,7 +419,35 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
                 "Host selection outcome unknown after disconnect. Read hosts again before retrying." :
                 "Optional edit outcome unknown after disconnect. Read settings again before retrying."
         }
-        state = central.state == .poweredOn ? .idle : .unavailable
+        state = central.state == .poweredOn ?
+            (closingPeripheral == nil ? .idle : .disconnecting) : .unavailable
+    }
+
+    private func beginClosing(_ candidate: CBPeripheral, returningTo target: State) {
+        guard closingPeripheral == nil else { return }
+        closingPeripheral = candidate
+        closingReturnState = target
+        closingError = nil
+        closingTimer?.invalidate()
+        closingTimer = Timer.scheduledTimer(withTimeInterval: 20, repeats: false) {
+            [weak self, weak candidate] _ in
+            guard let self, let candidate,
+                  self.closingPeripheral === candidate else { return }
+            self.closingError = "Bluetooth disconnect did not finish; restart the app before another check"
+        }
+        candidate.delegate = nil
+        central.cancelPeripheralConnection(candidate)
+        state = central.state == .poweredOn ? .disconnecting : .unavailable
+    }
+
+    private func finishClosing(_ candidate: CBPeripheral) -> Bool {
+        guard closingPeripheral === candidate else { return false }
+        closingTimer?.invalidate()
+        closingTimer = nil
+        closingPeripheral = nil
+        closingError = nil
+        state = central.state == .poweredOn ? closingReturnState : .unavailable
+        return true
     }
 
     private func stopScan() {
@@ -442,7 +478,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         timer = nil
         replyRetryTimer?.invalidate()
         replyRetryTimer = nil
-        if let peripheral { central.cancelPeripheralConnection(peripheral) }
+        if let peripheral { beginClosing(peripheral, returningTo: .failed) }
         peripheral = nil
         expectedPing = nil
         expectedStatus = nil
@@ -510,13 +546,14 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
              uncertainHostSelection ?
              ". Host selection outcome unknown; read hosts again before retrying." :
              ". Optional edit outcome unknown; read settings again before retrying.") : "")
-        state = .failed
+        state = closingPeripheral == nil ? .failed : .disconnecting
     }
 }
 
 extension HojaSecureEnrollmentProbe: CBCentralManagerDelegate {
     public func centralManagerDidUpdateState(_ central: CBCentralManager) {
         if central.state != .poweredOn { disconnect() }
+        else if closingPeripheral != nil { state = .disconnecting }
         else if state == .unavailable { state = .idle }
     }
 
@@ -534,12 +571,15 @@ extension HojaSecureEnrollmentProbe: CBCentralManagerDelegate {
 
     public func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral,
                                error: Error?) {
+        if finishClosing(peripheral) { return }
         guard self.peripheral === peripheral, state == .connecting else { return }
+        self.peripheral = nil
         fail("Secure BLE connection failed: \(error?.localizedDescription ?? "unknown error")")
     }
 
     public func centralManager(_ central: CBCentralManager,
                                didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
+        if finishClosing(peripheral) { return }
         guard self.peripheral === peripheral else { return }
         self.peripheral = nil
         if state != .passed && state != .failed {
@@ -1840,7 +1880,7 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                   (hostSelectionRequest != nil ? ". Re-read hosts before another edit." :
                    editName.map { ". Re-export the updated private \($0) backup before another edit." } ??
                    ". No settings changed.")
-        central.cancelPeripheralConnection(peripheral)
+        beginClosing(peripheral, returningTo: .passed)
         if profileRestoreRequest != nil {
             // The prewrite archive is no longer a current controller backup.
             profileBackupData = nil

@@ -1,5 +1,13 @@
 # GC Ultimate V1 sequential development roadmap
 
+**GCU-07/GCU-08 secure native disconnect fence:** The isolated authenticated
+probe now waits for the exact Core Bluetooth terminal callback after manual
+stop, failure or success before another scan. The app preserves its result
+and fails closed on a stalled cancellation. The Swift suite and both app
+release builds pass; physical radio timing remains open. See
+[qualification](qualification/native-bluetooth-disconnect-fence.md). No
+controller update was performed; E14 Change Grip/Order remains OFF.
+
 **GCU-07 manufacturer mapper default types:** A production virtual mapper
 test revealed that the default helper indexed enum arrays as bytes. The
 source-only correction preserves the wire and storage format and sets

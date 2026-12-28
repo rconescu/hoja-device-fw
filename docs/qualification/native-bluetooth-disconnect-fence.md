@@ -30,3 +30,20 @@ do not emulate Core Bluetooth callback ordering. Live disconnect/reconnect,
 radio-off during cancellation, and a deliberately stalled cancellation still
 need app/device testing. No controller firmware, configuration or pairing
 state was changed.
+
+## Optional authenticated probe
+
+The separate debug authenticated probe had the same early-reconnect risk in
+manual stop, failure and successful completion. It now fences the exact
+peripheral on all three paths. The probe preserves its completed result or
+failure message while closing, but does not admit another secure scan until
+the matching terminal callback. A stalled close retains the fence and shows
+a restart instruction; a late matching callback clears that warning. A
+terminal failed-connect callback needs no second cancellation. The Stop
+button is disabled while closing.
+
+The same 126 Core tests (one owner-local skip), two Apple tests, Mac signed
+bundle and unsigned arm64 iPhone bundle pass after this extension. The tests
+do not simulate Apple's delegate timing or a real authenticated radio link.
+Live close after success, error, manual stop and Bluetooth power loss still
+require device testing. No controller firmware or configuration was changed.

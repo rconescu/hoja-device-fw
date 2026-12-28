@@ -1,5 +1,13 @@
 # Persistent enhancement backlog and blocker ledger
 
+E07 secure native probe lifecycle: its manual stop, failure and success paths
+now hold the same matching-peripheral disconnect fence as the ordinary Mac/
+iPhone client. Reconnect stays blocked until Core Bluetooth closes the old
+link. Full Swift tests and both app builds pass; live callback ordering and
+authenticated radio behavior remain unverified. See
+[qualification](../qualification/native-bluetooth-disconnect-fence.md).
+No controller write ran. E14 Change Grip/Order remains OFF and uninstalled.
+
 E13 manufacturer mapper defaults: production handler fault testing exposed a
 four-byte enum array read through a byte pointer. The default helper now uses
 the enum pointer type, and the production virtual test checks stale-session

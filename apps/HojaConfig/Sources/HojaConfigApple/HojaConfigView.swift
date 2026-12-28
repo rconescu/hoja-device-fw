@@ -414,6 +414,9 @@ public struct HojaConfigView: View {
                     }
                 }
                 Text("Status: \(secureProbe.state.rawValue)")
+                if let error = secureProbe.closingError {
+                    Text(error).foregroundStyle(.red)
+                }
                 if let message = secureProbe.message { Text(message) }
                 if let secureExportError { Text(secureExportError).foregroundStyle(.red) }
                 Button("Export verified secure RGB backup") {
@@ -609,7 +612,8 @@ public struct HojaConfigView: View {
                                   (secureProbe.state != .idle && secureProbe.state != .failed &&
                                    secureProbe.state != .passed))
                     Button("Stop secure check") { secureProbe.disconnect() }
-                        .disabled(secureProbe.state == .idle || secureProbe.state == .unavailable)
+                        .disabled(secureProbe.state == .idle || secureProbe.state == .unavailable ||
+                                  secureProbe.state == .disconnecting)
                 }
                 ForEach(secureProbe.discovered.keys.sorted(by: { $0.uuidString < $1.uuidString }), id: \.self) { id in
                     Button("Check \(secureProbe.discovered[id] ?? "GCU")") {
