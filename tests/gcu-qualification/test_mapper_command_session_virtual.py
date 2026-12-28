@@ -30,7 +30,7 @@ class MapperCommandSessionTests(unittest.TestCase):
         self.assertEqual(
             [line for line in result.stdout.splitlines() if line != "."],
             ["stale-mapper-unchanged 1", "fresh-mapper-output-modes 1",
-             "fresh-gamecube-trigger-mode 1"],
+             "fresh-gamecube-trigger-mode 1", "fresh-other-default-modes 1"],
         )
 
 
