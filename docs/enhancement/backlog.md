@@ -5,11 +5,11 @@ software entry into RP2040 ROM, read-only record access and software return
 to normal firmware passed. A separate exact-package probe also double-read
 all 64 KiB of private top flash through that software-entered ROM, matched
 the fresh private capture and reverified normal firmware/settings afterward.
-The application-dependent ESP32 ALTFLASH/CH340
-ROM flash-ID probe and external-Power return also passed. The working controller
+The application-dependent ESP32 ALTFLASH/CH340 ROM flash-ID probe and
+external-Power return also passed. The working controller
 must remain closed; SW14/SW15/SW16 are reserved for a controller that cannot
-boot or communicate. The historical unified installer still prompts for board
-buttons and must gain a reviewed software-entry path before it is used for a
+boot. Legacy unified installer execution is now disabled because its backend
+prompts for board buttons; it must gain a reviewed software-entry path before a
 working-controller release. A full private top-area ROM write/readback remains
 unqualified and needs separate flash authorization. These software paths do
 not prove recovery from nonbooting application firmware. See the

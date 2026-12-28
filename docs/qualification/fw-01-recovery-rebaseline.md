@@ -99,6 +99,14 @@ packaged interrupted-restore simulation passed. The physical full-area probe
 used the prior 48-file build from `bfe8b73`; the only later source changes
 were documentation. No second physical probe was needed.
 
+The historical unified installer's `--execute` route was disabled after audit:
+its execution backend asked for SW15/SW14/SW16 even though the source
+application had to be running for the preflight. Plan-only use remains.
+The affected release-preflight suite passed 123 tests with one existing skip,
+including a command-line test that rejects legacy execution before any
+manifest or USB access. Closed-case execution for a future integrated pair
+still needs a reviewed implementation and separate physical write approval.
+
 **FW-01 status: physical restoration gate open.** The current application-
 dependent USB backup and radio ROM probe passed. Historical board-button
 BOOTSEL and ESP32 ROM entry evidence still needs a current independent

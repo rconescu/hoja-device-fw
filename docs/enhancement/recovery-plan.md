@@ -43,6 +43,6 @@ The `hosts-v1` install gate remains closed until physical top-area read/write
 and post-restore verification are proven on this GCU-R4K. If the application
 boots, all ROM/update entry must use the closed-case software routes; do not
 open the shell for a routine preflight or restoration. SW14/SW15/SW16 access
-is reserved for a controller that cannot boot or communicate. Software entry
+is reserved for a controller that cannot boot. Software entry
 alone does not prove recovery from a nonbooting image, and no package checksum
 or emulator test substitutes for that independent fallback.

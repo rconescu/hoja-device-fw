@@ -51,9 +51,9 @@ protected areas before asking for the uppercase word `RESUME` and rewriting
 the application slot. A resumed flash write requires separate authorization.
 
 The `1798360005` install steps above are historical and must not be run on the
-currently installed `1798360006` pair. The package also contains older
-commands for other pairs; do not follow a board-button instruction while the
-controller boots. For the current pair,
+currently installed `1798360006` pair. The legacy `Installer.command`
+execution route is disabled because it prompted for hidden buttons while the
+application was working; its plan-only mode remains. For the current pair,
 `PrivateClosedCaseROMTop.command --probe --snapshot PATH` verifies the full
 private area through software-entered RP2040 ROM and returns to normal USB
 without a flash write; see `PRIVATE-CLOSED-CASE-ROM-TOP.md`. The recovery kit

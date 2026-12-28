@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Guided GCU-R4K firmware-pair installer; default mode is read-only.
+"""Historical GCU-R4K firmware-pair planner; execution is disabled.
 
---execute requires an owner at the controller, a fresh private backup, both ROM
-routes, and a separate typed confirmation immediately before each processor.
-Never use this for an unlisted pair or unattended installation.
+The original execution backend prompts for hidden board switches despite
+requiring a working USB application. Keep it available for source inspection,
+but use the separately qualified closed-case tools for physical operations.
 """
 
 import argparse
@@ -282,8 +282,11 @@ def main():
     parser.add_argument("--from-pair", required=True)
     parser.add_argument("--to-pair", required=True)
     parser.add_argument("--private-backup", type=Path)
-    parser.add_argument("--execute", action="store_true", help="Guided, owner-authorized physical installation")
+    parser.add_argument("--execute", action="store_true", help="Disabled legacy hidden-switch route")
     args = parser.parse_args()
+    if args.execute:
+        raise ValueError("Legacy execution is disabled because it prompts for hidden board switches. "
+                         "Keep a booting GCU closed; use the qualified closed-case tools.")
     preflight = sibling("gcu-release-preflight.py", "gcu_preflight")
     plan_module = sibling("gcu-release-plan.py", "gcu_plan")
     snapshot = sibling("gcu-config-snapshot.py", "gcu_snapshot")

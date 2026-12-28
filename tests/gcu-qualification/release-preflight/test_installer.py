@@ -4,6 +4,7 @@ import importlib.util
 import hashlib
 import json
 from pathlib import Path
+import subprocess
 import struct
 import sys
 import tempfile
@@ -42,6 +43,16 @@ def synthetic_host_top(version=1, *, crc_valid=True):
 
 
 class InstallerTests(unittest.TestCase):
+    def test_legacy_execute_stops_before_manifest_or_usb_access(self):
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "scripts/gcu-unified-installer.py"),
+             "--package-root", "/missing-owner-package", "--manifest", "/missing-manifest",
+             "--from-pair", "source", "--to-pair", "target", "--execute"],
+            capture_output=True, text=True, timeout=10)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Legacy execution is disabled", result.stderr)
+        self.assertNotIn("SW15", result.stderr)
+
     @staticmethod
     def target_schema(backend, count=9):
         backend.manifest = {"pairs": [{"name": "candidate", "record_id_count": count}]}
