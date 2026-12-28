@@ -148,6 +148,26 @@ class ProfileRestoreVirtualTests(unittest.TestCase):
             self.assertEqual(replies[0], replies[-1])
             self.assertEqual(snapshot(self.binary, flash, 2), current)
 
+    def test_reconnected_same_usb_sink_cannot_commit_prior_stage(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            flash = Path(temporary) / "flash.bin"
+            current = snapshot(self.binary, flash, 2)
+            target = b"Prior session".ljust(24, b"\0") + current[24:]
+            replies = ask(self.binary, flash, ["W", begin(2, current, target),
+                       *chunks(2, target), end(2, 2), "J", "T", "W"])
+            status(replies[1], 0, 2, 0)
+            self.assertEqual(replies[-4], [])  # COMMIT queues a task write.
+            self.assertEqual(replies[-2], [])  # New session gets no old ACK.
+            self.assertEqual(replies[0], replies[-1])
+            self.assertEqual(snapshot(self.binary, flash, 2), current)
+
+            # Reusing the same token after reconnect is a fresh transaction.
+            retried = ask(self.binary, flash, [begin(2, current, target),
+                           *chunks(2, target), end(2, 2), "T"])
+            status(retried[0], 0, 2, 0)
+            status(retried[-1], 2, 2, 0)
+            self.assertEqual(snapshot(self.binary, flash, 2), target)
+
     def test_malformed_and_repeated_parts_do_not_commit(self):
         with tempfile.TemporaryDirectory() as temporary:
             flash = Path(temporary) / "flash.bin"

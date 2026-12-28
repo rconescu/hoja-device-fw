@@ -256,6 +256,7 @@ int main(int argc, char **argv)
         switch (line[0])
         {
             case 'R': packet(line + 2); break;
+            case 'J': webusb_set_sink(NULL); break; // Same USB endpoint, new session.
             case 'T': profiles_task((time += PROFILES_TASK_INTERVAL_US)); break;
             case 'H':
                 assert(sscanf(line + 2, "%hu %hu", &left_trigger, &right_trigger) == 2);

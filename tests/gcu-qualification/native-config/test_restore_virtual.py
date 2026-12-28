@@ -64,6 +64,16 @@ class NativeRestoreVirtualTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.build_dir.cleanup()
 
+    def test_save_ack_stays_with_original_usb_session(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            flash = Path(temporary) / "flash.bin"
+            commands = ["R 0400ffff", "J", *("T" for _ in range(8)),
+                        "R 0400ffff", *("T" for _ in range(8))]
+            replies = ask(self.binary, flash, commands)
+            self.assertFalse(any(line.startswith("0400ff")
+                                 for group in replies[:10] for line in group))
+            self.assertIn("0400ff01", [line for group in replies[10:] for line in group])
+
     def test_staged_read_save_ack_and_power_cycle(self):
         with tempfile.TemporaryDirectory() as temporary:
             flash = Path(temporary) / "flash.bin"

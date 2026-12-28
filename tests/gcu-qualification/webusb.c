@@ -173,6 +173,12 @@ int main(void)
     webusb_session_s new_session = webusb_session_capture();
     assert(webusb_send_bulk_session(new_session, old_reply, sizeof old_reply));
     assert(sends == previous_sends + 1);
+    webusb_command_confirm_cb_session(old_session, CFG_BLOCK_GAMEPAD, 255,
+                                      true, NULL, 0);
+    assert(sends == previous_sends + 1);
+    webusb_command_confirm_cb_session(new_session, CFG_BLOCK_GAMEPAD, 255,
+                                      true, NULL, 0);
+    assert(sends == previous_sends + 2 && last_reply[0] == WEBUSB_ID_CONFIG_COMMAND);
     webusb_set_sink(NULL);
     puts("PASS compiled WebUSB dispatch, guarded release and reconnect-bound reply");
 }

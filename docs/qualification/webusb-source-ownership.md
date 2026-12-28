@@ -121,3 +121,30 @@ with UF2 SHA-256
 The official HHL app again passed 21 browser/virtual-controller checks.
 This is uninstalled source qualification; live host switching and wireless
 authorization remain unverified.
+
+## Reconnect-bound private profile restore
+
+The opt-in inactive-profile restore transaction (`0xB7`) now binds BEGIN,
+all data parts, COMMIT, task write and acknowledgement to one WebUSB session
+generation. A same-USB-sink reconnect after a queued COMMIT causes no record
+write and sends no old acknowledgement; the owner can begin a fresh
+transaction. All seven production-handler virtual-flash restore cases pass,
+including torn writes, timeout, changed target and same-sink reconnect.
+The final default-off and combined opt-in RP2040 target builds passed at the
+pinned timestamp, with UF2 SHA-256 values
+`5da2643eb1f115d6c99b20ad1979ac6728677873aa36cf5e956ab4af6ddca94b`
+and `defe605280ac10f01d533b161308390637f41d1fb92654977d9611dcfc124fe2`.
+The pinned official HHL app passed 21 browser/virtual checks after this
+change. The physical controller and its private profiles were untouched.
+
+The standard manufacturer SAVE_ALL acknowledgement now also uses the session
+captured when the save was accepted. A same-USB-sink reconnect suppresses
+the old acknowledgement, and a later new save still succeeds. Five
+production-handler virtual manufacturer-restore tests and the compiled
+WebUSB sanitizer fixture pass. This binds the acknowledgement; it does not
+cancel a save already underway when the connection drops.
+
+The profile task still cannot hold an exclusive session claim across an
+in-progress flash operation. Other manufacturer confirmations and profile
+reads have not yet been migrated to session tickets; do not enable sensitive
+wireless writes on the strength of this transaction alone.

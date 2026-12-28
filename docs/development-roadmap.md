@@ -92,6 +92,22 @@ ASan/UBSan host-record checks, combined target build and 21 official-HHL
 virtual checks pass. This does not enable sensitive wireless writes or change
 the installed controller. See [source ownership qualification](qualification/webusb-source-ownership.md).
 
+**GCU-07 private restore continuation:** Opt-in inactive-profile restore now
+keeps one session generation across staging, commit, task write and reply.
+Seven production-handler virtual-flash tests include a same-USB-sink
+reconnect after COMMIT with no write or stale reply. The combined target and
+21 official-HHL virtual checks pass. Exclusive write ownership and other
+manufacturer confirmations remain open; this was not installed. See [source
+ownership qualification](qualification/webusb-source-ownership.md).
+
+**GCU-07 manufacturer save continuation (library `6ec3a5b`):** The ordinary SAVE_ALL confirmation
+now keeps the WebUSB session that requested the save. A reconnect does not
+receive an old acknowledgement; a fresh save still completes. Five
+manufacturer-restore virtual tests, seven private-profile restore tests,
+the compiled WebUSB sanitizer fixture, both target builds and 21 official-HHL
+browser checks pass. The source remains uninstalled, and this does not cancel
+an in-progress flash write. See [source ownership qualification](qualification/webusb-source-ownership.md).
+
 **GCU-05 offline continuation (candidate prepared; status remains Blocked):**
 An ignored owner-local, single-host powered-standby RP2040 candidate and a
 33-file guided installer package are pinned to device source `b36d7fd` and
