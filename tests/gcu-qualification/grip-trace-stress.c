@@ -1,4 +1,5 @@
 #define GCU_GRIP_TRACE_HOST_TEST 1
+#define HOJA_GCU_R4K_GRIP_VISUAL 1
 #include "../../rp2040/gcu_1/grip_trace.c"
 
 #include <stdatomic.h>
@@ -6,7 +7,13 @@
 
 enum { WRITERS = 2, NOTES_PER_WRITER = 10000 };
 static atomic_uint clock_us;
+static atomic_uint visual_emissions;
 uint32_t time_us_32(void) { return atomic_fetch_add(&clock_us, 1u) + 1u; }
+void gcu_grip_trace_visual_emit(uint8_t code)
+{
+    assert(code > 0 && code <= 7);
+    atomic_fetch_add(&visual_emissions, 1u);
+}
 
 static void *writer(void *argument)
 {
@@ -22,6 +29,7 @@ static void *reader(void *argument)
     (void)argument;
     uint8_t packet[64];
     for (unsigned i = 0; i < NOTES_PER_WRITER; ++i) {
+        (void)gcu_grip_trace_visual_task(atomic_load(&clock_us) + 750000u);
         assert(gcu_grip_trace_page(i % 3, packet));
         assert(packet[0] == 0xB8 && packet[1] == 1 && packet[2] == i % 3);
         assert(packet[3] <= 7);

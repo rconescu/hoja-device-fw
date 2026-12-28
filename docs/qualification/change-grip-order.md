@@ -192,6 +192,40 @@ Status: **source candidate only; physical signal and acceptance unresolved**.
 
 ## Optional RAM diagnostic, source only
 
+### Optional one-blink power LED code
+
+The separate `GCU_GRIP_VISUAL=ON` option uses the existing RAM trace and
+requires reconnect grace, a wake variant and `GCU_GRIP_SHUTDOWN=OFF`. It is
+OFF in ordinary builds. During Switch gameplay, a HID control, HID channel
+close or HID/GAP disconnect can set a diagnostic power LED notification after
+a 750 ms settle window. The visual classifier selects the strongest observed
+event in that window: green for virtual-cable-unplug, purple for a peer-first
+HID channel close, red for remote-user ACL close (`0x13`), orange for remote
+power-off (`0x15`), blue for timeout (`0x08`), cyan for local ACL close
+(`0x16`), and pink for other reasons. This is one blink, distinct from the
+ordinary yellow wake and white pairing pulses. A later event after eight
+seconds can begin another diagnostic blink.
+
+The diagnostic does not hold or cancel battery shutdown, write flash,
+change the reconnect policy or keep a radio link alive. If the controller
+shuts down within 750 ms, no blink is guaranteed; RAM contents are still
+lost in ship mode. The color reports a priority classification, not the full
+event order or ACL handle. A future owner-authorized trial should record a
+video of Change Grip/Order, ordinary console sleep and a temporary link loss
+under the same diagnostic image. The result must be checked against the
+optional candidate before any Change Grip/Order fix is enabled. No diagnostic
+image has been installed.
+The notification group must be enabled in the manufacturer's RGB settings;
+otherwise an absent blink is inconclusive.
+ASan/UBSan covers the visual timing and priority classifier; ThreadSanitizer
+covers concurrent trace writers and a visual reader. The opt-in RP2040 target
+build at `SOURCE_DATE_EPOCH=1798360012` passes with UF2 SHA-256
+`eb3c6f284216e8e91123610af27f29916b63cc593961e64ab63e21097cdff1e3`
+(440,332 B FLASH, 135,120 B RAM). A flag-off control at the earlier pinned
+epoch remains byte-identical to the record-schema baseline, UF2 SHA-256
+`ab774b568f7093aada06376202d775617b59f1842189950483a4ba67df5d7e7a`.
+These are offline checks and do not prove physical LED behavior.
+
 A separate `GCU_GRIP_TRACE=ON` diagnostic build records up to 16 timestamped
 boot, HID control, HID/GAP disconnect, connection-failure, shutdown and grace
 events in RP2040 NOLOAD RAM. Each event has one status byte and one 16-bit ACL

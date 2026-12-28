@@ -64,6 +64,12 @@ capacity and scans the private ROM backup for latent ID 9/10 headers before
 either flash prompt. An older target cannot silently reuse those sectors.
 The source-only preflight suite passes 108 tests with one optional package
 skip; the existing firmware and private records were not modified.
+E14 has a separate default-off visual disconnect diagnostic that uses one
+power LED blink to classify the strongest HID/GAP event observed in 750 ms.
+It requires no trace flash record and never delays battery shutdown. The
+actual Switch menu event still needs a separately authorized physical trial;
+the candidate shutdown rule remains off. See the
+[E14 diagnostic](../qualification/change-grip-order.md).
 
 E06 installer guard: a fresh RP2040 top-area ROM backup now stops a firmware
 transition if it contains an ID 5 host-record header, even if an older manifest

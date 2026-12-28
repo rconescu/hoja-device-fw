@@ -2,6 +2,46 @@
 
 #include <string.h>
 
+#if defined(HOJA_GCU_R4K_GRIP_VISUAL) && HOJA_GCU_R4K_GRIP_VISUAL
+#if defined(GCU_GRIP_TRACE_HOST_TEST)
+extern void gcu_grip_trace_visual_emit(uint8_t code);
+#else
+#include "devices/rgb.h"
+static void gcu_grip_trace_visual_emit(uint8_t code)
+{
+    rgb_s color = (rgb_s){.r = 0xFF, .g = 0x20, .b = 0xA0}; // unknown
+    switch (code) {
+        case 2: color = COLOR_CYAN; break;   // local ACL close
+        case 3: color = COLOR_BLUE; break;   // connection timeout
+        case 4: color = COLOR_ORANGE; break; // remote power-off
+        case 5: color = COLOR_RED; break;    // remote user close
+        case 6: color = COLOR_PURPLE; break; // peer-first HID channel close
+        case 7: color = COLOR_GREEN; break;  // HID virtual-cable-unplug
+        default: break;                     // other reason
+    }
+    rgb_send_notification(color);
+}
+#endif
+#define VISUAL_SETTLE_US 750000u
+#define VISUAL_HOLD_US   8000000u
+static uint32_t _visual_started_us;
+static uint8_t _visual_code;
+static bool _visual_shown;
+
+static uint8_t _visual_candidate(uint8_t event, uint8_t detail)
+{
+    if (event == GCU_GRIP_TRACE_HID_CONTROL && detail == 5u) return 7;
+    if (event == GCU_GRIP_TRACE_HID_CHANNEL_CLOSE && !(detail & 2u)) return 6;
+    if (event != GCU_GRIP_TRACE_HID_DISCONNECT &&
+        event != GCU_GRIP_TRACE_GAP_DISCONNECT) return 0;
+    if (detail == 0x13u) return 5;
+    if (detail == 0x15u) return 4;
+    if (detail == 0x08u) return 3;
+    if (detail == 0x16u) return 2;
+    return 1;
+}
+#endif
+
 #if defined(GCU_GRIP_TRACE_HOST_TEST)
 #include <assert.h>
 #include <pthread.h>
@@ -50,6 +90,10 @@ void gcu_grip_trace_init(void)
         _keep.magic_inverse = ~TRACE_MAGIC;
     }
     _ready = true;
+#if defined(HOJA_GCU_R4K_GRIP_VISUAL) && HOJA_GCU_R4K_GRIP_VISUAL
+    _visual_code = 0;
+    _visual_shown = false;
+#endif
     gcu_grip_trace_note(GCU_GRIP_TRACE_BOOT, 0, 0);
 }
 
@@ -63,8 +107,37 @@ void gcu_grip_trace_note(uint8_t event, uint8_t detail, uint16_t aux)
     slot->event = event;
     slot->detail = detail;
     ++_keep.next;
+#if defined(HOJA_GCU_R4K_GRIP_VISUAL) && HOJA_GCU_R4K_GRIP_VISUAL
+    const uint8_t candidate = _visual_candidate(event, detail);
+    if (candidate) {
+        if (!_visual_code || (uint32_t)(slot->time_us - _visual_started_us) >= VISUAL_HOLD_US) {
+            _visual_started_us = slot->time_us;
+            _visual_code = candidate;
+            _visual_shown = false;
+        } else if (!_visual_shown && candidate > _visual_code) {
+            _visual_code = candidate;
+        }
+    }
+#endif
     critical_section_exit(&_lock);
 }
+
+#if defined(HOJA_GCU_R4K_GRIP_VISUAL) && HOJA_GCU_R4K_GRIP_VISUAL
+void gcu_grip_trace_visual_task(uint32_t now_us)
+{
+    uint8_t emit = 0;
+    critical_section_enter_blocking(&_lock);
+    if (_ready && _visual_code) {
+        const uint32_t elapsed = now_us - _visual_started_us;
+        if (elapsed < VISUAL_HOLD_US && elapsed >= VISUAL_SETTLE_US && !_visual_shown) {
+            emit = _visual_code;
+            _visual_shown = true;
+        }
+    }
+    critical_section_exit(&_lock);
+    if (emit) gcu_grip_trace_visual_emit(emit);
+}
+#endif
 
 bool gcu_grip_trace_page(uint8_t page, uint8_t out[64])
 {

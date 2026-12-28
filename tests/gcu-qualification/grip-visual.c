@@ -1,0 +1,57 @@
+#define GCU_GRIP_TRACE_HOST_TEST 1
+#define HOJA_GCU_R4K_GRIP_VISUAL 1
+#include "../../rp2040/gcu_1/grip_trace.c"
+
+#include <assert.h>
+
+static uint32_t now_us;
+static uint8_t last_code;
+static unsigned emissions;
+
+uint32_t time_us_32(void) { return now_us; }
+void gcu_grip_trace_visual_emit(uint8_t code)
+{
+    last_code = code;
+    ++emissions;
+}
+
+int main(void)
+{
+    gcu_grip_trace_init();
+    gcu_grip_trace_visual_task(0); // Manual shutdown has no link reason.
+    assert(emissions == 0);
+
+    now_us = 1000;
+    gcu_grip_trace_note(GCU_GRIP_TRACE_HID_DISCONNECT, 0x16, 1);
+    now_us += 10000;
+    gcu_grip_trace_note(GCU_GRIP_TRACE_GAP_DISCONNECT, 0x13, 1);
+    gcu_grip_trace_visual_task(now_us + 700000);
+    assert(emissions == 0);
+    gcu_grip_trace_visual_task(now_us + 750000);
+    assert(emissions == 1 && last_code == 5); // Remote close beats local callback.
+    gcu_grip_trace_visual_task(now_us + 1000000);
+    assert(emissions == 1);
+    gcu_grip_trace_visual_task(1000 + 8000000);
+    assert(emissions == 1);
+
+    now_us = 1000 + 8000001;
+    gcu_grip_trace_note(GCU_GRIP_TRACE_HID_CHANNEL_CLOSE, 0, 2);
+    gcu_grip_trace_note(GCU_GRIP_TRACE_GAP_DISCONNECT, 0x16, 2);
+    gcu_grip_trace_visual_task(now_us + 750000);
+    assert(emissions == 2 && last_code == 6); // Peer-first channel close.
+
+    now_us += 8000001;
+    gcu_grip_trace_note(GCU_GRIP_TRACE_HID_CONTROL, 5, 3);
+    gcu_grip_trace_note(GCU_GRIP_TRACE_GAP_DISCONNECT, 0x16, 3);
+    gcu_grip_trace_visual_task(now_us + 750000);
+    assert(emissions == 3 && last_code == 7); // Virtual-cable-unplug.
+
+    gcu_grip_trace_init();
+    now_us = UINT32_MAX - 100000;
+    gcu_grip_trace_note(GCU_GRIP_TRACE_GAP_DISCONNECT, 0x08, 4);
+    gcu_grip_trace_visual_task(now_us + 750000);
+    assert(emissions == 4 && last_code == 3); // Wrap-safe timeout.
+    gcu_grip_trace_visual_task(now_us + 8000000);
+    assert(emissions == 4);
+    return 0;
+}

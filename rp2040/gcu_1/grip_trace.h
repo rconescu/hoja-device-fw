@@ -25,4 +25,10 @@ void gcu_grip_trace_note(uint8_t event, uint8_t detail, uint16_t aux);
 // pages; otherwise the reader retries a whole snapshot.
 bool gcu_grip_trace_page(uint8_t page, uint8_t out[64]);
 
+#if defined(HOJA_GCU_R4K_GRIP_VISUAL) && HOJA_GCU_R4K_GRIP_VISUAL
+// One diagnostic blink after a short settle window, only while still powered.
+// This never delays ordinary or manual battery shutdown.
+void gcu_grip_trace_visual_task(uint32_t now_us);
+#endif
+
 #endif

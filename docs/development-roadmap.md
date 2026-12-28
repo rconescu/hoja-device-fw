@@ -32,6 +32,12 @@ its 24 compiled callback cases pass after a missed-HID-callback defect was
 corrected. The installed firmware was not touched.
 See [E14 qualification](qualification/change-grip-order.md).
 
+**GCU-10/E14 visual diagnostic:** A separate source-only LED code can show
+the strongest disconnect event during a menu trial while the controller
+remains powered. It does not change ordinary shutdown or the default-off
+grip fix. The actual menu signal and physical LED visibility remain open;
+see [E14 qualification](qualification/change-grip-order.md).
+
 **GCU-03/E04 optional Auto-slot continuation:** The source-only HAL now
 includes secondary Switch hosts in the manufacturer Auto-mode Switch turn,
 including when the legacy HHL pair is absent, and advances to the next mode
