@@ -84,6 +84,8 @@ public struct HojaConfigView: View {
     @State private var defaultModeError: String?
     @State private var baseRGBSnapshot: HojaBaseRGBSnapshot?
     @State private var baseRGBSourceArchive: Data?
+    @State private var baseRGBMode: HojaBaseRGBMode = .authentic
+    @State private var baseRGBSpeed = 650
     @State private var baseRGBBrightness = 2048
     @State private var baseRGBIdleGlow = false
     @State private var confirmingBaseRGBEdit = false
@@ -774,13 +776,15 @@ public struct HojaConfigView: View {
                 Text("Only the changed haptic bytes are written. Motor strength is initialized at controller startup, so restart after a verified save to apply it. The official HHL app remains available.")
             }
             Section("Manufacturer RGB") {
-                Text("Export a current private active-settings backup first. These are the existing HHL brightness and idle-glow settings.")
+                Text("Export a current private active-settings backup first. These are the existing HHL animation, speed, brightness and idle-glow settings.")
                 Button("Load RGB settings from verified backup") {
                     guard let data = exportedBackup, data == client.backupData else { return }
                     do {
                         let snapshot = try HojaBaseRGBSnapshot(archive: data)
                         baseRGBSnapshot = snapshot
                         baseRGBSourceArchive = data
+                        baseRGBMode = snapshot.settings.mode
+                        baseRGBSpeed = Int(snapshot.settings.speedMs)
                         baseRGBBrightness = Int(snapshot.settings.brightness)
                         baseRGBIdleGlow = snapshot.settings.idleGlow
                         baseRGBError = nil
@@ -793,6 +797,13 @@ public struct HojaConfigView: View {
                            exportedBackup != client.backupData)
                 if let baseRGBSnapshot, baseRGBSourceArchive == exportedBackup,
                    exportedBackup == client.backupData {
+                    Picker("Animation", selection: $baseRGBMode) {
+                        ForEach(HojaBaseRGBMode.allCases) { mode in
+                            Text(mode.title).tag(mode)
+                        }
+                    }
+                    TextField("Speed in milliseconds (300–5000)", value: $baseRGBSpeed,
+                              format: .number)
                     TextField("Brightness (0–4096)", value: $baseRGBBrightness,
                               format: .number)
                     Toggle("Idle glow", isOn: $baseRGBIdleGlow)
@@ -800,12 +811,15 @@ public struct HojaConfigView: View {
                         .disabled(client.state != .ready || exportedBackup == nil ||
                                   exportedBackup != client.backupData ||
                                   baseRGBSourceArchive != exportedBackup ||
+                                  !(300...5000).contains(baseRGBSpeed) ||
                                   !(0...4096).contains(baseRGBBrightness) ||
-                                  (baseRGBBrightness == Int(baseRGBSnapshot.settings.brightness) &&
+                                  (baseRGBMode == baseRGBSnapshot.settings.mode &&
+                                   baseRGBSpeed == Int(baseRGBSnapshot.settings.speedMs) &&
+                                   baseRGBBrightness == Int(baseRGBSnapshot.settings.brightness) &&
                                    baseRGBIdleGlow == baseRGBSnapshot.settings.idleGlow))
                 }
                 if let baseRGBError { Text(baseRGBError).foregroundStyle(.red) }
-                Text("Only the manufacturer's brightness and idle-glow bytes change. Optional advanced RGB rules are separate. The official HHL editor remains available.")
+                Text("Only the manufacturer's selected RGB fields change. The reserved Breathe mode is excluded. Optional advanced RGB rules are separate. The official HHL editor remains available.")
             }
             Section("Saved consoles") {
                 Button("Read host metadata") {
@@ -1545,9 +1559,12 @@ public struct HojaConfigView: View {
                 guard let current = exportedBackup, current == client.backupData,
                       current == baseRGBSourceArchive,
                       let baseRGBSnapshot,
+                      let speedMs = UInt16(exactly: baseRGBSpeed),
                       let brightness = UInt16(exactly: baseRGBBrightness) else { return }
                 do {
-                    let desired = try HojaBaseRGBSettings(brightness: brightness,
+                    let desired = try HojaBaseRGBSettings(mode: baseRGBMode,
+                                                           speedMs: speedMs,
+                                                           brightness: brightness,
                                                            idleGlow: baseRGBIdleGlow)
                     let target = try baseRGBSnapshot.targetArchive(desired)
                     try client.restoreActiveSettings(targetArchive: target,
@@ -1560,7 +1577,7 @@ public struct HojaConfigView: View {
                 }
             }
         } message: {
-            Text("The app will re-read current settings twice before changing only brightness and idle glow, then verify all nine blocks after save. Keep your exported backup.")
+            Text("The app will re-read current settings twice before changing only the selected manufacturer RGB fields, then verify all nine blocks after save. Keep your exported backup.")
         }
         .confirmationDialog("Activate profile \(selectedProfile + 1)?",
                             isPresented: $confirmingProfileSwitch) {

@@ -635,7 +635,7 @@ preserving button fields. The eight-mode report suite passes. Physical ADC,
 calibration and N64 bus acceptance remain open; no firmware was installed.
 
 **GCU-08 native manufacturer RGB editor:** Both apps now guard the HHL base
-brightness and idle-glow fields through the existing private-backup/verified
+animation, speed, brightness and idle-glow fields through the existing private-backup/verified
 restore flow. The C layout guard, two focused Swift tests, 106 Core tests
 (one optional owner-kit skip), two Apple tests, ad hoc signed Mac bundle and
 unsigned arm64 iPhoneOS bundle pass. Firmware and controller settings were

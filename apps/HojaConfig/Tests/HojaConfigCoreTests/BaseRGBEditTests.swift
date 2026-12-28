@@ -3,13 +3,17 @@ import XCTest
 @testable import HojaConfigCore
 
 final class BaseRGBEditTests: XCTestCase {
-    private func archive(version: UInt8 = 0x12, brightness: UInt16 = 2049,
+    private func archive(version: UInt8 = 0x12, mode: UInt8 = 0,
+                         speed: UInt16 = 650, brightness: UInt16 = 2049,
                          idle: UInt8 = 1) throws -> Data {
         var blocks = Dictionary(uniqueKeysWithValues: HojaConfigBlock.allCases.map { block in
             (block, Data(repeating: 0xA5, count: block.byteCount))
         })
         blocks[.gamepad]!.replaceSubrange(2..<8, with: Data([2, 3, 4, 5, 6, 7]))
         blocks[.rgb]![0] = version
+        blocks[.rgb]![1] = mode
+        blocks[.rgb]![2] = UInt8(truncatingIfNeeded: speed)
+        blocks[.rgb]![3] = UInt8(truncatingIfNeeded: speed >> 8)
         blocks[.rgb]![132] = UInt8(truncatingIfNeeded: brightness)
         blocks[.rgb]![133] = UInt8(truncatingIfNeeded: brightness >> 8)
         blocks[.rgb]![134] = idle
@@ -17,14 +21,16 @@ final class BaseRGBEditTests: XCTestCase {
             firmware: .init(rp2040: 1798360006, esp32: 0xB005), blocks: blocks).encode()
     }
 
-    func testChangesOnlyManufacturerBrightnessAndIdleFlag() throws {
+    func testChangesOnlySelectedManufacturerRGBFields() throws {
         let current = try archive()
         let snapshot = try HojaBaseRGBSnapshot(archive: current)
         XCTAssertEqual(snapshot.settings,
-                       try HojaBaseRGBSettings(brightness: 2049, idleGlow: true))
+                       try HojaBaseRGBSettings(mode: .authentic, speedMs: 650,
+                                               brightness: 2049, idleGlow: true))
         XCTAssertEqual(try snapshot.targetArchive(snapshot.settings), current)
         let target = try snapshot.targetArchive(
-            HojaBaseRGBSettings(brightness: 4096, idleGlow: false))
+            HojaBaseRGBSettings(mode: .rainbow, speedMs: 5000,
+                                brightness: 4096, idleGlow: false))
         let before = try HojaBoundConfigurationBackup.decode(current)
         let after = try HojaBoundConfigurationBackup.decode(target)
         XCTAssertEqual(before.firmware, after.firmware)
@@ -33,6 +39,9 @@ final class BaseRGBEditTests: XCTestCase {
             XCTAssertEqual(before.blocks[block], after.blocks[block])
         }
         var expected = before.blocks[.rgb]!
+        expected[1] = 2
+        expected[2] = 0x88
+        expected[3] = 0x13
         expected[132] = 0
         expected[133] = 16
         expected[134] = 0
@@ -51,8 +60,14 @@ final class BaseRGBEditTests: XCTestCase {
 
     func testRejectsUnknownLayoutAndInvalidValues() throws {
         XCTAssertThrowsError(try HojaBaseRGBSnapshot(archive: archive(version: 0x13)))
+        XCTAssertThrowsError(try HojaBaseRGBSnapshot(archive: archive(mode: 5)))
+        XCTAssertThrowsError(try HojaBaseRGBSnapshot(archive: archive(speed: 299)))
+        XCTAssertThrowsError(try HojaBaseRGBSnapshot(archive: archive(speed: 5001)))
         XCTAssertThrowsError(try HojaBaseRGBSnapshot(archive: archive(brightness: 4097)))
         XCTAssertThrowsError(try HojaBaseRGBSnapshot(archive: archive(idle: 2)))
-        XCTAssertThrowsError(try HojaBaseRGBSettings(brightness: 4097, idleGlow: true))
+        XCTAssertThrowsError(try HojaBaseRGBSettings(mode: .idle, speedMs: 299,
+                                                     brightness: 2048, idleGlow: true))
+        XCTAssertThrowsError(try HojaBaseRGBSettings(mode: .idle, speedMs: 650,
+                                                     brightness: 4097, idleGlow: true))
     }
 }
