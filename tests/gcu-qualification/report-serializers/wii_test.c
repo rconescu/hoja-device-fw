@@ -2,6 +2,7 @@
 #undef NDEBUG
 #endif
 #include <assert.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -19,6 +20,7 @@
 static mapper_input_s mapped;
 static mapper_input_s physical;
 static mapper_wii_profile_t active_wii_profile = WII_PROFILE_NUNCHUK;
+static imu_data_s motion;
 static uint64_t now_us = 1000000;
 static hoja_config_s controller_config = {
     .shipping_macro_code = {INPUT_CODE_MISC3, INPUT_CODE_UNUSED},
@@ -33,7 +35,7 @@ int mapper_joystick_concat(int center, int neg, int pos)
 }
 const hoja_config_s *hoja_config_get(void) { return &controller_config; }
 uint64_t sys_hal_now_us(void) { return now_us += 8000; }
-void imu_access_safe(imu_data_s *out) { *out = (imu_data_s){0}; }
+void imu_access_safe(imu_data_s *out) { *out = motion; }
 void imu_gesture_set(const bool pressed[MOTION_GESTURE_MAX]) { (void)pressed; }
 void hover_access_safe(mapper_input_s *out) { *out = physical; }
 void rgb_send_notification(rgb_s color) { (void)color; }
@@ -97,6 +99,33 @@ int main(void)
         nwii_api_hook_get_input(&report);
         physical.presses[INPUT_CODE_MISC3] = false;
         nwii_api_hook_get_input(&report);
+        if (tap == 0) {
+            // Sideways remote axes are a direct production IMU transform.
+            // Check both mapped values and final report bytes; this does not
+            // model real sensor noise, fusion or radio timing.
+            assert(active_wii_profile == WII_PROFILE_SIDEWAYS);
+            motion.ax = 1000;
+            motion.ay = -2000;
+            motion.az = 4096;
+            motion.gx = 100;
+            motion.gy = 200;
+            motion.gz = -50;
+            report = (nwii_input_s){0};
+            nwii_api_hook_get_input(&report);
+            assert(report.accel_x == 488 && report.accel_y == -244 && report.accel_z == 999);
+            assert(fabsf(report.gyro_dps.pitch + 14.0f) < 0.01f);
+            assert(fabsf(report.gyro_dps.roll + 7.0f) < 0.01f);
+            assert(fabsf(report.gyro_dps.yaw + 3.5f) < 0.01f);
+            const uint8_t accel_mode[] = {0x12, 0x04, 0x31};
+            nwii_api_output_tunnel(accel_mode, sizeof(accel_mode));
+            for (int settle = 0; settle < 50; ++settle)
+                assert(nwii_api_generate_inputreport(packet, &length));
+            assert(length == 6 && packet[0] == 0x31);
+            assert(packet[3] == 0x92 && packet[4] == 0x7E && packet[5] == 0x9F);
+            assert((packet[2] & 0x60) == 0x60); // Y/Z low bits in button byte
+            motion = (imu_data_s){0};
+            nwii_api_output_tunnel(mode, sizeof(mode));
+        }
     }
     assert(active_wii_profile == WII_PROFILE_CLASSIC);
     assert(nwii_api_get_extension() == NWII_EXTENSION_CLASSIC);

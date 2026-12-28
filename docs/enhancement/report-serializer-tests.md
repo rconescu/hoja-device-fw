@@ -32,6 +32,16 @@ short Power tap selects Classic through the production mode handler. The harness
 also selects `0x31`, `0x33`–`0x37` and `0x3D`, checks each encoded report ID and
 length and confirms remote A survives every layout that contains remote buttons.
 The interleaved `0x3E`/`0x3F` pair alternates as expected. Automation remains
-disabled for the Wii format. A live Bluetooth session, detailed motion/IR
-packet fields and hardware latency remain open. This harness
+disabled for the Wii format. A live Bluetooth session, detailed IR packet
+fields and hardware latency remain open. This harness
 does not imply physical gameplay qualification.
+
+A later test-only extension injects deterministic IMU samples into the actual
+Wii input adapter after the short Power tap selects Sideways mode. It checks
+all three transformed accelerometer axes, three MotionPlus rate axes and the
+resulting `0x31` production packet accelerometer bytes, including low bits
+carried in the button byte. The initial assertion landed on a queued
+mode-change response rather than a data report; the fixture now waits through
+the existing 50-report settle interval before checking the packet. All eight
+sanitizer-backed report-mode tests pass. This does not validate physical IMU
+calibration, radio transmission, Wii console acceptance or IR aiming.
