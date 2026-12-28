@@ -83,3 +83,11 @@ same left-stick sample is found at the documented extension offset in
 `0x32`, `0x34`–`0x37` and `0x3D` reports. The focused ASan/UBSan test passes;
 firmware source and the installed controller were unchanged. Physical Wii
 input, radio timing and accessory compatibility still require hardware.
+
+The Wii production harness now checks the Sideways profile's initially
+unattached extension, the edge-triggered attach/detach toggle, a long Power
+hold that must leave Classic mode unchanged, and the next short tap wrapping
+Classic back to Upright with its Nunchuk. The focused Wii case and all eight
+sanitizer-backed report tests pass. The test models production input and
+packet code but does not exercise the physical Power shutdown circuit or a
+real Wii link.

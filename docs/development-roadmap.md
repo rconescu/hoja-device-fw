@@ -1010,6 +1010,12 @@ pass. [Evidence and limits](qualification/native-installer-plan-ui.md).
 Physical ROM recovery remains unverified for this app workflow. No controller
 write was performed.
 
+**GCU-10 Wii mode transition regression:** The production Wii harness now
+covers Sideways extension attach/detach edges, long Power hold isolation and
+Classic-to-Upright wraparound. All eight ASan/UBSan report serializer cases
+pass. This is modeled input and packet behavior; physical shutdown and Wii
+radio acceptance remain open. See [report evidence](enhancement/report-serializer-tests.md).
+
 **GCU-07 release secure diagnostic:** The native Mac and iPhone release
 views now offer an explicit read-only secure-service check with firmware-pair
 and battery display. Optional secure editors remain debug-only. The 127 Core

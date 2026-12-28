@@ -110,6 +110,20 @@ int main(void)
             // Check both mapped values and final report bytes; this does not
             // model real sensor noise, fusion or radio timing.
             assert(active_wii_profile == WII_PROFILE_SIDEWAYS);
+            assert(nwii_api_get_extension() == NWII_EXTENSION_NONE);
+            mapped.presses[WII_CODE_EXTENSION_TOGGLE] = true;
+            nwii_api_hook_get_input(&report);
+            assert(nwii_api_get_extension() == NWII_EXTENSION_NUNCHUK);
+            // The toggle is edge-triggered, not repeated every input report.
+            nwii_api_hook_get_input(&report);
+            assert(nwii_api_get_extension() == NWII_EXTENSION_NUNCHUK);
+            mapped.presses[WII_CODE_EXTENSION_TOGGLE] = false;
+            nwii_api_hook_get_input(&report);
+            mapped.presses[WII_CODE_EXTENSION_TOGGLE] = true;
+            nwii_api_hook_get_input(&report);
+            assert(nwii_api_get_extension() == NWII_EXTENSION_NONE);
+            mapped.presses[WII_CODE_EXTENSION_TOGGLE] = false;
+            nwii_api_hook_get_input(&report);
             motion.ax = 1000;
             motion.ay = -2000;
             motion.az = 4096;
@@ -226,6 +240,24 @@ int main(void)
     assert(length == 22 && packet[0] == 0x3E);
     assert(nwii_api_generate_inputreport(packet, &length));
     assert(length == 22 && packet[0] == 0x3F);
+
+    // A long Power hold belongs to the separate shutdown macro. It must not
+    // silently rotate the Wii extension/profile when released.
+    physical.presses[INPUT_CODE_MISC3] = true;
+    for (int held = 0; held < 102; ++held)
+        nwii_api_hook_get_input(&report);
+    physical.presses[INPUT_CODE_MISC3] = false;
+    nwii_api_hook_get_input(&report);
+    assert(active_wii_profile == WII_PROFILE_CLASSIC);
+    assert(nwii_api_get_extension() == NWII_EXTENSION_CLASSIC);
+
+    // The next short tap wraps Classic back to the original Upright profile.
+    physical.presses[INPUT_CODE_MISC3] = true;
+    nwii_api_hook_get_input(&report);
+    physical.presses[INPUT_CODE_MISC3] = false;
+    nwii_api_hook_get_input(&report);
+    assert(active_wii_profile == WII_PROFILE_NUNCHUK);
+    assert(nwii_api_get_extension() == NWII_EXTENSION_NUNCHUK);
     puts("PASS production Wii packet preserves unautomated controls");
     return 0;
 }
