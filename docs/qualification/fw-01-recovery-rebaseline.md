@@ -110,7 +110,9 @@ The final 48-file owner package was rebuilt from tool commit `f8500aa` and
 its `SHA256SUMS` SHA-256 is
 `5bb3f4bd8523f7b0d35c9358bd2e2458587521b1a06c581b856e424a6194630e`.
 Every file, the plan-only ROM command and the exact packaged interrupted-
-restore simulation passed again. The installed controller was not flashed.
+restore simulation passed again. The exact packaged `Installer.command`
+also rejected `--execute` before touching USB. The installed controller was
+not flashed.
 
 **FW-01 status: physical restoration gate open.** The current application-
 dependent USB backup and radio ROM probe passed. Historical board-button
