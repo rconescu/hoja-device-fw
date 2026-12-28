@@ -5,7 +5,9 @@ now passes 27 operations against production mapper/configuration handlers,
 including Switch/GameCube default reset and readback. The generated-enum
 lookup in the test was corrected so its left-trigger calibration slot check
 actually runs. The same 27 checks pass with optional RGB, turbo and face
-sequence sources linked together. This remains virtual, not physical HHL acceptance. See
+sequence and host-profile sources linked together. The production C test
+also covers all nine default mapping profiles. This remains virtual, not
+physical HHL acceptance. See
 [qualification](../qualification/mapper-default-output-types.md). No device
 write ran; E14 Change Grip/Order is still OFF and uninstalled.
 

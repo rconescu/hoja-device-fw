@@ -14,6 +14,11 @@ Its fault test proves that a stale WebUSB session cannot reset the owner's
 mapping and that a fresh Switch default sets joystick, D-pad and digital
 output modes to pass-through, threshold and ordinary digital respectively.
 It also checks GameCube analog-trigger pass-through.
+The same production handler test now dirties and resets output modes for
+XInput, SNES, N64, SInput and all three Wii profiles through `DEFAULT_ALL`.
+It requires each expected output code and mode after reset; the corrected
+source passes under ASan/UBSan. These are synthetic board defaults, so the
+owner's physical input map remains a separate check.
 The previous source failed the fresh-output assertion; the corrected source
 passes under ASan/UBSan. The unchanged virtual calibration test and compiled
 WebUSB regression also pass. A default RP2040 target build passes with the
@@ -41,3 +46,6 @@ The same 27-check browser workflow also passes with production mapper,
 RGB rules, turbo and face-sequence sources linked in one sanitizer-backed
 virtual controller. This adds combined optional-feature interoperability
 evidence; it does not emulate the radio, physical inputs or LED current.
+Enabling the optional host-profile source alongside those four components
+also passes all 27 checks, including profile copy/switch and 64 persistent
+saves across the modeled record-pool wrap.

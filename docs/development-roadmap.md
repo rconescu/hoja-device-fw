@@ -4,7 +4,8 @@
 passed 27 expanded virtual-controller operations with the real mapper linked,
 including its Switch/GameCube default-reset commands and fresh readbacks.
 The 27 checks also pass in a combined real-mapper/RGB/turbo/sequence virtual
-build.
+build and with optional host-profile source added. A production C reset test
+now dirties and rechecks all nine default mapping profiles.
 The test now resolves generated enum name/value entries correctly, so its
 left-trigger slot assertion runs instead of being skipped. Physical HHL
 mapping remains open. See [qualification](qualification/mapper-default-output-types.md).

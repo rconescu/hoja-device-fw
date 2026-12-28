@@ -280,6 +280,10 @@ int main(int argc, char **argv)
     {
         virtual_hoja_config.defaults_switch.maps[i].input = INPUT_CODE_MAX;
         virtual_hoja_config.defaults_gamecube.maps[i].input = INPUT_CODE_MAX;
+        virtual_hoja_config.defaults_xinput.maps[i].input = INPUT_CODE_MAX;
+        virtual_hoja_config.defaults_snes.maps[i].input = INPUT_CODE_MAX;
+        virtual_hoja_config.defaults_n64.maps[i].input = INPUT_CODE_MAX;
+        virtual_hoja_config.defaults_sinput.maps[i].input = INPUT_CODE_MAX;
     }
     virtual_hoja_config.defaults_switch.maps[0].input = INPUT_CODE_LX_LEFT;
     virtual_hoja_config.defaults_switch.maps[0].output = SWITCH_CODE_LX_LEFT;
@@ -289,6 +293,14 @@ int main(int argc, char **argv)
     virtual_hoja_config.defaults_switch.maps[2].output = SWITCH_CODE_A;
     virtual_hoja_config.defaults_gamecube.maps[0].input = INPUT_CODE_LT_ANALOG;
     virtual_hoja_config.defaults_gamecube.maps[0].output = GAMECUBE_CODE_L_ANALOG;
+    virtual_hoja_config.defaults_xinput.maps[0].input = INPUT_CODE_LX_LEFT;
+    virtual_hoja_config.defaults_xinput.maps[0].output = XINPUT_CODE_LX_LEFT;
+    virtual_hoja_config.defaults_snes.maps[0].input = INPUT_CODE_LY_UP;
+    virtual_hoja_config.defaults_snes.maps[0].output = SNES_CODE_UP;
+    virtual_hoja_config.defaults_n64.maps[0].input = INPUT_CODE_LX_LEFT;
+    virtual_hoja_config.defaults_n64.maps[0].output = N64_CODE_LX_LEFT;
+    virtual_hoja_config.defaults_sinput.maps[0].input = INPUT_CODE_LX_LEFT;
+    virtual_hoja_config.defaults_sinput.maps[0].output = SINPUT_CODE_LX_LEFT;
     input_static.input_info[INPUT_CODE_LX_LEFT].input_type = MAPPER_INPUT_TYPE_JOYSTICK;
     input_static.input_info[INPUT_CODE_LY_UP].input_type = MAPPER_INPUT_TYPE_JOYSTICK;
     input_static.input_info[INPUT_CODE_RX_RIGHT].input_type = MAPPER_INPUT_TYPE_JOYSTICK;
@@ -462,6 +474,30 @@ int main(int argc, char **argv)
                 printf("fresh-gamecube-trigger-mode %u\n",
                        gc->output_code == GAMECUBE_CODE_L_ANALOG &&
                        gc->output_mode == 2u);
+                input_config->input_profile_xinput[INPUT_CODE_LX_LEFT].output_mode = 7u;
+                input_config->input_profile_snes[INPUT_CODE_LY_UP].output_mode = 7u;
+                input_config->input_profile_n64[INPUT_CODE_LX_LEFT].output_mode = 7u;
+                input_config->input_profile_sinput[INPUT_CODE_LX_LEFT].output_mode = 7u;
+                input_config->input_profile_wii_nunchuk[INPUT_CODE_LX_LEFT].output_mode = 7u;
+                input_config->input_profile_wii_classic[INPUT_CODE_LX_LEFT].output_mode = 7u;
+                input_config->input_profile_wii_sideways[INPUT_CODE_LX_LEFT].output_mode = 7u;
+                mapper_config_command_session(MAPPER_CMD_DEFAULT_ALL,
+                                              webusb_command_confirm_cb, current);
+                printf("fresh-other-default-modes %u\n",
+                       input_config->input_profile_xinput[INPUT_CODE_LX_LEFT].output_code == XINPUT_CODE_LX_LEFT &&
+                       input_config->input_profile_xinput[INPUT_CODE_LX_LEFT].output_mode == 2u &&
+                       input_config->input_profile_snes[INPUT_CODE_LY_UP].output_code == SNES_CODE_UP &&
+                       input_config->input_profile_snes[INPUT_CODE_LY_UP].output_mode == 1u &&
+                       input_config->input_profile_n64[INPUT_CODE_LX_LEFT].output_code == N64_CODE_LX_LEFT &&
+                       input_config->input_profile_n64[INPUT_CODE_LX_LEFT].output_mode == 2u &&
+                       input_config->input_profile_sinput[INPUT_CODE_LX_LEFT].output_code == SINPUT_CODE_LX_LEFT &&
+                       input_config->input_profile_sinput[INPUT_CODE_LX_LEFT].output_mode == 2u &&
+                       input_config->input_profile_wii_nunchuk[INPUT_CODE_LX_LEFT].output_code == WII_CODE_NUNCHUK_X_LEFT &&
+                       input_config->input_profile_wii_nunchuk[INPUT_CODE_LX_LEFT].output_mode == 2u &&
+                       input_config->input_profile_wii_classic[INPUT_CODE_LX_LEFT].output_code == WII_CODE_CC_LX_LEFT &&
+                       input_config->input_profile_wii_classic[INPUT_CODE_LX_LEFT].output_mode == 2u &&
+                       input_config->input_profile_wii_sideways[INPUT_CODE_LX_LEFT].output_code == WII_CODE_UP &&
+                       input_config->input_profile_wii_sideways[INPUT_CODE_LX_LEFT].output_mode == 1u);
                 break;
             }
 #endif
