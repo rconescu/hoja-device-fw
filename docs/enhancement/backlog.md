@@ -9,6 +9,9 @@ transition if it contains an ID 5 host-record header, even if an older manifest
 omits `hosts-v1`. Torn headers also stop the transition. The check repeats
 before processor consent; 101 release-preflight tests pass. Private host
 restoration and the physical recovery gate remain open.
+The exact 35-file owner-local package also passed a synthetic interrupted
+two-host top-area restore and fresh-consent retry through its packaged Python
+entry point. Physical ROM restoration and the `hosts-v1` gate remain open.
 
 | ID | Status | Work and evidence needed |
 | --- | --- | --- |

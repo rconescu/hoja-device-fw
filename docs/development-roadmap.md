@@ -472,6 +472,13 @@ processor write confirmation. The 101-test release-preflight suite passes.
 The installed pair is unchanged; private host restoration and physical ROM
 qualification remain open.
 
+**GCU-04 exact-package restore trial:** The 35-file owner-local package from
+`75977c0` passed a checksum-checked, fake-ROM two-host restore with an
+injected interrupted sector write and fresh-consent retry. The public
+release-preflight suite passes 102 tests with one owner-local skip; the same
+owner-local test passes when pointed at the package. It does not exercise
+physical `picotool`/USB or qualify `hosts-v1` deployment.
+
 **GCU-08 deadzone editor continuation:** Both native apps now use the
 manufacturer analog block version `0x13` and the existing guarded restore
 transaction for left/right center and edge deadzones. Exact untouched raw

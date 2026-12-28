@@ -21,3 +21,13 @@ selection. The test used fabricated keys and did not print them. It verifies
 offline record preservation, not physical ROM writes, ESP32 bonding state or
 the owner-local packaged launcher. The `hosts-v1` installation gate remains
 closed until physical restoration is qualified.
+
+An optional exact-package test now checks every file listed in the separate
+owner-local package's `SHA256SUMS`, loads that package's restore entry point,
+sequence and host inspector, and simulates an interrupted sector write followed
+by a separately consented retry. The fabricated two-host record is recovered
+byte for byte. Run it with
+`GCU_INSTALLER_PACKAGE="$PWD/GCU-R4K-Local/GCU-R4K-Enhancement-Guard-75977c0" python3 tests/gcu-qualification/release-preflight/test_packaged_top_restore.py`.
+It passed for the 35-file package from source commit `75977c0`. This test uses
+a fake ROM backend and does not execute the macOS shell launcher, `picotool`,
+USB or physical flash; the physical recovery gate remains closed.
