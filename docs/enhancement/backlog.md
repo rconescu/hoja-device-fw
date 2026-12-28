@@ -1,5 +1,15 @@
 # Persistent enhancement backlog and blocker ledger
 
+E04 Auto-slot continuation: the optional HAL now lets HHL Auto recognize a
+usable saved secondary Switch host when the legacy pair is empty, attempts
+the bounded secondary host list during Auto's Switch turn and advances to the
+next manufacturer mode only after that list fails. A stalled HID channel
+no longer lets its prior ACL timer terminate the next host's page.
+Source-extracted routing
+ASan/UBSan, pinned FLOSS callback/simulator and ordinary, combined optional
+and manual-only target builds pass. No new image was installed. Physical
+multi-console handoff remains open; see [host selection](host-selection.md).
+
 For execution order, start with [docs/development-roadmap.md](../development-roadmap.md). This file retains the detailed evidence and blocker ledger. The owner has authorized continued offline development through the remaining backlog; persistent firmware writes still require separate authorization.
 
 Status values: `done`, `active`, `queued`, `physical`, `blocked`. Each item remains open until its listed evidence exists. Preserve the installed `1798360006 / 0xB005` pair and private settings; do not install this backlog's fixes without separate authorization.

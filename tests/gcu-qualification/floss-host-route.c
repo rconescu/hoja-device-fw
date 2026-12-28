@@ -12,11 +12,13 @@
 #define CORE_REPORTFORMAT_SWPRO 1
 #define CORE_REPORTFORMAT_SINPUT 2
 #define CORE_REPORTFORMAT_WII 3
+typedef int core_reportformat_t;
 #define HOJA_GCU_R4K_HOST_AUTO 1
 #define HOJA_GCU_R4K_HOST_MANUAL 1
 #define BT_HAL_HOST_PAGE_US 7000000u
 #define BT_HAL_HOST_CANCEL_POLL_US 250000u
 #define BT_HAL_HOST_CANCEL_POLLS 20u
+#define BT_HAL_NO_HANDLE 0xFFFFu
 typedef struct { uint8_t host_mac_switch[6], host_mac_sinput[6], host_mac_wii[6]; } gamepad_config_s;
 typedef struct { uint8_t link_key[16]; } switchpair_config_s;
 static gamepad_config_s gamepad;
@@ -36,8 +38,13 @@ static uint8_t _host_page_count, _host_page_index, _host_cancel_polls;
 static console_host_s _host_pages[CONSOLE_HOSTS_ATTEMPTS_MAX];
 static console_host_s _host_last;
 static floss_timer_t _host_page_timer;
+static floss_timer_t _call_timer;
+static uint16_t _call_handle = BT_HAL_NO_HANDLE;
 static unsigned pages, timer_starts, disconnects, discoverable_calls, bond_adds, connects;
+static unsigned acl_disconnects, call_timer_stops;
 static bool sticky_disconnect, first_page_fails;
+static bool auto_calling, auto_result;
+static unsigned auto_completions;
 static int current_mode = CORE_REPORTFORMAT_SWPRO;
 static floss_hid_state_t hid_state = FLOSS_HID_STATE_IDLE;
 static console_host_s last_page;
@@ -55,7 +62,9 @@ const uint8_t *record_hal_find(uint16_t id, uint32_t *len)
 }
 bool record_hal_write(uint16_t id, const record_hal_part_s *parts, uint8_t count)
 { (void)id; (void)parts; (void)count; return false; }
-static bool autodetect_bt_calling(void) { return false; }
+static bool autodetect_bt_calling(void) { return auto_calling; }
+static void _bt_hal_call_done(bool connected)
+{ ++auto_completions; auto_result = connected; auto_calling = false; }
 static int core_current_reportformat(void) { return current_mode; }
 static void _bt_hal_addr_from_hoja(const uint8_t *mac, floss_addr_t *addr)
 { for (unsigned i = 0; i < 6; ++i) addr->b[i] = mac[5u - i]; }
@@ -93,7 +102,17 @@ floss_err_t floss_hid_disconnect(void)
         hid_state = FLOSS_HID_STATE_IDLE;
     return FLOSS_OK;
 }
-void floss_timer_stop(floss_timer_t *timer) { assert(timer == &_host_page_timer); }
+floss_err_t floss_gap_disconnect(uint16_t handle, uint8_t reason)
+{
+    assert(handle != BT_HAL_NO_HANDLE && reason == FLOSS_HCI_ERR_REMOTE_USER_TERMINATED);
+    ++acl_disconnects;
+    return FLOSS_OK;
+}
+void floss_timer_stop(floss_timer_t *timer)
+{
+    assert(timer == &_host_page_timer || timer == &_call_timer);
+    if (timer == &_call_timer) ++call_timer_stops;
+}
 void floss_timer_start(floss_timer_t *timer, uint32_t delay)
 {
     assert(timer == &_host_page_timer);
@@ -112,12 +131,15 @@ static void reset(void)
     _pairing_mode = _cfg_hold = _shutdown_pending = _connected = false;
     _bt_hal_host_auto_stop();
     pages = timer_starts = disconnects = discoverable_calls = 0;
-    bond_adds = connects = 0;
+    bond_adds = connects = acl_disconnects = call_timer_stops = 0;
+    _call_handle = BT_HAL_NO_HANDLE;
     bond_present = bond_add_fails = false;
     memset(&bond, 0, sizeof bond);
     memset(&connected_addr, 0, sizeof connected_addr);
     hid_state = FLOSS_HID_STATE_IDLE;
     sticky_disconnect = first_page_fails = false;
+    auto_calling = auto_result = false;
+    auto_completions = 0;
     current_mode = CORE_REPORTFORMAT_SWPRO;
     host_record.magic = 0x54534F48u;
     host_record.version = 1;
@@ -132,6 +154,76 @@ static void secondary(void)
 
 int main(void)
 {
+    reset();
+    assert(!transport_bt_host_paired(CORE_REPORTFORMAT_SWPRO));
+    memset(gamepad.host_mac_wii, 0x22, 6);
+    assert(transport_bt_host_paired(CORE_REPORTFORMAT_WII));
+    assert(!transport_bt_host_paired(CORE_REPORTFORMAT_SINPUT));
+
+    reset();
+    secondary();
+    assert(transport_bt_host_paired(CORE_REPORTFORMAT_SWPRO));
+    auto_calling = true;
+    assert(_bt_hal_host_auto_begin());
+    assert(pages == 1 && _host_sweeping);
+    _bt_hal_host_page_tick(&_host_page_timer, NULL);
+    _bt_hal_host_page_tick(&_host_page_timer, NULL);
+    assert(auto_completions == 1 && !auto_result && !auto_calling);
+    assert(discoverable_calls == 0 && !_host_sweeping);
+
+    reset();
+    secondary();
+    memset(gamepad.host_mac_switch, 0x42, 6);
+    memset(switchpair.link_key, 0x77, 16);
+    auto_calling = true;
+    assert(_bt_hal_host_auto_begin());
+    assert(_host_page_count == 2 && pages == 1);
+    _bt_hal_host_page_tick(&_host_page_timer, NULL);
+    _bt_hal_host_page_tick(&_host_page_timer, NULL);
+    assert(pages == 2 && auto_completions == 0);
+    _bt_hal_host_page_tick(&_host_page_timer, NULL);
+    _bt_hal_host_page_tick(&_host_page_timer, NULL);
+    assert(auto_completions == 1 && !auto_result && discoverable_calls == 0);
+
+    reset();
+    secondary();
+    memset(gamepad.host_mac_switch, 0x42, 6);
+    memset(switchpair.link_key, 0x77, 16);
+    auto_calling = true;
+    assert(_bt_hal_host_auto_begin());
+    _call_handle = 0x45; // ACL answered, HID did not.
+    _bt_hal_call_timeout(&_call_timer, NULL);
+    assert(acl_disconnects == 1 && auto_completions == 0 && _host_canceling);
+    _bt_hal_host_page_tick(&_host_page_timer, NULL);
+    assert(pages == 2 && auto_completions == 0 && call_timer_stops >= 1);
+    _bt_hal_host_page_tick(&_host_page_timer, NULL);
+    _bt_hal_host_page_tick(&_host_page_timer, NULL);
+    assert(auto_completions == 1 && !auto_result);
+
+    reset();
+    secondary();
+    host_record.selected = 0;
+    assert(transport_bt_host_paired(CORE_REPORTFORMAT_SWPRO));
+    auto_calling = true;
+    assert(!_bt_hal_host_auto_begin()); // Manual route stays in the existing path.
+    assert(pages == 0 && auto_completions == 0);
+
+    reset();
+    secondary();
+    host_record.version = 2;
+    assert(!transport_bt_host_paired(CORE_REPORTFORMAT_SWPRO));
+    assert(!_bt_hal_host_auto_begin());
+
+    reset();
+    secondary();
+    auto_calling = true;
+    assert(_bt_hal_host_auto_begin());
+    sticky_disconnect = true;
+    for (unsigned i = 0; i < BT_HAL_HOST_CANCEL_POLLS; ++i)
+        _bt_hal_host_page_tick(&_host_page_timer, NULL);
+    assert(pages == 1 && auto_completions == 1 && !auto_result);
+    assert(discoverable_calls == 0 && !_host_sweeping);
+
     reset();
     secondary();
     assert(_bt_hal_host_auto_begin());

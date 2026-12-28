@@ -1,5 +1,15 @@
 # GC Ultimate V1 sequential development roadmap
 
+**GCU-03/E04 optional Auto-slot continuation:** The source-only HAL now
+includes secondary Switch hosts in the manufacturer Auto-mode Switch turn,
+including when the legacy HHL pair is absent, and advances to the next mode
+after bounded failure. Source-extracted ASan/UBSan routing, pinned FLOSS
+callback/simulator, default, combined optional and manual-only target builds
+pass; two combined UF2 images at `1798360009` match at SHA-256
+`4a930345196a60d2e39fd6c0388b7740317af20e9c045805237cf628d3d48774`.
+Physical multi-console Auto handoff remains open. The installed firmware was
+not changed. See [host selection](enhancement/host-selection.md).
+
 This is the authoritative execution ledger for the enhancement Goal. The owner has now authorized continuous offline work through the remaining backlog, superseding the earlier one-chunk pause rule. Stable IDs are `GCU-01` through `GCU-10`; do not renumber them. An individual chunk is not completion of the Goal. The installed RP2040 `1798360006` and ESP32 `0xB005` pair remains protected. Persistent firmware writes always require separate owner authorization.
 
 ## Current-state inventory

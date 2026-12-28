@@ -1,5 +1,33 @@
 # Multi-console selection without changing the HHL pair record
 
+## Optional HHL Auto-mode Switch slot continuation
+
+HHL Auto mode checks one saved host per mode before calling that mode. The
+optional multi-host database previously allowed the HAL to sweep secondary
+Switch hosts only outside this Auto call. If the HHL Switch pair was absent,
+Auto also skipped the Switch mode even when a valid secondary host was saved.
+The guarded HAL path now advertises a usable secondary route to Auto, sweeps
+its bounded Switch attempts during Auto's Switch turn, and reports failure to
+Auto only after those attempts end. Auto can then advance to its unchanged
+Wii/Steam order. A manual override remains a single exact-host attempt.
+When automatic sweeping is disabled, an unselected secondary record does not
+make Auto claim a Switch host.
+
+The source-extracted production routing harness first failed on the
+secondary-only Auto case and now passes under ASan/UBSan. An answered ACL
+whose HID channels stall now cancels that page and leaves the remaining hosts
+eligible; the preceding ACL answer timer is stopped before the next page.
+The pinned FLOSS
+callback simulator passes its Auto-success case and the patched FLOSS
+connection suites pass. Ordinary, combined optional and manual-only RP2040
+target builds pass. Two clean combined optional builds at source date
+`1798360009` produced identical UF2 SHA-256
+`4a930345196a60d2e39fd6c0388b7740317af20e9c045805237cf628d3d48774`
+(474,236 B FLASH, 137,468 B RAM). These are source and simulated-radio
+results. Actual Switch host handoff, Auto mode progression and radio timing
+still require a separately authorized installation and physical tests. The
+installed firmware was not changed.
+
 The working `1798120004 / 0xB005` pair still uses HHL's single Switch host MAC and Classic link key. The optional ID 5 database is separate and cannot replace those bytes in the manufacturer settings block. HHL's `settings_commit_blocks()` schedules a later profile-store write, while `console_hosts_save()` writes ID 5 immediately. A scheme that changes both records as one selection is not atomic across power loss.
 
 The connection planner therefore treats HHL's saved pair as authoritative for the legacy slot and does not write it when choosing a secondary console. In automatic mode it attempts that slot first, then distinct database hosts in priority order. A manual override returns exactly one database host; it does not silently fall back. If a manufacturer re-pair changes a key for the same MAC, the planner drops stale database metadata and its wake permission. If the HHL slot contains a MAC with a damaged key, no database key for that MAC is resurrected. An absent or invalid ID 5 record leaves the existing HHL connection path available. Console type and wake remain unknown until an explicit evidence source confirms them.

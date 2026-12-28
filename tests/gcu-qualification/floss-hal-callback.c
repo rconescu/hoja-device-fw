@@ -19,6 +19,7 @@
 #define NWII_HID_LINK_SUPERVISION_TIMEOUT 3200u
 #define TL_HOST 0
 #define BOOT_TIMELINE(event, value) ((void)(event), (void)(value))
+#define GRIP_TRACE(...) ((void)0)
 
 typedef struct { uint8_t host_mac_switch[6], host_mac_sinput[6], host_mac_wii[6]; } gamepad_config_s;
 typedef struct { uint8_t link_key[16]; } switchpair_config_s;
@@ -30,6 +31,8 @@ static gamepad_config_s *gamepad_config = &gamepad;
 static switchpair_config_s *switchpair_config = &switchpair;
 static core_params_s params;
 static unsigned config_writes, usb_pair_writes, hid_connects;
+static unsigned auto_completions;
+static bool auto_calling, auto_connected;
 static unsigned profile_cancels, manual_profiles, host_profiles;
 static uint8_t last_host_profile;
 static ns_usbpair_s last_usb_pair;
@@ -52,8 +55,9 @@ _Static_assert(sizeof host_record == 120, "host record fixture drifted");
 
 static int core_current_reportformat(void) { return current_reportformat; }
 static core_params_s *core_current_params(void) { return &params; }
-static bool autodetect_bt_calling(void) { return false; }
-static void _bt_hal_call_done(bool ok) { (void)ok; }
+static bool autodetect_bt_calling(void) { return auto_calling; }
+static void _bt_hal_call_done(bool ok)
+{ ++auto_completions; auto_connected = ok; auto_calling = false; }
 static void _bt_hal_call_link_up(const floss_gap_evt_t *evt) { (void)evt; }
 static void _bt_hal_on_ready(void) {}
 static void _bt_hal_beacon_stop(void) {}
@@ -108,6 +112,8 @@ static void reset_app(void)
     _pairing_mode = _mode_wii = _connected = _discoverable = false;
     _wii_acl_handle = _wii_teardown_handle = BT_HAL_NO_HANDLE;
     config_writes = usb_pair_writes = hid_connects = 0;
+    auto_completions = 0;
+    auto_calling = auto_connected = false;
     profile_cancels = manual_profiles = host_profiles = 0;
     last_host_profile = 0xFF;
     memset(&last_usb_pair, 0, sizeof last_usb_pair);
@@ -277,11 +283,31 @@ TEST(inbound_secondary_does_not_inherit_outbound_identity_or_overwrite_hhl)
     floss_tc_assert_sim_clean();
 }
 
+TEST(auto_switch_call_completes_once_on_hid_connection)
+{
+    start();
+    auto_calling = true;
+    _host_sweeping = true;
+    _host_page_count = 2;
+    uint16_t handle = floss_tc_host_connect();
+    floss_tc_host_pair(handle);
+    floss_sim_chan_t *control, *interrupt;
+    floss_tc_hid_open(handle, &control, &interrupt);
+    ASSERT_EQ(hid_connects, 1);
+    ASSERT_EQ(auto_completions, 1);
+    ASSERT_TRUE(auto_connected);
+    ASSERT_FALSE(auto_calling);
+    ASSERT_FALSE(_host_sweeping);
+    ASSERT_EQ(_host_page_count, 0);
+    floss_tc_assert_sim_clean();
+}
+
 static const floss_test_case_t tests[] = {
     TEST_CASE(undurable_pair_cannot_replace_manufacturer_pair),
     TEST_CASE(durable_pair_then_restart_selects_exact_peer),
     TEST_CASE(undurable_pair_cannot_replace_sinput_or_wii_host),
     TEST_CASE(changed_legacy_key_cannot_select_connected_host),
     TEST_CASE(inbound_secondary_does_not_inherit_outbound_identity_or_overwrite_hhl),
+    TEST_CASE(auto_switch_call_completes_once_on_hid_connection),
 };
 FLOSS_TEST_MAIN("gcu_hal_callback", tests)
