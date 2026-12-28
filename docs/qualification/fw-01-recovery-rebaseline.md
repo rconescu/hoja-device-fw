@@ -74,19 +74,30 @@ the exact 48-file package, default plan and packaged interrupted-restore
 simulation passed. The remaining unqualified step is an authorized changed-
 sector restore and readback, not ROM read access through a working app.
 
-Owner policy is closed-case for every booting and communicating controller.
+Owner policy is closed-case for every booting controller. If it boots but USB
+does not communicate, diagnose the USB connection and software state before
+considering any hardware path.
 The current owner recovery kit's original hardware-button guide is retained
 with its historical checksums as the nonbooting last resort; the active
 closed-case package guide and roadmap supersede it for normal operation.
 
-The 45-file owner package was rebuilt from tool commit `0d481bc` with the
-normal-USB retry fix and closed-case owner guide. Its current `SHA256SUMS`
+The earlier 45-file owner package was rebuilt from tool commit `0d481bc` with the
+normal-USB retry fix and closed-case owner guide. Its then-current `SHA256SUMS`
 SHA-256 is
 `c95da04391e611836b767bc63c7edee986b04a26c1f18c44e04368923c9738b6`.
 All package checksums, the plan-only capture launcher, exact installed-pair
 preflight and packaged interrupted-restore simulation passed. This new
 package build was not used for a second physical capture; the first saved
 capture was verified independently after the GCU returned to normal USB.
+
+The superseding 48-file owner package was rebuilt from tool commit `6452b5a`
+with the full-area ROM probe and updated closed-case guide. Its
+`SHA256SUMS` SHA-256 is
+`3c2fbd462f04bd7f4e571aa5c1834e0a467b10b8f5d64e729c6d5d3370eaed9a`.
+Every package file verified; the packaged plan-only ROM command and exact
+packaged interrupted-restore simulation passed. The physical full-area probe
+used the prior 48-file build from `bfe8b73`; the only later source changes
+were documentation. No second physical probe was needed.
 
 **FW-01 status: physical restoration gate open.** The current application-
 dependent USB backup and radio ROM probe passed. Historical board-button
