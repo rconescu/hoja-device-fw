@@ -587,3 +587,12 @@ fixture now compares the protected USB SOF/send path with current source under
 identical modeled readiness, task and HID-send faults. Both callback bodies
 and results match. No USB polling or input behavior changed; physical
 input-to-console latency and jitter remain open. See [qualification](qualification/usb-report-freshness.md).
+
+**E09/E12 scheduler signal claim:** A deterministic production-scheduler
+fault test reproduced an ISR report signal being erased during cycle reset.
+The source correction atomically claims both report and frame signals before
+processing them. The old source loses the injected report; the current source
+preserves it under ASan/UBSan. Default RP2040 target and two matching
+fixed-timestamp builds pass; library source is `1904b91`. No installed image
+changed, and physical timing remains open. See
+[qualification](qualification/task-signal-claim.md).
