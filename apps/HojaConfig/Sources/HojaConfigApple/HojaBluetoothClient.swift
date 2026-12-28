@@ -79,6 +79,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     private var profileReadTimer: Timer?
     private var profileReadBuffer: [HojaProfileInfo] = []
     private var profileSwitch: HojaProfileSwitch?
+    private var profileRename: HojaProfileRename?
     private var confirmedActiveProfile: UInt8?
     private var profileSnapshot: HojaProfileSnapshotTransaction?
     private var profileSnapshotTimer: Timer?
@@ -478,7 +479,8 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
         guard reader == nil, identityReader == nil, backupIndex == nil,
               requestedHostIndex == nil, requestedProfileIndex == nil, restore == nil, profileSnapshot == nil, profileRestore == nil,
-              profileSwitch == nil, diagnosticTimer == nil, turboReadTimer == nil,
+              profileSwitch == nil, profileRename == nil,
+              diagnosticTimer == nil, turboReadTimer == nil,
               rgbReadTimer == nil, faceSequenceTimer == nil else {
             throw HojaProtocolError.invalidState
         }
@@ -493,7 +495,8 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
         guard reader == nil, identityReader == nil, backupIndex == nil,
               requestedHostIndex == nil, requestedProfileIndex == nil, restore == nil, profileSnapshot == nil, profileRestore == nil,
-              profileSwitch == nil, diagnosticTimer == nil, turboReadTimer == nil,
+              profileSwitch == nil, profileRename == nil,
+              diagnosticTimer == nil, turboReadTimer == nil,
               rgbReadTimer == nil, faceSequenceTimer == nil,
               turboEdit == nil, rgbEdit == nil, faceSequenceEdit == nil,
               hostSelectionEdit == nil, hostClassificationEdit == nil, hostProfileEdit == nil else {
@@ -519,6 +522,45 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         profileSwitch = nil
         profiles = []
         profileReadStatus = "Profile switch unverified; read profiles again"
+    }
+
+    public func renameActiveProfile(_ name: String, exportedSettingsBackup: Data,
+                                    exportedProfileBackup: Data) throws {
+        guard state == .ready,
+              let settingsData = backupData, settingsData == exportedSettingsBackup,
+              let profileData = profileSnapshotData, profileData == exportedProfileBackup,
+              let firmwarePair, outstandingWrites == 0,
+              reader == nil, identityReader == nil, backupIndex == nil,
+              requestedHostIndex == nil, requestedProfileIndex == nil,
+              restore == nil, profileSnapshot == nil, profileRestore == nil,
+              profileSwitch == nil, profileRename == nil,
+              diagnosticTimer == nil, turboReadTimer == nil,
+              rgbReadTimer == nil, faceSequenceTimer == nil,
+              turboEdit == nil, rgbEdit == nil, faceSequenceEdit == nil,
+              hostSelectionEdit == nil, hostClassificationEdit == nil,
+              hostProfileEdit == nil, hostPriorityEdit == nil else {
+            throw HojaProtocolError.invalidState
+        }
+        let settings = try HojaBoundConfigurationBackup.decode(settingsData)
+        let saved = try HojaPrivateProfilesBackup.decode(profileData)
+        guard settings.firmware == firmwarePair, saved.firmware == firmwarePair,
+              saved.deviceMAC == settings.deviceMAC else { throw HojaProtocolError.invalidState }
+        profileRename = try HojaProfileRename(name: name, current: profiles)
+        profileReadBuffer = []
+        profileReadStatus = "Checking current profile twice before rename"
+        do { try requestProfile(0) }
+        catch { failProfileRename(); throw error }
+    }
+
+    private func failProfileRename() {
+        profileReadTimer?.invalidate()
+        profileReadTimer = nil
+        requestedProfileIndex = nil
+        profileReadBuffer = []
+        profileRename = nil
+        profiles = []
+        invalidateProfileBackups()
+        profileReadStatus = "Profile rename unverified; read profiles and saved backup again"
     }
 
     private func invalidateProfileBackups() {
@@ -659,6 +701,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         profileReadTimer = Timer.scheduledTimer(withTimeInterval: 8, repeats: false) { [weak self] _ in
             guard let self, self.requestedProfileIndex != nil else { return }
             if self.profileSwitch != nil { self.failProfileSwitch(); return }
+            if self.profileRename != nil { self.failProfileRename(); return }
             self.requestedProfileIndex = nil
             self.profileReadBuffer = []
             self.profiles = []
@@ -1120,6 +1163,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         profileReadTimer = nil
         profileReadBuffer = []
         profileSwitch = nil
+        profileRename = nil
         confirmedActiveProfile = nil
         profiles = []
         profileReadStatus = nil
@@ -1548,11 +1592,16 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                     profileReadTimer = nil
                     do {
                         if requestedProfileIndex == .max {
-                            guard var transaction = profileSwitch else {
-                                throw HojaProtocolError.invalidState
+                            if var transaction = profileRename {
+                                try transaction.acceptAck(packet)
+                                profileRename = transaction
+                            } else {
+                                guard var transaction = profileSwitch else {
+                                    throw HojaProtocolError.invalidState
+                                }
+                                try transaction.acceptAck(packet)
+                                profileSwitch = transaction
                             }
-                            try transaction.acceptAck(packet)
-                            profileSwitch = transaction
                             try requestProfile(0)
                             break
                         }
@@ -1568,7 +1617,30 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                                 invalidateProfileBackups()
                             }
                             confirmedActiveProfile = activeIndex
-                            if var transaction = profileSwitch {
+                            if var transaction = profileRename {
+                                try transaction.acceptRead(profileReadBuffer)
+                                switch transaction.phase {
+                                case .awaitingAck:
+                                    // The second preflight matched. Stale backups must not
+                                    // remain eligible once the write is dispatched.
+                                    profileRename = transaction
+                                    invalidateProfileBackups()
+                                    profiles = []
+                                    profileReadBuffer = []
+                                    self.requestedProfileIndex = .max
+                                    try send(HojaWrite.webPacket(transaction.request))
+                                    armProfileTimer()
+                                case .complete:
+                                    profiles = profileReadBuffer
+                                    profileRename = nil
+                                    profileReadStatus = "Profile renamed and verified twice"
+                                    profileReadBuffer = []
+                                default:
+                                    profileRename = transaction
+                                    profileReadBuffer = []
+                                    try requestProfile(0)
+                                }
+                            } else if var transaction = profileSwitch {
                                 try transaction.acceptRead(profileReadBuffer)
                                 if transaction.phase == .complete {
                                     profiles = profileReadBuffer
@@ -1586,7 +1658,8 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                             profileReadBuffer = []
                         }
                     } catch {
-                        if profileSwitch != nil { failProfileSwitch() }
+                        if profileRename != nil { failProfileRename() }
+                        else if profileSwitch != nil { failProfileSwitch() }
                         else {
                             profileReadBuffer = []
                             profiles = []

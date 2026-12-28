@@ -98,6 +98,31 @@ class ProfileSnapshotVirtualTests(unittest.TestCase):
             self.assertEqual(after[2][24:], before[2][24:])
             self.assertTrue(after[2].startswith(b"Saved profile\0"))
 
+    def test_active_rename_ack_and_durable_readback_keep_other_records(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            flash = Path(temporary) / "flash.bin"
+            before = [snapshot(self.binary, flash, profile) for profile in range(4)]
+            info = ask(self.binary, flash, ["R 070000"])[0]
+            self.assertEqual(len(info), 1)
+            active = bytes.fromhex(info[0])[4]
+            self.assertLess(active, 4)
+            name = b"Native active"
+            command = "R " + (bytes([7, 2, active, 0]) + name).hex()
+            replies = ask(self.binary, flash, [command] + ["T"] * 12)
+            ack = [bytes.fromhex(packet) for group in replies for packet in group
+                   if packet.startswith("07020104")]
+            self.assertEqual(len(ack), 1)
+            self.assertEqual(ack[0][:6], bytes([7, 2, 1, 4, active, active]))
+            self.assertEqual(ack[0][6:30], name.ljust(24, b"\0"))
+            after = [snapshot(self.binary, flash, profile) for profile in range(4)]
+            self.assertEqual(after[active][:24], name.ljust(24, b"\0"))
+            self.assertEqual(after[active][24:], before[active][24:])
+            for profile in range(4):
+                if profile != active:
+                    self.assertEqual(after[profile], before[profile])
+            self.assertEqual(ask(self.binary, flash, [f"R 0700{active:02x}"])[0][0][:12],
+                             bytes([7, 0, 1, 4, active, active]).hex())
+
     def test_invalid_part_and_malformed_request_do_not_expose_data(self):
         with tempfile.TemporaryDirectory() as temporary:
             flash = Path(temporary) / "flash.bin"

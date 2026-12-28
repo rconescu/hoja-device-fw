@@ -193,6 +193,14 @@ manufacturer's 0.1% step and preserves an untouched raw field between steps.
 It remains an app-only, physically unverified settings workflow; see
 [deadzone qualification](../qualification/native-deadzone-editor.md).
 
+E07/E08 native profile management continuation: active-profile rename now
+uses the manufacturer command with exported private settings/profile backups,
+two complete INFO preflight passes, an exact deferred acknowledgement and two
+matching final lists. The production-handler virtual-flash save/reboot case,
+91 Core tests (one owner-local skip), two Apple tests and both app bundles
+pass. The installed firmware cannot expose the required saved-profile backup;
+live BLE and HHL round trip remain open. See [rename qualification](../qualification/native-profile-rename.md).
+
 Latest E13/GCU-07 send follow-up: ordinary BLE and dongle bulk-reply callbacks now recheck the captured session at the final send site. The extracted production dongle test forces a same-pointer reconnect during its bounded poll wait and rejects the old reply; the production BLE fixture also rejects a stale same-pointer reply. Source sanitizers and protected/combined target builds pass. A packet already accepted by a radio queue cannot be revoked, and physical link/coexistence behavior is unverified. See [transport qualification](../qualification/webusb-atomic-claim.md).
 
 Latest E07/GCU-07 private-read continuation: the debug native probe can now optionally collect all nine manufacturer settings blocks twice over the authenticated service and export the existing device-bound private `.hjb2` archive. The 240-slice Swift codec and compiled production GATT callback fixtures, mismatch/failure cases, full Swift suite and both release app builds pass. The installed pair has no secure service; no physical BLE, file export or HHL coexistence qualification is claimed. See [full-settings read qualification](../qualification/secure-settings-read.md).

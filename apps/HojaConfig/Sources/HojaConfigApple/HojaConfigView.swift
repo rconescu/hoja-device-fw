@@ -88,6 +88,8 @@ public struct HojaConfigView: View {
     @State private var confirmingHostPriority = false
     @State private var selectedProfile = 0
     @State private var confirmingProfileSwitch = false
+    @State private var profileNewName = ""
+    @State private var confirmingProfileRename = false
     @State private var profileBackupDocument: HojaProfileBackupDocument?
     @State private var exportingProfileBackup = false
     @State private var importingProfileCompare = false
@@ -673,6 +675,16 @@ public struct HojaConfigView: View {
                         exportingProfileBackup = true
                     } catch { readError = "Saved-profile backup failed integrity check" }
                 }.disabled(client.profileSnapshotData == nil)
+                TextField("New name for active profile", text: $profileNewName)
+                Button("Rename active profile") { confirmingProfileRename = true }
+                    .disabled(client.state != .ready || client.profiles.count != HojaProfiles.count ||
+                              exportedBackup == nil || exportedBackup != client.backupData ||
+                              exportedProfileBackup == nil ||
+                              exportedProfileBackup != client.profileSnapshotData ||
+                              profileNewName.isEmpty || profileNewName.utf8.count > 23 ||
+                              profileNewName != profileNewName.trimmingCharacters(in: .whitespacesAndNewlines) ||
+                              client.profiles.first(where: { $0.index == $0.activeIndex })?.name == profileNewName)
+                Text("Renaming requires exported active-settings and saved-profile backups. The app reads the complete profile list twice before writing, then requires the manufacturer's acknowledgement and two matching reads. The installed firmware lacks saved-profile backup support.")
                 Button("Compare or import saved profile backup") { importingProfileCompare = true }
                     .disabled(client.profileSnapshotData == nil)
                 if client.profileSnapshotData != nil, let profileComparison {
@@ -1191,6 +1203,21 @@ public struct HojaConfigView: View {
             }
         } message: {
             Text("The manufacturer firmware saves the current profile before switching. This app requires a successful controller acknowledgement and two matching complete profile reads.")
+        }
+        .confirmationDialog("Rename the active profile?",
+                            isPresented: $confirmingProfileRename) {
+            Button("Rename and verify") {
+                guard let settings = exportedBackup,
+                      let profiles = exportedProfileBackup else { return }
+                do {
+                    try client.renameActiveProfile(profileNewName,
+                                                   exportedSettingsBackup: settings,
+                                                   exportedProfileBackup: profiles)
+                    readError = nil
+                } catch { readError = "Rename could not start; read and export current settings and profiles again" }
+            }
+        } message: {
+            Text("This changes the saved name of the active profile. Keep both private backups. If the acknowledgement or verification fails, inspect current profiles before another edit.")
         }
         .confirmationDialog("Restore inactive profile \(profileRestoreChoice + 1)?",
                             isPresented: $confirmingProfileRestore) {
