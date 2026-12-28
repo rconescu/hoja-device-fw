@@ -96,6 +96,12 @@ public struct HojaConfigView: View {
     @State private var faceY: HojaSwitchFaceOutput = .y
     @State private var confirmingFaceRemap = false
     @State private var faceRemapError: String?
+    @State private var digitalRemapInput: HojaSwitchDigitalInput = .up
+    @State private var digitalRemapSnapshot: HojaSwitchDigitalRemapSnapshot?
+    @State private var digitalRemapSourceArchive: Data?
+    @State private var digitalRemapOutput: HojaSwitchDigitalOutput = .up
+    @State private var confirmingDigitalRemap = false
+    @State private var digitalRemapError: String?
     @State private var baseRGBSnapshot: HojaBaseRGBSnapshot?
     @State private var baseRGBSourceArchive: Data?
     @State private var baseRGBMode: HojaBaseRGBMode = .authentic
@@ -812,6 +818,45 @@ public struct HojaConfigView: View {
                 }
                 if let faceRemapError { Text(faceRemapError).foregroundStyle(.red) }
                 Text("Only changed output-code bytes are written. The guarded restore checks the input block before save and all nine settings blocks after save. Recheck A + Power startup and HOME wake after a physical mapping change.")
+            }
+            Section("Other Switch buttons") {
+                Text("Choose one D-pad, shoulder or menu button. Export a current private settings backup first. The HOME and trigger input slots are not edited here.")
+                Picker("Physical button", selection: $digitalRemapInput) {
+                    ForEach(HojaSwitchDigitalInput.allCases) { input in
+                        Text(input.title).tag(input)
+                    }
+                }
+                Button("Load selected mapping from verified backup") {
+                    guard let data = exportedBackup, data == client.backupData else { return }
+                    do {
+                        let snapshot = try HojaSwitchDigitalRemapSnapshot(
+                            archive: data, input: digitalRemapInput)
+                        digitalRemapSnapshot = snapshot
+                        digitalRemapSourceArchive = data
+                        digitalRemapOutput = snapshot.output
+                        digitalRemapError = nil
+                    } catch {
+                        digitalRemapSnapshot = nil
+                        digitalRemapSourceArchive = nil
+                        digitalRemapError = "This mapping layout or output needs the official HHL editor"
+                    }
+                }.disabled(client.state != .ready || exportedBackup == nil ||
+                           exportedBackup != client.backupData)
+                if let snapshot = digitalRemapSnapshot,
+                   snapshot.input == digitalRemapInput,
+                   digitalRemapSourceArchive == exportedBackup,
+                   exportedBackup == client.backupData {
+                    Picker("Switch output", selection: $digitalRemapOutput) {
+                        ForEach(HojaSwitchDigitalOutput.allCases) { output in
+                            Text(output.title).tag(output)
+                        }
+                    }
+                    Button("Apply and verify selected mapping") {
+                        confirmingDigitalRemap = true
+                    }.disabled(client.state != .ready || digitalRemapOutput == snapshot.output)
+                }
+                if let digitalRemapError { Text(digitalRemapError).foregroundStyle(.red) }
+                Text("The app changes one output code, checks the manufacturer save acknowledgement, then reads all settings twice. The official HHL remapper remains available for other inputs.")
             }
             Section("Haptics") {
                 Text("Export a current private active-settings backup first. The manufacturer stores motor strength as 0–255 and trigger rumble as on or off.")
@@ -1638,6 +1683,27 @@ public struct HojaConfigView: View {
             }
         } message: {
             Text("The app will re-read current settings twice before changing only selected Switch face-button outputs, then verify all nine blocks after save. Keep your exported backup.")
+        }
+        .confirmationDialog("Change selected Switch button mapping?",
+                            isPresented: $confirmingDigitalRemap) {
+            Button("Write, save and verify mapping") {
+                guard let current = exportedBackup, current == client.backupData,
+                      current == digitalRemapSourceArchive,
+                      let snapshot = digitalRemapSnapshot,
+                      snapshot.input == digitalRemapInput else { return }
+                do {
+                    let target = try snapshot.targetArchive(digitalRemapOutput)
+                    try client.restoreActiveSettings(targetArchive: target,
+                                                     exportedCurrentBackup: current)
+                    digitalRemapSnapshot = nil
+                    digitalRemapSourceArchive = nil
+                    digitalRemapError = nil
+                } catch {
+                    digitalRemapError = "Switch mapping edit could not start; read and export current settings again"
+                }
+            }
+        } message: {
+            Text("The app will re-read current settings twice before changing one Switch output code, then verify all nine blocks after save. Keep your exported backup.")
         }
         .confirmationDialog("Change haptic settings?",
                             isPresented: $confirmingHapticEdit) {

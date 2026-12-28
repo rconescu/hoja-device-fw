@@ -521,6 +521,15 @@ firmware or controller settings. HHL comparison, save persistence and
 Switch 2 wake/input regression require physical validation. See
 [qualification](qualification/native-switch-face-editor.md).
 
+The same GCU-08/E07 app source now offers a guarded one-button editor for
+D-pad, L/R shoulder, Start and Select outputs in the manufacturer Switch
+profile. The HOME and trigger input slots are untouched. The production C
+layout guard, two focused tests, 112 Core Swift tests (one owner-kit skip),
+two Apple tests and both release app builds pass. No firmware or controller
+setting was changed; HHL comparison, power-cycle persistence and Switch 2
+wake/input acceptance remain physical gates. See
+[qualification](qualification/native-switch-digital-editor.md).
+
 The GCU-08/E07 native views now also edit the six existing HHL IMU sensitivity
 bytes through a current private backup and guarded restore. The C layout
 guard, two focused Swift tests, 110 shared Swift tests (one owner-kit skip),

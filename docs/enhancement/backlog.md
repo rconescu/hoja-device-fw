@@ -65,6 +65,13 @@ check, focused/full Swift tests and app release builds pass. Firmware and
 settings were untouched; live HHL comparison and wake regression remain
 physical gates. See [qualification](../qualification/native-switch-face-editor.md).
 
+Latest E07 digital mapping: both native views can now edit one D-pad,
+L/R shoulder, Start or Select output in the same HHL Switch block. HOME and
+trigger input slots remain outside this editor. A production layout guard,
+all-slot Swift tests, full Swift suite and both release app builds pass. This
+is app source only; live HHL comparison, input behavior and wake regression
+remain physical gates. See [qualification](../qualification/native-switch-digital-editor.md).
+
 Latest E07 motion editor: both native views now guard the HHL IMU block's six
 per-axis gyro and accelerometer sensitivity bytes through the existing
 private-backup/verified-restore flow. The production layout guard, two focused
