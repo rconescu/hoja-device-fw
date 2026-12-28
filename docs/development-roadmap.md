@@ -43,6 +43,14 @@ Status values are **Not started**, **In progress**, **Blocked**, **Completed**. 
 | GCU-09 | In progress | Reused the isolated Classic HCI feature/parser probe. Its SRAM-only launcher now admits the exact installed `1798360006 / 0xB005` pair; focused gate, ASan/UBSan parser and target build passed. Current image SHA-256 and SRAM span are in [Switch 1 research](enhancement/switch1-wake-research.md). | Source and ledger committed/pushed in device `0c16080`; no ESP32 source changed. | Diagnostic was not loaded on the controller. Standard HCI capabilities, exact ROM/shared-memory hooks, RF timing, Switch 1 wake and gameplay handoff require physical evidence or an isolated ESP32 backend. No new image installed. |
 | GCU-10 | Not started | — | — | Authorized integrated installation and acceptance later. |
 
+**GCU-07 ATT transport continuation (device `e9f2465`):** A size-equivalent
+54-byte face-sequence command traverses pinned FLOSS HCI/L2CAP/ATT/GATT at
+negotiated MTU 57 and 185. An opt-in patch rejects an oversized write at MTU
+56; its negative control fails on the original stack, while three patched
+transport tests, 11 FLOSS suites, the production secure callback sanitizer
+test and a combined source-only RP2040 build pass. Physical Apple/ESP32 MTU
+negotiation remains unverified. See [ATT qualification](qualification/floss-att-mtu.md).
+
 **GCU-07 transport prerequisite (library `204aba2`):** Production WebUSB dispatch now
 checks which transport owns the reply sink before processing queued USB, BLE
 or dongle commands. The compiled WebUSB handler test and default-off and

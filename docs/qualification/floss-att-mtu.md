@@ -11,8 +11,9 @@ The new simulator sends a 54-byte frame through the actual FLOSS HCI/L2CAP,
 ATT and GATT path to a 78-byte characteristic callback. It passes at negotiated
 MTU 57 and 185. It first exposed an unrelated server defect: an incoming
 57-byte Write Request at negotiated MTU 56 was accepted because the server
-checked only its offered MTU. The unmodified source fails the rejection test
-(2 pass, 1 fail). `0005-att-negotiated-mtu.patch` checks the per-link MTU;
+checked only its offered MTU. The replay script first verifies that the
+unmodified source fails the targeted rejection test. It then applies
+`0005-att-negotiated-mtu.patch`, which checks the per-link MTU;
 all 3 cases then pass, as do the 11 nonperformance FLOSS suites. The patch is
 SHA-256 `c5ad6e3a0ecfd2fd5ef56a206d37187f47557322d16fc02fdd0a96f937de6aa1`.
 
