@@ -169,6 +169,14 @@ the production-handler virtual controller pass. Physical authenticated BLE,
 multi-host save/reconnect and HHL coexistence remain open. See [host-selection
 qualification](../qualification/secure-host-selection.md).
 
+E07/E08 native settings increment: the Mac/iPhone apps now edit the four HHL
+joystick deadzone fields through the existing guarded active-settings restore.
+Untouched raw values and all calibration bytes are preserved; unsupported
+analog layouts fail closed. The C layout assertion, 86 Swift core tests (one
+owner-local skip), two Apple tests and both release product builds pass. The
+ordinary manufacturer path is unchanged. Physical edit, calibration and HHL
+round-trip acceptance remain open; see [deadzone qualification](../qualification/native-deadzone-editor.md).
+
 Latest E13/GCU-07 legacy close follow-up: ordinary BLE configuration and dongle stop now release only the exact sink session they captured, so a late close cannot drop a new link that reuses the same static sink pointer. The production BLE fixture passed the reused-pointer case under ASan/UBSan, generic WebUSB concurrency passed ASan/UBSan and ThreadSanitizer, and both protected and combined target builds passed. In-flight sends and physical radio coexistence remain open; no firmware was installed. See [atomic claim qualification](../qualification/webusb-atomic-claim.md).
 
 Latest E13/GCU-07 send follow-up: ordinary BLE and dongle bulk-reply callbacks now recheck the captured session at the final send site. The extracted production dongle test forces a same-pointer reconnect during its bounded poll wait and rejects the old reply; the production BLE fixture also rejects a stale same-pointer reply. Source sanitizers and protected/combined target builds pass. A packet already accepted by a radio queue cannot be revoked, and physical link/coexistence behavior is unverified. See [transport qualification](../qualification/webusb-atomic-claim.md).

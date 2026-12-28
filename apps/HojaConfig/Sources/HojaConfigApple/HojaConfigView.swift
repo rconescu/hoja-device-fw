@@ -45,6 +45,14 @@ public struct HojaConfigView: View {
     @State private var importedRestore: Data?
     @State private var restoreSummary: String?
     @State private var confirmingRestore = false
+    @State private var deadzoneSnapshot: HojaAnalogDeadzoneSnapshot?
+    @State private var deadzoneSourceArchive: Data?
+    @State private var deadzoneLeftCenter = 0
+    @State private var deadzoneRightCenter = 0
+    @State private var deadzoneLeftEdge = 0
+    @State private var deadzoneRightEdge = 0
+    @State private var confirmingDeadzoneEdit = false
+    @State private var deadzoneError: String?
     @State private var rgbBackupDocument: HojaRGBBackupDocument?
     @State private var exportingRGBBackup = false
     @State private var exportedRGBBackup: Data?
@@ -455,6 +463,40 @@ public struct HojaConfigView: View {
                               exportedBackup == nil || exportedBackup != client.backupData)
                 if let status = client.restoreStatus { Text(status) }
                 Text("A restore writes only changed HHL blocks, checks them before saving, then reads all nine blocks twice. Keep the exported current backup. A failed or interrupted restore needs current-settings inspection before another write.")
+            }
+            Section("Joystick deadzones") {
+                Text("Export a current private active-settings backup first. Values are percentages of full stick travel; the manufacturer range is 0–48% per field.")
+                Button("Load deadzones from verified backup") {
+                    guard let data = exportedBackup, data == client.backupData else { return }
+                    do {
+                        let snapshot = try HojaAnalogDeadzoneSnapshot(archive: data)
+                        deadzoneSnapshot = snapshot
+                        deadzoneSourceArchive = data
+                        deadzoneLeftCenter = snapshot.percentages.leftCenter
+                        deadzoneRightCenter = snapshot.percentages.rightCenter
+                        deadzoneLeftEdge = snapshot.percentages.leftEdge
+                        deadzoneRightEdge = snapshot.percentages.rightEdge
+                        deadzoneError = nil
+                    } catch {
+                        deadzoneSnapshot = nil
+                        deadzoneSourceArchive = nil
+                        deadzoneError = "Analog block layout or deadzone values need the official HHL editor"
+                    }
+                }.disabled(client.state != .ready || exportedBackup == nil ||
+                           exportedBackup != client.backupData)
+                if deadzoneSnapshot != nil, deadzoneSourceArchive == exportedBackup,
+                   exportedBackup == client.backupData {
+                    Stepper("Left center: \(deadzoneLeftCenter)%", value: $deadzoneLeftCenter, in: 0...48)
+                    Stepper("Right center: \(deadzoneRightCenter)%", value: $deadzoneRightCenter, in: 0...48)
+                    Stepper("Left edge: \(deadzoneLeftEdge)%", value: $deadzoneLeftEdge, in: 0...48)
+                    Stepper("Right edge: \(deadzoneRightEdge)%", value: $deadzoneRightEdge, in: 0...48)
+                    Button("Apply and verify deadzones") { confirmingDeadzoneEdit = true }
+                        .disabled(client.state != .ready || exportedBackup == nil ||
+                                  exportedBackup != client.backupData ||
+                                  deadzoneSourceArchive != exportedBackup)
+                }
+                if let deadzoneError { Text(deadzoneError).foregroundStyle(.red) }
+                Text("Only fields you change are rewritten; calibration and the other analog settings keep their exact bytes. The existing guarded restore checks the analog block before save and all nine blocks after save.")
             }
             Section("Saved consoles") {
                 Button("Read host metadata") {
@@ -1063,6 +1105,27 @@ public struct HojaConfigView: View {
             }
         } message: {
             Text("This can change calibration, mappings and saved pairing settings. Use only a backup from this controller and firmware. The app checks staged blocks before SAVE_ALL and verifies the result twice. Keep the current private backup for recovery.")
+        }
+        .confirmationDialog("Change joystick deadzones?",
+                            isPresented: $confirmingDeadzoneEdit) {
+            Button("Write, save and verify analog settings") {
+                guard let current = exportedBackup, current == client.backupData,
+                      current == deadzoneSourceArchive,
+                      let deadzoneSnapshot else { return }
+                do {
+                    let desired = try HojaDeadzonePercentages(
+                        leftCenter: deadzoneLeftCenter, rightCenter: deadzoneRightCenter,
+                        leftEdge: deadzoneLeftEdge, rightEdge: deadzoneRightEdge)
+                    let target = try deadzoneSnapshot.targetArchive(desired)
+                    try client.restoreActiveSettings(targetArchive: target,
+                                                     exportedCurrentBackup: current)
+                    self.deadzoneSnapshot = nil
+                    deadzoneSourceArchive = nil
+                    deadzoneError = nil
+                } catch { deadzoneError = "Deadzone edit could not start; read and export current settings again" }
+            }
+        } message: {
+            Text("The app will re-read current settings twice before writing the analog block. Keep your exported backup. If saving or verification fails, inspect current settings before another edit.")
         }
         .confirmationDialog("Activate profile \(selectedProfile + 1)?",
                             isPresented: $confirmingProfileSwitch) {
