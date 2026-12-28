@@ -611,3 +611,12 @@ and verified-restore workflow. Two focused tests, the full Swift suite and
 both release app builds pass. The installed firmware was not changed;
 physical BLE/HHL editing and motor behavior remain open. See
 [qualification](qualification/native-haptic-edit.md).
+
+**GCU-08 native startup defaults:** Both native apps now expose the existing
+manufacturer wired and battery default-mode bytes through the guarded private
+backup and restore flow. The production C layout guard, two focused Swift
+tests, 104 Core tests (one optional owner-kit skip), two Apple tests, ad hoc
+signed Mac bundle and unsigned arm64 iPhoneOS bundle pass. No firmware or
+controller settings were changed. Physical boot selection, Switch 2 wake
+retention and HHL editor coexistence remain open. See
+[qualification](qualification/native-default-mode-editor.md).

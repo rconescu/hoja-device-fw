@@ -13,6 +13,13 @@ The exact 35-file owner-local package also passed a synthetic interrupted
 two-host top-area restore and fresh-consent retry through its packaged Python
 entry point. Physical ROM restoration and the `hosts-v1` gate remain open.
 
+Latest E07 native mode editor: both Mac and iPhone views now offer guarded
+separate wired and battery startup defaults using the existing HHL gamepad
+block. The production layout guard, two focused tests, full Swift suite and
+both platform release bundles pass. This is application source only; the
+installed firmware and settings were not changed. Live startup and official
+HHL coexistence remain physical gates. See [qualification](../qualification/native-default-mode-editor.md).
+
 | ID | Status | Work and evidence needed |
 | --- | --- | --- |
 | E01 | done | Pin installed source and verify exact installer/recovery hashes; see [baseline](baseline.md). |

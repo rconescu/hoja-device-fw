@@ -76,6 +76,12 @@ public struct HojaConfigView: View {
     @State private var hapticTriggers = true
     @State private var confirmingHapticEdit = false
     @State private var hapticError: String?
+    @State private var defaultModeSnapshot: HojaDefaultModeSnapshot?
+    @State private var defaultModeSourceArchive: Data?
+    @State private var defaultModeWired: HojaDefaultMode = .automatic
+    @State private var defaultModeWireless: HojaDefaultMode = .automatic
+    @State private var confirmingDefaultModeEdit = false
+    @State private var defaultModeError: String?
     @State private var rgbBackupDocument: HojaRGBBackupDocument?
     @State private var exportingRGBBackup = false
     @State private var exportedRGBBackup: Data?
@@ -690,6 +696,46 @@ public struct HojaConfigView: View {
                 }
                 if let curveError { Text(curveError).foregroundStyle(.red) }
                 Text("Only the changed curve bytes are written. The existing guarded restore verifies the analog block before save and all nine settings blocks after save.")
+            }
+            Section("Default operating modes") {
+                Text("Export a current private active-settings backup first. These are the manufacturer's separate wired and battery defaults.")
+                Button("Load defaults from verified backup") {
+                    guard let data = exportedBackup, data == client.backupData else { return }
+                    do {
+                        let snapshot = try HojaDefaultModeSnapshot(archive: data)
+                        defaultModeSnapshot = snapshot
+                        defaultModeSourceArchive = data
+                        defaultModeWired = snapshot.settings.wired
+                        defaultModeWireless = snapshot.settings.wireless
+                        defaultModeError = nil
+                    } catch {
+                        defaultModeSnapshot = nil
+                        defaultModeSourceArchive = nil
+                        defaultModeError = "Default-mode layout or values need the official HHL editor"
+                    }
+                }.disabled(client.state != .ready || exportedBackup == nil ||
+                           exportedBackup != client.backupData)
+                if let defaultModeSnapshot, defaultModeSourceArchive == exportedBackup,
+                   exportedBackup == client.backupData {
+                    Picker("Wired default", selection: $defaultModeWired) {
+                        ForEach(HojaDefaultMode.wiredChoices) { mode in
+                            Text(mode.title).tag(mode)
+                        }
+                    }
+                    Picker("Battery default", selection: $defaultModeWireless) {
+                        ForEach(HojaDefaultMode.wirelessChoices) { mode in
+                            Text(mode.title).tag(mode)
+                        }
+                    }
+                    Button("Apply and verify defaults") { confirmingDefaultModeEdit = true }
+                        .disabled(client.state != .ready || exportedBackup == nil ||
+                                  exportedBackup != client.backupData ||
+                                  defaultModeSourceArchive != exportedBackup ||
+                                  (defaultModeWired == defaultModeSnapshot.settings.wired &&
+                                   defaultModeWireless == defaultModeSnapshot.settings.wireless))
+                }
+                if let defaultModeError { Text(defaultModeError).foregroundStyle(.red) }
+                Text("Changing the battery default can change Switch 2 wake behavior. New defaults apply at the next controller startup; the official HHL app remains available.")
             }
             Section("Haptics") {
                 Text("Export a current private active-settings backup first. The manufacturer stores motor strength as 0–255 and trigger rumble as on or off.")
@@ -1430,6 +1476,28 @@ public struct HojaConfigView: View {
             }
         } message: {
             Text("The app will re-read current settings twice before changing only the haptic block, then verify all nine blocks after save. Keep your exported backup. Restart the controller for a motor-strength change.")
+        }
+        .confirmationDialog("Change default operating modes?",
+                            isPresented: $confirmingDefaultModeEdit) {
+            Button("Write, save and verify defaults") {
+                guard let current = exportedBackup, current == client.backupData,
+                      current == defaultModeSourceArchive,
+                      let defaultModeSnapshot else { return }
+                do {
+                    let desired = try HojaDefaultModeSettings(wired: defaultModeWired,
+                                                               wireless: defaultModeWireless)
+                    let target = try defaultModeSnapshot.targetArchive(desired)
+                    try client.restoreActiveSettings(targetArchive: target,
+                                                     exportedCurrentBackup: current)
+                    self.defaultModeSnapshot = nil
+                    defaultModeSourceArchive = nil
+                    defaultModeError = nil
+                } catch {
+                    defaultModeError = "Default-mode edit could not start; read and export current settings again"
+                }
+            }
+        } message: {
+            Text("The app will re-read current settings twice before changing only the two default-mode bytes, then verify all nine blocks after save. Keep your exported backup. Restart for the new defaults. A non-Switch battery default may stop Switch 2 wake.")
         }
         .confirmationDialog("Activate profile \(selectedProfile + 1)?",
                             isPresented: $confirmingProfileSwitch) {
