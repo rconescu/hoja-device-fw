@@ -7,6 +7,9 @@ settings/Bluetooth sectors; new optional records are allowed. Nine synthetic
 tests pass. Actual post-install captures and restoration remain physical
 gates, and `hosts-v1` installation is still blocked. See
 [restoration limits](enhancement/private-top-restoration.md).
+The exact 42-file owner-local package's checksum-verified comparison launcher
+returned success for identical synthetic 64 KiB captures and a failing exit
+status for a changed reserved sector. The eight package tests also pass.
 
 **GCU-04/E06 closed-case radio maintenance:** The packaged ESP32 helper now
 recognizes the protected RP2040 `1798360006` and uses the verified private
