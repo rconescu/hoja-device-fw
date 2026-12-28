@@ -34,7 +34,7 @@ input flow with the original ESP32 remains a physical test, not an offline
 conclusion. The separate HCI `LE_Rand` request supplies a nonzero eight-byte
 nonce; a level-4 read returns it, and a write must then contain that nonce
 and a strictly increasing sequence. The accepted requests are PING, read-only
-STATUS, indexed read-only CONFIG_CHUNK and a restricted WebUSB packet; an ACK
+STATUS and IDENTITY, indexed read-only CONFIG_CHUNK and a restricted WebUSB packet; an ACK
 acknowledges each response. Only the opt-in WebUSB packet can change settings.
 The callback refuses the nonce until FLOSS reports a durably saved level-4
 new bond or a level-4 reconnect with an existing bond. Encryption during
