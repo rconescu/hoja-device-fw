@@ -1,5 +1,14 @@
 # Switch 1 wake: isolated firmware work
 
+The isolated Classic-capability decoder's bit positions were cross-checked
+against the [Bluetooth Core HCI supported-command table](https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/Core_v6.3/out/en/host-controller-interface/host-controller-interface-functional-specification.html)
+and the [Core 5.1 extended feature page-2 table](https://e2e.ti.com/cfs-file/__key/communityserver-discussions-components-files/538/Core_5F00_v5.1.pdf).
+One-hot tests now check each of the six command bits and four page-2 feature
+bits independently, so swapped labels cannot pass via an all-bits fixture.
+The probe still has no physical result; advertised standard HCI features
+cannot establish the private packet timing and controller handoff needed for
+Switch 1 wake.
+
 The [public protocol analysis](https://github.com/608/NS1-Wakeup-Demo/blob/main/docs/wakeup-protocol.en.md) describes a three-stage BR/EDR exchange before normal paging. The controller sends a target-address-derived wake access code, receives the console's address, logical transport address and clock, sends its own address, then initiates an ACL link with the response timing. The current `0xB005` GCU bridge exposes HCI command/ACL/event packets over HLINK, initializes the stock ESP32 BTDM controller and relays them through VHCI. It exposes no control operation for the required raw access code, unwhitened packets or subslot receive timestamp. A new ESP32-side implementation and bounded HLINK command would be required; an RP2040 HCI-only change is insufficient.
 
 The [ESP32 demonstration](https://github.com/608/NS1-Wakeup-Demo/blob/main/README.en.md) reports success on ESP32 chip revision 3 and ESP-IDF 5.5.0, but explicitly relies on controller ROM/shared-memory access and warns that other revisions may differ. The GCU's physical ROM read identified an ESP32-PICO-V3-02 revision 3.1. The demonstration is a feasibility lead, not proof that its internal addresses or scheduling work on this unit. Its source is CC BY-NC 4.0, so no implementation code from it is incorporated into the enhancement or proposed upstream product work.
