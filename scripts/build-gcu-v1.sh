@@ -4,11 +4,16 @@ set -eu
 root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 work=${GCU_BUILD_DIR:-$(git -C "$root" rev-parse --absolute-git-dir)/gcu-v1-build}
 bond_patch_mode=${GCU_FLOSS_BOND_DURABILITY:-0}
+classic_delete_mode=${GCU_FLOSS_CLASSIC_DELETE_DURABILITY:-0}
 le_bond_patch_mode=${GCU_FLOSS_LE_BOND_DURABILITY:-0}
 smp_getter_mode=${GCU_FLOSS_SMP_CONFIG_GETTER:-0}
 secure_ble_mode=${GCU_SECURE_BLE_CONFIG:-0}
 if [ "$bond_patch_mode" != 0 ] && [ "$bond_patch_mode" != 1 ]; then
     printf '%s\n' 'GCU_FLOSS_BOND_DURABILITY must be 0 or 1.' >&2
+    exit 1
+fi
+if [ "$classic_delete_mode" != 0 ] && [ "$classic_delete_mode" != 1 ]; then
+    printf '%s\n' 'GCU_FLOSS_CLASSIC_DELETE_DURABILITY must be 0 or 1.' >&2
     exit 1
 fi
 if [ "$le_bond_patch_mode" != 0 ] && [ "$le_bond_patch_mode" != 1 ]; then
@@ -27,6 +32,10 @@ if [ "$le_bond_patch_mode" = 1 ] && [ "$bond_patch_mode" != 1 ]; then
     printf '%s\n' 'LE bond durability requires the Classic bond patch.' >&2
     exit 1
 fi
+if [ "$classic_delete_mode" = 1 ] && [ "$bond_patch_mode" != 1 ]; then
+    printf '%s\n' 'Classic delete durability requires the Classic bond patch.' >&2
+    exit 1
+fi
 if [ "$smp_getter_mode" = 1 ] && [ "$le_bond_patch_mode" != 1 ]; then
     printf '%s\n' 'SMP config snapshot requires both bond durability patches.' >&2
     exit 1
@@ -38,6 +47,9 @@ fi
 # Keep patched and stock objects apart even when the caller reuses GCU_BUILD_DIR.
 if [ "$bond_patch_mode" = 1 ]; then
     work="$work/floss-bond-durability"
+fi
+if [ "$classic_delete_mode" = 1 ]; then
+    work="$work/classic-delete-durability"
 fi
 if [ "$le_bond_patch_mode" = 1 ]; then
     work="$work/le-bond-durability"
@@ -64,6 +76,16 @@ if [ "$bond_patch_mode" = 1 ]; then
     rsync -a --delete --exclude='.git' "$library/" "$library_source/"
     git -C "$library_source/external/floss" apply --check "$patch"
     git -C "$library_source/external/floss" apply "$patch"
+    if [ "$classic_delete_mode" = 1 ]; then
+        delete_patch="$root/patches/floss/0004-classic-delete-durability.patch"
+        delete_expected=d17f98ff13e7d3f6b49758a9a32bfda6ed4db7ca7505e30126f8c699b972751f
+        if [ "$(shasum -a 256 "$delete_patch" | cut -d ' ' -f 1)" != "$delete_expected" ]; then
+            printf '%s\n' 'Pinned Classic delete patch changed; review before building.' >&2
+            exit 1
+        fi
+        git -C "$library_source/external/floss" apply --check "$delete_patch"
+        git -C "$library_source/external/floss" apply "$delete_patch"
+    fi
     if [ "$le_bond_patch_mode" = 1 ]; then
         le_patch="$root/patches/floss/0002-le-bond-durability.patch"
         le_expected=4d8ca0cfcbc0c85da152ec57400cff4fcc706c282bdb5164156d47477362edd3

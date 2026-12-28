@@ -66,3 +66,14 @@ FLOSS nonperformance suites pass. A patched source-only RP2040 target build
 passed at UF2 SHA-256
 `f6841a653cbcb46453d172f0b3f82ab1a8130d409e3d9603fb41937a17e527a8`.
 The service is not integrated or installed.
+
+## Optional Classic delete durability extension
+
+`0004-classic-delete-durability.patch` applies after patch 1 when
+`GCU_FLOSS_CLASSIC_DELETE_DURABILITY=1` and `GCU_FLOSS_BOND_DURABILITY=1`.
+It may be combined with patches 2 and 3. Its SHA-256 is
+`d17f98ff13e7d3f6b49758a9a32bfda6ed4db7ca7505e30126f8c699b972751f`.
+The source copy is isolated in the build directory. Reproduce the fault cases
+and 11 FLOSS suites with `sh scripts/test-floss-classic-delete-patch.sh`.
+The two integrated opt-in target builds and remaining physical limits are
+recorded in [Classic delete qualification](../../docs/qualification/floss-classic-delete.md).
