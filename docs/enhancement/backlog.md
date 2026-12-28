@@ -484,3 +484,12 @@ and verify all nine blocks twice. The four focused transaction tests pass;
 live Bluetooth exchange, actual motion calibration and power-cycle
 persistence remain unverified. No controller firmware or settings were
 changed. See [qualification](../qualification/native-imu-calibration.md).
+
+Latest E07/GCU-08 native trigger calibration: the Mac/iPhone views now use
+HHL's existing hover START_ALL and STOP commands after a bound private backup
+and two full preflight reads. The owner samples both triggers, then the app
+checks their ranges, saves once and verifies all nine blocks twice. The
+120-test Core suite (one owner-local skip) and two Apple tests pass. Physical
+ADC quality, live Bluetooth exchange and power-cycle persistence remain
+unverified. No controller firmware or settings were changed. See
+[qualification](../qualification/native-trigger-calibration.md).

@@ -819,3 +819,13 @@ focused transaction cases pass; full Swift and both release app builds are
 recorded in [qualification](qualification/native-imu-calibration.md). The
 physical BLE flow, calibration quality and reboot persistence remain open;
 the controller was not modified.
+
+**GCU-08 native trigger calibration:** The shared Mac/iPhone view now reuses
+manufacturer hover START_ALL/STOP after an exported private backup and two
+complete preflight reads. The user samples both triggers; the app checks
+the two trigger slots, saves once, and verifies all nine blocks twice. Four
+focused transaction tests, 120 Core tests (one optional owner-kit skip), two
+Apple tests and both app builds are recorded in
+[qualification](qualification/native-trigger-calibration.md). Physical BLE,
+ADC quality and reboot persistence remain open. Firmware and controller
+settings were not modified.

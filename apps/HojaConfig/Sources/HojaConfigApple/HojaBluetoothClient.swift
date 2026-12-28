@@ -45,6 +45,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     @Published public private(set) var backupData: Data?
     @Published public private(set) var restoreStatus: String?
     @Published public private(set) var imuCalibrationStatus: String?
+    @Published public private(set) var triggerCalibrationStatus: String?
     @Published public private(set) var profileSnapshotStatus: String?
     @Published public private(set) var profileSnapshotData: Data?
     @Published public private(set) var profileCopyStatus: String?
@@ -72,6 +73,8 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     private var restoreTimer: Timer?
     private var imuCalibration: HojaIMUCalibration?
     private var imuCalibrationTimer: Timer?
+    private var triggerCalibration: HojaTriggerCalibration?
+    private var triggerCalibrationTimer: Timer?
     private var outstandingWrites = 0
     private var requestedHostIndex: UInt8?
     private var hostReadTimer: Timer?
@@ -169,6 +172,8 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
             lastError = "Settings restore interrupted; reconnect and read current settings before another write"
         } else if imuCalibration != nil {
             lastError = "IMU calibration interrupted; reconnect and inspect current settings"
+        } else if triggerCalibration != nil {
+            lastError = "Trigger calibration interrupted; power cycle, then compare settings with the private backup"
         } else if profileSnapshot != nil {
             lastError = "Saved-profile backup interrupted; reconnect and read it again"
         } else if profileRestore != nil {
@@ -184,7 +189,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     // asynchronous operation added to this client.
     private var hasPendingConfigurationWork: Bool {
         outstandingWrites != 0 || reader != nil || identityReader != nil ||
-        backupIndex != nil || restore != nil || imuCalibration != nil ||
+        backupIndex != nil || restore != nil || imuCalibration != nil || triggerCalibration != nil ||
         requestedHostIndex != nil || requestedProfileIndex != nil ||
         profileSwitch != nil || profileRename != nil || profileCopy != nil ||
         profileSnapshot != nil || profileRestore != nil ||
@@ -283,6 +288,53 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         imuCalibrationStatus = "Calibration unverified; current RAM may differ from saved settings"
     }
 
+    public var triggerCalibrationCanFinish: Bool {
+        triggerCalibration?.phase == .sampling
+    }
+
+    public func startTriggerCalibration(exportedCurrentBackup: Data) throws {
+        guard state == .ready else { throw HojaProtocolError.authenticationRequired }
+        guard let current = backupData, current == exportedCurrentBackup,
+              let pair = firmwarePair, !hasPendingConfigurationWork else {
+            throw HojaProtocolError.invalidState
+        }
+        let transaction = try HojaTriggerCalibration(currentArchive: current)
+        guard try HojaBoundConfigurationBackup.decode(current).firmware == pair else {
+            throw HojaProtocolError.invalidState
+        }
+        triggerCalibration = transaction
+        triggerCalibrationStatus = "Checking current settings twice before calibration"
+        do { try beginBackupRead() }
+        catch { failTriggerCalibration(); throw error }
+    }
+
+    public func finishTriggerCalibration() throws {
+        guard state == .ready, var transaction = triggerCalibration else {
+            throw HojaProtocolError.invalidState
+        }
+        let command = try transaction.beginFinish()
+        triggerCalibration = transaction
+        triggerCalibrationStatus = "Stopping trigger sampling"
+        do {
+            try send(HojaWrite.webPacket(command))
+            armTriggerCalibrationTimer(10)
+        } catch { failTriggerCalibration(); throw error }
+    }
+
+    private func armTriggerCalibrationTimer(_ seconds: TimeInterval) {
+        triggerCalibrationTimer?.invalidate()
+        triggerCalibrationTimer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in
+            guard let self, self.triggerCalibration != nil else { return }
+            self.failTriggerCalibration()
+        }
+    }
+
+    private func failTriggerCalibration() {
+        disconnect()
+        lastError = "Trigger calibration unverified. Power cycle the controller, then reconnect and compare all settings with the exported private backup before another write."
+        triggerCalibrationStatus = "Trigger calibration unverified; live RAM may differ from saved settings"
+    }
+
     private func startNextRestoreBlock() throws {
         guard let restore, restore.nextBlock != nil else {
             throw HojaProtocolError.invalidState
@@ -353,6 +405,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
             guard let self, self.reader != nil else { return }
             if self.restore != nil { self.failRestore(); return }
             if self.imuCalibration != nil { self.failIMUCalibration(); return }
+            if self.triggerCalibration != nil { self.failTriggerCalibration(); return }
             self.reader = nil
             if self.backupIndex == nil { self.lastRead = "Configuration read timed out" }
             else { self.backupStatus = "Backup read timed out" }
@@ -1170,6 +1223,10 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         imuCalibrationTimer = nil
         imuCalibration = nil
         imuCalibrationStatus = nil
+        triggerCalibrationTimer?.invalidate()
+        triggerCalibrationTimer = nil
+        triggerCalibration = nil
+        triggerCalibrationStatus = nil
         outstandingWrites = 0
         restoreStatus = nil
         requestedHostIndex = nil
@@ -1288,6 +1345,8 @@ extension HojaBluetoothClient: CBCentralManagerDelegate {
             lastError = "Settings restore interrupted; reconnect and read current settings before another write"
         } else if imuCalibration != nil {
             lastError = "IMU calibration interrupted; reconnect and inspect current settings"
+        } else if triggerCalibration != nil {
+            lastError = "Trigger calibration interrupted; power cycle, then compare settings with the private backup"
         } else if profileSnapshot != nil {
             lastError = "Saved-profile backup interrupted; reconnect and read it again"
         }
@@ -1447,6 +1506,34 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                             try sendProfileSnapshotRequest()
                         }
                     } catch { failProfileSnapshot() }
+                    break
+                }
+                if packet.first == 0x04, var transaction = triggerCalibration,
+                   transaction.phase == .awaitingStart ||
+                   transaction.phase == .awaitingStop ||
+                   transaction.phase == .awaitingSave {
+                    do {
+                        triggerCalibrationTimer?.invalidate()
+                        triggerCalibrationTimer = nil
+                        switch transaction.phase {
+                        case .awaitingStart:
+                            try transaction.acceptStartReply(packet)
+                            triggerCalibration = transaction
+                            triggerCalibrationStatus = "Sample both triggers through their full travel, then select Finish"
+                            armTriggerCalibrationTimer(120)
+                        case .awaitingStop:
+                            try transaction.acceptStopReply(packet)
+                            triggerCalibration = transaction
+                            triggerCalibrationStatus = "Checking trigger ranges twice"
+                            try requestBlock(.hover)
+                        case .awaitingSave:
+                            try transaction.acceptSaveReply(packet)
+                            triggerCalibration = transaction
+                            triggerCalibrationStatus = "Save confirmed; verifying all settings twice"
+                            try beginBackupRead()
+                        default: throw HojaProtocolError.invalidState
+                        }
+                    } catch { failTriggerCalibration() }
                     break
                 }
                 if packet.first == 0x04, var transaction = imuCalibration,
@@ -1933,6 +2020,22 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                             } catch { failIMUCalibration() }
                             break
                         }
+                        if var transaction = triggerCalibration,
+                           transaction.phase == .checkingHover {
+                            do {
+                                guard active.block == .hover else { throw HojaProtocolError.invalidState }
+                                try transaction.acceptHoverRead(data)
+                                triggerCalibration = transaction
+                                if let command = transaction.saveCommand {
+                                    triggerCalibrationStatus = "Trigger ranges match twice; saving calibration"
+                                    try send(HojaWrite.webPacket(command))
+                                    armTriggerCalibrationTimer(10)
+                                } else {
+                                    try requestBlock(.hover)
+                                }
+                            } catch { failTriggerCalibration() }
+                            break
+                        }
                         if var transaction = restore,
                            transaction.phase == .staging {
                             do {
@@ -1964,6 +2067,7 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                                           let pair = firmwarePair else {
                                         if restore != nil { failRestore() }
                                         else if imuCalibration != nil { failIMUCalibration() }
+                                        else if triggerCalibration != nil { failTriggerCalibration() }
                                         else {
                                             backupIndex = nil
                                             backupBlocks = [:]
@@ -1995,11 +2099,23 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                                             imuCalibrationStatus = "IMU calibration saved and all settings verified twice; check persistence after power cycle"
                                         } catch { failIMUCalibration(); break }
                                     }
+                                    if var transaction = triggerCalibration,
+                                       transaction.phase == .verifying {
+                                        do {
+                                            try transaction.acceptFinalReads(
+                                                first: backupFirstBlocks, second: backupBlocks)
+                                            triggerCalibrationTimer?.invalidate()
+                                            triggerCalibrationTimer = nil
+                                            triggerCalibration = nil
+                                            triggerCalibrationStatus = "Trigger calibration saved and all settings verified twice; check persistence after power cycle"
+                                        } catch { failTriggerCalibration(); break }
+                                    }
                                     let captured = try HojaBoundConfigurationBackup.capture(
                                         first: backupFirstBlocks, second: backupBlocks,
                                         firmware: pair)
                                     let wasPreflight = restore?.phase == .preflight
                                     let wasIMUPreflight = imuCalibration?.phase == .preflight
+                                    let wasTriggerPreflight = triggerCalibration?.phase == .preflight
                                     if var transaction = restore,
                                        transaction.phase == .preflight {
                                         do {
@@ -2015,6 +2131,14 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                                                 first: backupFirstBlocks, second: backupBlocks)
                                             imuCalibration = transaction
                                         } catch { failIMUCalibration(); break }
+                                    }
+                                    if var transaction = triggerCalibration,
+                                       transaction.phase == .preflight {
+                                        do {
+                                            try transaction.acceptPreflight(
+                                                first: backupFirstBlocks, second: backupBlocks)
+                                            triggerCalibration = transaction
+                                        } catch { failTriggerCalibration(); break }
                                     }
                                     backupBlocks = [:]
                                     backupFirstBlocks = [:]
@@ -2034,6 +2158,17 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                                             try send(HojaWrite.webPacket(command))
                                             armIMUCalibrationTimer(100)
                                         } catch { failIMUCalibration() }
+                                    } else if wasTriggerPreflight {
+                                        backupStatus = nil
+                                        guard let command = triggerCalibration?.startCommand else {
+                                            failTriggerCalibration()
+                                            break
+                                        }
+                                        triggerCalibrationStatus = "Starting trigger sampling"
+                                        do {
+                                            try send(HojaWrite.webPacket(command))
+                                            armTriggerCalibrationTimer(10)
+                                        } catch { failTriggerCalibration() }
                                     } else {
                                         backupData = captured
                                         backupStatus = "Nine active HHL blocks verified twice; save the private bound backup"
@@ -2068,7 +2203,9 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
             case .input, .updateState: break
             }
         } catch {
-            if imuCalibration != nil {
+            if triggerCalibration != nil {
+                failTriggerCalibration()
+            } else if imuCalibration != nil {
                 failIMUCalibration()
             } else if profileSnapshot != nil {
                 fail("Saved-profile response invalid; reconnect and read again")
@@ -2085,6 +2222,7 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
               outstandingWrites > 0 else { return }
         outstandingWrites = max(0, outstandingWrites - 1)
         if error != nil {
+            if triggerCalibration != nil { failTriggerCalibration(); return }
             if imuCalibration != nil { failIMUCalibration(); return }
             fail(restore == nil ? "Configuration request was not acknowledged" :
                  "Settings restore write unacknowledged; reconnect and inspect current settings")

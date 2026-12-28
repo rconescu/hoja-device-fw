@@ -82,6 +82,7 @@ public struct HojaConfigView: View {
     @State private var imuAccelerometer = [100, 100, 100]
     @State private var confirmingIMUSensitivityEdit = false
     @State private var confirmingIMUCalibration = false
+    @State private var confirmingTriggerCalibration = false
     @State private var imuSensitivityError: String?
     @State private var defaultModeSnapshot: HojaDefaultModeSnapshot?
     @State private var defaultModeSourceArchive: Data?
@@ -935,6 +936,22 @@ public struct HojaConfigView: View {
                 if let status = client.imuCalibrationStatus { Text(status) }
                 Text("The app checks all nine settings blocks before calibration, reads the IMU offsets twice, saves with the manufacturer command and verifies all blocks twice. If interrupted, reconnect and compare settings with your private backup. Re-export the new backup after success.")
             }
+            Section("Trigger calibration") {
+                Text("Export a current private active-settings backup first. Start sampling, fully release and squeeze both triggers several times, then select Finish. Keep the controller connected throughout.")
+                Button("Start trigger calibration") { confirmingTriggerCalibration = true }
+                    .disabled(client.state != .ready || exportedBackup == nil ||
+                              exportedBackup != client.backupData)
+                Button("Finish, save and verify triggers") {
+                    do {
+                        try client.finishTriggerCalibration()
+                        readError = nil
+                    } catch {
+                        readError = "Trigger calibration could not finish; power cycle and compare settings with the private backup"
+                    }
+                }.disabled(!client.triggerCalibrationCanFinish)
+                if let status = client.triggerCalibrationStatus { Text(status) }
+                Text("The app checks all nine settings blocks before sampling, checks both trigger ranges twice, then saves and verifies all blocks twice. If interrupted, power cycle before gameplay and compare settings with your private backup. Re-export after success.")
+            }
             Section("Manufacturer RGB") {
                 Text("Export a current private active-settings backup first. These are the existing HHL animation, speed, brightness and idle-glow settings.")
                 Button("Load RGB settings from verified backup") {
@@ -1770,6 +1787,20 @@ public struct HojaConfigView: View {
             }
         } message: {
             Text("Keep the exported private backup. Do not move or disconnect the controller until the app confirms the save and both final reads. Physical motion quality still needs checking afterward.")
+        }
+        .confirmationDialog("Start trigger calibration?",
+                            isPresented: $confirmingTriggerCalibration) {
+            Button("Start sampling") {
+                guard let current = exportedBackup, current == client.backupData else { return }
+                do {
+                    try client.startTriggerCalibration(exportedCurrentBackup: current)
+                    readError = nil
+                } catch {
+                    readError = "Trigger calibration could not start; read and export current settings again"
+                }
+            }
+        } message: {
+            Text("Keep the exported private backup. Release and squeeze both triggers fully after sampling starts, then select Finish. If the link fails, power cycle before gameplay and compare settings. The app will save only after both ranges are checked.")
         }
         .confirmationDialog("Change default operating modes?",
                             isPresented: $confirmingDefaultModeEdit) {
