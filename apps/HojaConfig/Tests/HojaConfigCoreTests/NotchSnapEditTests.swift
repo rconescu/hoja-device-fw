@@ -27,7 +27,7 @@ final class NotchSnapEditTests: XCTestCase {
                 write((nonfinite && slot == 3) ? .nan : 2.55,
                       to: &analog, at: offset + 8)
                 write(2000, to: &analog, at: offset + 12)
-                write(2048, to: &analog, at: offset + 16)
+                write(2048.25, to: &analog, at: offset + 16)
                 analog[offset + 20] = (disabled && slot == 3) ? 0 : 1
             }
         }
@@ -41,8 +41,13 @@ final class NotchSnapEditTests: XCTestCase {
         let snapshot = try HojaNotchSnapSnapshot(archive: current, rightStick: true, index: 3)
         XCTAssertEqual(snapshot.inputAngle, 135)
         XCTAssertEqual(snapshot.outputAngle, 135)
+        XCTAssertEqual(snapshot.outputDistance, 2048.25)
+        XCTAssertEqual(snapshot.outputAngleRangeHundredths, 9001...17999)
         XCTAssertEqual(snapshot.snapTenths, 25)
         XCTAssertEqual(try snapshot.targetArchive(snapTenths: 25), current)
+        XCTAssertEqual(try snapshot.targetArchive(snapTenths: 25,
+                                                  outputAngleHundredths: 13500,
+                                                  outputDistance: 2048), current)
         let target = try snapshot.targetArchive(snapTenths: 75)
         let before = try HojaBoundConfigurationBackup.decode(current)
         let after = try HojaBoundConfigurationBackup.decode(target)
@@ -66,6 +71,38 @@ final class NotchSnapEditTests: XCTestCase {
         XCTAssertEqual(restore.phase, .complete)
     }
 
+    func testOutputAngleAndDistancePreservePhysicalCalibrationAndOtherSettings() throws {
+        let current = try archive()
+        let snapshot = try HojaNotchSnapSnapshot(archive: current, rightStick: false, index: 3)
+        let target = try snapshot.targetArchive(snapTenths: 25,
+                                                outputAngleHundredths: 13750,
+                                                outputDistance: 2200)
+        let before = try HojaBoundConfigurationBackup.decode(current)
+        let after = try HojaBoundConfigurationBackup.decode(target)
+        XCTAssertEqual(before.firmware, after.firmware)
+        for block in HojaConfigBlock.allCases where block != .analog {
+            XCTAssertEqual(before.blocks[block], after.blocks[block])
+        }
+        let offset = 10 + 3 * 21
+        var analog = after.blocks[.analog]!
+        let previous = before.blocks[.analog]!
+        XCTAssertEqual(analog[offset..<offset + 4], previous[offset..<offset + 4])
+        XCTAssertEqual(analog[offset + 12..<offset + 16], previous[offset + 12..<offset + 16])
+        XCTAssertEqual(analog[offset + 4..<offset + 8], Data([0, 128, 9, 67])) // 137.5f
+        XCTAssertEqual(analog[offset + 16..<offset + 20], Data([0, 128, 9, 69])) // 2200f
+        analog.replaceSubrange(offset + 4..<offset + 8, with: previous[offset + 4..<offset + 8])
+        analog.replaceSubrange(offset + 16..<offset + 20,
+                               with: previous[offset + 16..<offset + 20])
+        XCTAssertEqual(analog, previous)
+        var restore = try HojaConfigurationRestore(targetArchive: target, currentArchive: current)
+        XCTAssertEqual(restore.changedBlocks, [.analog])
+        try restore.acceptPreflightReads(first: before.blocks, second: before.blocks)
+        try restore.acceptStagedRead(block: .analog, bytes: after.blocks[.analog]!)
+        try restore.acceptSaveReply(Data([0x04, HojaConfigBlock.gamepad.rawValue, 0xFF, 1]))
+        try restore.acceptFinalReads(first: after.blocks, second: after.blocks)
+        XCTAssertEqual(restore.phase, .complete)
+    }
+
     func testRefusesUnstableMapsAndInvalidRange() throws {
         XCTAssertThrowsError(try HojaNotchSnapSnapshot(
             archive: archive(version: 0x12), rightStick: false, index: 0))
@@ -80,6 +117,15 @@ final class NotchSnapEditTests: XCTestCase {
         let snapshot = try HojaNotchSnapSnapshot(archive: archive(), rightStick: false, index: 0)
         XCTAssertThrowsError(try snapshot.targetArchive(snapTenths: -1))
         XCTAssertThrowsError(try snapshot.targetArchive(snapTenths: 451))
+        XCTAssertThrowsError(try snapshot.targetArchive(snapTenths: 25,
+                                                        outputAngleHundredths: 4500,
+                                                        outputDistance: 2048))
+        XCTAssertThrowsError(try snapshot.targetArchive(snapTenths: 25,
+                                                        outputAngleHundredths: 36000,
+                                                        outputDistance: 2048))
+        XCTAssertThrowsError(try snapshot.targetArchive(snapTenths: 25,
+                                                        outputAngleHundredths: 0,
+                                                        outputDistance: 3073))
         var blocks = try HojaBoundConfigurationBackup.decode(archive()).blocks
         var analog = blocks[.analog]!
         analog[346 + 3 * 21 + 20] = 0 // The other stick would be sorted on write too.

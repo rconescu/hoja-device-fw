@@ -1,5 +1,16 @@
 # Persistent enhancement backlog and blocker ledger
 
+E07 native notch tuning continuation: the existing guarded Mac/iPhone
+one-notch editor now allows output angle and output distance alongside snap
+width. It never moves physical input angle or calibration distance, refuses
+maps that may reorder under either firmware sorter, and preserves bytes for
+unchanged rounded display values. Three focused tests, the 127-test Swift
+Core suite (one owner-package skip), two Apple tests and both release app
+bundles pass. Arbitrary map editing remains in the official HHL application;
+live BLE, stick feel and persistence remain physical gates. See
+[qualification](../qualification/native-notch-snap.md). The controller was
+not modified; E14 Change Grip/Order remains OFF and uninstalled.
+
 E13 official manufacturer mapper reset follow-up: the pinned HHL browser app
 now passes 27 operations against production mapper/configuration handlers,
 including Switch/GameCube default reset and readback. The generated-enum

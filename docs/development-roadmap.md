@@ -1,5 +1,14 @@
 # GC Ultimate V1 sequential development roadmap
 
+**GCU-08 native notch tuning continuation:** The existing private-backup-
+guarded app editor now offers one enabled notch's output angle and distance
+alongside snap width. It preserves physical calibration and byte-identical
+unchanged values, and rejects map reordering. Three focused tests, 127 Swift
+Core tests (one owner-package skip), two Apple tests and both release app
+bundles pass. Actual BLE/stick behavior remains a physical gate; see
+[qualification](qualification/native-notch-snap.md). No device write ran;
+E14 Change Grip/Order stays default-off and uninstalled.
+
 **GCU-07 manufacturer mapper app regression:** The pinned HHL browser app
 passed 27 expanded virtual-controller operations with the real mapper linked,
 including its Switch/GameCube default-reset commands and fresh readbacks.

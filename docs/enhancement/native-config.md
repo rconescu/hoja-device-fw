@@ -7,9 +7,10 @@ installed controller pair is RP2040 `1798360006` and ESP32 `0xB005`; later
 source-only features described here are not installed merely because their
 apps and firmware compile. The native Mac and iPhone apps now include guarded
 manufacturer block editors for supported settings, including deadzones,
-analog curves and a restricted notch snap width. Those editors require a
+analog curves and restricted one-notch output angle, output distance and snap
+width controls. Those editors require a
 device-bound private backup, explicit confirmation and verified readback;
-see [notch snap qualification](../qualification/native-notch-snap.md) and the
+see [notch tuning qualification](../qualification/native-notch-snap.md) and the
 [authoritative roadmap](../development-roadmap.md). Full arbitrary calibration
 map editing, live BLE operation, signed iPhone installation and physical
 manufacturer interoperability remain unqualified. Historical test counts and

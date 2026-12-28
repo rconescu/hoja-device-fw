@@ -75,6 +75,8 @@ public struct HojaConfigView: View {
     @State private var notchSnapshot: HojaNotchSnapSnapshot?
     @State private var notchSourceArchive: Data?
     @State private var notchSnapTenths = 20
+    @State private var notchOutputAngleHundredths = 0
+    @State private var notchOutputDistance = 2048
     @State private var confirmingNotchEdit = false
     @State private var notchError: String?
     @State private var hapticSnapshot: HojaHapticSnapshot?
@@ -740,8 +742,8 @@ public struct HojaConfigView: View {
                 if let curveError { Text(curveError).foregroundStyle(.red) }
                 Text("Only the changed curve bytes are written. The existing guarded restore verifies the analog block before save and all nine settings blocks after save.")
             }
-            Section("Joystick notch snap width") {
-                Text("Set one enabled notch's angular snap zone. Calibration points and output directions stay unchanged. Export a current private settings backup first.")
+            Section("Joystick notch tuning") {
+                Text("Set one enabled notch's output angle, output distance and angular snap zone. Its physical calibration point stays unchanged. Export a current private settings backup first.")
                 Picker("Stick", selection: $notchRightStick) {
                     Text("Left").tag(false)
                     Text("Right").tag(true)
@@ -759,6 +761,8 @@ public struct HojaConfigView: View {
                         notchSnapshot = snapshot
                         notchSourceArchive = data
                         notchSnapTenths = snapshot.snapTenths
+                        notchOutputAngleHundredths = Int((snapshot.outputAngle * 100).rounded())
+                        notchOutputDistance = Int(snapshot.outputDistance.rounded())
                         notchError = nil
                     } catch {
                         notchSnapshot = nil
@@ -771,10 +775,15 @@ public struct HojaConfigView: View {
                    snapshot.rightStick == notchRightStick, snapshot.index == notchIndex,
                    notchSourceArchive == exportedBackup,
                    exportedBackup == client.backupData {
-                    Text("Physical \(snapshot.inputAngle, specifier: "%.1f")°, output \(snapshot.outputAngle, specifier: "%.1f")°")
+                    Text("Physical input \(snapshot.inputAngle, specifier: "%.2f")°; output \(snapshot.outputAngle, specifier: "%.2f")°")
+                    Stepper("Output angle: \(Double(notchOutputAngleHundredths) / 100, specifier: "%.2f")°",
+                            value: $notchOutputAngleHundredths,
+                            in: snapshot.outputAngleRangeHundredths)
+                    Stepper("Output distance: \(notchOutputDistance)",
+                            value: $notchOutputDistance, in: 0...3072)
                     Stepper("Snap zone: \(Double(notchSnapTenths) / 10, specifier: "%.1f")°",
                             value: $notchSnapTenths, in: 0...450)
-                    Button("Apply and verify notch snap width") { confirmingNotchEdit = true }
+                    Button("Apply and verify notch tuning") { confirmingNotchEdit = true }
                         .disabled(client.state != .ready ||
                                   notchSourceArchive != exportedBackup)
                 }
@@ -1757,7 +1766,7 @@ public struct HojaConfigView: View {
         } message: {
             Text("The app will re-read current settings twice before writing the analog block. Keep your exported backup. If saving or verification fails, inspect current settings before another edit.")
         }
-        .confirmationDialog("Change joystick notch snap width?",
+        .confirmationDialog("Change joystick notch tuning?",
                             isPresented: $confirmingNotchEdit) {
             Button("Write, save and verify notch") {
                 guard let current = exportedBackup, current == client.backupData,
@@ -1765,7 +1774,10 @@ public struct HojaConfigView: View {
                       notchSnapshot.rightStick == notchRightStick,
                       notchSnapshot.index == notchIndex else { return }
                 do {
-                    let target = try notchSnapshot.targetArchive(snapTenths: notchSnapTenths)
+                    let target = try notchSnapshot.targetArchive(
+                        snapTenths: notchSnapTenths,
+                        outputAngleHundredths: notchOutputAngleHundredths,
+                        outputDistance: notchOutputDistance)
                     try client.restoreActiveSettings(targetArchive: target,
                                                      exportedCurrentBackup: current)
                     self.notchSnapshot = nil
@@ -1774,7 +1786,7 @@ public struct HojaConfigView: View {
                 } catch { notchError = "Notch edit could not start; read and export current settings again" }
             }
         } message: {
-            Text("Only one enabled notch's snap zone changes. The app re-reads current settings twice before writing, then checks the save acknowledgement and all nine blocks twice. Keep your exported backup; inspect current settings before retrying an uncertain edit.")
+            Text("Only the selected enabled notch's chosen output fields and snap zone change. Its physical calibration point stays intact. The app re-reads current settings twice before writing, then checks the save acknowledgement and all nine blocks twice. Keep your exported backup; inspect current settings before retrying an uncertain edit.")
         }
         .confirmationDialog("Change Switch face-button mapping?",
                             isPresented: $confirmingFaceRemap) {
