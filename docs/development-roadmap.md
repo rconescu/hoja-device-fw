@@ -277,12 +277,14 @@ pool-busy freshness, unsendable state and discarding a retry after failed host
 handoff. `test-report-gate.sh` passes. Physical latency and packet-loss rates
 remain unmeasured; no firmware source or installed image changed.
 
-**GCU-07 face edit admission:** Shared Swift core now rejects a face-sequence
-edit unless a fresh complete authenticated read matches both an exported
-device-bound settings archive and the exported sequence archive. Four focused
-secure-edit tests and the 78-test Core suite pass (one owner-local skip). This
-gate is not connected to the app's BLE write path; no face-sequence write or
-live pairing has been qualified. See [face qualification](qualification/secure-face-read.md).
+**GCU-07 face edit continuation:** The debug native view now connects its
+device-bound backup gate to one authenticated B5 SET, result ACK and two full
+four-profile readbacks. It rejects a changed unrelated profile and checks the
+negotiated ATT write length before B5 or turbo B3 dispatch. The 78-test Core
+suite (one owner-local skip), two Apple tests and production GATT B5 callback
+fixture under ASan/UBSan pass. Live BLE ordering, actual settings durability,
+HHL coexistence and physical radio behavior remain unqualified; the installed
+pair is unchanged. See [face qualification](qualification/secure-face-read.md).
 
 **GCU-05 offline continuation (candidate prepared; status remains Blocked):**
 

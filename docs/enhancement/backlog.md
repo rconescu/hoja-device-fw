@@ -137,3 +137,12 @@ Latest E13/GCU-07 send follow-up: ordinary BLE and dongle bulk-reply callbacks n
 Latest E07/GCU-07 private-read continuation: the debug native probe can now optionally collect all nine manufacturer settings blocks twice over the authenticated service and export the existing device-bound private `.hjb2` archive. The 240-slice Swift codec and compiled production GATT callback fixtures, mismatch/failure cases, full Swift suite and both release app builds pass. The installed pair has no secure service; no physical BLE, file export or HHL coexistence qualification is claimed. See [full-settings read qualification](../qualification/secure-settings-read.md).
 
 Latest E07/GCU-07 authenticated edit continuation: a debug-only Mac/iPhone one-shot turbo editor now requires exported private device-bound settings and turbo backups, fresh twice-read equality, explicit confirmation, an authenticated SET acknowledgement and two matching target readbacks. The core transaction, production GATT reply route, full Swift suite and both app bundles pass offline. Link loss after SET is treated as an uncertain outcome without retry. This does not qualify live CoreBluetooth pairing, actual flash persistence or manufacturer coexistence, and no firmware was installed. See [secure turbo edit qualification](../qualification/secure-turbo-edit.md).
+
+Latest E07/GCU-07 face edit continuation: the debug native view now offers one
+similarly guarded face-sequence SET after fresh complete settings and face
+reads match exported private backups. It verifies the authenticated result,
+all four profiles twice and unchanged unrelated profiles; both optional write
+paths check the negotiated ATT limit before dispatch. The production B5 GATT
+callback fixture, 78 Swift Core tests (one owner-local skip) and two Apple
+tests pass offline. Physical BLE and manufacturer coexistence remain open;
+the protected firmware was not installed or changed. See [face qualification](../qualification/secure-face-read.md).

@@ -134,6 +134,12 @@ bool webusb_command_handler_session(webusb_session_s session,
                 memcpy(reply, (const uint8_t[]){0xB3u, 1u, 1u, 0u, data[3]}, 5);
                 reply_size = 5u;
             }
+            else if (size == 40u && data[0] == 0xB5u && data[1] == 1u &&
+                     data[2] == 1u && data[3] < 4u)
+            {
+                memcpy(reply, (const uint8_t[]){0xB5u, 1u, 1u, 0u, data[3]}, 5);
+                reply_size = 5u;
+            }
             else
             {
                 assert(size == 3u && data[0] == 0xB4u && data[1] == 1u);
@@ -725,6 +731,21 @@ int main(void)
     assert(web_reply[14] == 0u && web_reply[15] == 5u);
     assert(memcmp(web_reply + 16, (const uint8_t[]){0xB3u, 1u, 1u, 0u, 1u}, 5) == 0);
     ack_reply(turbo_sequence);
+    uint8_t face_set[54] = {1, GCU_SECURE_OP_WEBUSB};
+    uint32_t face_sequence = _secure_channel.next_sequence;
+    memcpy(face_set + 2, nonce, sizeof nonce);
+    for (unsigned i = 0; i < 4; ++i)
+        face_set[10 + i] = (uint8_t)(face_sequence >> (8u * i));
+    memcpy(face_set + 14, (const uint8_t[]){0xB5u, 1u, 1u, 2u}, 4);
+    assert(_secure_rx_write(1, 0, NULL, 0, face_set, sizeof face_set, 0) == 0);
+    assert(_secure_reply_read(1, 0, NULL, 0, web_reply, sizeof web_reply) ==
+           -FLOSS_ATT_ERR_INSUFFICIENT_RESOURCES);
+    _secure_task(now_us, &quiet);
+    assert(_secure_reply_read(1, 0, NULL, 0, web_reply, sizeof web_reply) == 21);
+    assert(memcmp(web_reply, face_set, GCU_SECURE_FRAME_HEADER) == 0);
+    assert(web_reply[14] == 0u && web_reply[15] == 5u);
+    assert(memcmp(web_reply + 16, (const uint8_t[]){0xB5u, 1u, 1u, 0u, 2u}, 5) == 0);
+    ack_reply(face_sequence);
     uint32_t final_sequence = _secure_channel.next_sequence;
     memset(frame, 0, sizeof frame);
     frame[0] = 1;

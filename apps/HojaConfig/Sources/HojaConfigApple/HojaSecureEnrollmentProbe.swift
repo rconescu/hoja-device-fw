@@ -3,12 +3,16 @@ import Foundation
 import HojaConfigCore
 
 // An isolated diagnostic for the opt-in service. Reads are the default; the
-// debug-only view can request one guarded turbo edit after private backups.
+// debug-only view can request one guarded optional edit after private backups.
 public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     static func shouldRetryPendingWebResult(_ error: Error, attempts: Int) -> Bool {
         let att = error as NSError
         return attempts < 30 && att.domain == CBATTErrorDomain &&
                att.code == CBATTError.Code.insufficientResources.rawValue
+    }
+
+    static func canWrite(_ frame: Data, maximum: Int) -> Bool {
+        maximum > 0 && frame.count <= maximum
     }
 
     public enum State: String {
@@ -22,6 +26,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         case sendingTurbo, readingTurbo, sendingTurboAck
         case sendingTurboWrite, readingTurboWrite, sendingTurboWriteAck
         case sendingFace, readingFace, sendingFaceAck
+        case sendingFaceWrite, readingFaceWrite, sendingFaceWriteAck
     }
 
     @Published public private(set) var state: State = .unavailable
@@ -74,6 +79,17 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     private var expectedFace: Data?
     private var faceReader: HojaSecureFaceRead?
     private var firstFaceRead: HojaSecureFaceRead?
+    private var faceBeforeEdit: HojaSecureFaceRead?
+    private struct FaceEditRequest {
+        let profile: UInt8
+        let value: HojaFaceSequenceValue
+        let settingsBackup: Data
+        let faceBackup: Data
+    }
+    private var faceEditRequest: FaceEditRequest?
+    private var faceEdit: HojaFaceSequenceEdit?
+    private var expectedFaceWrite: Data?
+    private var faceWriteAttempted = false
     private var pendingReadAttempts = 0
     private let service = CBUUID(nsuuid: HojaSecureBLE.service)
     private let nonce = CBUUID(nsuuid: HojaSecureBLE.nonce)
@@ -120,6 +136,11 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         expectedFace = nil
         faceReader = nil
         firstFaceRead = nil
+        faceBeforeEdit = nil
+        faceEditRequest = nil
+        faceEdit = nil
+        expectedFaceWrite = nil
+        faceWriteAttempted = false
         state = .scanning
         central.scanForPeripherals(withServices: [service], options: nil)
         armTimeout(15, expected: .scanning)
@@ -147,6 +168,26 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
                                             turboBackup: exportedTurbo)
     }
 
+    public func scanForFaceEdit(profile: UInt8, value: HojaFaceSequenceValue,
+                                exportedSettings: Data, exportedFace: Data) throws {
+        guard central.state == .poweredOn, peripheral == nil,
+              state == .idle || state == .passed || state == .failed else {
+            throw HojaProtocolError.invalidState
+        }
+        _ = try value.encode(profile: profile)
+        let settings = try HojaBoundConfigurationBackup.decode(exportedSettings)
+        let face = try HojaFaceSequenceBackup.decode(exportedFace)
+        guard settings.firmware.rp2040 == face.rp2040,
+              settings.firmware.esp32 == face.esp32 else {
+            throw HojaProtocolError.invalidState
+        }
+        scan(includeAllSettings: true, includeFaceSequences: true)
+        guard state == .scanning else { throw HojaProtocolError.invalidState }
+        faceEditRequest = FaceEditRequest(profile: profile, value: value,
+                                          settingsBackup: exportedSettings,
+                                          faceBackup: exportedFace)
+    }
+
     public func connect(_ id: UUID) {
         guard state == .scanning, let found = candidates[id] else { return }
         stopScan()
@@ -158,7 +199,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     }
 
     public func disconnect() {
-        let uncertainEdit = turboWriteAttempted
+        let uncertainEdit = turboWriteAttempted || faceWriteAttempted
         stopScan()
         timer?.invalidate()
         timer = nil
@@ -181,6 +222,11 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         expectedFace = nil
         faceReader = nil
         firstFaceRead = nil
+        faceBeforeEdit = nil
+        faceEditRequest = nil
+        faceEdit = nil
+        expectedFaceWrite = nil
+        faceWriteAttempted = false
         blockReader = nil
         verifiedBlockLength = nil
         codec = nil
@@ -198,7 +244,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         expectedTurboWrite = nil
         turboWriteAttempted = false
         if uncertainEdit {
-            message = "Turbo edit outcome unknown after disconnect. Read settings again before retrying."
+            message = "Optional edit outcome unknown after disconnect. Read settings again before retrying."
         }
         state = central.state == .poweredOn ? .idle : .unavailable
     }
@@ -221,7 +267,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     }
 
     private func fail(_ reason: String) {
-        let uncertainEdit = turboWriteAttempted
+        let uncertainEdit = turboWriteAttempted || faceWriteAttempted
         central.stopScan()
         timer?.invalidate()
         timer = nil
@@ -244,6 +290,11 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         expectedFace = nil
         faceReader = nil
         firstFaceRead = nil
+        faceBeforeEdit = nil
+        faceEditRequest = nil
+        faceEdit = nil
+        expectedFaceWrite = nil
+        faceWriteAttempted = false
         blockReader = nil
         verifiedBlockLength = nil
         codec = nil
@@ -261,7 +312,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         expectedTurboWrite = nil
         turboWriteAttempted = false
         message = reason + (uncertainEdit ?
-            ". Turbo edit outcome unknown; read settings again before retrying." : "")
+            ". Optional edit outcome unknown; read settings again before retrying." : "")
         state = .failed
     }
 }
@@ -532,6 +583,43 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
             } catch { fail("Authenticated turbo result was invalid or timed out") }
             return
         }
+        if state == .readingFaceWrite && characteristic.uuid == result {
+            if let error {
+                if Self.shouldRetryPendingWebResult(error, attempts: pendingReadAttempts) {
+                    pendingReadAttempts += 1
+                    replyRetryTimer?.invalidate()
+                    replyRetryTimer = Timer.scheduledTimer(withTimeInterval: 0.2,
+                                                            repeats: false) { [weak self, weak peripheral] _ in
+                        guard let self, let peripheral,
+                              self.peripheral === peripheral,
+                              self.state == .readingFaceWrite else { return }
+                        peripheral.readValue(for: characteristic)
+                    }
+                    return
+                }
+                fail("Authenticated face write result failed: \(error.localizedDescription)")
+                return
+            }
+            guard let value = characteristic.value, let expectedFaceWrite,
+                  var faceEdit else { fail("Authenticated face write result was missing"); return }
+            replyRetryTimer?.invalidate()
+            replyRetryTimer = nil
+            do {
+                let packet = try HojaSecureBLEFrame.parseWebPacketReply(
+                    value, matches: expectedFaceWrite)
+                _ = try faceEdit.acceptAck(packet)
+                self.faceEdit = faceEdit
+                guard var codec,
+                      let write = characteristic.service?.characteristics?.first(where: { $0.uuid == command })
+                else { fail("Secure BLE face write ACK could not start"); return }
+                let acknowledgement = try codec.acknowledge(expectedFaceWrite)
+                self.codec = codec
+                state = .sendingFaceWriteAck
+                peripheral.writeValue(acknowledgement, for: write, type: .withResponse)
+                armTimeout(10, expected: .sendingFaceWriteAck)
+            } catch { fail("Authenticated face write was rejected or unverified") }
+            return
+        }
         if state == .readingFace && characteristic.uuid == result {
             if let error {
                 if Self.shouldRetryPendingWebResult(error, attempts: pendingReadAttempts) {
@@ -557,6 +645,10 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
             do {
                 let packet = try HojaSecureBLEFrame.parseWebPacketReply(value, matches: expectedFace)
                 var reader = faceReader ?? HojaSecureFaceRead()
+                if var faceEdit, reader.nextProfile == faceEdit.profile {
+                    _ = try faceEdit.acceptRead(packet)
+                    self.faceEdit = faceEdit
+                }
                 try reader.accept(packet)
                 faceReader = reader
                 guard var codec,
@@ -601,7 +693,8 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                state == .sendingRGBThreshold || state == .sendingRGBThresholdAck ||
                state == .sendingTurbo || state == .sendingTurboAck ||
                state == .sendingTurboWrite || state == .sendingTurboWriteAck ||
-               state == .sendingFace || state == .sendingFaceAck),
+               state == .sendingFace || state == .sendingFaceAck ||
+               state == .sendingFaceWrite || state == .sendingFaceWriteAck),
               characteristic.uuid == command else { return }
         if let error {
             fail("Secure BLE command rejected: \(error.localizedDescription)"); return
@@ -721,12 +814,32 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
             sendTurbo(to: peripheral, command: characteristic)
             return
         }
+        if state == .sendingFaceWriteAck {
+            firstFaceRead = nil
+            faceReader = nil
+            sendNextFace(to: peripheral, command: characteristic)
+            return
+        }
         if state == .sendingFaceAck {
             guard let faceReader else { fail("Secure BLE face-sequence sequence stopped"); return }
             if faceReader.complete {
                 if let firstFaceRead {
-                    if firstFaceRead == faceReader { finishDiagnostic(peripheral) }
-                    else { fail("Face sequences changed during authenticated read") }
+                    guard firstFaceRead == faceReader else {
+                        fail("Face sequences changed during authenticated read"); return
+                    }
+                    if let faceEdit {
+                        guard let faceBeforeEdit else {
+                            fail("Face edit changed another profile or lacked two readbacks"); return
+                        }
+                        do {
+                            try HojaSecureOptionalEdit.verifyFacePostWrite(
+                                before: faceBeforeEdit, first: firstFaceRead,
+                                second: faceReader, edit: faceEdit)
+                        } catch {
+                            fail("Face edit changed another profile or lacked two readbacks"); return
+                        }
+                    }
+                    finishDiagnostic(peripheral)
                 } else {
                     firstFaceRead = faceReader
                     self.faceReader = nil
@@ -746,11 +859,13 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                 state == .sendingRGBThreshold ? .readingRGBThreshold :
                 state == .sendingTurbo ? .readingTurbo :
                 state == .sendingTurboWrite ? .readingTurboWrite :
+                state == .sendingFaceWrite ? .readingFaceWrite :
                 state == .sendingFace ? .readingFace : .readingResult
         peripheral.readValue(for: readback)
         armTimeout(state == .readingRGBHeader || state == .readingRGBRule ||
                    state == .readingRGBThreshold || state == .readingTurbo ||
-                   state == .readingFace || state == .readingTurboWrite ? 8 : 10,
+                   state == .readingFace || state == .readingTurboWrite ||
+                   state == .readingFaceWrite ? 8 : 10,
                    expected: state)
     }
 
@@ -818,6 +933,10 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
         }
         do {
             let request = try codec.encode(.webPacket(edit.writeRequest()))
+            guard Self.canWrite(request,
+                    maximum: peripheral.maximumWriteValueLength(for: .withResponse)) else {
+                fail("Secure turbo edit needs a larger negotiated Bluetooth write length"); return
+            }
             self.codec = codec
             expectedTurboWrite = request
             pendingReadAttempts = 0
@@ -826,6 +945,29 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
             peripheral.writeValue(request, for: command, type: .withResponse)
             armTimeout(10, expected: .sendingTurboWrite)
         } catch { fail("Secure BLE turbo write could not start") }
+    }
+
+    private func sendFaceWrite(_ edit: HojaFaceSequenceEdit, to peripheral: CBPeripheral) {
+        guard var codec,
+              let command = peripheral.services?.first(where: { $0.uuid == service })?
+                  .characteristics?.first(where: { $0.uuid == self.command }) else {
+            fail("Secure BLE face write attribute disappeared"); return
+        }
+        do {
+            let request = try codec.encode(.webPacket(edit.writeRequest()))
+            guard Self.canWrite(request,
+                    maximum: peripheral.maximumWriteValueLength(for: .withResponse)) else {
+                fail("Secure face edit needs a larger negotiated Bluetooth write length"); return
+            }
+            self.codec = codec
+            expectedFaceWrite = request
+            pendingReadAttempts = 0
+            faceBackupData = nil
+            state = .sendingFaceWrite
+            faceWriteAttempted = true
+            peripheral.writeValue(request, for: command, type: .withResponse)
+            armTimeout(10, expected: .sendingFaceWrite)
+        } catch { fail("Secure BLE face write could not start") }
     }
 
     private func sendNextFace(to peripheral: CBPeripheral, command: CBCharacteristic) {
@@ -919,16 +1061,38 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
             } catch { fail("Secure turbo edit backup or controller identity changed") }
             return
         }
+        if let faceEditRequest, faceEdit == nil {
+            guard let firmwarePair, let settingsBackupData, let faceReader else {
+                fail("Secure face edit needs verified live settings"); return
+            }
+            do {
+                let edit = try HojaSecureOptionalEdit.faceSequence(
+                    profile: faceEditRequest.profile, value: faceEditRequest.value,
+                    exportedSettings: faceEditRequest.settingsBackup,
+                    liveSettings: settingsBackupData,
+                    exportedSequences: faceEditRequest.faceBackup,
+                    liveSequences: faceReader, firmware: firmwarePair)
+                faceBeforeEdit = faceReader
+                faceEdit = edit
+                sendFaceWrite(edit, to: peripheral)
+            } catch { fail("Secure face edit backup or controller identity changed") }
+            return
+        }
         if turboEditRequest != nil && turboEdit?.phase != .complete {
             fail("Secure turbo edit did not pass two readbacks"); return
+        }
+        if faceEditRequest != nil && faceEdit?.phase != .complete {
+            fail("Secure face edit did not pass two readbacks"); return
         }
         timer?.invalidate()
         timer = nil
         replyRetryTimer?.invalidate()
         replyRetryTimer = nil
         state = .passed
-        message = (turboEditRequest == nil ? "Authenticated PING and power status passed" :
-                   "Authenticated turbo edit saved and verified twice") +
+        let editName = turboEditRequest != nil ? "turbo" :
+                       faceEditRequest != nil ? "face sequence" : nil
+        message = (editName.map { "Authenticated \($0) edit saved and verified twice" } ??
+                   "Authenticated PING and power status passed") +
                   (fullSettingsRequested ? ", all nine settings blocks verified twice" :
                    ", \(verifiedBlockLength ?? 0) configuration bytes passed") +
                   (firmwarePair.map { ", RP2040 \($0.rp2040), ESP32 0x\(String($0.esp32, radix: 16))" } ?? "") +
@@ -936,7 +1100,8 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                     ", RGB rules verified twice: \(rgbReader?.rules.count ?? 0), low threshold: \(rgbReader?.threshold ?? 0)%" : "") +
                   (turboSnapshot != nil ? ", turbo profiles verified twice" : "") +
                   (faceReader?.complete == true ? ", face-sequence profiles verified twice" : "") +
-                  (turboEditRequest == nil ? ". No settings changed." : ". Re-export the updated private turbo backup before another edit.")
+                  (editName.map { ". Re-export the updated private \($0) backup before another edit." } ??
+                   ". No settings changed.")
         central.cancelPeripheralConnection(peripheral)
         self.peripheral = nil
         expectedPing = nil
@@ -954,6 +1119,11 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
         firstTurboSnapshot = nil
         faceReader = nil
         firstFaceRead = nil
+        faceBeforeEdit = nil
+        faceEditRequest = nil
+        faceEdit = nil
+        expectedFaceWrite = nil
+        faceWriteAttempted = false
         blockReader = nil
         settingsReader = nil
         completedBlockData = nil

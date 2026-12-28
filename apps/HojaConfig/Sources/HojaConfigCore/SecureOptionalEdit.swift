@@ -38,4 +38,19 @@ public enum HojaSecureOptionalEdit {
                                         backup: exportedSequences,
                                         rp2040: firmware.rp2040, esp32: firmware.esp32)
     }
+
+    public static func verifyFacePostWrite(before: HojaSecureFaceRead,
+                                           first: HojaSecureFaceRead,
+                                           second: HojaSecureFaceRead,
+                                           edit: HojaFaceSequenceEdit) throws {
+        guard before.complete, first.complete, second.complete,
+              first == second, edit.phase == .complete,
+              Int(edit.profile) < second.replies.count,
+              second.replies[Int(edit.profile)].value == edit.expected,
+              zip(before.replies, second.replies).allSatisfy({ pair in
+                  pair.0.profile == edit.profile || pair.0 == pair.1
+              }) else {
+            throw HojaProtocolError.invalidState
+        }
+    }
 }

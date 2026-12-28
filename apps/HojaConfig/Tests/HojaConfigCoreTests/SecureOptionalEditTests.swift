@@ -126,6 +126,22 @@ final class SecureOptionalEditTests: XCTestCase {
         XCTAssertEqual(try edit.acceptRead(changed), try HojaFaceSequence.read(profile: 2))
         XCTAssertNil(try edit.acceptRead(changed))
         XCTAssertEqual(edit.phase, .complete)
+        var after = HojaSecureFaceRead()
+        for profile in 0..<4 {
+            try after.accept(HojaFaceSequenceReply(profile: UInt8(profile),
+                value: profile == 2 ? value : live.replies[profile].value).encode())
+        }
+        XCTAssertNoThrow(try HojaSecureOptionalEdit.verifyFacePostWrite(
+            before: live, first: after, second: after, edit: edit))
+        var alteredOther = HojaSecureFaceRead()
+        for profile in 0..<4 {
+            try alteredOther.accept(HojaFaceSequenceReply(profile: UInt8(profile),
+                value: profile == 1 || profile == 2 ? value : live.replies[profile].value).encode())
+        }
+        XCTAssertThrowsError(try HojaSecureOptionalEdit.verifyFacePostWrite(
+            before: live, first: alteredOther, second: alteredOther, edit: edit))
+        XCTAssertThrowsError(try HojaSecureOptionalEdit.verifyFacePostWrite(
+            before: live, first: after, second: alteredOther, edit: edit))
 
         XCTAssertThrowsError(try HojaSecureOptionalEdit.faceSequence(
             profile: 2, value: value, exportedSettings: identity,

@@ -1,4 +1,5 @@
 import CoreBluetooth
+import HojaConfigCore
 import XCTest
 @testable import HojaConfigApple
 
@@ -14,5 +15,22 @@ final class SecureEnrollmentProbeTests: XCTestCase {
         XCTAssertFalse(HojaSecureEnrollmentProbe.shouldRetryPendingWebResult(permission, attempts: 0))
         let unrelated = NSError(domain: "Network", code: pending.code)
         XCTAssertFalse(HojaSecureEnrollmentProbe.shouldRetryPendingWebResult(unrelated, attempts: 0))
+    }
+
+    func testOptionalWritesRequireNegotiatedATTCapacityBeforeDispatch() throws {
+        var frame = try HojaSecureBLEFrame(authenticatedNonce:
+            Data([1, 2, 3, 4, 5, 6, 7, 8]))
+        let turbo = try frame.encode(.webPacket(HojaTurbo.set(profile: 1,
+            setting: HojaTurboSetting(faceMask: 1, dutyPercent: 50, periodMs: 100))))
+        XCTAssertEqual(turbo.count, 22)
+        XCTAssertFalse(HojaSecureEnrollmentProbe.canWrite(turbo, maximum: 20))
+        XCTAssertTrue(HojaSecureEnrollmentProbe.canWrite(turbo, maximum: 22))
+        let face = try frame.encode(.webPacket(HojaFaceSequence.set(profile: 2,
+            value: HojaFaceSequenceValue(triggerMask: 3,
+                steps: [HojaFaceSequenceStep(faceMask: 4, durationMs: 100)]))))
+        XCTAssertEqual(face.count, 54)
+        XCTAssertFalse(HojaSecureEnrollmentProbe.canWrite(face, maximum: 53))
+        XCTAssertTrue(HojaSecureEnrollmentProbe.canWrite(face, maximum: 54))
+        XCTAssertFalse(HojaSecureEnrollmentProbe.canWrite(face, maximum: 0))
     }
 }

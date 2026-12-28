@@ -30,6 +30,8 @@ public struct HojaConfigView: View {
     @State private var confirmingSecureTurboEdit = false
     @State private var secureFaceBackupDocument: HojaFaceSequenceBackupDocument?
     @State private var exportingSecureFaceBackup = false
+    @State private var exportedSecureFaceBackup: Data?
+    @State private var confirmingSecureFaceEdit = false
 #endif
     @State private var selectedBlock: HojaConfigBlock = .gamepad
     @State private var readError: String?
@@ -153,7 +155,7 @@ public struct HojaConfigView: View {
             }
 #if DEBUG
             Section("Experimental secure BLE check") {
-                Text("Only for an authorized opt-in firmware candidate. Hold HOME, Plus and Minus for two seconds, then scan. Ordinary checks are read-only; the separately confirmed turbo edit changes settings.")
+                Text("Only for an authorized opt-in firmware candidate. Hold HOME, Plus and Minus for two seconds, then scan. Ordinary checks are read-only; separately confirmed optional edits change settings.")
                 Toggle("Also read all manufacturer settings twice", isOn: $secureAllSettings)
                     .disabled(secureProbeBusy)
                 Text("The settings backup contains private calibration and device identity. Save it in a private location.")
@@ -268,9 +270,65 @@ public struct HojaConfigView: View {
                               document: secureFaceBackupDocument,
                               contentType: .data,
                               defaultFilename: "gcu-secure-face.gcsq") { result in
-                    if case .failure(let error) = result {
+                    switch result {
+                    case .success: exportedSecureFaceBackup = secureFaceBackupDocument?.contents
+                    case .failure(let error):
+                        exportedSecureFaceBackup = nil
                         secureExportError = "Secure face-sequence export failed: \(error)"
                     }
+                }
+                Button("Load secure face profile into editor") {
+                    guard let data = secureProbe.faceBackupData else { return }
+                    do {
+                        let saved = try HojaFaceSequenceBackup.decode(data)
+                        let value = saved.replies[sequenceProfile].value
+                        loadedSequenceProfile = sequenceProfile
+                        sequenceEnabled = !value.steps.isEmpty
+                        sequenceTrigger = value.steps.isEmpty ? 3 : Int(value.triggerMask)
+                        sequenceSteps = value.steps.isEmpty ?
+                            [HojaSequenceDraftStep(faceMask: 1, durationMs: 100)] :
+                            value.steps.map { HojaSequenceDraftStep(faceMask: Int($0.faceMask),
+                                                                     durationMs: Int($0.durationMs)) }
+                        secureExportError = nil
+                    } catch { secureExportError = "Secure face profile could not be loaded" }
+                }
+                .disabled(secureProbe.state != .passed || secureProbe.faceBackupData == nil)
+                Button("Edit face sequence through authenticated BLE") {
+                    confirmingSecureFaceEdit = true
+                }
+                .disabled(client.state != .idle || secureProbe.state != .passed ||
+                          exportedSecureSettingsBackup == nil ||
+                          exportedSecureSettingsBackup != secureProbe.settingsBackupData ||
+                          exportedSecureFaceBackup == nil ||
+                          exportedSecureFaceBackup != secureProbe.faceBackupData ||
+                          sequenceProfile < 1 || sequenceProfile > 3 ||
+                          loadedSequenceProfile != sequenceProfile ||
+                          (sequenceEnabled && (sequenceSteps.isEmpty ||
+                           sequenceSteps.count > HojaFaceSequence.maximumSteps ||
+                           sequenceSteps.reduce(0) { $0 + $1.durationMs } > 2000)))
+                .confirmationDialog("Start authenticated face-sequence edit?",
+                                    isPresented: $confirmingSecureFaceEdit) {
+                    Button("Scan, write and verify") {
+                        guard let settings = exportedSecureSettingsBackup,
+                              let face = exportedSecureFaceBackup else { return }
+                        let steps = sequenceEnabled ? sequenceSteps.map {
+                            HojaFaceSequenceStep(faceMask: UInt8($0.faceMask),
+                                                 durationMs: UInt16($0.durationMs))
+                        } : []
+                        let value = HojaFaceSequenceValue(
+                            triggerMask: sequenceEnabled ? UInt8(sequenceTrigger) : 0,
+                            steps: steps)
+                        do {
+                            try secureProbe.scanForFaceEdit(profile: UInt8(sequenceProfile),
+                                value: value, exportedSettings: settings,
+                                exportedFace: face)
+                            secureExportError = nil
+                        } catch {
+                            secureExportError = "Secure face edit could not start; verify both private backups"
+                        }
+                    }
+                } message: {
+                    Text("This changes persistent face-sequence settings. The app reconnects, verifies the same controller and both backups, writes once, then reads all four profiles twice. Reopen secure mode and choose the controller from the scan. A timeout requires a fresh read before retrying.")
                 }
                 if let status = secureProbe.status {
                     Text("Battery: \(status.displayPercent.map { "\($0)%" } ?? "unavailable") · " +
