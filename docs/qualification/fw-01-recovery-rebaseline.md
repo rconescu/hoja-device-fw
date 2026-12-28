@@ -127,11 +127,17 @@ Its full checksums, RP2040-only and two-processor read-only plans, plan-only
 ROM probe and interrupted-restore simulation passed. No live USB operation
 was needed for these planner changes.
 
-The current 49-file package adds the closed-case RP2040 application image
+The first 49-file package adds the closed-case RP2040 application image
 validator and manifest prewrite gate. Its checksum and qualification details
 are in [the app-image evidence](closed-case-app-image.md). The older package
 hashes above remain historical checkpoints. No live write or restore was
 performed for the validator work.
+
+The subsequent [closed-case pair backend](closed-case-pair-backend.md) replaces
+hidden-button prompts in source with software ROM entry and protected HOJA
+application updates. Unified execution remains disabled pending generic
+resume and mixed-pair recovery. Its exact package and tests are recorded in
+that evidence note; the installed controller was not flashed.
 
 **FW-01 status: physical restoration gate open.** The current application-
 dependent USB backup and radio ROM probe passed. Historical board-button

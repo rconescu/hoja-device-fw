@@ -27,3 +27,11 @@ The existing six closed-case HOJA updater emulation tests and five closed-case
 radio tests passed. The `esp-auto-rom.py` file is an emulator command-line
 tool requiring its fixture arguments, not an automatically discoverable test.
 The exact owner package and its checksum are recorded below after rebuild.
+
+The exact 49-file owner package was rebuilt from tool commit `eaf57fc`.
+Its `SHA256SUMS` SHA-256 is
+`32bd036ef775c7048adad157c5a9736efb2e0198e26b004407d552dd3e698e41`.
+Every file verified, both plan-only launchers passed, the package rejected
+`Installer.command --execute` before USB access, and the exact packaged
+interrupted-restore simulation passed. The installed controller was not
+flashed or rebooted for this source-only change.
