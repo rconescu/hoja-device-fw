@@ -35,3 +35,12 @@ still needs to include the new fields for its target pair and integrate this
 gate with private backup, per-processor consent,
 app-only write/readback and physical acceptance. No firmware was flashed for
 this qualification.
+
+The exact owner-local installer package was rebuilt from tool commit `68649c2`
+with the validator bundled. It contains 49 checksummed files; `SHA256SUMS`
+SHA-256 is
+`dfd580c5d7d309dacca1dd9602e5fef05b198e227fc1d0c23aedacaafc818575`.
+Every package checksum, the plan-only ROM command, the plan-only pair
+transition and the packaged interrupted-restore simulation passed. The
+current historical compatibility manifest does not contain a new reviewed
+target pair, so this package cannot execute a new integrated installation.

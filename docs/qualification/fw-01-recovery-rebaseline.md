@@ -106,7 +106,7 @@ The affected release-preflight suite passed 123 tests with one existing skip,
 including a command-line test that rejects legacy execution before any
 manifest or USB access. Closed-case execution for a future integrated pair
 still needs a reviewed implementation and separate physical write approval.
-The final 48-file owner package was rebuilt from tool commit `f8500aa` and
+The then-current 48-file owner package was rebuilt from tool commit `f8500aa` and
 its `SHA256SUMS` SHA-256 is
 `5bb3f4bd8523f7b0d35c9358bd2e2458587521b1a06c581b856e424a6194630e`.
 Every file, the plan-only ROM command and the exact packaged interrupted-
@@ -126,6 +126,12 @@ The exact 48-file package was rebuilt from tool commit `bbe07d5` with
 Its full checksums, RP2040-only and two-processor read-only plans, plan-only
 ROM probe and interrupted-restore simulation passed. No live USB operation
 was needed for these planner changes.
+
+The current 49-file package adds the closed-case RP2040 application image
+validator and manifest prewrite gate. Its checksum and qualification details
+are in [the app-image evidence](closed-case-app-image.md). The older package
+hashes above remain historical checkpoints. No live write or restore was
+performed for the validator work.
 
 **FW-01 status: physical restoration gate open.** The current application-
 dependent USB backup and radio ROM probe passed. Historical board-button
