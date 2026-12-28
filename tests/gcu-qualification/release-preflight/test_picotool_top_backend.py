@@ -257,6 +257,60 @@ class PicotoolBackendTests(unittest.TestCase):
         self.assertEqual(self.unmounts, 0)
         self.assertTrue(self.volume_present)
 
+    def test_flash_id_probe_is_bound_to_verified_rom_and_does_not_load(self):
+        uid = "10203040506070AB"
+
+        def info(command, **kwargs):
+            self.assertEqual(command[1:3], ["info", "-d"])
+            self.assertEqual(command[-4:], ["--bus", "3", "--address", "7"])
+            self.assertEqual(kwargs["timeout"], BACKEND.ROM_COMMAND_TIMEOUT_SECONDS)
+            self.commands.append(command)
+            return SimpleNamespace(returncode=0, stdout=f"Device Information\n flash id: 0x{uid}\n")
+
+        backend = self.backend(runner=info)
+        backend.verify_rom()
+        self.assertEqual(backend.read_flash_id(), uid.lower())
+        self.assertEqual(len(self.commands), 1)
+        self.assertFalse(any(command[1] == "load" for command in self.commands))
+        self.assertEqual(self.unmounts, 0)
+        self.assertTrue(self.volume_present)
+
+    def test_flash_id_probe_rejects_ambiguous_or_missing_id(self):
+        for output in ("Device Information\n flash size: 1024K\n",
+                       " flash id: 0x0000000000000000\n",
+                       " flash id: 0xffffffffffffffff\n",
+                       " flash id: 0x1020304050607080\n flash id: 0x1020304050607080\n",
+                       " flash id: 0x1020304050607080 garbage\n"):
+            backend = self.backend(runner=lambda *_, **__: SimpleNamespace(
+                returncode=0, stdout=output))
+            backend.verify_rom()
+            with self.assertRaisesRegex(ValueError, "flash ID"):
+                backend.read_flash_id()
+
+    def test_flash_id_probe_rejects_changed_topology_and_write_phase(self):
+        backend = self.backend(runner=lambda *_, **__: SimpleNamespace(
+            returncode=0, stdout=" flash id: 0x1020304050607080\n"))
+        backend.verify_rom()
+        self.device.address = 8
+        with self.assertRaisesRegex(ValueError, "identity changed"):
+            backend.read_flash_id()
+        self.device.address = 7
+        backend.verify_rom()
+        backend.confirm_top_write([0])
+        with self.assertRaisesRegex(ValueError, "precede"):
+            backend.read_flash_id()
+
+    def test_flash_id_probe_rechecks_rom_after_ram_execution(self):
+        def moved(command, **kwargs):
+            self.device.address = 8
+            return SimpleNamespace(returncode=0, stdout=" flash id: 0x1020304050607080\n")
+
+        backend = self.backend(runner=moved)
+        backend.verify_rom()
+        with self.assertRaisesRegex(ValueError, "identity changed after"):
+            backend.read_flash_id()
+        self.assertEqual(self.unmounts, 0)
+
 
 if __name__ == "__main__":
     unittest.main()

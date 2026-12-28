@@ -52,6 +52,13 @@ transport tests, 11 FLOSS suites, the production secure callback sanitizer
 test and a combined source-only RP2040 build pass. Physical Apple/ESP32 MTU
 negotiation remains unverified. See [ATT qualification](qualification/floss-att-mtu.md).
 
+**GCU-04 recovery identity continuation:** The separately gated BOOTSEL
+backend now has a pinned picotool flash-ID probe with same-ROM-address checks;
+15 backend and 89 release-preflight tests pass. Picotool executes a RAM-only
+helper for this read, which has not been physically qualified on the GCU.
+The ID is not yet captured with each private backup or checked before restore,
+so the `hosts-v1` installation gate remains closed. See [release preflight](enhancement/release-preflight.md).
+
 **GCU-07 transport prerequisite (library `204aba2`):** Production WebUSB dispatch now
 checks which transport owns the reply sink before processing queued USB, BLE
 or dongle commands. The compiled WebUSB handler test and default-off and

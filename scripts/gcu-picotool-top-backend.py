@@ -7,6 +7,7 @@ no command-line entry point, and is not included in the owner recovery kit.
 import hashlib
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 
@@ -109,10 +110,30 @@ class PicotoolTopBackend:
                                  timeout=ROM_COMMAND_TIMEOUT_SECONDS)
             if result.returncode:
                 raise ValueError("Pinned picotool ROM operation failed; keep BOOTSEL available")
+            return getattr(result, "stdout", None)
         except BaseException:
             self._write_authorized = False
             self._allowed_sectors.clear()
             raise
+
+    def read_flash_id(self):
+        """Read the external flash UID through picotool's RAM-only helper.
+
+        This is not a pure ROM READ command. It uploads and executes code in
+        volatile SRAM, so callers must separately qualify its physical exit.
+        No flash-write authorization may be active during this probe.
+        """
+        if self._write_authorized or self._msc_unmounted:
+            raise ValueError("Flash ID probe must precede private flash-write consent")
+        original_address = self.address
+        output = self._run("info", "-d")
+        matches = re.findall(r"(?im)^\s*flash id:\s*0x([0-9a-f]{16})\s*$", output or "")
+        if len(matches) != 1 or matches[0].lower() in ("0" * 16, "f" * 16):
+            raise ValueError("Pinned picotool returned no usable unique flash ID")
+        self.verify_rom()
+        if self.address != original_address:
+            raise ValueError("BOOTSEL ROM USB identity changed after flash ID probe")
+        return matches[0].lower()
 
     def _save(self, start, length):
         if start < FLASH_BASE + TOP_OFFSET or length not in (SECTOR_SIZE, TOP_SIZE) or \

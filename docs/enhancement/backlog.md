@@ -30,6 +30,14 @@ production callback sanitizer test and a combined RP2040 target build pass.
 Real Apple/ESP32 MTU negotiation is still unverified. See
 [ATT transport qualification](../qualification/floss-att-mtu.md).
 
+E06 recovery identity prerequisite: the source-only BOOTSEL backend can now
+query the RP2040's external flash ID with pinned `picotool info -d`, reject
+missing/ambiguous IDs and recheck the USB ROM address afterward. This runs a
+volatile SRAM helper, not a pure immutable-ROM read. Fifteen backend and 89
+release-preflight tests pass. The owner controller has not been probed, and a
+private backup receipt is not yet bound to this ID; `hosts-v1` stays blocked.
+See [release preflight](release-preflight.md).
+
 E14 combined integration: both mutually exclusive wake variants compile with
 host selection, RGB, automation, secure BLE and the default-off grip option;
 19 compiled-target callback cases pass in each variant. This is modeled

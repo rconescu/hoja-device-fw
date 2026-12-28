@@ -12,6 +12,20 @@ are protocol and adapter simulations, not physical ROM or target-binary tests.
 The `hosts-v1` installation gate remains closed pending physical top-area
 restoration qualification. See [the recovery map](recovery-plan.md).
 
+The source-only top-area recovery backend now has a bounded flash-ID probe for
+future backup-to-board binding. It verifies the pinned `picotool` and libusb,
+the mounted BOOTSEL ROM and the recorded USB bus/port/address, runs only
+`picotool info -d`, accepts one nonzero/non-erased 64-bit flash ID, and checks
+that the ROM is still mounted at the same address afterward. Fifteen focused
+backend tests pass, including missing/duplicate IDs, changed address and a
+write-phase refusal. The pinned picotool obtains this ID by uploading and
+executing a small program in volatile SRAM to issue the external flash's
+read-unique-ID command; it is **not** an immutable-ROM-only `READ` operation.
+The probe has not run on the owner's controller, and no private backup receipt
+or restore check yet uses it. It does not lift the `hosts-v1` gate. The
+[Raspberry Pi SDK](https://www.raspberrypi.com/documentation/pico-sdk/high_level.html)
+describes the external flash ID as the RP2040 board identifier.
+
 The source-only private top-flash adapter now limits each pinned `picotool` process to 90 seconds and the macOS BOOTSEL-volume unmount to 15 seconds. A timed-out write revokes remaining sector authorization; the owner must inspect the controller and restart with fresh consent. The pinned picotool 2.3.1 `help save` and `help load` output confirms the adapter's range, absolute BIN offset, update and verify arguments. This is command-line qualification, not physical ROM restoration or an exclusive USB claim.
 
 The source verifier [`gcu-release-preflight.py`](../../scripts/gcu-release-preflight.py) is read-only. It validates a versioned compatibility manifest for the GCU-R4K, exact RP2040 UF2 span and SHA-256, all three ESP32 flash segments and offsets, the 2,480-file standalone recovery kit, the private calibration archive and all nine active private configuration blocks. An optional `--device-readonly PAIR_NAME` checks the attached controller's two version reports and reads those nine blocks twice.
