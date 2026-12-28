@@ -245,6 +245,7 @@ public struct HojaConfigView: View {
 #if !DEBUG
             Section("Experimental secure BLE check") {
                 Text("For a separately installed opt-in firmware candidate. Hold HOME, Plus and Minus for two seconds, then scan. Connecting may create a Bluetooth bond; this check reads identity, battery and one settings block without changing controller settings.")
+                Text("If macOS or iPhone shows a six-digit Bluetooth code, enter it on the GCU: 0=A, 1=B, 2=X, 3=Y, 4=Up, 5=Down, 6=Left, 7=Right, 8=L, 9=R. Release each button before the next digit. HOME cancels; entry expires after 25 seconds.")
                 Text("Status: \(secureProbe.state.rawValue)")
                 if let error = secureProbe.closingError {
                     Text(error).foregroundStyle(.red)
@@ -276,6 +277,7 @@ public struct HojaConfigView: View {
 #if DEBUG
             Section("Experimental secure BLE check") {
                 Text("Only for an authorized opt-in firmware candidate. Hold HOME, Plus and Minus for two seconds, then scan. Ordinary checks are read-only; separately confirmed optional edits change settings.")
+                Text("For a six-digit Bluetooth code, enter 0=A, 1=B, 2=X, 3=Y, 4=Up, 5=Down, 6=Left, 7=Right, 8=L, 9=R. Release each button before the next digit. HOME cancels; entry expires after 25 seconds.")
                 Toggle("Also read all manufacturer settings twice", isOn: $secureAllSettings)
                     .disabled(secureProbeBusy)
                 Text("The settings backup contains private calibration and device identity. Save it in a private location.")

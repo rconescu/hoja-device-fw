@@ -6,6 +6,8 @@ only when requested, connects to the selected device, then runs the existing
 nonce, ping, status, identity and one manufacturer-block read path. It shows
 the verified firmware pair and cached battery status. The check does not send
 settings writes; a first Bluetooth connection may create a persistent LE bond.
+Both release and debug views show the candidate's exact six-digit controller
+button-entry map and 25-second timeout from the production handler.
 The broader secure editors remain confined to debug builds. The protected
 installed firmware has no secure service, so a live check requires a separately
 authorized candidate installation. Release bundles compile; Apple pairing,
