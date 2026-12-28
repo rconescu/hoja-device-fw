@@ -15,14 +15,20 @@ and private area are unchanged, reboots, and checks the target pair. A failure
 before an application write returns to the source application; a partial
 write remains in update mode for a reviewed resume procedure.
 
-**Execution is still disabled.** A generic private resume receipt and exact
-packaged resume flow are not yet implemented. A radio-changing pair is also
-blocked before consent because the old and new processors may not communicate
+**Execution is still disabled.** The generic RP2040 prewrite path now creates
+an owner-only receipt after consent and before the first application sector.
+The receipt binds source and target pairs, the reviewed manifest and app
+hashes, the same Mac USB port, and the protected bootloader and private-area
+hashes. A write rechecks it. This receipt and its tamper tests do not yet
+constitute an owner-operable generic resume flow; the packaged resume command
+and interrupted-write fault qualification remain open. A radio-changing pair
+is also blocked before consent because the old and new processors may not communicate
 in the intermediate combination. The source-only radio probe does not resolve
 that mixed-pair recovery risk. No physical write or end-to-end pair transition
 was performed for this backend.
 
-The affected release-preflight suite passed 142 tests with one existing skip.
+The affected release-preflight suite passed 148 tests with one existing skip,
+including five private-receipt integrity tests and the consent ordering test.
 The existing six closed-case HOJA updater emulation tests and five closed-case
 radio tests passed. The `esp-auto-rom.py` file is an emulator command-line
 tool requiring its fixture arguments, not an automatically discoverable test.

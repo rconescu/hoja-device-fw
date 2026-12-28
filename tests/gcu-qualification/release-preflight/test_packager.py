@@ -17,6 +17,7 @@ SPEC.loader.exec_module(PACKAGER)
 class PackagerTests(unittest.TestCase):
     def test_closed_case_image_validator_is_packaged_with_preflight(self):
         self.assertIn("gcu-uf2-app.py", PACKAGER.SOURCES)
+        self.assertIn("gcu-pair-resume-receipt.py", PACKAGER.SOURCES)
         for name in ("gcu-closed-shell-install.py", "gcu-closed-shell-radio.py",
                      "gcu-ch340-auto.py", "gcu-closed-case-rom-top.py"):
             self.assertIn(name, PACKAGER.SOURCES)

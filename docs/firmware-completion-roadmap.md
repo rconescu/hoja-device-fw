@@ -30,7 +30,9 @@ owner authorization.
 - **Closed-case rule:** while the controller boots and communicates, use its
   USB software commands for RP2040 ROM entry, the HOJA updater and ESP32
   ALTFLASH, and use software reboot or the external Power button to return.
-  Never direct the owner to access SW14/SW15/SW16 on a booting controller.
+  Never direct the owner to access SW14/SW15/SW16 on a booting controller,
+  including when a cable-only probe fails. Stop the probe or installation,
+  diagnose the cable and software state, and keep the shell closed.
   Hardware switch access is reserved solely for a controller that cannot boot.
   If it boots but USB does not communicate, diagnose the cable and software
   state while keeping the case closed. A software entry route depends on the
@@ -62,8 +64,10 @@ can execute after the RP2040 application is unable to run or communicate; in
 that exception the preserved immutable ROM/hardware route is the last resort.
 No release can guarantee that an untested image will never fail to boot.
 The unified installer source backend now uses software ROM entry/exit and the
-HOJA application updater, but its execution route remains disabled until a
-generic resume receipt and mixed-pair radio migration are qualified.
+HOJA application updater. Its generic private resume receipt is implemented
+and source-tested, but execution remains disabled until the owner-operable
+resume path, exact packaged interrupted-write qualification and mixed-pair
+radio migration are qualified.
 Qualify the private top-area ROM
 read/write through software BOOTSEL after separate write authorization. The
 older hardware-button entry check remains fallback evidence without requiring

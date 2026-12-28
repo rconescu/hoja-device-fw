@@ -76,6 +76,8 @@ class PhysicalBackend:
         self.update_boot = None
         self.update_top = None
         self.rp_write_started = False
+        self.manifest_file = None
+        self.resume_receipt = None
 
     def _normal_name(self, pair_name):
         pair = pair_for(self.manifest, pair_name)
@@ -364,16 +366,38 @@ class PhysicalBackend:
         phrase = f"WRITE {processor.upper()} {target_name}"
         if input(f"Type {phrase} to authorize this processor write: ").strip() != phrase:
             raise ValueError("Owner canceled before processor write")
+        if self.manifest_file is None or self.update_boot is None or self.update_top is None:
+            raise ValueError("Reviewed manifest or protected updater readback is missing")
+        boot = self.update_link.read(0, 0x8000)
+        top = self.update_link.read(0xF0000, 0x10000)
+        if hashlib.sha256(boot).hexdigest() != self.update_boot or \
+                hashlib.sha256(top).hexdigest() != self.update_top:
+            raise ValueError("Protected updater regions changed before the first write")
+        receipt = sibling("gcu-pair-resume-receipt.py", "gcu_pair_resume_receipt")
+        manifest_bytes = self.manifest_file.read_bytes()
+        self.resume_receipt = receipt.create(
+            self.output, self.source_name, self.target_name, self.topology,
+            manifest_bytes, self.update_app, boot, top)
 
     def write_and_verify_esp32(self, target_name):
         raise ValueError("Closed-case two-processor migration lacks qualified mixed-pair recovery")
 
     def write_and_verify_rp2040(self, target_name):
         if target_name != self.target_name or self.update_link is None or \
-                self.update_app is None or self.update_boot is None or self.update_top is None:
+                self.update_app is None or self.update_boot is None or self.update_top is None or \
+                self.resume_receipt is None or self.manifest_file is None:
             raise ValueError("Reviewed HOJA application preflight is missing")
         updater = sibling("gcu-closed-shell-install.py", "gcu_pair_hoja_write")
+        receipt = sibling("gcu-pair-resume-receipt.py", "gcu_pair_resume_write_gate")
         link = self.update_link
+        boot = link.read(0, updater.BOOT_SIZE)
+        top = link.read(updater.TOP_OFFSET, updater.FLASH_SIZE - updater.TOP_OFFSET)
+        if hashlib.sha256(boot).hexdigest() != self.update_boot or \
+                hashlib.sha256(top).hexdigest() != self.update_top:
+            raise ValueError("Protected flash changed before application write")
+        receipt.verify(self.output, self.source_name, self.target_name,
+                       self.topology, self.manifest_file.read_bytes(),
+                       self.update_app, boot, top)
         self.rp_write_started = True
         link.write_app(self.update_app)
         if hashlib.sha256(link.read(0, updater.BOOT_SIZE)).hexdigest() != self.update_boot or \
@@ -436,6 +460,7 @@ def main():
     backend = PhysicalBackend(root, manifest, args.from_pair, args.to_pair,
                               args.private_backup, preflight, snapshot, launch, recover)
     backend.package = args.manifest.parent.resolve()
+    backend.manifest_file = args.manifest.resolve()
     print("Execution requires the owner at the controller. No write occurs until its exact processor confirmation.")
     try:
         sequence.run_transition(plan, backend)

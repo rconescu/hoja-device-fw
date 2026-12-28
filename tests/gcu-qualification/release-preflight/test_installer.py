@@ -25,6 +25,7 @@ def load(name, path):
 
 
 INSTALLER = load("gcu_installer", ROOT / "scripts/gcu-unified-installer.py")
+RECEIPT = load("gcu_pair_resume_receipt", ROOT / "scripts/gcu-pair-resume-receipt.py")
 PREFLIGHT = load("gcu_preflight", ROOT / "scripts/gcu-release-preflight.py")
 RGB = load("gcu_rgb", ROOT / "scripts/gcu-rgb-settings.py")
 TURBO = load("gcu_turbo", ROOT / "scripts/gcu-turbo-settings.py")
@@ -146,6 +147,16 @@ class InstallerTests(unittest.TestCase):
                                            "esp32": {"version": "0xB005"}}]}
             backend.topology = (1, (2,))
             backend.top_backup = backup
+            backend.output = root / "private"
+            backend.output.mkdir(mode=0o700)
+            (backend.output / "rp2040-top-64k.bin").write_bytes(top)
+            (backend.output / "rp2040-top-64k.bin").chmod(0o600)
+            backend.topology = (1, (2,))
+            backend.manifest_file = root / "compatibility.json"
+            backend.manifest_file.write_text("{}")
+            backend.resume_receipt = RECEIPT.create(
+                backend.output, "source", "target", backend.topology,
+                backend.manifest_file.read_bytes(), b"A" * 4096, boot, top)
             backend.update_link = None
             backend.rp_write_started = False
             backend._wait_pair = Mock()
@@ -167,8 +178,10 @@ class InstallerTests(unittest.TestCase):
                        "ch340": SimpleNamespace(protocol_ch340=SimpleNamespace(
                            usb_backend=lambda: "usb")),
                        "ch340.protocol_ch340": SimpleNamespace(usb_backend=lambda: "usb")}
+            def selected(filename, _):
+                return RECEIPT if filename == "gcu-pair-resume-receipt.py" else updater
             with patch.dict(sys.modules, modules), patch.object(INSTALLER, "sibling",
-                    return_value=updater), \
+                    side_effect=selected), \
                     patch("builtins.input", side_effect=AssertionError("hidden-button prompt")):
                 backend.enter_and_probe_rp2040_rom()
                 self.assertEqual(writes, [bytes((9, 0, 1))])
@@ -182,21 +195,90 @@ class InstallerTests(unittest.TestCase):
             backend._wait_pair.assert_called_once_with("target")
 
     def test_partial_app_write_stays_in_updater_for_reviewed_resume(self):
-        backend = object.__new__(INSTALLER.PhysicalBackend)
-        backend.target_name = "target"
-        backend.update_app = b"A" * 4096
-        backend.update_boot = "b" * 64
-        backend.update_top = "c" * 64
-        backend.rp_write_started = False
-        link = SimpleNamespace(write_app=Mock(side_effect=OSError("injected power loss")),
-                               reboot=Mock(), close=Mock())
-        backend.update_link = link
-        with self.assertRaisesRegex(OSError, "power loss"):
-            backend.write_and_verify_rp2040("target")
-        self.assertTrue(backend.rp_write_started)
-        backend.safe_stop("rp2040-write")
-        link.reboot.assert_not_called()
-        link.close.assert_called_once()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            private = root / "private"
+            private.mkdir(mode=0o700)
+            boot, top, app = b"B" * 0x8000, b"P" * 0x10000, b"A" * 4096
+            (private / "rp2040-top-64k.bin").write_bytes(top)
+            (private / "rp2040-top-64k.bin").chmod(0o600)
+            manifest = root / "compatibility.json"
+            manifest.write_text("{}")
+            backend = object.__new__(INSTALLER.PhysicalBackend)
+            backend.source_name = "source"
+            backend.target_name = "target"
+            backend.output = private
+            backend.topology = (1, (2,))
+            backend.manifest_file = manifest
+            backend.update_app = app
+            backend.update_boot = hashlib.sha256(boot).hexdigest()
+            backend.update_top = hashlib.sha256(top).hexdigest()
+            backend.resume_receipt = RECEIPT.create(
+                private, "source", "target", backend.topology,
+                manifest.read_bytes(), app, boot, top)
+            backend.rp_write_started = False
+            link = SimpleNamespace(read=Mock(side_effect=lambda offset, length:
+                                   boot if offset == 0 else top),
+                                   write_app=Mock(side_effect=OSError("injected power loss")),
+                                   reboot=Mock(), close=Mock())
+            backend.update_link = link
+            updater = SimpleNamespace(BOOT_SIZE=0x8000, TOP_OFFSET=0xF0000,
+                                      FLASH_SIZE=0x100000)
+            with patch.object(INSTALLER, "sibling", side_effect=lambda name, _:
+                    RECEIPT if name == "gcu-pair-resume-receipt.py" else updater):
+                with self.assertRaisesRegex(OSError, "power loss"):
+                    backend.write_and_verify_rp2040("target")
+            self.assertTrue(backend.rp_write_started)
+            backend.safe_stop("rp2040-write")
+            link.reboot.assert_not_called()
+            link.close.assert_called_once()
+
+    def test_consent_creates_device_bound_receipt_before_any_app_write(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            private = root / "private"
+            private.mkdir(mode=0o700)
+            boot, top, app = b"B" * 0x8000, bytes(0x10000), b"A" * 4096
+            top_file = private / "rp2040-top-64k.bin"
+            top_file.write_bytes(top)
+            top_file.chmod(0o600)
+            digest = hashlib.sha256(top).hexdigest()
+            sidecar = Path(str(top_file) + ".sha256")
+            sidecar.write_text(digest + "\n")
+            sidecar.chmod(0o600)
+            manifest = root / "compatibility.json"
+            manifest.write_text('{"hardware":"GCU-R4K"}')
+            backend = object.__new__(INSTALLER.PhysicalBackend)
+            self.target_schema(backend)
+            backend.source_name = "source"
+            backend.output = private
+            backend.topology = (1, (2,))
+            backend.top_backup = top_file
+            backend.top_backup_sha256 = digest
+            backend.manifest_file = manifest
+            backend.update_app = app
+            backend.update_boot = hashlib.sha256(boot).hexdigest()
+            backend.update_top = digest
+            backend.rp_write_started = False
+            backend.resume_receipt = None
+            link = SimpleNamespace(read=Mock(side_effect=lambda offset, length:
+                                   boot if offset == 0 else top), write_app=Mock())
+            backend.update_link = link
+            with patch.object(INSTALLER, "sibling", side_effect=lambda name, _:
+                    RECEIPT if name == "gcu-pair-resume-receipt.py" else HOST), \
+                    patch("builtins.input", return_value="NO"):
+                with self.assertRaisesRegex(ValueError, "Owner canceled"):
+                    backend.confirm_processor_write("rp2040", "candidate")
+            self.assertFalse((private / RECEIPT.NAME).exists())
+            link.write_app.assert_not_called()
+            with patch.object(INSTALLER, "sibling", side_effect=lambda name, _:
+                    RECEIPT if name == "gcu-pair-resume-receipt.py" else HOST), \
+                    patch("builtins.input", return_value="WRITE RP2040 candidate"):
+                backend.confirm_processor_write("rp2040", "candidate")
+            self.assertEqual(backend.resume_receipt, private / RECEIPT.NAME)
+            RECEIPT.verify(private, "source", "candidate", (1, (2,)),
+                           manifest.read_bytes(), app, boot, top)
+            link.write_app.assert_not_called()
 
     def test_prewrite_updater_failure_returns_to_source(self):
         backend = object.__new__(INSTALLER.PhysicalBackend)
@@ -276,6 +358,9 @@ class InstallerTests(unittest.TestCase):
         backend.top_backup_sha256 = None
         backend.update_link = object()
         backend.update_app = b"A"
+        backend.manifest_file = None
+        backend.update_boot = None
+        backend.update_top = None
         backend.rp_write_started = False
         with patch("builtins.input", return_value="WRITE RP2040 candidate") as ask:
             with self.assertRaisesRegex(ValueError, "top-area backup"):
@@ -307,7 +392,8 @@ class InstallerTests(unittest.TestCase):
             sidecar.write_text(backend.top_backup_sha256 + "\n")
             sidecar.chmod(0o600)
             with patch("builtins.input", return_value="WRITE RP2040 candidate") as ask:
-                backend.confirm_processor_write("rp2040", "candidate")
+                with self.assertRaisesRegex(ValueError, "Reviewed manifest"):
+                    backend.confirm_processor_write("rp2040", "candidate")
             ask.assert_called_once()
             sidecar.write_text("0" * 64 + "\n")
             with patch("builtins.input", return_value="WRITE RP2040 candidate") as ask:
@@ -430,6 +516,9 @@ class InstallerTests(unittest.TestCase):
         self.target_schema(backend, 9)
         backend.update_link = object()
         backend.update_app = b"A"
+        backend.manifest_file = None
+        backend.update_boot = None
+        backend.update_top = None
         backend.rp_write_started = False
         top = bytearray([0xFF] * 0x10000)
         HOST.HEADER.pack_into(top, 0, HOST.MAGIC ^ 1, 10, 0xFFFF, 1, 0, 0)
@@ -449,7 +538,8 @@ class InstallerTests(unittest.TestCase):
             ask.assert_not_called()
             self.target_schema(backend, 11)
             with patch("builtins.input", return_value="WRITE RP2040 candidate") as ask:
-                backend.confirm_processor_write("rp2040", "candidate")
+                with self.assertRaisesRegex(ValueError, "Reviewed manifest"):
+                    backend.confirm_processor_write("rp2040", "candidate")
             ask.assert_called_once()
 
     def test_declared_optional_records_have_private_verified_source_backup(self):

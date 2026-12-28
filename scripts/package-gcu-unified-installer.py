@@ -30,6 +30,7 @@ SOURCES = (
     "gcu-config-snapshot.py",
     "gcu-update-sequence.py",
     "gcu-unified-installer.py",
+    "gcu-pair-resume-receipt.py",
     "gcu-owner-update.py",
     "gcu-turbo-settings.py",
     "gcu-rgb-settings.py",
