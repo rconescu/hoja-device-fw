@@ -61,5 +61,9 @@ bool ns1_wake_session_phase3(ns1_wake_session_t *session, uint8_t out[12],
 void ns1_wake_session_end(ns1_wake_session_t *session);
 void ns1_wake_session_radio_stopped(ns1_wake_session_t *session, bool clean);
 void ns1_wake_session_bridge_started(ns1_wake_session_t *session, bool clean);
+// Begin another cycle only after the bridge has returned successfully and
+// gameplay has released the radio. A failed handoff requires a real reset.
+bool ns1_wake_session_rearm(ns1_wake_session_t *session,
+                             bool gameplay_radio_quiescent);
 
 #endif

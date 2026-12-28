@@ -58,6 +58,13 @@ def replace_once(path: Path, old: str, new: str) -> None:
     path.write_text(content.replace(old, new))
 
 
+def linked_code_symbol(link_map: str, name: str) -> bool:
+    # GNU ld lists discarded sections at address zero too; require an ESP32
+    # executable address before crediting the policy's link retention.
+    return bool(re.search(rf"^\s+0x4[0-9a-fA-F]{{7}}\s+{re.escape(name)}\s*$",
+                          link_map, re.MULTILINE))
+
+
 def verify_controller_hook_offsets() -> None:
     """Check the two diagnostic table offsets against the pinned archive."""
     disassembly = subprocess.check_output(
@@ -161,8 +168,8 @@ def stage(output: Path, mode: str) -> Path:
                      'BRIDGE_FW_VERSION, HLINK_PROTOCOL_VERSION);',
                      '    ESP_LOGI(TAG, "HOJA HCI bridge 0x%04X, link protocol %u", '
                      'BRIDGE_FW_VERSION, HLINK_PROTOCOL_VERSION);\n'
-                     '    ESP_LOGI(TAG, "source-only wake policy link %p", '
-                     '(void *)ns1_wake_session_phase3);')
+                     '    ESP_LOGI(TAG, "source-only wake policy link %p rearm %p", '
+                     '(void *)ns1_wake_session_phase3, (void *)ns1_wake_session_rearm);')
     elif mode == "controller-probe":
         probe = ROOT / "tests/gcu-qualification/ns1-wake"
         for name in ("esp32_controller_probe.c", "esp32_controller_probe.h"):
@@ -223,6 +230,9 @@ def main() -> None:
             rf"0x[0-9a-fA-F]+\s+{re.escape(name)}\b", link_map)]
         if len(linked_symbols) != len(CONTROLLER_SYMBOLS):
             raise RuntimeError("Pinned controller symbol set did not link")
+        if args.mode == "controller-policy" and not linked_code_symbol(
+                link_map, "ns1_wake_session_rearm"):
+            raise RuntimeError("Wake rearm policy did not link")
         if args.mode == "controller-probe" and not re.search(
                 r"0x[0-9a-fA-F]+\s+ns1_controller_probe_log\b", link_map):
             raise RuntimeError("Controller-state probe did not link")

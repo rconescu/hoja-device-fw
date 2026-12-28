@@ -1,5 +1,25 @@
 # Switch 1 wake-only controller path
 
+## Repeated-cycle policy boundary
+
+The isolated wake policy now has an explicit rearm step after a clean bridge
+return. The caller must establish that gameplay has released the radio; only
+then does the policy erase the prior host response, timing and identity and
+return to idle. Active or failed handoffs cannot rearm. An ASan/UBSan host
+test completes two consecutive wake-policy cycles and checks stale timing is
+not reused. Eight pinned-link input tests pass, including a check that the
+linker symbol test cannot count a discarded section. The policy's rearm
+function is retained at an executable address in an uninstalled ESP32
+controller-only build. Its 445,616-byte app image leaves 602,960 bytes in the
+one MiB partition; local SHA-256
+`38aff34eb4d274b99eb69e072a38b8d95763d56a85b2488f9ed59e2044976ec9`.
+The ignored build receipt is
+`.git/qualification/ns1-policy-rearm-linked-20261228/receipt.json`.
+This is a source-only lifecycle prerequisite. The build has no raw RF
+backend, HLINK wake command or physical Switch 1 result; it is not an
+installation image. The `0xB005` bridge and installed controller were not
+changed.
+
 The protected installed `1798360006 / 0xB005` pair remains unchanged. This
 is an isolated source design and host test, **not** a radio implementation or
 a Switch 1 wake result.

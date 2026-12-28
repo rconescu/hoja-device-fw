@@ -72,6 +72,24 @@ static void test_handoff(void)
     assert(s.state == NS1_SESSION_BRIDGE_REQUIRED);
     ns1_wake_session_bridge_started(&s, true);
     assert(s.state == NS1_SESSION_BRIDGE_READY);
+    assert(!ns1_wake_session_rearm(&s, false));
+    assert(!ns1_wake_session_begin(&s, &a, 300, 2000));
+    assert(ns1_wake_session_rearm(&s, true));
+    assert(s.state == NS1_SESSION_IDLE);
+    assert(s.selection_epoch == 0 && s.phase2_rx_us == 0 &&
+           s.phase2_local_clock == 0 &&
+           memcmp(s.selected_host, (uint8_t[6]){0}, 6) == 0 &&
+           memcmp(s.own_radio, (uint8_t[6]){0}, 6) == 0);
+    assert(ns1_wake_session_begin(&s, &a, 300, 2000));
+    assert(s.selection_epoch == a.selection_epoch &&
+           memcmp(s.selected_host, a.selected_host, 6) == 0);
+    assert(ns1_wake_session_phase2(&s, reply, sizeof(reply), 301, 301000, 202, 7));
+    assert(ns1_wake_session_phase3(&s, phase3, &timing, 301, 301634, 7));
+    assert(timing.rx_us == 301000 && timing.local_clock_at_rx == 202);
+    ns1_wake_session_end(&s);
+    ns1_wake_session_radio_stopped(&s, true);
+    ns1_wake_session_bridge_started(&s, true);
+    assert(ns1_wake_session_rearm(&s, true));
 }
 
 static void test_fail_closed(void)
@@ -84,6 +102,7 @@ static void test_fail_closed(void)
     assert(s.state == NS1_SESSION_STOP_REQUIRED);
     ns1_wake_session_radio_stopped(&s, false);
     assert(s.state == NS1_SESSION_RESET_REQUIRED);
+    assert(!ns1_wake_session_rearm(&s, true));
 
     s = (ns1_wake_session_t){0};
     assert(ns1_wake_session_begin(&s, &a, 100, 500));
@@ -91,6 +110,7 @@ static void test_fail_closed(void)
     ns1_wake_session_radio_stopped(&s, true);
     ns1_wake_session_bridge_started(&s, false);
     assert(s.state == NS1_SESSION_RESET_REQUIRED);
+    assert(!ns1_wake_session_rearm(&s, true));
 
     s = (ns1_wake_session_t){0};
     assert(ns1_wake_session_begin(&s, &a, 100, 500));

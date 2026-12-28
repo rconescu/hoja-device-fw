@@ -120,3 +120,15 @@ void ns1_wake_session_bridge_started(ns1_wake_session_t *session, bool clean)
     if (session && session->state == NS1_SESSION_BRIDGE_REQUIRED)
         session->state = clean ? NS1_SESSION_BRIDGE_READY : NS1_SESSION_RESET_REQUIRED;
 }
+
+bool ns1_wake_session_rearm(ns1_wake_session_t *session,
+                            bool gameplay_radio_quiescent)
+{
+    if (!session || session->state != NS1_SESSION_BRIDGE_READY ||
+        !gameplay_radio_quiescent)
+        return false;
+    // The previous host response and timestamps must never be reused by the
+    // next wake attempt, even when it targets the same console.
+    memset(session, 0, sizeof(*session));
+    return true;
+}

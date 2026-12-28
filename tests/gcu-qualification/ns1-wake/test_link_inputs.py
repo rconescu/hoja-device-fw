@@ -13,6 +13,12 @@ SPEC.loader.exec_module(LINK)
 
 
 class LinkInputTests(unittest.TestCase):
+    def test_rearm_link_check_rejects_discarded_section(self):
+        discarded = " .text.ns1_wake_session_rearm\n  0x00000000 ns1_wake_session_rearm\n"
+        loaded = " .text.ns1_wake_session_rearm\n  0x400d904c ns1_wake_session_rearm\n"
+        self.assertFalse(LINK.linked_code_symbol(discarded, "ns1_wake_session_rearm"))
+        self.assertTrue(LINK.linked_code_symbol(loaded, "ns1_wake_session_rearm"))
+
     def test_pinned_checkout_is_accepted_without_build_or_usb(self):
         LINK.verify_inputs(LINK.ROOT / "library/HOJA-LIB-RP2040")
 

@@ -1,5 +1,12 @@
 # GC Ultimate V1 sequential development roadmap
 
+**GCU-09/E10 repeated Switch 1 wake policy:** The isolated controller-only
+session can rearm after a clean bridge handoff only when gameplay has released
+the radio. Two modeled cycles pass ASan/UBSan; a failed handoff cannot rearm.
+The ESP32 link check retains the rearm symbol and reports 445,616 app bytes.
+Raw RF, HLINK integration and physical timing remain unimplemented; see
+[research](enhancement/switch1-controller-only.md). No device write ran.
+
 **GCU-03/E04 joined Auto routing:** A sanitizer-backed fixture now runs
 production HHL Auto planning with the production HAL host-page sweep and
 completion callbacks in one process. It checks fallback only after both

@@ -1,5 +1,14 @@
 # Persistent enhancement backlog and blocker ledger
 
+E10 Switch 1 repeated wake policy: after a clean bridge return, the
+isolated controller-only session now requires a quiet gameplay radio before
+clearing old timing and host data and admitting another wake cycle. A failed
+handoff still requires reset. Two-cycle ASan/UBSan policy, eight pinned-link
+input tests and a linked ESP32 controller-only image pass; the raw radio
+backend and physical revision/timing proof remain absent. See
+[controller-only research](switch1-controller-only.md). No controller write
+ran, and E14 Change Grip/Order remains disabled.
+
 E04 joined Auto routing: an ASan/UBSan fixture now executes extracted
 production HHL Auto and HAL sweep functions together. It verifies two-host
 failure progression to Wii, sole-secondary success and bounded stuck
