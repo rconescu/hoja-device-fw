@@ -82,6 +82,12 @@ public struct HojaConfigView: View {
     @State private var defaultModeWireless: HojaDefaultMode = .automatic
     @State private var confirmingDefaultModeEdit = false
     @State private var defaultModeError: String?
+    @State private var baseRGBSnapshot: HojaBaseRGBSnapshot?
+    @State private var baseRGBSourceArchive: Data?
+    @State private var baseRGBBrightness = 2048
+    @State private var baseRGBIdleGlow = false
+    @State private var confirmingBaseRGBEdit = false
+    @State private var baseRGBError: String?
     @State private var rgbBackupDocument: HojaRGBBackupDocument?
     @State private var exportingRGBBackup = false
     @State private var exportedRGBBackup: Data?
@@ -766,6 +772,40 @@ public struct HojaConfigView: View {
                 }
                 if let hapticError { Text(hapticError).foregroundStyle(.red) }
                 Text("Only the changed haptic bytes are written. Motor strength is initialized at controller startup, so restart after a verified save to apply it. The official HHL app remains available.")
+            }
+            Section("Manufacturer RGB") {
+                Text("Export a current private active-settings backup first. These are the existing HHL brightness and idle-glow settings.")
+                Button("Load RGB settings from verified backup") {
+                    guard let data = exportedBackup, data == client.backupData else { return }
+                    do {
+                        let snapshot = try HojaBaseRGBSnapshot(archive: data)
+                        baseRGBSnapshot = snapshot
+                        baseRGBSourceArchive = data
+                        baseRGBBrightness = Int(snapshot.settings.brightness)
+                        baseRGBIdleGlow = snapshot.settings.idleGlow
+                        baseRGBError = nil
+                    } catch {
+                        baseRGBSnapshot = nil
+                        baseRGBSourceArchive = nil
+                        baseRGBError = "Manufacturer RGB layout or values need the official HHL editor"
+                    }
+                }.disabled(client.state != .ready || exportedBackup == nil ||
+                           exportedBackup != client.backupData)
+                if let baseRGBSnapshot, baseRGBSourceArchive == exportedBackup,
+                   exportedBackup == client.backupData {
+                    TextField("Brightness (0–4096)", value: $baseRGBBrightness,
+                              format: .number)
+                    Toggle("Idle glow", isOn: $baseRGBIdleGlow)
+                    Button("Apply and verify RGB") { confirmingBaseRGBEdit = true }
+                        .disabled(client.state != .ready || exportedBackup == nil ||
+                                  exportedBackup != client.backupData ||
+                                  baseRGBSourceArchive != exportedBackup ||
+                                  !(0...4096).contains(baseRGBBrightness) ||
+                                  (baseRGBBrightness == Int(baseRGBSnapshot.settings.brightness) &&
+                                   baseRGBIdleGlow == baseRGBSnapshot.settings.idleGlow))
+                }
+                if let baseRGBError { Text(baseRGBError).foregroundStyle(.red) }
+                Text("Only the manufacturer's brightness and idle-glow bytes change. Optional advanced RGB rules are separate. The official HHL editor remains available.")
             }
             Section("Saved consoles") {
                 Button("Read host metadata") {
@@ -1498,6 +1538,29 @@ public struct HojaConfigView: View {
             }
         } message: {
             Text("The app will re-read current settings twice before changing only the two default-mode bytes, then verify all nine blocks after save. Keep your exported backup. Restart for the new defaults. A non-Switch battery default may stop Switch 2 wake.")
+        }
+        .confirmationDialog("Change manufacturer RGB settings?",
+                            isPresented: $confirmingBaseRGBEdit) {
+            Button("Write, save and verify RGB") {
+                guard let current = exportedBackup, current == client.backupData,
+                      current == baseRGBSourceArchive,
+                      let baseRGBSnapshot,
+                      let brightness = UInt16(exactly: baseRGBBrightness) else { return }
+                do {
+                    let desired = try HojaBaseRGBSettings(brightness: brightness,
+                                                           idleGlow: baseRGBIdleGlow)
+                    let target = try baseRGBSnapshot.targetArchive(desired)
+                    try client.restoreActiveSettings(targetArchive: target,
+                                                     exportedCurrentBackup: current)
+                    self.baseRGBSnapshot = nil
+                    baseRGBSourceArchive = nil
+                    baseRGBError = nil
+                } catch {
+                    baseRGBError = "RGB edit could not start; read and export current settings again"
+                }
+            }
+        } message: {
+            Text("The app will re-read current settings twice before changing only brightness and idle glow, then verify all nine blocks after save. Keep your exported backup.")
         }
         .confirmationDialog("Activate profile \(selectedProfile + 1)?",
                             isPresented: $confirmingProfileSwitch) {

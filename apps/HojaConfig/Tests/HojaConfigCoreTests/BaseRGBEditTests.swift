@@ -1,0 +1,58 @@
+import Foundation
+import XCTest
+@testable import HojaConfigCore
+
+final class BaseRGBEditTests: XCTestCase {
+    private func archive(version: UInt8 = 0x12, brightness: UInt16 = 2049,
+                         idle: UInt8 = 1) throws -> Data {
+        var blocks = Dictionary(uniqueKeysWithValues: HojaConfigBlock.allCases.map { block in
+            (block, Data(repeating: 0xA5, count: block.byteCount))
+        })
+        blocks[.gamepad]!.replaceSubrange(2..<8, with: Data([2, 3, 4, 5, 6, 7]))
+        blocks[.rgb]![0] = version
+        blocks[.rgb]![132] = UInt8(truncatingIfNeeded: brightness)
+        blocks[.rgb]![133] = UInt8(truncatingIfNeeded: brightness >> 8)
+        blocks[.rgb]![134] = idle
+        return try HojaBoundConfigurationBackup(
+            firmware: .init(rp2040: 1798360006, esp32: 0xB005), blocks: blocks).encode()
+    }
+
+    func testChangesOnlyManufacturerBrightnessAndIdleFlag() throws {
+        let current = try archive()
+        let snapshot = try HojaBaseRGBSnapshot(archive: current)
+        XCTAssertEqual(snapshot.settings,
+                       try HojaBaseRGBSettings(brightness: 2049, idleGlow: true))
+        XCTAssertEqual(try snapshot.targetArchive(snapshot.settings), current)
+        let target = try snapshot.targetArchive(
+            HojaBaseRGBSettings(brightness: 4096, idleGlow: false))
+        let before = try HojaBoundConfigurationBackup.decode(current)
+        let after = try HojaBoundConfigurationBackup.decode(target)
+        XCTAssertEqual(before.firmware, after.firmware)
+        XCTAssertEqual(before.deviceMAC, after.deviceMAC)
+        for block in HojaConfigBlock.allCases where block != .rgb {
+            XCTAssertEqual(before.blocks[block], after.blocks[block])
+        }
+        var expected = before.blocks[.rgb]!
+        expected[132] = 0
+        expected[133] = 16
+        expected[134] = 0
+        XCTAssertEqual(after.blocks[.rgb], expected)
+
+        var restore = try HojaConfigurationRestore(targetArchive: target,
+                                                   currentArchive: current)
+        XCTAssertEqual(restore.changedBlocks, [.rgb])
+        try restore.acceptPreflightReads(first: before.blocks, second: before.blocks)
+        XCTAssertEqual(restore.nextBlock, .rgb)
+        try restore.acceptStagedRead(block: .rgb, bytes: expected)
+        try restore.acceptSaveReply(Data([0x04, HojaConfigBlock.gamepad.rawValue, 0xff, 1]))
+        try restore.acceptFinalReads(first: after.blocks, second: after.blocks)
+        XCTAssertEqual(restore.phase, .complete)
+    }
+
+    func testRejectsUnknownLayoutAndInvalidValues() throws {
+        XCTAssertThrowsError(try HojaBaseRGBSnapshot(archive: archive(version: 0x13)))
+        XCTAssertThrowsError(try HojaBaseRGBSnapshot(archive: archive(brightness: 4097)))
+        XCTAssertThrowsError(try HojaBaseRGBSnapshot(archive: archive(idle: 2)))
+        XCTAssertThrowsError(try HojaBaseRGBSettings(brightness: 4097, idleGlow: true))
+    }
+}

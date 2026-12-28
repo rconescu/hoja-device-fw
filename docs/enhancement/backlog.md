@@ -30,6 +30,12 @@ The E12 N64 serializer now also passes neutral, nominal and saturated axis
 cases under the same sanitizer suite. Physical stick calibration and N64 bus
 timing remain unverified.
 
+Latest E07 base RGB editor: both native apps now guard the existing HHL
+brightness and idle-glow bytes through private backup and verified restore.
+The production layout guard, focused/full Swift tests and both release bundles
+pass. Firmware and device settings were untouched; physical HHL comparison,
+LED current and persistence remain open. See [qualification](../qualification/native-base-rgb-editor.md).
+
 | ID | Status | Work and evidence needed |
 | --- | --- | --- |
 | E01 | done | Pin installed source and verify exact installer/recovery hashes; see [baseline](baseline.md). |
