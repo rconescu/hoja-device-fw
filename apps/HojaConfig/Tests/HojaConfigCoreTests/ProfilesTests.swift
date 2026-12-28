@@ -73,10 +73,11 @@ final class ProfilesTests: XCTestCase {
         XCTAssertThrowsError(try transaction.acceptRead(snapshot(active: 1)))
     }
 
-    private func namedProfiles(active: UInt8 = 1, name: String = "Second") throws -> [HojaProfileInfo] {
+    private func namedProfiles(active: UInt8 = 1, overrideIndex: Int = 1,
+                               name: String = "Second") throws -> [HojaProfileInfo] {
         try (0..<4).map { index in
             var bytes = Data([7, 0, 1, 4, active, UInt8(index)]) + Data(repeating: 0, count: 24)
-            let value = index == 1 ? name : "Profile \(index + 1)"
+            let value = index == overrideIndex ? name : "Profile \(index + 1)"
             bytes.replaceSubrange(6..<(6 + value.utf8.count), with: Data(value.utf8))
             return try HojaProfileInfo.decode(bytes, requestedIndex: UInt8(index))
         }
@@ -84,7 +85,7 @@ final class ProfilesTests: XCTestCase {
 
     func testRenameRequiresStablePreflightAckAndTwoReadbacks() throws {
         let current = try namedProfiles()
-        var rename = try HojaProfileRename(name: "Aim", current: current)
+        var rename = try HojaProfileRename(target: 1, name: "Aim", current: current)
         XCTAssertEqual(rename.target, 1)
         XCTAssertEqual(rename.request, Data([7, 2, 1, 0]) + Data("Aim".utf8))
         XCTAssertThrowsError(try rename.acceptAck(Data()))
@@ -104,14 +105,15 @@ final class ProfilesTests: XCTestCase {
 
     func testRenameRejectsUnstableOrMalformedState() throws {
         let current = try namedProfiles()
-        XCTAssertThrowsError(try HojaProfileRename(name: "", current: current))
-        XCTAssertThrowsError(try HojaProfileRename(name: "Second", current: current))
-        XCTAssertThrowsError(try HojaProfileRename(name: " bad", current: current))
-        XCTAssertThrowsError(try HojaProfileRename(name: String(repeating: "x", count: 24),
+        XCTAssertThrowsError(try HojaProfileRename(target: 4, name: "Aim", current: current))
+        XCTAssertThrowsError(try HojaProfileRename(target: 1, name: "", current: current))
+        XCTAssertThrowsError(try HojaProfileRename(target: 1, name: "Second", current: current))
+        XCTAssertThrowsError(try HojaProfileRename(target: 1, name: " bad", current: current))
+        XCTAssertThrowsError(try HojaProfileRename(target: 1, name: String(repeating: "x", count: 24),
                                                    current: current))
-        XCTAssertThrowsError(try HojaProfileRename(name: "bad\nname", current: current))
-        XCTAssertThrowsError(try HojaProfileRename(name: "bad\u{0085}name", current: current))
-        var rename = try HojaProfileRename(name: "Aim", current: current)
+        XCTAssertThrowsError(try HojaProfileRename(target: 1, name: "bad\nname", current: current))
+        XCTAssertThrowsError(try HojaProfileRename(target: 1, name: "bad\u{0085}name", current: current))
+        var rename = try HojaProfileRename(target: 1, name: "Aim", current: current)
         XCTAssertThrowsError(try rename.acceptRead(namedProfiles(active: 2)))
         try rename.acceptRead(current)
         XCTAssertThrowsError(try rename.acceptRead(namedProfiles(name: "Changed")))
@@ -125,5 +127,21 @@ final class ProfilesTests: XCTestCase {
         XCTAssertThrowsError(try rename.acceptRead(namedProfiles(name: "Wrong")))
         try rename.acceptRead(namedProfiles(name: "Aim"))
         XCTAssertThrowsError(try rename.acceptRead(namedProfiles(active: 2, name: "Aim")))
+    }
+
+    func testInactiveRenameLeavesActiveProfileUnchanged() throws {
+        let current = try namedProfiles(overrideIndex: 2, name: "Third")
+        var rename = try HojaProfileRename(target: 2, name: "Travel", current: current)
+        XCTAssertEqual(rename.request, Data([7, 2, 2, 0]) + Data("Travel".utf8))
+        try rename.acceptRead(current)
+        try rename.acceptRead(current)
+        var ack = Data([7, 2, 1, 4, 1, 2]) + Data(repeating: 0, count: 24)
+        ack.replaceSubrange(6..<12, with: Data("Travel".utf8))
+        try rename.acceptAck(ack)
+        let changed = try namedProfiles(overrideIndex: 2, name: "Travel")
+        try rename.acceptRead(changed)
+        try rename.acceptRead(changed)
+        XCTAssertEqual(rename.phase, .complete)
+        XCTAssertThrowsError(try HojaProfileRename(target: 2, name: "Third", current: current))
     }
 }

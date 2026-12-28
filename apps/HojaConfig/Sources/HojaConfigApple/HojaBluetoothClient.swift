@@ -524,8 +524,9 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         profileReadStatus = "Profile switch unverified; read profiles again"
     }
 
-    public func renameActiveProfile(_ name: String, exportedSettingsBackup: Data,
-                                    exportedProfileBackup: Data) throws {
+    public func renameProfile(_ index: UInt8, to name: String,
+                              exportedSettingsBackup: Data,
+                              exportedProfileBackup: Data) throws {
         guard state == .ready,
               let settingsData = backupData, settingsData == exportedSettingsBackup,
               let profileData = profileSnapshotData, profileData == exportedProfileBackup,
@@ -545,7 +546,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         let saved = try HojaPrivateProfilesBackup.decode(profileData)
         guard settings.firmware == firmwarePair, saved.firmware == firmwarePair,
               saved.deviceMAC == settings.deviceMAC else { throw HojaProtocolError.invalidState }
-        profileRename = try HojaProfileRename(name: name, current: profiles)
+        profileRename = try HojaProfileRename(target: index, name: name, current: profiles)
         profileReadBuffer = []
         profileReadStatus = "Checking current profile twice before rename"
         do { try requestProfile(0) }

@@ -73,31 +73,33 @@ public struct HojaProfileSwitch {
     }
 }
 
-// Manufacturer RENAME writes one saved profile record. Restrict this native
-// flow to the active profile and require two complete, stable INFO passes
+// Manufacturer RENAME writes one saved profile record. Require two complete,
+// stable INFO passes and preserve the original active slot
 // before sending the write. A lost reply has an unknown result, never a retry.
 public struct HojaProfileRename {
     public enum Phase { case firstPreflight, secondPreflight, awaitingAck, firstRead, secondRead, complete }
     public private(set) var phase: Phase = .firstPreflight
     public let target: UInt8
     public let name: String
+    private let active: UInt8
     private let original: [HojaProfileInfo]
     private var firstRead: [HojaProfileInfo]?
 
-    public init(name: String, current: [HojaProfileInfo]) throws {
+    public init(target: UInt8, name: String, current: [HojaProfileInfo]) throws {
         try HojaProfiles.validateSnapshot(current)
         let bytes = Array(name.utf8)
-        guard !bytes.isEmpty, bytes.count <= 23,
+        guard target < HojaProfiles.count, !bytes.isEmpty, bytes.count <= 23,
               name == name.trimmingCharacters(in: .whitespacesAndNewlines),
               name.unicodeScalars.allSatisfy({
                   !CharacterSet.controlCharacters.contains($0) &&
                   !CharacterSet.illegalCharacters.contains($0)
               }),
-              current[Int(current[0].activeIndex)].name != name else {
+              current[Int(target)].name != name else {
             throw HojaProtocolError.invalidState
         }
-        self.target = current[0].activeIndex
+        self.target = target
         self.name = name
+        active = current[0].activeIndex
         original = current
     }
 
@@ -108,7 +110,7 @@ public struct HojaProfileRename {
     public mutating func acceptAck(_ packet: Data) throws {
         guard phase == .awaitingAck, packet.count == 30,
               packet.prefix(6) == Data([HojaProfiles.id, 2, 1,
-                                        UInt8(HojaProfiles.count), target, target]) else {
+                                        UInt8(HojaProfiles.count), active, target]) else {
             throw HojaProtocolError.invalidState
         }
         var expectedName = Data(name.utf8)
@@ -119,7 +121,7 @@ public struct HojaProfileRename {
 
     public mutating func acceptRead(_ profiles: [HojaProfileInfo]) throws {
         try HojaProfiles.validateSnapshot(profiles)
-        guard profiles[0].activeIndex == target else { throw HojaProtocolError.invalidState }
+        guard profiles[0].activeIndex == active else { throw HojaProtocolError.invalidState }
         switch phase {
         case .firstPreflight, .secondPreflight:
             guard profiles == original else { throw HojaProtocolError.invalidState }

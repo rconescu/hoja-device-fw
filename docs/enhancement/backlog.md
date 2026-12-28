@@ -193,11 +193,11 @@ manufacturer's 0.1% step and preserves an untouched raw field between steps.
 It remains an app-only, physically unverified settings workflow; see
 [deadzone qualification](../qualification/native-deadzone-editor.md).
 
-E07/E08 native profile management continuation: active-profile rename now
+E07/E08 native profile management continuation: selected-profile rename now
 uses the manufacturer command with exported private settings/profile backups,
 two complete INFO preflight passes, an exact deferred acknowledgement and two
-matching final lists. The production-handler virtual-flash save/reboot case,
-91 Core tests (one owner-local skip), two Apple tests and both app bundles
+matching final lists with the active slot unchanged. The production-handler
+virtual-flash save/reboot case, 92 Core tests (one owner-local skip), two Apple tests and both app bundles
 pass. The installed firmware cannot expose the required saved-profile backup;
 live BLE and HHL round trip remain open. See [rename qualification](../qualification/native-profile-rename.md).
 

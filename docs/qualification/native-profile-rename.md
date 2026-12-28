@@ -1,7 +1,7 @@
-# Native active-profile rename: offline qualification
+# Native saved-profile rename: offline qualification
 
 The Mac and iPhone configuration apps now offer the manufacturer's existing
-profile RENAME command for the active profile. This is an app-only increment;
+profile RENAME command for a selected saved profile. This is an app-only increment;
 the installed `1798360006 / 0xB005` firmware pair is unchanged. The official
 HHL application remains the established configuration route.
 
@@ -12,27 +12,28 @@ installed firmware lacks the optional saved-profile snapshot command, this
 native write path is unavailable on the installed pair. It is intended for a
 future separately authorized, opt-in firmware candidate.
 
-The owner can rename only the active profile. The name must be nonempty,
+The owner can rename any one of the four saved profiles without switching
+the active slot. The name must be nonempty,
 printable UTF-8, at most 23 encoded bytes, and unchanged leading/trailing
 whitespace is refused. The transaction checks a complete ordered profile INFO
-list twice before sending `[7, 2, active, 0, name]`. It accepts only a matching
+list twice before sending `[7, 2, selected, 0, name]`. It accepts only a matching
 successful 30-byte manufacturer acknowledgement, then reads the complete list
-twice again and checks the new name, all other names and the unchanged active
+twice again and checks the selected name, all other names and the unchanged active
 slot. A timeout, disconnect, busy reply or mismatch leaves the result
 unverified; the app never retries a possibly completed write automatically.
 The saved backups are invalidated in app state when the write is dispatched.
 
 Offline evidence:
 
-- Two new Core tests exercise stable preflight, exact request/ACK, two
-  readbacks, malformed names, stale lists and disagreement.
+- Three new Core tests exercise active and inactive rename, stable preflight,
+  exact request/ACK, two readbacks, malformed names, stale lists and disagreement.
 - The production WebUSB/profile task virtual-flash fixture sends the active
   RENAME, waits for the deferred save acknowledgement, restarts the virtual
-  controller, and confirms only the active record's 24-byte name changed.
-- The full Swift suite passes: 91 Core tests (one owner-local skip) and two
+  controller, and confirms only the selected record's 24-byte name changed.
+- The full Swift suite passes: 92 Core tests (one owner-local skip) and two
   Apple tests. Both Mac and unsigned iPhone release app bundles build.
 
 Physical CoreBluetooth exchange, file-export UX, power-cycle persistence and
 official HHL round trip remain unverified. This does not qualify profile COPY,
-inactive-profile editing or the authenticated BLE service. A profile rename
+inactive-profile settings editing or the authenticated BLE service. A profile rename
 cannot be treated as verified if its link drops after dispatch.

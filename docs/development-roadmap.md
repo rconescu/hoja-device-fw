@@ -488,10 +488,11 @@ writes 0.1% steps, matching the official app while preserving untouched raw
 values that fall between steps. The same bounded active-settings restore and
 private-backup requirement apply. See [deadzone qualification](qualification/native-deadzone-editor.md).
 
-**GCU-08 active-profile rename continuation:** The native apps now use the
+**GCU-08 saved-profile rename continuation:** The native apps now use the
 manufacturer RENAME command after exported active-settings and saved-profile
 backups, two complete preflight INFO passes, explicit confirmation, a durable
-task ACK and two complete readbacks. Two Core transaction tests, a production
+task ACK and two complete readbacks. Any one saved profile may be named while
+the active slot remains unchanged. Three Core transaction tests, a production
 virtual-flash save/reboot test, the full Swift suite and both release app
 bundles pass. The installed firmware lacks the optional profile snapshot, so
 this source-only editor is unavailable there; live BLE and HHL round trip
