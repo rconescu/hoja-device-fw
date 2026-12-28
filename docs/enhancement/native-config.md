@@ -35,6 +35,11 @@ RGB edit readback retains its own path after the edit acknowledgement; it does
 not reopen the public read gate. The official
 HHL application and controller firmware are unchanged. Live CoreBluetooth
 callback ordering and a physical edit/backup attempt still require validation.
+
+The remaining public host, profile, turbo, face-sequence and RGB edit entry
+points now use this same gate. This removes their separate, incomplete busy
+lists, so an unrelated pending command blocks a second edit before it sends.
+The source change does not alter any command encoding or saved settings.
 The app now times out after 20 seconds if connection, service discovery or
 notification setup does not complete. It also caps pending acknowledged BLE
 writes at eight, so a lost acknowledgement cannot grow the queue without

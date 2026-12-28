@@ -801,3 +801,11 @@ tests (one owner-kit skip) and two Apple tests passed, and the ad hoc signed
 Mac and unsigned arm64 iPhoneOS bundles built. A direct concurrent-edit test
 and real CoreBluetooth callback ordering remain unverified. Firmware and
 the installed controller are unchanged.
+
+**GCU-08 edit-gate continuation:** Public host selection/classification/profile
+and priority edits, profile switch/rename/copy, and turbo/face/RGB edits now
+use the same client-wide pending-operation guard. Their former separate lists
+could permit a second edit during an unrelated acknowledgement. Wire commands,
+manufacturer configuration and stored data are unchanged. The Swift suite and
+both release app builds pass; live overlapping-tap/callback behavior remains
+unverified.
