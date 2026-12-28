@@ -21,6 +21,21 @@ Status values: `done`, `active`, `queued`, `physical`, `blocked`. Each item rema
 | E13 | active | Qualify a separate encrypted, owner-authenticated BLE path for optional host/profile controls and any future wireless update. The HHL-compatible token path is unencrypted. FLOSS supports LE Secure Connections, passkey input, authenticated GATT permissions and security-level checks, but its SMP configuration is global and the SInput BLE mode changes it for gameplay. A vendor path must isolate configuration mode, preserve HHL and Switch 2 radio behavior, survive reconnect/replay/failure tests, and then pass physical Mac/iPhone interoperability before sensitive wireless writes are release-ready. See [BLE security boundary](ble-config-security.md). |
 | E14 | physical | **Change Grip/Order disconnect regression.** On the installed pair, opening the Switch 2's Change Grip/Order menu disconnects controllers, but the GCU promptly pages its saved host and claims player 1 again. The desired behavior is LED fade and battery shutdown. An opt-in, default-off candidate now cancels reconnect grace on modeled remote-user termination or remote-power-off, including a late GAP event; 19 compiled-target emulator cases pass, with 17 flag-off controls. The menu's actual event is not captured, so this is not yet a proven fix or a deployable image. Capture menu/sleep/transient events, then qualify physical behavior under separate flash authorization. See [E14 qualification](../qualification/change-grip-order.md). |
 
+Current E13/GCU-07 source status: the default-off authenticated service now
+admits only optional B3 turbo, B4 RGB and B5 face-sequence settings packets
+after a durable level-4 bond and fresh nonce. Its one-slot task dispatch and
+session-bound reply handle immediate and deferred results; timeout fences
+further writes and requires readback because the save outcome may be unknown.
+The compiled production GATT and WebUSB fixtures pass ASan/UBSan, WebUSB
+passes ThreadSanitizer, default and combined RP2040 targets build, and the
+official HHL app passes 21 production-handler virtual operations. The debug
+Mac/iPhone app can optionally read an RGB header over this route, with a
+bounded Apple ATT retry test. The normal optional editors still use the
+legacy app channel and cannot yet use this secure route. Live Apple pairing,
+transport handoff and Switch coexistence are not qualified; do not deploy a
+secure-service image or represent these optional wireless edits as complete.
+See [service candidate](secure-ble-service.md) and [ownership report](../qualification/webusb-source-ownership.md).
+
 The main blockers are unverified Switch 1 radio behavior on the installed ESP32 revision; no physical timing/current baseline; and no safe way to declare multi-console wake until a host identity is confirmed. These do not block storage, UI, RGB, update and test development.
 
 E13 offline progress: an isolated, unlinked six-digit controller-button passkey input component and sanitizer-backed boundary test are ready. It is a prerequisite experiment for a distinct FLOSS authenticated configuration mode, not an enabled BLE service or a release feature. See [passkey experiment](secure-ble-passkey.md).

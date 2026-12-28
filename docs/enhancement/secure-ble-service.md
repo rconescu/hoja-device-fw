@@ -235,3 +235,12 @@ The secure link now clears the generic input-stream state only when it
 releases its own sink generation. The combined target build after that change
 has GCU 1 UF2 SHA-256
 `0786ce17203469b573ae1ce9875ebb00b7d2701c8bffced0b95477010340deae`.
+
+The secure reply sink now receives the original session ticket at its final
+send callback. It rejects a delayed reply from a previous link even if the
+same static sink pointer has been reclaimed. The current ordinary and
+combined GCU 1 UF2 SHA-256 values are
+`aedf57978a91cc309af363037c27a083c5b2826ad3582c5c989c6e6ba22cf9c6`
+and `aeb1f470b5eb8f6a254dd9276f166fa11911a1767fd951b30fe3a5fd4e804e88`.
+These builds remain uninstalled; physical secure pairing and normal app
+write operations are still unqualified.

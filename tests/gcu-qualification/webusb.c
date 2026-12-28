@@ -18,7 +18,7 @@
 extern uint8_t _webusb_focused_hover;
 static unsigned analog_reinits, config_commands, static_reads, sends, sink_changes;
 static unsigned foreign_sends, newer_sends;
-static bool handoff_direct_send;
+static const webusb_sink_s *handoff_target;
 static uint8_t last_reply[64];
 static uint16_t reply_size;
 static _Thread_local uint32_t fixture_core = 1u;
@@ -94,9 +94,10 @@ static bool newer_send(const uint8_t *data, uint16_t size)
 static const webusb_sink_s newer_sink;
 void webusb_test_before_direct_send(void)
 {
-    if (!handoff_direct_send) return;
-    handoff_direct_send = false;
-    webusb_set_sink(&newer_sink);
+    if (!handoff_target) return;
+    const webusb_sink_s *replacement = handoff_target;
+    handoff_target = NULL;
+    webusb_set_sink(replacement);
 }
 
 static const webusb_sink_s foreign_sink = {
@@ -111,10 +112,18 @@ static const webusb_sink_s newer_sink = {
     .ready = hhl_tusb_webusb_report_ready_blocking,
 };
 
+static bool settings_send_session(webusb_session_s session,
+                                  const uint8_t *data, uint16_t size)
+{
+    return webusb_session_current(session) &&
+           hhl_tusb_webusb_report_send(data, size);
+}
+
 static const webusb_sink_s settings_only_sink = {
     .send = hhl_tusb_webusb_report_send,
     .send_input = NULL,
     .ready = hhl_tusb_webusb_report_ready_blocking,
+    .send_session = settings_send_session,
 };
 
 void fixture_config_command(cfg_block_t block, uint8_t command, uint8_t arg)
@@ -305,11 +314,18 @@ int main(void)
     webusb_session_s handoff_ticket = webusb_session_capture();
     unsigned old_count = foreign_sends;
     unsigned new_count = newer_sends;
-    handoff_direct_send = true;
+    handoff_target = &newer_sink;
     assert(webusb_send_bulk_session(handoff_ticket, old_reply, sizeof old_reply));
     assert(webusb_get_sink() == &newer_sink);
     assert(foreign_sends == old_count + 1u && newer_sends == new_count);
     assert(!webusb_session_current(handoff_ticket));
+    webusb_set_sink(&settings_only_sink);
+    webusb_session_s stale_settings = webusb_session_capture();
+    previous_sends = sends;
+    handoff_target = &settings_only_sink;
+    assert(!webusb_send_bulk_session(stale_settings, old_reply, sizeof old_reply));
+    assert(sends == previous_sends && webusb_get_sink() == &settings_only_sink);
+    assert(!webusb_session_current(stale_settings));
     webusb_set_sink(NULL);
     puts("PASS compiled WebUSB dispatch, session replies and cross-core deferred queue");
 }

@@ -319,3 +319,19 @@ fixture passed both close cases under ASan/UBSan. The affected combined GCU 1
 target builds at `SOURCE_DATE_EPOCH=1798412810` with UF2 SHA-256
 `0786ce17203469b573ae1ce9875ebb00b7d2701c8bffced0b95477010340deae`.
 This is source qualification; no controller update occurred.
+
+The WebUSB sink now optionally receives the captured session ticket at its
+final reply callback. The secure sink uses it to reject a late old reply even
+when a new BLE connection reuses that same static sink object. Existing
+manufacturer USB, BLE and dongle sink callbacks retain their wire format and
+legacy callback entry. A forced same-sink handoff immediately before send
+was rejected by the new callback; a current-session reply succeeded. The
+compiled production GATT and WebUSB fixtures passed ASan/UBSan, WebUSB passed
+ThreadSanitizer, both target variants built, and the pinned HHL app passed
+21 virtual operations. At `SOURCE_DATE_EPOCH=1798412810`, ordinary and
+combined GCU 1 UF2 SHA-256 values are
+`aedf57978a91cc309af363037c27a083c5b2826ad3582c5c989c6e6ba22cf9c6`
+and `aeb1f470b5eb8f6a254dd9276f166fa11911a1767fd951b30fe3a5fd4e804e88`.
+This closes the secure reply's same-sink generation check, not the separate
+atomic sink-claim or live mutable-handle questions for other transports.
+No firmware was installed.

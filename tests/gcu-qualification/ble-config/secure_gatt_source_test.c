@@ -122,7 +122,7 @@ bool webusb_command_handler_session(webusb_session_s session,
         {
             uint8_t reply[64] = {0xB4u, 1u, data[2]};
             const uint16_t reply_size = data[2] == 3u ? sizeof reply : 3u;
-            assert(_secure_sink_send(reply, reply_size));
+            assert(_secure_sink_send_session(session, reply, reply_size));
         }
     }
     return true;
@@ -449,7 +449,8 @@ int main(void)
     assert(web_reply[14] == 2u && web_reply[15] == 0u);
     ack_reply(31);
     secure_web[10] = 33;
-    assert(!_secure_sink_send((const uint8_t[]){0xB4u, 1u, 2u}, 3u));
+    assert(!_secure_sink_send_session(_secure_webusb_session,
+                                     (const uint8_t[]){0xB4u, 1u, 2u}, 3u));
     assert(_secure_rx_write(1, 0, NULL, 0, secure_web,
                             sizeof secure_web, 0) == FLOSS_ATT_ERR_WRITE_NOT_PERMITTED);
     assert(_secure_channel.next_sequence == 33);
@@ -742,7 +743,17 @@ int main(void)
     _secure_exit(false);
     assert(test_sink == &_secure_webusb_sink);
     assert(stream_stops == before_stream_stop);
+    webusb_session_s late_reply = webusb_session_capture();
+    webusb_set_sink(&_secure_webusb_sink); // Same sink object, new link.
     _secure_webusb_session = webusb_session_capture();
+    _secure_reply_pending = true;
+    _secure_command_waiting = true;
+    _secure_reply_len = 0;
+    const uint8_t current_reply[] = {0xB4u, 1u, 0u};
+    assert(!_secure_sink_send_session(late_reply, current_reply, sizeof current_reply));
+    assert(_secure_reply_len == 0);
+    assert(_secure_sink_send_session(_secure_webusb_session, current_reply,
+                                     sizeof current_reply));
     _secure_mode = true;
     _secure_conn = 1;
     _secure_exit(false);
