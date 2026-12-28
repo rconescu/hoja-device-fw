@@ -227,3 +227,20 @@ This covers admission and queue invalidation, not atomic reply ownership
 through a complete manufacturer command, encrypted authorization of the
 legacy BLE token, live dongle/RF interoperability, or physical HHL behavior.
 Sensitive wireless settings writes remain disabled.
+
+## Manufacturer profile reply session
+
+The ordinary `WEBUSB_ID_PROFILE` delayed acknowledgement now keeps the
+requesting session ticket. A simulated same-USB-endpoint reconnect suppresses
+the prior rename acknowledgement after the production profile task saves the
+record; a new INFO request reads the saved name, and a later rename receives
+only its own acknowledgement. The focused production WebUSB/profile/virtual
+flash test passed under ASan/UBSan. The 15 existing profile handoff tests and
+the pinned official HHL app's 21 browser-to-virtual-controller operations
+passed. Default-off and combined opt-in RP2040 target builds passed at the
+pinned timestamp; their UF2 SHA-256 values are
+`b7139ea242bca43459e0b14851a698683801de5e24d603c10d5c28aaa8db6a20`
+and `684572dc5f656ecb9468bf8ae4e8f403f219ae3e3d3993090bd1ed558197a023`.
+The source is uninstalled. This change binds the reply; it does not cancel a
+profile write already running when the link closes, and other manufacturer
+reply paths still need the same audit.

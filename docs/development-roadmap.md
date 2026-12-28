@@ -133,6 +133,15 @@ pass. These are source-only checks. Exclusive reply ownership and live radio
 behavior remain open; secure wireless writes stay disabled. See [source
 ownership qualification](qualification/webusb-source-ownership.md).
 
+**GCU-07 profile reply continuation (library `a4055ba`):** A delayed manufacturer
+profile acknowledgement now retains the requesting WebUSB session. A
+production-handler/virtual-flash reconnect test, 15 profile handoff tests,
+default and combined target builds, and the official HHL app's 21 virtual
+operations pass. The installed firmware remains unchanged. An in-progress
+profile save still completes after disconnect; live HHL/transport behavior
+and other manufacturer reply paths remain open. See [source ownership
+qualification](qualification/webusb-source-ownership.md).
+
 **GCU-05 offline continuation (candidate prepared; status remains Blocked):**
 An ignored owner-local, single-host powered-standby RP2040 candidate and a
 33-file guided installer package are pinned to device source `b36d7fd` and
