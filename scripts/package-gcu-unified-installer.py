@@ -105,6 +105,8 @@ shasum -a 256 -c SHA256SUMS >/dev/null
 (cd "$kit" && shasum -a 256 -c SHA256SUMS >/dev/null)
 exec "$python" -E -s -B "$here/tools/gcu-closed-case-snapshot.py" --root "$root" "$@"
 """
+ROM_TOP_LAUNCHER = PRIVATE_CAPTURE_LAUNCHER.replace(
+    "gcu-closed-case-snapshot.py", "gcu-closed-case-rom-top.py")
 TURBO_LAUNCHER = """#!/bin/zsh
 set -euo pipefail
 here=${0:A:h}
@@ -267,7 +269,8 @@ def main():
     output = args.output.resolve()
     is_hotfix = output.name == "GCU-R4K-Enhancement-Installed-Hotfix-1798360005"
     source_names = SOURCES + (("gcu-closed-shell-install.py", "gcu-closed-shell-radio.py",
-                               "gcu-ch340-auto.py", "gcu-closed-case-snapshot.py")
+                               "gcu-ch340-auto.py", "gcu-closed-case-snapshot.py",
+                               "gcu-closed-case-rom-top.py")
                               if is_hotfix else ())
     if output.parent != LOCAL.resolve() or not output.is_dir() or output.is_symlink():
         raise ValueError("Output must be an existing direct child of GCU-R4K-Local")
@@ -278,6 +281,7 @@ def main():
     if is_hotfix:
         source_paths.append("docs/qualification/closed-case-owner.md")
         source_paths.append("docs/qualification/private-closed-case-capture.md")
+        source_paths.append("docs/qualification/private-closed-case-rom-top.md")
     dirty = subprocess.check_output(["git", "status", "--porcelain", "--", *source_paths],
                                     cwd=ROOT, text=True)
     if dirty:
@@ -311,10 +315,15 @@ def main():
         capture_launcher = output / "PrivateClosedCaseCapture.command"
         capture_launcher.write_text(PRIVATE_CAPTURE_LAUNCHER)
         capture_launcher.chmod(0o755)
+        rom_top_launcher = output / "PrivateClosedCaseROMTop.command"
+        rom_top_launcher.write_text(ROM_TOP_LAUNCHER)
+        rom_top_launcher.chmod(0o755)
         shutil.copyfile(ROOT / "docs/qualification/closed-case-owner.md",
                         output / "READ-ME-FIRST-CLOSED-CASE.md")
         shutil.copyfile(ROOT / "docs/qualification/private-closed-case-capture.md",
                         output / "PRIVATE-CLOSED-CASE-CAPTURE.md")
+        shutil.copyfile(ROOT / "docs/qualification/private-closed-case-rom-top.md",
+                        output / "PRIVATE-CLOSED-CASE-ROM-TOP.md")
     turbo_launcher = output / "TurboSettings.command"
     turbo_launcher.write_text(TURBO_LAUNCHER)
     turbo_launcher.chmod(0o755)
@@ -378,6 +387,7 @@ def main():
     if is_hotfix:
         paths.extend(("ClosedCaseRP2040.command", "ClosedCaseESP32.command",
                       "PrivateClosedCaseCapture.command", "PRIVATE-CLOSED-CASE-CAPTURE.md",
+                      "PrivateClosedCaseROMTop.command", "PRIVATE-CLOSED-CASE-ROM-TOP.md",
                       "READ-ME-FIRST-CLOSED-CASE.md"))
     checksums = []
     for relative in paths:
