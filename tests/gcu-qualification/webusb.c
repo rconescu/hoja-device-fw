@@ -167,6 +167,11 @@ void webusb_test_before_direct_send(void)
     webusb_set_sink(replacement);
 }
 
+void webusb_test_before_deferred_send(void)
+{
+    webusb_test_before_direct_send();
+}
+
 void webusb_test_before_input_send(void)
 {
     if (stop_input_before_send)
@@ -370,6 +375,15 @@ int main(void)
     previous_sends = sends;
     webusb_drain_replies();
     assert(sends == previous_sends); // Old session's queued reply was discarded.
+    webusb_session_s deferred_handoff = webusb_session_capture();
+    fixture_core = 0u;
+    assert(webusb_send_bulk_session(deferred_handoff, old_reply, sizeof old_reply));
+    fixture_core = 1u;
+    previous_sends = sends;
+    handoff_target = &newer_sink;
+    webusb_drain_replies();
+    assert(sends == previous_sends && webusb_get_sink() == &newer_sink);
+    webusb_set_sink(&foreign_sink);
     queue_session = webusb_session_capture();
     previous_sends = sends;
     pthread_t producer;
@@ -415,10 +429,16 @@ int main(void)
     unsigned old_count = foreign_sends;
     unsigned new_count = newer_sends;
     handoff_target = &newer_sink;
-    assert(webusb_send_bulk_session(handoff_ticket, old_reply, sizeof old_reply));
+    assert(!webusb_send_bulk_session(handoff_ticket, old_reply, sizeof old_reply));
     assert(webusb_get_sink() == &newer_sink);
-    assert(foreign_sends == old_count + 1u && newer_sends == new_count);
+    assert(foreign_sends == old_count && newer_sends == new_count);
     assert(!webusb_session_current(handoff_ticket));
+    webusb_set_sink(NULL);
+    webusb_session_s usb_handoff_ticket = webusb_session_capture();
+    previous_sends = sends;
+    handoff_target = &newer_sink;
+    assert(!webusb_send_bulk_session(usb_handoff_ticket, old_reply, sizeof old_reply));
+    assert(sends == previous_sends && webusb_get_sink() == &newer_sink);
     webusb_set_sink(&settings_only_sink);
     webusb_session_s stale_settings = webusb_session_capture();
     previous_sends = sends;

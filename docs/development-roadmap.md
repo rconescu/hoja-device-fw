@@ -1,5 +1,19 @@
 # GC Ultimate V1 sequential development roadmap
 
+**GCU-07 bulk-reply handoff continuation:** Direct and cross-core deferred
+configuration replies now recheck their captured sink at the final call site.
+Injected USB and BLE-like owner handoffs no longer submit stale replies in the
+compiled production fixture; sanitizers, the 21-operation official HHL virtual
+app and default/secure target builds pass. An already queued transport packet
+remains outside this guarantee. The installed pair is unchanged; see
+[source ownership](qualification/webusb-source-ownership.md).
+
+**GCU-10/E14 owner acceptance:** Change Grip/Order must free the GCU's player
+slot, fade its LEDs and shut down, while a later deliberate A + Power startup
+still works. The actual menu disconnect signal remains uncaptured, so the
+source candidate and diagnostic stay off. The owner deferred its installation;
+see [E14 qualification](qualification/change-grip-order.md).
+
 **GCU-07 final input send:** BLE and dongle live-input callbacks now check
 their captured session before queueing, and BLE uses a captured link handle.
 Compiled production fault fixtures, 21 official HHL virtual operations and

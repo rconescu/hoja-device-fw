@@ -1,5 +1,12 @@
 # Persistent enhancement backlog and blocker ledger
 
+E13 final bulk-reply handoff: direct and deferred configuration replies now
+recheck session ownership at the final send boundary. Production fault
+injection, sanitizers, 21 official HHL virtual operations and default/secure
+RP2040 builds pass. Already queued transport packets and live radio
+coexistence remain open. No image was installed; see
+[source ownership](../qualification/webusb-source-ownership.md).
+
 E13 final input send: reconnecting BLE and dongle sinks now check the
 captured session at their live-input send boundary; BLE also uses a captured
 connection handle. Sanitizer-backed production fixtures, 21 official HHL
@@ -52,6 +59,15 @@ It covers failure progression to Wii/Steam without claiming live radio timing.
 For execution order, start with [docs/development-roadmap.md](../development-roadmap.md). This file retains the detailed evidence and blocker ledger. The owner has authorized continued offline development through the remaining backlog; persistent firmware writes still require separate authorization.
 
 Status values: `done`, `active`, `queued`, `physical`, `blocked`. Each item remains open until its listed evidence exists. Preserve the installed `1798360006 / 0xB005` pair and private settings; do not install this backlog's fixes without separate authorization.
+
+Owner-observed E14 acceptance target: opening Switch 2 Change Grip/Order while
+the GCU is connected must let the GCU fade its LEDs and shut down, leaving the
+player slot free for a different controller. It must not immediately page the
+Switch and reclaim player 1. A later deliberate A + Power startup must still
+reconnect normally. Capture the menu's actual disconnect event and compare it
+with console sleep and transient radio loss before selecting a rule. The owner
+explicitly deferred installation of this fix; keep it in the backlog while
+other offline engineering continues.
 
 E14 diagnostic continuation: the default-off Change Grip trace now records
 owned HID channel closures before the eventual ACL reason, using an isolated

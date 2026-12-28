@@ -183,7 +183,9 @@ cannot establish the menu's actual event or physical shutdown behavior.
 2. If the menu uses direct `0x13`/`0x15` or the captured channel-first `0x16`
    sequence, review and separately authorize one
    candidate installation. Repeat Change Grip/Order with another controller
-   ready. Confirm no re-page, LED fade and battery shutdown.
+   ready. Confirm no re-page, LED fade and battery shutdown, and that the
+   other controller can claim the freed player slot. Then confirm a deliberate
+   GCU A + Power startup reconnects when the console is awake.
 3. Recheck Switch 2 wake, automatic gameplay return, ordinary sleep shutdown,
    transient link recovery, battery indication, HHL configuration and power
    consumption. Preserve private settings and the installed recovery pair.

@@ -1,5 +1,28 @@
 # WebUSB source ownership prerequisite
 
+## Final bulk-reply handoff check
+
+The direct and cross-core deferred bulk-reply paths now recheck their captured
+sink generation immediately before calling the captured sink. A deterministic
+handoff at that boundary previously allowed the legacy USB or BLE-like send
+callback to submit a reply after a different transport claimed ownership. The
+compiled production WebUSB fixture now injects handoffs at both sites,
+including the USB sink without a session-aware callback, and observes no
+stale send. ASan/UBSan and ThreadSanitizer pass. The official HHL application
+completed 21 operations against the production-handler virtual controller,
+including persistence and calibration. Default and opt-in secure RP2040
+targets built at source epoch `1798412810`; their UF2 SHA-256 values are
+`30f09cf828e71f0cac9ec3ab4684349dd459b3eab9ffc0bfc2d66a5089d3d199`
+and `6e0bfbb56f68fb726f3ab65cd56a62107b1e12657698459bc311ef9c847da50c`.
+The app regions use 433,236 and 442,892 FLASH bytes respectively, with
+131,228 and 131,560 RAM bytes.
+
+The final check narrows a source-level handoff window; it cannot retract a
+packet already queued by TinyUSB or the radio, or make the check and external
+send one atomic operation. Live transport coexistence still needs physical
+qualification. These builds remain ignored local evidence, not release or
+installation images. The installed controller was unchanged.
+
 ## Live input sink handoff
 
 The follow-up now gives the BLE configuration and dongle input sinks an
