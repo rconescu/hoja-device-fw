@@ -22,6 +22,8 @@ public struct HojaConfigView: View {
     @State private var secureTurbo = false
     @State private var secureFaceSequences = false
     @State private var secureHosts = false
+    @State private var secureHostChoice = -1
+    @State private var confirmingSecureHostSelection = false
     @State private var secureRGBBackupDocument: HojaRGBBackupDocument?
     @State private var exportingSecureRGBBackup = false
     @State private var secureExportError: String?
@@ -133,6 +135,12 @@ public struct HojaConfigView: View {
 #endif
     }
 
+#if DEBUG
+    private var secureHostSelectedIndex: UInt8? {
+        secureHostChoice == -1 ? UInt8.max : UInt8(exactly: secureHostChoice)
+    }
+#endif
+
     public var body: some View {
         Form {
             Section("Connection") {
@@ -193,6 +201,37 @@ public struct HojaConfigView: View {
                     .disabled(secureProbeBusy)
                 if let hosts = secureProbe.verifiedHosts {
                     Text("Verified console hosts: \(hosts.count). Addresses are hidden in this view.")
+                    Picker("Host for next connection", selection: $secureHostChoice) {
+                        Text("Automatic").tag(-1)
+                        ForEach(hosts, id: \.index) { host in
+                            Text("Saved host \(host.index + 1)").tag(Int(host.index))
+                        }
+                    }
+                    Button("Select host through authenticated BLE") {
+                        confirmingSecureHostSelection = true
+                    }
+                    .disabled(client.state != .idle || secureProbe.state != .passed ||
+                              hosts.isEmpty ||
+                              secureHostSelectedIndex == nil ||
+                              (secureHostChoice != -1 &&
+                               !hosts.contains(where: { Int($0.index) == secureHostChoice })) ||
+                              hosts.first?.selected == secureHostSelectedIndex)
+                    .confirmationDialog("Select host for the next connection?",
+                                        isPresented: $confirmingSecureHostSelection) {
+                        Button("Scan, select once and verify") {
+                            do {
+                                guard let target = secureHostSelectedIndex else {
+                                    throw HojaProtocolError.invalidState
+                                }
+                                try secureProbe.scanForHostSelection(target)
+                                secureExportError = nil
+                            } catch {
+                                secureExportError = "Host selection could not start; read hosts again"
+                            }
+                        }
+                    } message: {
+                        Text("The app reconnects to the authenticated service, compares firmware and every saved host against this read, then sends one guarded selection and requires two readbacks. It does not change pairing keys. A disconnect after the write has an unknown result; read hosts again before retrying.")
+                    }
                 }
                 Text("Status: \(secureProbe.state.rawValue)")
                 if let message = secureProbe.message { Text(message) }

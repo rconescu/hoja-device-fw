@@ -28,6 +28,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         case sendingFace, readingFace, sendingFaceAck
         case sendingFaceWrite, readingFaceWrite, sendingFaceWriteAck
         case sendingHost, readingHost, sendingHostAck
+        case sendingHostWrite, readingHostWrite, sendingHostWriteAck
     }
 
     @Published public private(set) var state: State = .unavailable
@@ -95,6 +96,16 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     private var hostsRequested = false
     private var hostReader: HojaSecureHostRead?
     private var expectedHost: Data?
+    private struct HostSelectionRequest {
+        let selected: UInt8
+        let firmware: HojaFirmwarePair
+        let hosts: [HojaConsoleHostInfo]
+    }
+    private var hostSelectionRequest: HostSelectionRequest?
+    private var hostSelectionEdit: HojaHostSelectionEdit?
+    private var hostSelectionNextRead: Data?
+    private var expectedHostWrite: Data?
+    private var hostWriteAttempted = false
     private var pendingReadAttempts = 0
     private let service = CBUUID(nsuuid: HojaSecureBLE.service)
     private let nonce = CBUUID(nsuuid: HojaSecureBLE.nonce)
@@ -126,6 +137,11 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         hostsRequested = includeHosts
         hostReader = nil
         expectedHost = nil
+        hostSelectionRequest = nil
+        hostSelectionEdit = nil
+        hostSelectionNextRead = nil
+        expectedHostWrite = nil
+        hostWriteAttempted = false
         fullSettingsRequested = includeAllSettings
         settingsReader = nil
         completedBlockData = nil
@@ -201,6 +217,21 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
                                           faceBackup: exportedFace)
     }
 
+    public func scanForHostSelection(_ selected: UInt8) throws {
+        guard central.state == .poweredOn, peripheral == nil, state == .passed,
+              let firmwarePair, let verifiedHosts else {
+            throw HojaProtocolError.invalidState
+        }
+        let current = verifiedHosts.first?.selected
+        _ = try HojaHostSelectionEdit(selected: selected, current: current,
+                                      hosts: verifiedHosts)
+        let reviewed = HostSelectionRequest(selected: selected, firmware: firmwarePair,
+                                             hosts: verifiedHosts)
+        scan(includeHosts: true)
+        guard state == .scanning else { throw HojaProtocolError.invalidState }
+        hostSelectionRequest = reviewed
+    }
+
     public func connect(_ id: UUID) {
         guard state == .scanning, let found = candidates[id] else { return }
         stopScan()
@@ -212,7 +243,8 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     }
 
     public func disconnect() {
-        let uncertainEdit = turboWriteAttempted || faceWriteAttempted
+        let uncertainHostSelection = hostWriteAttempted
+        let uncertainEdit = turboWriteAttempted || faceWriteAttempted || hostWriteAttempted
         stopScan()
         timer?.invalidate()
         timer = nil
@@ -243,6 +275,11 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         hostReader = nil
         expectedHost = nil
         verifiedHosts = nil
+        hostSelectionRequest = nil
+        hostSelectionEdit = nil
+        hostSelectionNextRead = nil
+        expectedHostWrite = nil
+        hostWriteAttempted = false
         blockReader = nil
         verifiedBlockLength = nil
         codec = nil
@@ -260,7 +297,9 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         expectedTurboWrite = nil
         turboWriteAttempted = false
         if uncertainEdit {
-            message = "Optional edit outcome unknown after disconnect. Read settings again before retrying."
+            message = uncertainHostSelection ?
+                "Host selection outcome unknown after disconnect. Read hosts again before retrying." :
+                "Optional edit outcome unknown after disconnect. Read settings again before retrying."
         }
         state = central.state == .poweredOn ? .idle : .unavailable
     }
@@ -283,7 +322,8 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     }
 
     private func fail(_ reason: String) {
-        let uncertainEdit = turboWriteAttempted || faceWriteAttempted
+        let uncertainHostSelection = hostWriteAttempted
+        let uncertainEdit = turboWriteAttempted || faceWriteAttempted || hostWriteAttempted
         central.stopScan()
         timer?.invalidate()
         timer = nil
@@ -314,6 +354,11 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         hostReader = nil
         expectedHost = nil
         verifiedHosts = nil
+        hostSelectionRequest = nil
+        hostSelectionEdit = nil
+        hostSelectionNextRead = nil
+        expectedHostWrite = nil
+        hostWriteAttempted = false
         blockReader = nil
         verifiedBlockLength = nil
         codec = nil
@@ -331,7 +376,9 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         expectedTurboWrite = nil
         turboWriteAttempted = false
         message = reason + (uncertainEdit ?
-            ". Optional edit outcome unknown; read settings again before retrying." : "")
+            (uncertainHostSelection ?
+             ". Host selection outcome unknown; read hosts again before retrying." :
+             ". Optional edit outcome unknown; read settings again before retrying.") : "")
         state = .failed
     }
 }
@@ -475,6 +522,44 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
             } catch { fail("Authenticated firmware identity was invalid") }
             return
         }
+        if state == .readingHostWrite && characteristic.uuid == result {
+            if let error {
+                if Self.shouldRetryPendingWebResult(error, attempts: pendingReadAttempts) {
+                    pendingReadAttempts += 1
+                    replyRetryTimer?.invalidate()
+                    replyRetryTimer = Timer.scheduledTimer(withTimeInterval: 0.2,
+                                                            repeats: false) { [weak self, weak peripheral] _ in
+                        guard let self, let peripheral,
+                              self.peripheral === peripheral,
+                              self.state == .readingHostWrite else { return }
+                        peripheral.readValue(for: characteristic)
+                    }
+                    return
+                }
+                fail("Authenticated host selection result failed: \(error.localizedDescription)")
+                return
+            }
+            guard let value = characteristic.value, let expectedHostWrite,
+                  var edit = hostSelectionEdit else {
+                fail("Authenticated host selection result was missing"); return
+            }
+            replyRetryTimer?.invalidate()
+            replyRetryTimer = nil
+            do {
+                let packet = try HojaSecureBLEFrame.parseWebPacketReply(value, matches: expectedHostWrite)
+                hostSelectionNextRead = try edit.acceptAck(packet)
+                hostSelectionEdit = edit
+                guard var codec,
+                      let write = characteristic.service?.characteristics?.first(where: { $0.uuid == command })
+                else { fail("Secure BLE host selection ACK could not start"); return }
+                let acknowledgement = try codec.acknowledge(expectedHostWrite)
+                self.codec = codec
+                state = .sendingHostWriteAck
+                peripheral.writeValue(acknowledgement, for: write, type: .withResponse)
+                armTimeout(10, expected: .sendingHostWriteAck)
+            } catch { fail("Authenticated host selection was rejected or unverified") }
+            return
+        }
         if state == .readingHost && characteristic.uuid == result {
             if let error {
                 if Self.shouldRetryPendingWebResult(error, attempts: pendingReadAttempts) {
@@ -491,14 +576,27 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                 fail("Authenticated host metadata read failed: \(error.localizedDescription)")
                 return
             }
-            guard let value = characteristic.value, let expectedHost,
-                  var hostReader else { fail("Authenticated host metadata was missing"); return }
+            guard let value = characteristic.value, let expectedHost else {
+                fail("Authenticated host metadata was missing"); return
+            }
             replyRetryTimer?.invalidate()
             replyRetryTimer = nil
             do {
                 let packet = try HojaSecureBLEFrame.parseWebPacketReply(value, matches: expectedHost)
-                try hostReader.accept(packet)
-                self.hostReader = hostReader
+                if var edit = hostSelectionEdit {
+                    switch edit.phase {
+                    case .firstHeader, .secondHeader:
+                        hostSelectionNextRead = try edit.acceptHeader(packet)
+                    case .firstRow, .secondRow:
+                        hostSelectionNextRead = try edit.acceptRow(packet)
+                    default: throw HojaProtocolError.invalidState
+                    }
+                    hostSelectionEdit = edit
+                } else {
+                    guard var hostReader else { throw HojaProtocolError.invalidState }
+                    try hostReader.accept(packet)
+                    self.hostReader = hostReader
+                }
                 guard var codec,
                       let write = characteristic.service?.characteristics?.first(where: { $0.uuid == command })
                 else { fail("Secure BLE host ACK could not start"); return }
@@ -749,7 +847,8 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                state == .sendingTurboWrite || state == .sendingTurboWriteAck ||
                state == .sendingFace || state == .sendingFaceAck ||
                state == .sendingFaceWrite || state == .sendingFaceWriteAck ||
-               state == .sendingHost || state == .sendingHostAck),
+               state == .sendingHost || state == .sendingHostAck ||
+               state == .sendingHostWrite || state == .sendingHostWriteAck),
               characteristic.uuid == command else { return }
         if let error {
             fail("Secure BLE command rejected: \(error.localizedDescription)"); return
@@ -907,11 +1006,20 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
             return
         }
         if state == .sendingHostAck {
+            if let edit = hostSelectionEdit {
+                if edit.phase == .complete { finishDiagnostic(peripheral) }
+                else { sendHostEditRead(to: peripheral, command: characteristic) }
+                return
+            }
             guard let hostReader else { fail("Secure BLE host list stopped"); return }
             if let verified = hostReader.verified {
                 verifiedHosts = verified
                 finishDiagnostic(peripheral)
             } else { sendNextHost(to: peripheral, command: characteristic) }
+            return
+        }
+        if state == .sendingHostWriteAck {
+            sendHostEditRead(to: peripheral, command: characteristic)
             return
         }
         guard let readback = characteristic.service?.characteristics?.first(where: { $0.uuid == result }) else {
@@ -927,12 +1035,14 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                 state == .sendingTurboWrite ? .readingTurboWrite :
                 state == .sendingFaceWrite ? .readingFaceWrite :
                 state == .sendingFace ? .readingFace :
-                state == .sendingHost ? .readingHost : .readingResult
+                state == .sendingHost ? .readingHost :
+                state == .sendingHostWrite ? .readingHostWrite : .readingResult
         peripheral.readValue(for: readback)
         armTimeout(state == .readingRGBHeader || state == .readingRGBRule ||
                    state == .readingRGBThreshold || state == .readingTurbo ||
                    state == .readingFace || state == .readingTurboWrite ||
-                   state == .readingFaceWrite || state == .readingHost ? 8 : 10,
+                   state == .readingFaceWrite || state == .readingHost ||
+                   state == .readingHostWrite ? 8 : 10,
                    expected: state)
     }
 
@@ -1089,6 +1199,45 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
         } catch { fail("Secure BLE host request failed") }
     }
 
+    private func sendHostSelectionWrite(_ edit: HojaHostSelectionEdit,
+                                        to peripheral: CBPeripheral) {
+        guard var codec,
+              let command = peripheral.services?.first(where: { $0.uuid == service })?
+                  .characteristics?.first(where: { $0.uuid == self.command }) else {
+            fail("Secure BLE host selection attribute disappeared"); return
+        }
+        do {
+            let request = try codec.encode(.webPacket(edit.writeRequest()))
+            guard Self.canWrite(request,
+                    maximum: peripheral.maximumWriteValueLength(for: .withResponse)) else {
+                fail("Secure host selection needs a larger negotiated Bluetooth write length"); return
+            }
+            self.codec = codec
+            expectedHostWrite = request
+            pendingReadAttempts = 0
+            state = .sendingHostWrite
+            hostWriteAttempted = true
+            peripheral.writeValue(request, for: command, type: .withResponse)
+            armTimeout(10, expected: .sendingHostWrite)
+        } catch { fail("Secure BLE host selection could not start") }
+    }
+
+    private func sendHostEditRead(to peripheral: CBPeripheral, command: CBCharacteristic) {
+        guard var codec, let packet = hostSelectionNextRead else {
+            fail("Secure BLE host selection readback stopped"); return
+        }
+        do {
+            let request = try codec.encode(.webPacket(packet))
+            self.codec = codec
+            expectedHost = request
+            hostSelectionNextRead = nil
+            pendingReadAttempts = 0
+            state = .sendingHost
+            peripheral.writeValue(request, for: command, type: .withResponse)
+            armTimeout(10, expected: .sendingHost)
+        } catch { fail("Secure BLE host selection readback could not start") }
+    }
+
     private func finishDiagnostic(_ peripheral: CBPeripheral) {
         if fullSettingsRequested {
             guard let firmwarePair, let settingsReader, settingsReader.complete else {
@@ -1166,11 +1315,30 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
             } catch { fail("Secure face edit backup or controller identity changed") }
             return
         }
+        if let hostSelectionRequest, hostSelectionEdit == nil {
+            guard let firmwarePair, let verifiedHosts else {
+                fail("Secure host selection needs a fresh host list"); return
+            }
+            do {
+                let edit = try HojaSecureHostSelection.prepare(
+                    selected: hostSelectionRequest.selected,
+                    reviewedFirmware: hostSelectionRequest.firmware,
+                    liveFirmware: firmwarePair,
+                    reviewedHosts: hostSelectionRequest.hosts,
+                    liveHosts: verifiedHosts)
+                hostSelectionEdit = edit
+                sendHostSelectionWrite(edit, to: peripheral)
+            } catch { fail("Secure host selection changed before the write") }
+            return
+        }
         if turboEditRequest != nil && turboEdit?.phase != .complete {
             fail("Secure turbo edit did not pass two readbacks"); return
         }
         if faceEditRequest != nil && faceEdit?.phase != .complete {
             fail("Secure face edit did not pass two readbacks"); return
+        }
+        if hostSelectionRequest != nil && hostSelectionEdit?.phase != .complete {
+            fail("Secure host selection did not pass two readbacks"); return
         }
         timer?.invalidate()
         timer = nil
@@ -1178,7 +1346,8 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
         replyRetryTimer = nil
         state = .passed
         let editName = turboEditRequest != nil ? "turbo" :
-                       faceEditRequest != nil ? "face sequence" : nil
+                       faceEditRequest != nil ? "face sequence" :
+                       hostSelectionRequest != nil ? "host selection" : nil
         message = (editName.map { "Authenticated \($0) edit saved and verified twice" } ??
                    "Authenticated PING and power status passed") +
                   (fullSettingsRequested ? ", all nine settings blocks verified twice" :
@@ -1189,7 +1358,8 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                   (turboSnapshot != nil ? ", turbo profiles verified twice" : "") +
                   (faceReader?.complete == true ? ", face-sequence profiles verified twice" : "") +
                   (verifiedHosts.map { ", \($0.count) console hosts verified twice" } ?? "") +
-                  (editName.map { ". Re-export the updated private \($0) backup before another edit." } ??
+                  (hostSelectionRequest != nil ? ". Re-read hosts before another edit." :
+                   editName.map { ". Re-export the updated private \($0) backup before another edit." } ??
                    ". No settings changed.")
         central.cancelPeripheralConnection(peripheral)
         self.peripheral = nil
@@ -1215,6 +1385,12 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
         faceWriteAttempted = false
         hostReader = nil
         expectedHost = nil
+        if hostSelectionRequest != nil { verifiedHosts = nil }
+        hostSelectionRequest = nil
+        hostSelectionEdit = nil
+        hostSelectionNextRead = nil
+        expectedHostWrite = nil
+        hostWriteAttempted = false
         blockReader = nil
         settingsReader = nil
         completedBlockData = nil

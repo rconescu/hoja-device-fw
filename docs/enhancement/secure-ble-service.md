@@ -88,8 +88,11 @@ has been qualified. The manufacturer service and installed firmware remain
 unchanged.
 
 The guarded `0xB2` source gate is [qualified separately](../qualification/secure-host-control.md).
-The ordinary app has not moved host edits to it, and the source-only build is
-not an installation image.
+A debug-only authenticated host-selection flow now uses that gate after a
+fresh complete host-list comparison and requires two readback passes; see
+[its qualification](../qualification/secure-host-selection.md). The ordinary
+app has not moved host edits to it, and the source-only build is not an
+installation image.
 
 CONFIG_CHUNK (operation 5) takes `[block][part]` after the 14-byte command
 header. It uses the existing manufacturer configuration block pointer and

@@ -3,6 +3,31 @@ import XCTest
 @testable import HojaConfigCore
 
 final class HostControlTests: XCTestCase {
+    func testSecureSelectionRequiresFreshIdenticalIdentityAndHosts() throws {
+        let host = try HojaConsoleHostInfo.decode(Data([
+            0xB1, 1, 0, 1, 0xFF, 0, 1, 2, 3, 4, 5, 6, 2, 2, 0, 0, 1
+        ]), requestedIndex: 0)
+        let changed = try HojaConsoleHostInfo.decode(Data([
+            0xB1, 1, 0, 1, 0xFF, 0, 9, 2, 3, 4, 5, 6, 2, 2, 0, 0, 1
+        ]), requestedIndex: 0)
+        let pair = HojaFirmwarePair(rp2040: 17, esp32: 0xB005)
+        let otherPair = HojaFirmwarePair(rp2040: 18, esp32: 0xB005)
+        XCTAssertThrowsError(try HojaSecureHostSelection.prepare(selected: 0,
+            reviewedFirmware: pair, liveFirmware: otherPair,
+            reviewedHosts: [host], liveHosts: [host]))
+        XCTAssertThrowsError(try HojaSecureHostSelection.prepare(selected: 0,
+            reviewedFirmware: pair, liveFirmware: pair,
+            reviewedHosts: [host], liveHosts: [changed]))
+        XCTAssertThrowsError(try HojaSecureHostSelection.prepare(selected: 0,
+            reviewedFirmware: pair, liveFirmware: pair,
+            reviewedHosts: [host], liveHosts: []))
+        let edit = try HojaSecureHostSelection.prepare(selected: 0,
+            reviewedFirmware: pair, liveFirmware: pair,
+            reviewedHosts: [host], liveHosts: [host])
+        XCTAssertEqual(try edit.writeRequest(),
+                       Data([0xB2, 1, 1, 0, 1, 2, 3, 4, 5, 6]))
+    }
+
     func testStrictRequestAndAcknowledgement() throws {
         XCTAssertEqual(try HojaHostControl.select(.max), Data([0xB2, 1, 1, 0xFF]))
         XCTAssertEqual(try HojaHostControl.guardedSelect(index: 0,

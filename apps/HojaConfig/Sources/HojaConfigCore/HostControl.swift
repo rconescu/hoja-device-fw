@@ -397,3 +397,21 @@ public struct HojaHostSelectionEdit {
         }
     }
 }
+
+// A new authenticated connection must see the same firmware and complete host
+// snapshot that the owner reviewed before preparing a manual selection. The
+// existing edit transaction then supplies the address guard and readbacks.
+public enum HojaSecureHostSelection {
+    public static func prepare(selected: UInt8,
+                               reviewedFirmware: HojaFirmwarePair,
+                               liveFirmware: HojaFirmwarePair,
+                               reviewedHosts: [HojaConsoleHostInfo],
+                               liveHosts: [HojaConsoleHostInfo]) throws -> HojaHostSelectionEdit {
+        guard reviewedFirmware == liveFirmware, reviewedHosts == liveHosts,
+              let current = liveHosts.first?.selected else {
+            throw HojaProtocolError.invalidState
+        }
+        return try HojaHostSelectionEdit(selected: selected, current: current,
+                                         hosts: liveHosts)
+    }
+}

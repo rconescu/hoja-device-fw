@@ -153,6 +153,15 @@ The debug Mac/iPhone diagnostic can now request that secure host list twice and 
 
 E13 host-control source gate: the authenticated service now admits only address-guarded `0xB2` slot edits and automatic selection, leaving the old unguarded experimental forms on USB only. A production GATT callback sanitizer fixture checks admission, sequence preservation on refusal and guarded response/ACK delivery; the Swift codec checks the same wire boundary, and the opt-in target links. This is protocol preparation, not a finished native-app editing workflow or physical security qualification. See [secure host control](../qualification/secure-host-control.md).
 
+E04/E07 secure host-selection increment: a debug-only Mac/iPhone selector now
+compares a fresh, twice-read full host list and firmware pair with the
+owner-reviewed snapshot before one guarded edit. It requires the existing
+saved-record ACK and two header/selected-row readbacks; a lost link after the
+write has an unknown result and is never retried automatically. Core and
+Apple tests and both app product builds pass. Physical authenticated BLE,
+multi-host save/reconnect and HHL coexistence remain open. See [host-selection
+qualification](../qualification/secure-host-selection.md).
+
 Latest E13/GCU-07 legacy close follow-up: ordinary BLE configuration and dongle stop now release only the exact sink session they captured, so a late close cannot drop a new link that reuses the same static sink pointer. The production BLE fixture passed the reused-pointer case under ASan/UBSan, generic WebUSB concurrency passed ASan/UBSan and ThreadSanitizer, and both protected and combined target builds passed. In-flight sends and physical radio coexistence remain open; no firmware was installed. See [atomic claim qualification](../qualification/webusb-atomic-claim.md).
 
 Latest E13/GCU-07 send follow-up: ordinary BLE and dongle bulk-reply callbacks now recheck the captured session at the final send site. The extracted production dongle test forces a same-pointer reconnect during its bounded poll wait and rejects the old reply; the production BLE fixture also rejects a stale same-pointer reply. Source sanitizers and protected/combined target builds pass. A packet already accepted by a radio queue cannot be revoked, and physical link/coexistence behavior is unverified. See [transport qualification](../qualification/webusb-atomic-claim.md).
