@@ -76,8 +76,12 @@ address and classification but no pairing key. Malformed versions and trailing
 bytes are rejected. `0xB2` host edits are admitted only with their saved-address
 guard when both host flags are enabled; the four-byte automatic choice has no
 slot to guard. Shorter legacy slot-edit forms remain rejected. Manufacturer
-block writes, profile restore and firmware updates also remain rejected. There is
-no general settings or notification path yet.
+block writes and firmware updates remain rejected. The opt-in `0xB6`
+saved-profile read and guarded `0xB7` inactive-profile restore are now admitted
+only when their separate firmware flags are enabled; see the [source-only route
+qualification](../qualification/secure-profile-route.md). The native profile
+client has not moved to this route, and there is no general settings or
+notification path yet.
 
 The shared Swift codec carries this authenticated host read and decodes the
 existing host header. The debug Apple diagnostic reads the complete list twice

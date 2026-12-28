@@ -146,6 +146,22 @@ bool webusb_command_handler_session(webusb_session_s session,
                 memcpy(reply, (const uint8_t[]){0xB4u, 1u, 6u, 0u, data[3]}, 5);
                 reply_size = 5u;
             }
+            else if (size == 4u && data[0] == 0xB6u && data[1] == 1u && data[2] < 4u)
+            {
+                memcpy(reply, (const uint8_t[]){0xB6u, 1u, data[2], data[3], 0u,
+                                                65u, 0u, 0u, 0u, 0u, 0u}, 11);
+                reply_size = 11u;
+            }
+            else if (size >= 8u && data[0] == 0xB7u && data[1] == 1u && data[2] <= 3u)
+            {
+                assert((data[2] == 0u && size == 18u) ||
+                       (data[2] == 1u && size >= 11u && size <= 42u) ||
+                       (data[2] >= 2u && size == 8u));
+                memcpy(reply, (const uint8_t[]){0xB7u, 1u, data[2], 0u,
+                                                data[3], data[2] == 1u ? (uint8_t)(data[8] + 1u) : 0u}, 6);
+                memcpy(reply + 6, data + 4, 4);
+                reply_size = 10u;
+            }
             else if (size == 3u && data[0] == 0xB1u && data[1] == 1u && data[2] == 0xffu)
             {
                 reply[0] = 0xB1u;
@@ -356,6 +372,19 @@ int main(void)
     assert(_secure_webusb_allowed((const uint8_t[]){0xB3u, 1u, 0u}, 3u));
     assert(_secure_webusb_allowed((const uint8_t[]){0xB4u, 1u, 0u}, 3u));
     assert(_secure_webusb_allowed((const uint8_t[]){0xB5u, 1u, 0u}, 3u));
+    assert(_secure_webusb_allowed((const uint8_t[]){0xB6u, 1u, 2u, 0xffu}, 4u));
+    assert(!_secure_webusb_allowed((const uint8_t[]){0xB6u, 1u, 4u, 0xffu}, 4u));
+    assert(!_secure_webusb_allowed((const uint8_t[]){0xB6u, 2u, 2u, 0xffu}, 4u));
+    assert(_secure_webusb_allowed((const uint8_t[]){0xB7u, 1u, 0u, 2u, 1u, 0u, 0u, 0u,
+                                                   65u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, 18u));
+    assert(_secure_webusb_allowed((const uint8_t[]){0xB7u, 1u, 1u, 2u, 1u, 0u, 0u, 0u,
+                                                   0u, 1u, 0xA5u}, 11u));
+    assert(_secure_webusb_allowed((const uint8_t[]){0xB7u, 1u, 2u, 2u, 1u, 0u, 0u, 0u}, 8u));
+    assert(_secure_webusb_allowed((const uint8_t[]){0xB7u, 1u, 3u, 2u, 1u, 0u, 0u, 0u}, 8u));
+    assert(!_secure_webusb_allowed((const uint8_t[]){0xB7u, 1u, 0u, 2u, 0u, 0u, 0u, 0u,
+                                                    65u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, 18u));
+    assert(!_secure_webusb_allowed((const uint8_t[]){0xB7u, 1u, 1u, 2u, 1u, 0u, 0u, 0u,
+                                                    0u, 2u, 0xA5u}, 11u));
     assert(_secure_webusb_allowed((const uint8_t[]){0xB1u, 1u, 0xffu}, 3u));
     assert(!_secure_webusb_allowed((const uint8_t[]){0xB1u, 2u, 0xffu}, 3u));
     assert(!_secure_webusb_allowed((const uint8_t[]){0xB1u, 1u, 0xffu, 0u}, 4u));
@@ -827,6 +856,74 @@ int main(void)
     assert(memcmp(web_reply + 16,
                   (const uint8_t[]){0xB4u, 1u, 6u, 0u, 25u}, 5) == 0);
     ack_reply(rgb_threshold_sequence);
+    uint32_t rejected_profile_sequence = _secure_channel.next_sequence;
+    uint8_t invalid_profile[18] = {1, GCU_SECURE_OP_WEBUSB};
+    memcpy(invalid_profile + 2, nonce, sizeof nonce);
+    for (unsigned i = 0; i < 4; ++i)
+        invalid_profile[10 + i] = (uint8_t)(rejected_profile_sequence >> (8u * i));
+    memcpy(invalid_profile + 14, (const uint8_t[]){0xB6u, 1u, 4u, 0xffu}, 4);
+    assert(_secure_rx_write(1, 0, NULL, 0, invalid_profile,
+                            sizeof invalid_profile, 0) == FLOSS_ATT_ERR_WRITE_NOT_PERMITTED);
+    assert(_secure_channel.next_sequence == rejected_profile_sequence);
+    uint8_t profile_read[18] = {1, GCU_SECURE_OP_WEBUSB};
+    uint32_t profile_read_sequence = _secure_channel.next_sequence;
+    memcpy(profile_read + 2, nonce, sizeof nonce);
+    for (unsigned i = 0; i < 4; ++i)
+        profile_read[10 + i] = (uint8_t)(profile_read_sequence >> (8u * i));
+    memcpy(profile_read + 14, (const uint8_t[]){0xB6u, 1u, 2u, 0xffu}, 4);
+    assert(_secure_rx_write(1, 0, NULL, 0, profile_read, sizeof profile_read, 0) == 0);
+    _secure_task(now_us, &quiet);
+    assert(_secure_reply_read(1, 0, NULL, 0, web_reply, sizeof web_reply) == 27);
+    assert(memcmp(web_reply, profile_read, GCU_SECURE_FRAME_HEADER) == 0);
+    assert(web_reply[14] == 0u && web_reply[15] == 11u &&
+           memcmp(web_reply + 16,
+                  (const uint8_t[]){0xB6u, 1u, 2u, 0xffu, 0u, 65u}, 6) == 0);
+    ack_reply(profile_read_sequence);
+    uint8_t profile_begin[32] = {1, GCU_SECURE_OP_WEBUSB};
+    uint32_t profile_begin_sequence = _secure_channel.next_sequence;
+    memcpy(profile_begin + 2, nonce, sizeof nonce);
+    for (unsigned i = 0; i < 4; ++i)
+        profile_begin[10 + i] = (uint8_t)(profile_begin_sequence >> (8u * i));
+    memcpy(profile_begin + 14,
+           (const uint8_t[]){0xB7u, 1u, 0u, 2u, 1u, 0u, 0u, 0u,
+                             65u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, 18);
+    assert(_secure_rx_write(1, 0, NULL, 0, profile_begin,
+                            sizeof profile_begin, 0) == 0);
+    _secure_task(now_us, &quiet);
+    assert(_secure_reply_read(1, 0, NULL, 0, web_reply, sizeof web_reply) == 26);
+    assert(memcmp(web_reply, profile_begin, GCU_SECURE_FRAME_HEADER) == 0);
+    assert(web_reply[14] == 0u && web_reply[15] == 10u &&
+           memcmp(web_reply + 16,
+                  (const uint8_t[]){0xB7u, 1u, 0u, 0u, 2u, 0u, 1u, 0u, 0u, 0u}, 10) == 0);
+    ack_reply(profile_begin_sequence);
+    uint8_t profile_chunk[25] = {1, GCU_SECURE_OP_WEBUSB};
+    uint32_t profile_chunk_sequence = _secure_channel.next_sequence;
+    memcpy(profile_chunk + 2, nonce, sizeof nonce);
+    for (unsigned i = 0; i < 4; ++i)
+        profile_chunk[10 + i] = (uint8_t)(profile_chunk_sequence >> (8u * i));
+    memcpy(profile_chunk + 14,
+           (const uint8_t[]){0xB7u, 1u, 1u, 2u, 1u, 0u, 0u, 0u, 0u, 1u, 0xA5u}, 11);
+    assert(_secure_rx_write(1, 0, NULL, 0, profile_chunk,
+                            sizeof profile_chunk, 0) == 0);
+    _secure_task(now_us, &quiet);
+    assert(_secure_reply_read(1, 0, NULL, 0, web_reply, sizeof web_reply) == 26);
+    assert(memcmp(web_reply + 16,
+                  (const uint8_t[]){0xB7u, 1u, 1u, 0u, 2u, 1u, 1u, 0u, 0u, 0u}, 10) == 0);
+    ack_reply(profile_chunk_sequence);
+    uint8_t profile_commit[22] = {1, GCU_SECURE_OP_WEBUSB};
+    uint32_t profile_commit_sequence = _secure_channel.next_sequence;
+    memcpy(profile_commit + 2, nonce, sizeof nonce);
+    for (unsigned i = 0; i < 4; ++i)
+        profile_commit[10 + i] = (uint8_t)(profile_commit_sequence >> (8u * i));
+    memcpy(profile_commit + 14,
+           (const uint8_t[]){0xB7u, 1u, 2u, 2u, 1u, 0u, 0u, 0u}, 8);
+    assert(_secure_rx_write(1, 0, NULL, 0, profile_commit,
+                            sizeof profile_commit, 0) == 0);
+    _secure_task(now_us, &quiet);
+    assert(_secure_reply_read(1, 0, NULL, 0, web_reply, sizeof web_reply) == 26);
+    assert(memcmp(web_reply + 16,
+                  (const uint8_t[]){0xB7u, 1u, 2u, 0u, 2u, 0u, 1u, 0u, 0u, 0u}, 10) == 0);
+    ack_reply(profile_commit_sequence);
     uint32_t final_sequence = _secure_channel.next_sequence;
     memset(frame, 0, sizeof frame);
     frame[0] = 1;

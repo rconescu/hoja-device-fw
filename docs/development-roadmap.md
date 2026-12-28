@@ -541,3 +541,12 @@ unchanged-rule check. The 96-test Core suite (one optional owner-local skip),
 two Apple tests, production GATT callback ASan/UBSan fixture and both release
 app builds pass. Live radio and HHL coexistence are not qualified. The
 installed firmware was untouched. See [qualification](qualification/secure-rgb-threshold-edit.md).
+
+**GCU-07 secure saved-profile route:** The optional level-4 GATT service now
+admits the already implemented B6 snapshot and B7 inactive-profile restore
+handlers with strict request framing. The production GATT sanitizer fixture,
+14 virtual profile tests and two byte-identical opt-in RP2040 builds pass.
+The native profile workflow still uses the manufacturer-compatible token
+service; migration to this secure route and physical radio qualification
+remain open. The protected installed firmware was not changed. See
+[route qualification](qualification/secure-profile-route.md).

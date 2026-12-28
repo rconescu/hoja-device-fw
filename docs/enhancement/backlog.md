@@ -262,3 +262,11 @@ rules. The 96-test Swift Core suite (one owner-local skip), two Apple tests,
 production GATT callback sanitizer fixture and both release app builds pass.
 The installed firmware lacks the service; live radio and HHL coexistence are
 unverified. See [threshold qualification](../qualification/secure-rgb-threshold-edit.md).
+
+Latest E07/E13 secure profile route: the opt-in authenticated GATT service now
+admits existing B6 saved-profile reads and B7 guarded inactive-profile restore
+frames with exact version, profile, length and token checks. Production GATT
+sanitizers, 14 profile virtual-flash tests and two identical target builds pass.
+The current native profile client still uses the HHL-compatible token service;
+secure client migration, physical LE pairing, persistence and HHL coexistence
+remain open. See [route qualification](../qualification/secure-profile-route.md).
