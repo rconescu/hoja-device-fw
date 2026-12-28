@@ -183,9 +183,17 @@ class PhysicalBackend:
                 stat.S_IMODE(sidecar.stat().st_mode) & 0o077 or \
                 sidecar.read_text(encoding="ascii") != digest + "\n":
             raise ValueError("Private ROM checksum sidecar is missing or changed")
+        self._require_no_unqualified_host_record(output.read_bytes())
         self.top_backup = output
         self.top_backup_sha256 = digest
         print("Fresh private ROM top-area backup verified before any processor write.")
+
+    @staticmethod
+    def _require_no_unqualified_host_record(top):
+        inspector = sibling("gcu-host-record-inspect.py", "gcu_installer_host_inspector")
+        result = inspector.inspect_pool(top)
+        if result["host_record"] != "absent" or inspector.has_host_record_header(top):
+            raise ValueError("Private host database detected; host backup/restore gate is not qualified")
 
     def _start_esp_rom_from_rp_rom(self):
         input("Hold SW16 and keep holding through the RAM helper and any later radio write. Press Return. ")
@@ -228,6 +236,7 @@ class PhysicalBackend:
                 stat.S_IMODE(sidecar.stat().st_mode) & 0o077 or \
                 sidecar.read_text(encoding="ascii") != self.top_backup_sha256 + "\n":
             raise ValueError("Private ROM checksum sidecar is missing or changed; no write allowed")
+        self._require_no_unqualified_host_record(self.top_backup.read_bytes())
         phrase = f"WRITE {processor.upper()} {target_name}"
         if input(f"Type {phrase} to authorize this processor write: ").strip() != phrase:
             raise ValueError("Owner canceled before processor write")

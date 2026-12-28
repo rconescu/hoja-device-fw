@@ -12,6 +12,15 @@ are protocol and adapter simulations, not physical ROM or target-binary tests.
 The `hosts-v1` installation gate remains closed pending physical top-area
 restoration qualification. See [the recovery map](recovery-plan.md).
 
+The guided installer now also examines its fresh, twice-read private ROM
+top-area backup for an ID 5 host-record header before starting the radio ROM
+helper. It refuses a transition if that header exists, including when the
+record is torn or has an invalid checksum. It repeats the check before either
+processor's write confirmation. This catches a private host database that an
+older or incorrect manifest omitted. The 101-test release-preflight suite
+passes, including valid, malformed and torn host records. This is a source-only
+fail-closed guard; it does not restore host data or open the `hosts-v1` gate.
+
 The source-only top-area recovery backend now has a bounded flash-ID probe for
 future backup-to-board binding. It verifies the pinned `picotool` and libusb,
 the mounted BOOTSEL ROM and the recorded USB bus/port/address, runs only

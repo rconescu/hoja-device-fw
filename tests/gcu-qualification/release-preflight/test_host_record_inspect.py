@@ -38,6 +38,7 @@ class HostPoolTests(unittest.TestCase):
         self.assertEqual(INSPECT.inspect_pool(pool), {"host_record": "absent"})
         put(pool, 1, 4, host_payload(2))
         put(pool, 2, 5, host_payload(1), crc_valid=False)
+        self.assertTrue(INSPECT.has_host_record_header(pool))
         result = INSPECT.inspect_pool(pool)
         self.assertEqual(result, {"host_record": "valid", "sector": 1,
                                   "sequence": 4, "host_count": 2,
@@ -46,6 +47,13 @@ class HostPoolTests(unittest.TestCase):
         self.assertNotIn("key", str(result))
         full_top = pool + bytes([0xA5] * 0x4000)
         self.assertEqual(INSPECT.inspect_pool(full_top), result)
+
+    def test_torn_host_header_is_visible_to_transition_guard(self):
+        pool = bytearray([0xFF] * INSPECT.POOL_SIZE)
+        self.assertFalse(INSPECT.has_host_record_header(pool))
+        put(pool, 2, 5, host_payload(1), crc_valid=False)
+        self.assertEqual(INSPECT.inspect_pool(pool), {"host_record": "absent"})
+        self.assertTrue(INSPECT.has_host_record_header(pool))
 
     def test_newest_crc_whole_but_invalid_payload_blocks_old_record(self):
         pool = bytearray([0xFF] * INSPECT.POOL_SIZE)

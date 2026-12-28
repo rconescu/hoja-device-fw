@@ -22,6 +22,20 @@ HOST_MAGIC = 0x54534F48
 HOST_LENGTH = 120
 
 
+def has_host_record_header(top: bytes) -> bool:
+    """Flag even a torn private host record before a firmware transition."""
+    if len(top) == 0x10000:
+        top = top[:POOL_SIZE]
+    if len(top) != POOL_SIZE:
+        raise ValueError("Expected a 48 KiB pool or the full 64 KiB private top area")
+    for sector in range(POOL_SIZE // SECTOR_SIZE):
+        part = top[sector * SECTOR_SIZE:(sector + 1) * SECTOR_SIZE]
+        magic, record_id, *_ = HEADER.unpack_from(part)
+        if magic == MAGIC and record_id == HOST_ID:
+            return True
+    return False
+
+
 def inspect_pool(pool: bytes) -> dict:
     if len(pool) == 0x10000:
         pool = pool[:POOL_SIZE]  # The final four sectors hold other private settings and bonds.

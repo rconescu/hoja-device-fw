@@ -4,6 +4,12 @@ For execution order, start with [docs/development-roadmap.md](../development-roa
 
 Status values: `done`, `active`, `queued`, `physical`, `blocked`. Each item remains open until its listed evidence exists. Preserve the installed `1798360006 / 0xB005` pair and private settings; do not install this backlog's fixes without separate authorization.
 
+E06 installer guard: a fresh RP2040 top-area ROM backup now stops a firmware
+transition if it contains an ID 5 host-record header, even if an older manifest
+omits `hosts-v1`. Torn headers also stop the transition. The check repeats
+before processor consent; 101 release-preflight tests pass. Private host
+restoration and the physical recovery gate remain open.
+
 | ID | Status | Work and evidence needed |
 | --- | --- | --- |
 | E01 | done | Pin installed source and verify exact installer/recovery hashes; see [baseline](baseline.md). |

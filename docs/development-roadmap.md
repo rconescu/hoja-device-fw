@@ -464,6 +464,14 @@ the owner expressly did not authorize installing its candidate. Continue
 other offline work without treating any source increment as a deployment
 request.
 
+**GCU-04 installer guard continuation:** The guided installer now checks the
+fresh ROM top-area backup for a private ID 5 host-record header, even if the
+selected manifest declares no `hosts-v1` record. A whole or torn header stops
+the sequence before the radio ROM helper, and the check repeats before either
+processor write confirmation. The 101-test release-preflight suite passes.
+The installed pair is unchanged; private host restoration and physical ROM
+qualification remain open.
+
 **GCU-08 deadzone editor continuation:** Both native apps now use the
 manufacturer analog block version `0x13` and the existing guarded restore
 transaction for left/right center and edge deadzones. Exact untouched raw

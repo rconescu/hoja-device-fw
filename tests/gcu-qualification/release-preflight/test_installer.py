@@ -4,8 +4,10 @@ import importlib.util
 import hashlib
 import json
 from pathlib import Path
+import struct
 import sys
 import tempfile
+import zlib
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 import unittest
@@ -26,6 +28,17 @@ PREFLIGHT = load("gcu_preflight", ROOT / "scripts/gcu-release-preflight.py")
 RGB = load("gcu_rgb", ROOT / "scripts/gcu-rgb-settings.py")
 TURBO = load("gcu_turbo", ROOT / "scripts/gcu-turbo-settings.py")
 SEQUENCE = load("gcu_sequence", ROOT / "scripts/gcu-sequence-settings.py")
+HOST = load("gcu_host_inspect", ROOT / "scripts/gcu-host-record-inspect.py")
+
+
+def synthetic_host_top(version=1, *, crc_valid=True):
+    top = bytearray(0x10000)
+    payload = bytearray(HOST.HOST_LENGTH)
+    struct.pack_into("<IHBB", payload, 0, HOST.HOST_MAGIC, version, 0, 0xFF)
+    HOST.HEADER.pack_into(top, 0, HOST.MAGIC, HOST.HOST_ID, 0xFFFF,
+                          1, len(payload), zlib.crc32(payload) ^ (not crc_valid))
+    top[HOST.HEADER.size:HOST.HEADER.size + len(payload)] = payload
+    return bytes(top)
 
 
 class InstallerTests(unittest.TestCase):
@@ -153,21 +166,56 @@ class InstallerTests(unittest.TestCase):
             order = []
             backend._enter_rp_rom = Mock(side_effect=lambda: order.append("rom"))
             backend._start_esp_rom_from_rp_rom = Mock(side_effect=lambda: order.append("helper"))
+            contents = bytes(0x10000)
             def capture(_, __, output, *args):
                 order.append("backup")
-                output.write_bytes(bytes(0x10000))
+                output.write_bytes(contents)
                 digest = hashlib.sha256(output.read_bytes()).hexdigest()
                 sidecar = Path(str(output) + ".sha256")
                 sidecar.write_text(digest + "\n")
                 sidecar.chmod(0o600)
                 return digest
             reader = SimpleNamespace(TOP_SIZE=0x10000, capture_verified_top=capture)
-            with patch.object(INSTALLER, "sibling", return_value=reader), \
+            def selected(filename, _):
+                return HOST if filename == "gcu-host-record-inspect.py" else reader
+            with patch.object(INSTALLER, "sibling", side_effect=selected), \
                     patch("builtins.input", return_value=""):
                 backend.verify_both_rom_routes()
             self.assertEqual(order, ["rom", "backup", "helper"])
             self.assertEqual(backend.top_backup_sha256,
                              hashlib.sha256(backend.top_backup.read_bytes()).hexdigest())
+            contents = synthetic_host_top()
+            backend.top_backup = None
+            backend.top_backup_sha256 = None
+            order.clear()
+            with patch.object(INSTALLER, "sibling", side_effect=selected), \
+                    self.assertRaisesRegex(ValueError, "Private host database"):
+                backend.verify_both_rom_routes()
+            self.assertEqual(order, ["rom", "backup"])
+
+    def test_private_host_record_blocks_write_confirmation_without_disclosing_keys(self):
+        for version, crc_valid in ((1, True), (2, True), (1, False)):
+            with self.subTest(version=version, crc_valid=crc_valid):
+                top = synthetic_host_top(version, crc_valid=crc_valid)
+                self.assertEqual(HOST.inspect_pool(top)["host_record"],
+                                 "absent" if not crc_valid else ("valid" if version == 1 else "invalid"))
+                with self.assertRaisesRegex(ValueError, "Private host database"):
+                    INSTALLER.PhysicalBackend._require_no_unqualified_host_record(top)
+        with tempfile.TemporaryDirectory() as directory:
+            backend = object.__new__(INSTALLER.PhysicalBackend)
+            backup = Path(directory) / "rp2040-top-64k.bin"
+            backup.write_bytes(synthetic_host_top())
+            backup.chmod(0o600)
+            digest = hashlib.sha256(backup.read_bytes()).hexdigest()
+            sidecar = Path(str(backup) + ".sha256")
+            sidecar.write_text(digest + "\n")
+            sidecar.chmod(0o600)
+            backend.top_backup = backup
+            backend.top_backup_sha256 = digest
+            with patch("builtins.input", return_value="WRITE RP2040 candidate") as ask:
+                with self.assertRaisesRegex(ValueError, "Private host database"):
+                    backend.confirm_processor_write("rp2040", "candidate")
+            ask.assert_not_called()
 
     def test_declared_optional_records_have_private_verified_source_backup(self):
         backend = object.__new__(INSTALLER.PhysicalBackend)
