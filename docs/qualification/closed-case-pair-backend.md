@@ -41,3 +41,11 @@ Every file verified, both plan-only launchers passed, the package rejected
 `Installer.command --execute` before USB access, and the exact packaged
 interrupted-restore simulation passed. The installed controller was not
 flashed or rebooted for this source-only change.
+
+The next 50-file owner package was rebuilt from tool commit `ff1d410` with
+the private resume-receipt module. Its `SHA256SUMS` SHA-256 is
+`e3ff0ffd19f4da67fcd8b6bd69d2acf2ee77e51ee7a9e58ab58c5316b3ca83fd`.
+All 50 files verified; RP2040-only and two-processor plans remained
+read-only, `Installer.command --execute` still rejected before USB access,
+and the exact packaged interrupted private-restore simulation passed.
+The controller was not accessed or flashed for this rebuild.
