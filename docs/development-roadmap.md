@@ -1031,6 +1031,12 @@ has no secure service, so live pairing, manufacturer coexistence, export and
 edit persistence remain physical gates. No firmware or controller settings
 changed. See [native configuration](enhancement/native-config.md).
 
+**GCU-10 combined scheduler link:** The scheduler overflow correction also
+links with power-on wake, host routing/profile, RGB, automation and secure
+BLE enabled, with E14 grip shutdown OFF. The uninstalled UF2 hash and target
+size are recorded in [capacity qualification](qualification/task-registration-capacity.md).
+This is integration evidence, not physical timing or recovery acceptance.
+
 **GCU-07 release secure diagnostic:** The native Mac and iPhone release
 views now offer an explicit read-only secure-service check with firmware-pair
 and battery display. Optional secure editors remain debug-only. The 127 Core

@@ -34,3 +34,13 @@ temporary 125 MB build tree was removed after recording the result. This
 image is a compile artifact, not an installation candidate; no controller
 firmware or settings were changed. Real report scheduling and radio behavior
 remain physical qualification items.
+
+After the library commit, a second source-only target build enabled the
+power-on wake, host routing/profile, RGB, turbo, face sequence, saved-profile
+and authenticated BLE options with their pinned FLOSS durability and ATT
+patches. `GCU_GRIP_SHUTDOWN` remained OFF. The GCU 1 image linked with
+478,800 text bytes and 123,236 BSS bytes; UF2 SHA-256 was
+`42822284a1eab04f7fa9c00764ae2b9f948ce36a29d7a463b76b7b9536fdfb9d`
+at `SOURCE_DATE_EPOCH=1798412812`. This checks integration and target
+resource fit only. The temporary 150 MB build tree was removed after its
+hash and enabled flags were recorded. It was not packaged or installed.
