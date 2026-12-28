@@ -507,3 +507,13 @@ bundles pass. The extracted production Bluetooth send callback also passed
 fresh input and `BUSY` leaves a retry pending. Neither test substitutes for
 physical BLE configuration or input-to-console latency qualification. The
 installed `1798360006 / 0xB005` pair was untouched.
+
+**GCU-08 inactive-profile copy continuation:** The Mac/iPhone apps now use
+HHL's existing COPY command only between two inactive saved records. Private
+settings and saved-profile archives, exact double preflight records, the
+manufacturer's deferred success ACK and two complete destination readbacks
+guard the operation. Seven production virtual-profile tests, 95 Swift Core
+tests (one optional owner-local skip), two Apple tests and both release app
+builds pass. The installed firmware lacks B6; live BLE, HHL round trip and
+physical persistence are unverified. No controller firmware was installed.
+See [qualification](qualification/native-profile-copy.md).

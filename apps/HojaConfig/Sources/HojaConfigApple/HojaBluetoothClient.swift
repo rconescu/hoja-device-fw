@@ -46,6 +46,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     @Published public private(set) var restoreStatus: String?
     @Published public private(set) var profileSnapshotStatus: String?
     @Published public private(set) var profileSnapshotData: Data?
+    @Published public private(set) var profileCopyStatus: String?
     @Published public private(set) var profileRestoreStatus: String?
     @Published public private(set) var discovered: [HojaDiscoveredController] = []
 
@@ -80,6 +81,9 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     private var profileReadBuffer: [HojaProfileInfo] = []
     private var profileSwitch: HojaProfileSwitch?
     private var profileRename: HojaProfileRename?
+    private var profileCopy: HojaProfileCopy?
+    private var profileCopyTimer: Timer?
+    private var profileCopyStarted: Date?
     private var confirmedActiveProfile: UInt8?
     private var profileSnapshot: HojaProfileSnapshotTransaction?
     private var profileSnapshotTimer: Timer?
@@ -173,6 +177,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     // A bound private archive has its own guarded settings restore transaction.
     public func read(_ block: HojaConfigBlock) throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
+        guard profileCopy == nil else { throw HojaProtocolError.invalidState }
         guard reader == nil, identityReader == nil, backupIndex == nil,
               requestedHostIndex == nil, requestedProfileIndex == nil, restore == nil, profileSnapshot == nil, profileRestore == nil,
               diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil, faceSequenceTimer == nil else {
@@ -185,6 +190,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     // The resulting private bytes stay in memory until the owner exports them.
     public func readBackup() throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
+        guard profileCopy == nil else { throw HojaProtocolError.invalidState }
         guard firmwarePair != nil, outstandingWrites == 0,
               reader == nil, identityReader == nil, backupIndex == nil,
               requestedHostIndex == nil, requestedProfileIndex == nil, restore == nil, profileSnapshot == nil, profileRestore == nil,
@@ -216,6 +222,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     public func restoreActiveSettings(targetArchive: Data,
                                       exportedCurrentBackup: Data) throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
+        guard profileCopy == nil else { throw HojaProtocolError.invalidState }
         guard let current = backupData, current == exportedCurrentBackup,
               restore == nil, profileSnapshot == nil, profileRestore == nil, outstandingWrites == 0,
               reader == nil, identityReader == nil, backupIndex == nil,
@@ -320,6 +327,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
 
     public func readHosts() throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
+        guard profileCopy == nil else { throw HojaProtocolError.invalidState }
         guard reader == nil, identityReader == nil, backupIndex == nil,
               requestedHostIndex == nil, requestedProfileIndex == nil, restore == nil, profileSnapshot == nil, profileRestore == nil,
               diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil, faceSequenceTimer == nil else {
@@ -333,6 +341,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
 
     public func readHostCaptureStatus() throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
+        guard profileCopy == nil else { throw HojaProtocolError.invalidState }
         guard reader == nil, identityReader == nil, backupIndex == nil,
               requestedHostIndex == nil, requestedProfileIndex == nil, restore == nil, profileSnapshot == nil, profileRestore == nil,
               diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil, faceSequenceTimer == nil else {
@@ -360,7 +369,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     }
 
     public func selectHost(_ index: UInt8) throws {
-        guard state == .ready, reader == nil, identityReader == nil,
+        guard state == .ready, profileCopy == nil, reader == nil, identityReader == nil,
               backupIndex == nil, requestedHostIndex == nil,
               requestedProfileIndex == nil, restore == nil, profileSnapshot == nil, profileRestore == nil, diagnosticTimer == nil,
               turboReadTimer == nil, rgbReadTimer == nil, faceSequenceTimer == nil,
@@ -386,7 +395,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     // The owner identifies the saved console. No type is inferred from a
     // Bluetooth address; the guarded command preserves the bond and profile.
     public func classifyHost(_ index: UInt8, consoleType: UInt8, wake: UInt8) throws {
-        guard state == .ready, firmwarePair != nil, reader == nil, identityReader == nil,
+        guard state == .ready, profileCopy == nil, firmwarePair != nil, reader == nil, identityReader == nil,
               backupIndex == nil, requestedHostIndex == nil, requestedProfileIndex == nil, restore == nil, profileSnapshot == nil, profileRestore == nil,
               diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil,
               faceSequenceTimer == nil, hostSelectionEdit == nil,
@@ -415,7 +424,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     }
 
     public func associateHostProfile(_ index: UInt8, profile: UInt8) throws {
-        guard state == .ready, firmwarePair != nil, reader == nil, identityReader == nil,
+        guard state == .ready, profileCopy == nil, firmwarePair != nil, reader == nil, identityReader == nil,
               backupIndex == nil, requestedHostIndex == nil, requestedProfileIndex == nil,
               restore == nil, profileSnapshot == nil, profileRestore == nil, diagnosticTimer == nil,
               turboReadTimer == nil, rgbReadTimer == nil, faceSequenceTimer == nil,
@@ -445,7 +454,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     }
 
     public func setHostPriority(_ index: UInt8, priority: UInt8) throws {
-        guard state == .ready, firmwarePair != nil, reader == nil, identityReader == nil,
+        guard state == .ready, profileCopy == nil, firmwarePair != nil, reader == nil, identityReader == nil,
               backupIndex == nil, requestedHostIndex == nil, requestedProfileIndex == nil,
               restore == nil, profileSnapshot == nil, profileRestore == nil,
               diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil,
@@ -477,6 +486,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
 
     public func readProfiles() throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
+        guard profileCopy == nil else { throw HojaProtocolError.invalidState }
         guard reader == nil, identityReader == nil, backupIndex == nil,
               requestedHostIndex == nil, requestedProfileIndex == nil, restore == nil, profileSnapshot == nil, profileRestore == nil,
               profileSwitch == nil, profileRename == nil,
@@ -493,6 +503,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
 
     public func switchProfile(to index: UInt8) throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
+        guard profileCopy == nil else { throw HojaProtocolError.invalidState }
         guard reader == nil, identityReader == nil, backupIndex == nil,
               requestedHostIndex == nil, requestedProfileIndex == nil, restore == nil, profileSnapshot == nil, profileRestore == nil,
               profileSwitch == nil, profileRename == nil,
@@ -527,7 +538,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     public func renameProfile(_ index: UInt8, to name: String,
                               exportedSettingsBackup: Data,
                               exportedProfileBackup: Data) throws {
-        guard state == .ready,
+        guard state == .ready, profileCopy == nil,
               let settingsData = backupData, settingsData == exportedSettingsBackup,
               let profileData = profileSnapshotData, profileData == exportedProfileBackup,
               let firmwarePair, outstandingWrites == 0,
@@ -565,6 +576,53 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         profileReadStatus = "Profile rename unverified; read profiles and saved backup again"
     }
 
+    public func copyInactiveProfile(from source: UInt8, to target: UInt8,
+                                    exportedSettingsBackup: Data,
+                                    exportedProfileBackup: Data) throws {
+        guard state == .ready, profileCopy == nil, let pair = firmwarePair,
+              let settingsData = backupData, settingsData == exportedSettingsBackup,
+              let profileData = profileSnapshotData, profileData == exportedProfileBackup,
+              outstandingWrites == 0, reader == nil, identityReader == nil,
+              backupIndex == nil, requestedHostIndex == nil, requestedProfileIndex == nil,
+              restore == nil, profileSnapshot == nil, profileRestore == nil,
+              profileSwitch == nil, profileRename == nil,
+              diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil,
+              faceSequenceTimer == nil, turboEdit == nil, rgbEdit == nil,
+              faceSequenceEdit == nil, hostSelectionEdit == nil,
+              hostClassificationEdit == nil, hostProfileEdit == nil,
+              hostPriorityEdit == nil else { throw HojaProtocolError.invalidState }
+        let settings = try HojaBoundConfigurationBackup.decode(settingsData)
+        let saved = try HojaPrivateProfilesBackup.decode(profileData)
+        guard settings.firmware == pair, saved.firmware == pair,
+              settings.deviceMAC == saved.deviceMAC else { throw HojaProtocolError.invalidState }
+        profileCopy = try HojaProfileCopy(source: source, target: target,
+                                         profiles: profiles, saved: saved)
+        profileCopyStarted = Date()
+        profileCopyStatus = "Checking both saved records twice before copy"
+        do { try sendProfileCopyRequest() }
+        catch { failProfileCopy(); throw error }
+    }
+
+    private func sendProfileCopyRequest() throws {
+        guard let request = profileCopy?.request else { throw HojaProtocolError.invalidState }
+        try send(HojaWrite.webPacket(request))
+        profileCopyTimer?.invalidate()
+        profileCopyTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: false) { [weak self] _ in
+            guard let self, self.profileCopy != nil else { return }
+            self.failProfileCopy()
+        }
+    }
+
+    private func failProfileCopy() {
+        profileCopyTimer?.invalidate()
+        profileCopyTimer = nil
+        profileCopy = nil
+        profileCopyStarted = nil
+        profiles = []
+        invalidateProfileBackups()
+        profileCopyStatus = "Profile copy unverified; read profiles and export fresh backups"
+    }
+
     private func invalidateProfileBackups() {
         // A profile switch changes live HHL blocks and can save its previous
         // profile record. Old exports must never be offered as current state.
@@ -578,7 +636,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     // Binding to a twice-read active HHL archive supplies this controller's
     // own MAC and firmware pair for the private profile export.
     public func readSavedProfileBackup() throws {
-        guard state == .ready, let activeBackup = backupData, firmwarePair != nil,
+        guard state == .ready, profileCopy == nil, let activeBackup = backupData, firmwarePair != nil,
               outstandingWrites == 0, profileSnapshot == nil, profileRestore == nil,
               reader == nil, identityReader == nil, backupIndex == nil,
               requestedHostIndex == nil, requestedProfileIndex == nil, restore == nil,
@@ -619,7 +677,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
 
     public func restoreSavedProfile(targetArchive: Data, exportedCurrentArchive: Data,
                                     profile: UInt8) throws {
-        guard state == .ready, let pair = firmwarePair,
+        guard state == .ready, profileCopy == nil, let pair = firmwarePair,
               let peripheral, peripheral.maximumWriteValueLength(for: .withResponse) >= 43,
               let current = profileSnapshotData,
               let active = profiles.first?.activeIndex,
@@ -675,6 +733,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
 
     public func readDiagnostics() throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
+        guard profileCopy == nil else { throw HojaProtocolError.invalidState }
         guard reader == nil, identityReader == nil, backupIndex == nil, requestedHostIndex == nil,
               requestedProfileIndex == nil, restore == nil, profileSnapshot == nil, profileRestore == nil, diagnosticTimer == nil,
               turboReadTimer == nil, rgbReadTimer == nil, faceSequenceTimer == nil else {
@@ -713,6 +772,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
 
     public func readTurboSettings() throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
+        guard profileCopy == nil else { throw HojaProtocolError.invalidState }
         guard reader == nil, identityReader == nil, backupIndex == nil, requestedHostIndex == nil,
               requestedProfileIndex == nil, restore == nil, profileSnapshot == nil, profileRestore == nil, diagnosticTimer == nil,
               turboReadTimer == nil, rgbReadTimer == nil, faceSequenceTimer == nil else { throw HojaProtocolError.invalidState }
@@ -742,7 +802,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     // complete reads; an uncertain result clears the in-memory setting view.
     public func updateTurboSetting(profile: UInt8, setting: HojaTurboSetting,
                                    exportedBackup: Data) throws {
-        guard state == .ready, let pair = firmwarePair,
+        guard state == .ready, profileCopy == nil, let pair = firmwarePair,
               exportedBackup == turboBackupData,
               reader == nil, identityReader == nil, backupIndex == nil,
               requestedHostIndex == nil, requestedProfileIndex == nil, restore == nil, profileSnapshot == nil, profileRestore == nil,
@@ -771,6 +831,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
 
     public func readFaceSequences() throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
+        guard profileCopy == nil else { throw HojaProtocolError.invalidState }
         guard reader == nil, identityReader == nil, backupIndex == nil,
               requestedHostIndex == nil, requestedProfileIndex == nil, restore == nil, profileSnapshot == nil, profileRestore == nil,
               diagnosticTimer == nil, turboReadTimer == nil,
@@ -804,7 +865,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
 
     public func updateFaceSequence(profile: UInt8, value: HojaFaceSequenceValue,
                                    exportedBackup: Data) throws {
-        guard state == .ready, let pair = firmwarePair,
+        guard state == .ready, profileCopy == nil, let pair = firmwarePair,
               exportedBackup == faceSequenceBackupData,
               reader == nil, identityReader == nil, backupIndex == nil,
               requestedHostIndex == nil, requestedProfileIndex == nil, restore == nil, profileSnapshot == nil, profileRestore == nil,
@@ -887,6 +948,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
 
     public func readRGBRules() throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
+        guard profileCopy == nil else { throw HojaProtocolError.invalidState }
         guard reader == nil, identityReader == nil, backupIndex == nil, requestedHostIndex == nil,
               requestedProfileIndex == nil, restore == nil, profileSnapshot == nil, profileRestore == nil, diagnosticTimer == nil,
               turboReadTimer == nil, rgbReadTimer == nil, faceSequenceTimer == nil else {
@@ -903,7 +965,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     }
 
     private func rgbEditPair(exportedBackup: Data) throws -> HojaFirmwarePair {
-        guard state == .ready, let pair = firmwarePair,
+        guard state == .ready, profileCopy == nil, let pair = firmwarePair,
               exportedBackup == rgbBackupData,
               reader == nil, identityReader == nil, backupIndex == nil,
               requestedHostIndex == nil, requestedProfileIndex == nil, restore == nil, profileSnapshot == nil, profileRestore == nil,
@@ -1043,6 +1105,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
 
     public func readFirmwarePair() throws {
         guard state == .ready else { throw HojaProtocolError.authenticationRequired }
+        guard profileCopy == nil else { throw HojaProtocolError.invalidState }
         guard reader == nil, identityReader == nil, backupIndex == nil,
               requestedHostIndex == nil, requestedProfileIndex == nil, restore == nil, profileSnapshot == nil, profileRestore == nil,
               diagnosticTimer == nil, turboReadTimer == nil, rgbReadTimer == nil, faceSequenceTimer == nil else {
@@ -1166,6 +1229,11 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         profileReadBuffer = []
         profileSwitch = nil
         profileRename = nil
+        profileCopyTimer?.invalidate()
+        profileCopyTimer = nil
+        profileCopy = nil
+        profileCopyStarted = nil
+        profileCopyStatus = nil
         confirmedActiveProfile = nil
         profiles = []
         profileReadStatus = nil
@@ -1335,6 +1403,33 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                 pairingCode = nil
                 state = .ready
             case .packet(let packet):
+                if (packet.first == 0xB6 || packet.first == HojaProfiles.id),
+                   var transaction = profileCopy {
+                    do {
+                        profileCopyTimer?.invalidate()
+                        profileCopyTimer = nil
+                        guard let started = profileCopyStarted,
+                              Date().timeIntervalSince(started) < 180 else {
+                            throw HojaProtocolError.invalidState
+                        }
+                        if try transaction.accept(packet) {
+                            profileCopy = nil
+                            profileCopyStarted = nil
+                            invalidateProfileBackups()
+                            profileCopyStatus = "Inactive profile copied and read back twice; verify after power cycle"
+                        } else {
+                            profileCopy = transaction
+                            if transaction.phase == .awaitingAck {
+                                invalidateProfileBackups()
+                                profileCopyStatus = "Waiting for durable profile copy"
+                            } else {
+                                profileCopyStatus = "Checking saved profile records"
+                            }
+                            try sendProfileCopyRequest()
+                        }
+                    } catch { failProfileCopy() }
+                    break
+                }
                 if (packet.first == 0xB7 || packet.first == 0xB6),
                    var transaction = profileRestore {
                     do {

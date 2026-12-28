@@ -234,3 +234,13 @@ Latest E09 report freshness stress: the extracted production Bluetooth send
 callback passed 8,192 deterministic congestion ticks under ASan/UBSan, with
 current input on successful sends and no false delivery on `BUSY`. This is not
 a physical input-to-console latency result. See [report qualification](report-busy-retry.md).
+
+Latest E07/GCU-08 saved-profile copy: the native apps now expose HHL's COPY
+only between two inactive profiles, after exported private backups and two
+fresh raw reads of each record. The exact deferred ACK and two complete
+destination readbacks must match; other configuration actions are refused
+during the transaction. Seven production virtual-profile tests, 95 Swift
+Core tests (one owner-local skip), two Apple tests and both release app builds
+pass. The installed firmware lacks the opt-in snapshot command, so this
+source-only workflow is unavailable there and has no physical qualification.
+See [copy qualification](../qualification/native-profile-copy.md).

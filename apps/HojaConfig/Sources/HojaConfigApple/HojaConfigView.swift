@@ -91,6 +91,9 @@ public struct HojaConfigView: View {
     @State private var profileNewName = ""
     @State private var profileRenameChoice = 0
     @State private var confirmingProfileRename = false
+    @State private var profileCopySource = 0
+    @State private var profileCopyTarget = 1
+    @State private var confirmingProfileCopy = false
     @State private var profileBackupDocument: HojaProfileBackupDocument?
     @State private var exportingProfileBackup = false
     @State private var importingProfileCompare = false
@@ -692,6 +695,30 @@ public struct HojaConfigView: View {
                               !client.profiles.contains(where: { Int($0.index) == profileRenameChoice &&
                                                                  $0.name != profileNewName }))
                 Text("Renaming requires exported active-settings and saved-profile backups. The app reads the complete profile list twice before writing, then requires the manufacturer's acknowledgement and two matching reads. It keeps the active profile unchanged. The installed firmware lacks saved-profile backup support.")
+                Picker("Copy settings from", selection: $profileCopySource) {
+                    ForEach(client.profiles, id: \.index) { profile in
+                        Text(profile.name).tag(Int(profile.index))
+                    }
+                }
+                Picker("Into inactive profile", selection: $profileCopyTarget) {
+                    ForEach(client.profiles, id: \.index) { profile in
+                        Text(profile.name).tag(Int(profile.index))
+                    }
+                }
+                Button("Copy saved settings") { confirmingProfileCopy = true }
+                    .disabled(client.state != .ready || client.profiles.count != HojaProfiles.count ||
+                              exportedBackup == nil || exportedBackup != client.backupData ||
+                              exportedProfileBackup == nil ||
+                              exportedProfileBackup != client.profileSnapshotData ||
+                              profileCopySource == profileCopyTarget ||
+                              !client.profiles.contains(where: {
+                                  Int($0.index) == profileCopySource && $0.index != $0.activeIndex
+                              }) ||
+                              !client.profiles.contains(where: {
+                                  Int($0.index) == profileCopyTarget && $0.index != $0.activeIndex
+                              }))
+                if let status = client.profileCopyStatus { Text(status) }
+                Text("Copies the source's saved settings into another inactive profile, retaining the destination name. Requires exported private backups and exact record readback. The active profile cannot be a source or destination. This source-only editor is unavailable on the installed firmware.")
                 Button("Compare or import saved profile backup") { importingProfileCompare = true }
                     .disabled(client.profileSnapshotData == nil)
                 if client.profileSnapshotData != nil, let profileComparison {
@@ -1226,6 +1253,23 @@ public struct HojaConfigView: View {
             }
         } message: {
             Text("This changes one saved profile name without switching profiles. Keep both private backups. If the acknowledgement or verification fails, inspect current profiles before another edit.")
+        }
+        .confirmationDialog("Replace inactive profile \(profileCopyTarget + 1) settings?",
+                            isPresented: $confirmingProfileCopy) {
+            Button("Copy and verify saved settings") {
+                guard let settings = exportedBackup,
+                      let profiles = exportedProfileBackup,
+                      let source = UInt8(exactly: profileCopySource),
+                      let target = UInt8(exactly: profileCopyTarget) else { return }
+                do {
+                    try client.copyInactiveProfile(from: source, to: target,
+                                                   exportedSettingsBackup: settings,
+                                                   exportedProfileBackup: profiles)
+                    readError = nil
+                } catch { readError = "Profile copy could not start; export current settings and profiles again" }
+            }
+        } message: {
+            Text("The destination's saved settings will be replaced while its name and the active profile stay unchanged. Keep both private backups. A lost acknowledgement is an unknown outcome; read the saved profiles again before any retry.")
         }
         .confirmationDialog("Restore inactive profile \(profileRestoreChoice + 1)?",
                             isPresented: $confirmingProfileRestore) {

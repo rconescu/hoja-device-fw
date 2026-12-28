@@ -123,6 +123,42 @@ class ProfileSnapshotVirtualTests(unittest.TestCase):
             self.assertEqual(ask(self.binary, flash, [f"R 0700{active:02x}"])[0][0][:12],
                              bytes([7, 0, 1, 4, active, active]).hex())
 
+    def test_inactive_copy_preserves_destination_name_and_active_slot(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            flash = Path(temporary) / "flash.bin"
+            before = [snapshot(self.binary, flash, profile) for profile in range(4)]
+            info = bytes.fromhex(ask(self.binary, flash, ["R 070000"])[0][0])
+            active = info[4]
+            source, target = [index for index in range(4) if index != active][:2]
+            request = "R " + bytes([7, 3, target, source]).hex()
+            replies = ask(self.binary, flash, [request] + ["T"] * 12)
+            ack = [bytes.fromhex(packet) for group in replies for packet in group
+                   if packet.startswith("07030104")]
+            self.assertEqual(len(ack), 1)
+            self.assertEqual(ack[0][:6], bytes([7, 3, 1, 4, active, target]))
+            self.assertEqual(ack[0][6:30], before[target][:24])
+            after = [snapshot(self.binary, flash, profile) for profile in range(4)]
+            self.assertEqual(after[target], before[target][:24] + before[source][24:])
+            for profile in range(4):
+                if profile != target:
+                    self.assertEqual(after[profile], before[profile])
+            self.assertEqual(bytes.fromhex(ask(self.binary, flash,
+                             [f"R 0700{target:02x}"])[0][0])[4], active)
+
+    def test_interrupted_inactive_copy_retains_previous_record(self):
+        for programmed in (0, 64):
+            with self.subTest(programmed=programmed), tempfile.TemporaryDirectory() as temporary:
+                flash = Path(temporary) / "flash.bin"
+                before = [snapshot(self.binary, flash, profile) for profile in range(4)]
+                active = bytes.fromhex(ask(self.binary, flash, ["R 070000"])[0][0])[4]
+                source, target = [index for index in range(4) if index != active][:2]
+                replies = ask(self.binary, flash,
+                              [f"F {programmed}", "R " + bytes([7, 3, target, source]).hex()]
+                              + ["T"] * 16)
+                self.assertFalse(any(packet.startswith("07030104") for group in replies
+                                     for packet in group))
+                self.assertEqual(snapshot(self.binary, flash, target), before[target])
+
     def test_invalid_part_and_malformed_request_do_not_expose_data(self):
         with tempfile.TemporaryDirectory() as temporary:
             flash = Path(temporary) / "flash.bin"
