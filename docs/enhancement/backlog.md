@@ -476,3 +476,11 @@ The existing transaction demands exact acknowledgements and two B6 durable
 readbacks. Full Swift tests and both app release builds pass. Physical BLE,
 durability and manufacturer coexistence remain unverified; no controller
 write was performed. See [app qualification](../qualification/secure-profile-restore-app.md).
+
+Latest E07/GCU-08 native IMU calibration: the Mac/iPhone views now use the
+existing manufacturer command after a fresh exported settings backup and
+twice-read preflight, then check only the two gyro-offset fields, save once
+and verify all nine blocks twice. The four focused transaction tests pass;
+live Bluetooth exchange, actual motion calibration and power-cycle
+persistence remain unverified. No controller firmware or settings were
+changed. See [qualification](../qualification/native-imu-calibration.md).

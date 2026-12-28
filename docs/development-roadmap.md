@@ -809,3 +809,13 @@ could permit a second edit during an unrelated acknowledgement. Wire commands,
 manufacturer configuration and stored data are unchanged. The Swift suite and
 both release app builds pass; live overlapping-tap/callback behavior remains
 unverified.
+
+**GCU-08 native IMU calibration:** The shared Mac/iPhone view now reuses the
+manufacturer's IMU calibration command after an exported private backup and
+two complete preflight reads. It requires the delayed success reply, two
+matching offset reads, SAVE_ALL acknowledgement and two complete final
+settings reads. Only the known v`0x14` gyro offset bytes may change. Four
+focused transaction cases pass; full Swift and both release app builds are
+recorded in [qualification](qualification/native-imu-calibration.md). The
+physical BLE flow, calibration quality and reboot persistence remain open;
+the controller was not modified.

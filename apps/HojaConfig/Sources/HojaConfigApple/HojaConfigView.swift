@@ -81,6 +81,7 @@ public struct HojaConfigView: View {
     @State private var imuGyro = [100, 100, 100]
     @State private var imuAccelerometer = [100, 100, 100]
     @State private var confirmingIMUSensitivityEdit = false
+    @State private var confirmingIMUCalibration = false
     @State private var imuSensitivityError: String?
     @State private var defaultModeSnapshot: HojaDefaultModeSnapshot?
     @State private var defaultModeSourceArchive: Data?
@@ -926,6 +927,14 @@ public struct HojaConfigView: View {
                 if let imuSensitivityError { Text(imuSensitivityError).foregroundStyle(.red) }
                 Text("Only changed sensitivity bytes are written. Calibration and the motion-disable mask keep their exact bytes. The official HHL editor remains available.")
             }
+            Section("IMU calibration") {
+                Text("Place the controller still on a table. Export a current private active-settings backup first. Calibration takes about six seconds and may wait up to 100 seconds for confirmation.")
+                Button("Calibrate and verify IMU") { confirmingIMUCalibration = true }
+                    .disabled(client.state != .ready || exportedBackup == nil ||
+                              exportedBackup != client.backupData)
+                if let status = client.imuCalibrationStatus { Text(status) }
+                Text("The app checks all nine settings blocks before calibration, reads the IMU offsets twice, saves with the manufacturer command and verifies all blocks twice. If interrupted, reconnect and compare settings with your private backup. Re-export the new backup after success.")
+            }
             Section("Manufacturer RGB") {
                 Text("Export a current private active-settings backup first. These are the existing HHL animation, speed, brightness and idle-glow settings.")
                 Button("Load RGB settings from verified backup") {
@@ -1747,6 +1756,20 @@ public struct HojaConfigView: View {
             }
         } message: {
             Text("The app will re-read current settings twice before changing the IMU block and verify all nine blocks after save. Keep your exported backup. Recheck motion controls after a physical change.")
+        }
+        .confirmationDialog("Calibrate the IMU while the controller is still?",
+                            isPresented: $confirmingIMUCalibration) {
+            Button("Start calibration, save and verify") {
+                guard let current = exportedBackup, current == client.backupData else { return }
+                do {
+                    try client.calibrateIMU(exportedCurrentBackup: current)
+                    readError = nil
+                } catch {
+                    readError = "IMU calibration could not start; read and export current settings again"
+                }
+            }
+        } message: {
+            Text("Keep the exported private backup. Do not move or disconnect the controller until the app confirms the save and both final reads. Physical motion quality still needs checking afterward.")
         }
         .confirmationDialog("Change default operating modes?",
                             isPresented: $confirmingDefaultModeEdit) {

@@ -44,6 +44,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     @Published public private(set) var backupStatus: String?
     @Published public private(set) var backupData: Data?
     @Published public private(set) var restoreStatus: String?
+    @Published public private(set) var imuCalibrationStatus: String?
     @Published public private(set) var profileSnapshotStatus: String?
     @Published public private(set) var profileSnapshotData: Data?
     @Published public private(set) var profileCopyStatus: String?
@@ -69,6 +70,8 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     private var restoreWriting = false
     private var restoreAdvancePending = false
     private var restoreTimer: Timer?
+    private var imuCalibration: HojaIMUCalibration?
+    private var imuCalibrationTimer: Timer?
     private var outstandingWrites = 0
     private var requestedHostIndex: UInt8?
     private var hostReadTimer: Timer?
@@ -164,6 +167,8 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         stopScan()
         if restore != nil {
             lastError = "Settings restore interrupted; reconnect and read current settings before another write"
+        } else if imuCalibration != nil {
+            lastError = "IMU calibration interrupted; reconnect and inspect current settings"
         } else if profileSnapshot != nil {
             lastError = "Saved-profile backup interrupted; reconnect and read it again"
         } else if profileRestore != nil {
@@ -179,7 +184,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     // asynchronous operation added to this client.
     private var hasPendingConfigurationWork: Bool {
         outstandingWrites != 0 || reader != nil || identityReader != nil ||
-        backupIndex != nil || restore != nil ||
+        backupIndex != nil || restore != nil || imuCalibration != nil ||
         requestedHostIndex != nil || requestedProfileIndex != nil ||
         profileSwitch != nil || profileRename != nil || profileCopy != nil ||
         profileSnapshot != nil || profileRestore != nil ||
@@ -243,6 +248,39 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         restoreStatus = "Re-reading current settings twice before any write"
         do { try beginBackupRead() }
         catch { failRestore(); throw error }
+    }
+
+    // Match HHL's stationary six-second IMU calibration using its existing
+    // command. Require a separately exported current backup; verify all nine
+    // blocks before the command and after the persistent save.
+    public func calibrateIMU(exportedCurrentBackup: Data) throws {
+        guard state == .ready else { throw HojaProtocolError.authenticationRequired }
+        guard let current = backupData, current == exportedCurrentBackup,
+              let pair = firmwarePair, !hasPendingConfigurationWork else {
+            throw HojaProtocolError.invalidState
+        }
+        let transaction = try HojaIMUCalibration(currentArchive: current)
+        guard try HojaBoundConfigurationBackup.decode(current).firmware == pair else {
+            throw HojaProtocolError.invalidState
+        }
+        imuCalibration = transaction
+        imuCalibrationStatus = "Checking current settings twice before calibration"
+        do { try beginBackupRead() }
+        catch { failIMUCalibration(); throw error }
+    }
+
+    private func armIMUCalibrationTimer(_ seconds: TimeInterval) {
+        imuCalibrationTimer?.invalidate()
+        imuCalibrationTimer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in
+            guard let self, self.imuCalibration != nil else { return }
+            self.failIMUCalibration()
+        }
+    }
+
+    private func failIMUCalibration() {
+        disconnect()
+        lastError = "IMU calibration unverified. Reconnect, read current settings and compare with the exported private backup before another write."
+        imuCalibrationStatus = "Calibration unverified; current RAM may differ from saved settings"
     }
 
     private func startNextRestoreBlock() throws {
@@ -314,6 +352,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         readerTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in
             guard let self, self.reader != nil else { return }
             if self.restore != nil { self.failRestore(); return }
+            if self.imuCalibration != nil { self.failIMUCalibration(); return }
             self.reader = nil
             if self.backupIndex == nil { self.lastRead = "Configuration read timed out" }
             else { self.backupStatus = "Backup read timed out" }
@@ -1127,6 +1166,10 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         restoreAdvancePending = false
         restoreTimer?.invalidate()
         restoreTimer = nil
+        imuCalibrationTimer?.invalidate()
+        imuCalibrationTimer = nil
+        imuCalibration = nil
+        imuCalibrationStatus = nil
         outstandingWrites = 0
         restoreStatus = nil
         requestedHostIndex = nil
@@ -1243,6 +1286,8 @@ extension HojaBluetoothClient: CBCentralManagerDelegate {
         guard self.peripheral === peripheral else { return }
         if restore != nil {
             lastError = "Settings restore interrupted; reconnect and read current settings before another write"
+        } else if imuCalibration != nil {
+            lastError = "IMU calibration interrupted; reconnect and inspect current settings"
         } else if profileSnapshot != nil {
             lastError = "Saved-profile backup interrupted; reconnect and read it again"
         }
@@ -1402,6 +1447,26 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                             try sendProfileSnapshotRequest()
                         }
                     } catch { failProfileSnapshot() }
+                    break
+                }
+                if packet.first == 0x04, var transaction = imuCalibration,
+                   transaction.phase == .awaitingCalibration ||
+                   transaction.phase == .awaitingSave {
+                    do {
+                        imuCalibrationTimer?.invalidate()
+                        imuCalibrationTimer = nil
+                        if transaction.phase == .awaitingCalibration {
+                            try transaction.acceptCalibrationReply(packet)
+                            imuCalibration = transaction
+                            imuCalibrationStatus = "Calibration confirmed; checking IMU offsets twice"
+                            try requestBlock(.imu)
+                        } else {
+                            try transaction.acceptSaveReply(packet)
+                            imuCalibration = transaction
+                            imuCalibrationStatus = "Save confirmed; verifying all settings twice"
+                            try beginBackupRead()
+                        }
+                    } catch { failIMUCalibration() }
                     break
                 }
                 if packet.first == 0x04, var transaction = restore,
@@ -1852,6 +1917,22 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                         reader = nil
                         readerTimer?.invalidate()
                         readerTimer = nil
+                        if var transaction = imuCalibration,
+                           transaction.phase == .checkingIMU {
+                            do {
+                                guard active.block == .imu else { throw HojaProtocolError.invalidState }
+                                try transaction.acceptIMURead(data)
+                                imuCalibration = transaction
+                                if let command = transaction.saveCommand {
+                                    imuCalibrationStatus = "Offsets match twice; saving calibration"
+                                    try send(HojaWrite.webPacket(command))
+                                    armIMUCalibrationTimer(10)
+                                } else {
+                                    try requestBlock(.imu)
+                                }
+                            } catch { failIMUCalibration() }
+                            break
+                        }
                         if var transaction = restore,
                            transaction.phase == .staging {
                             do {
@@ -1882,6 +1963,7 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                                     guard backupBlocks == backupFirstBlocks,
                                           let pair = firmwarePair else {
                                         if restore != nil { failRestore() }
+                                        else if imuCalibration != nil { failIMUCalibration() }
                                         else {
                                             backupIndex = nil
                                             backupBlocks = [:]
@@ -1902,10 +1984,22 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                                             break
                                         }
                                     }
+                                    if var transaction = imuCalibration,
+                                       transaction.phase == .verifying {
+                                        do {
+                                            try transaction.acceptFinalReads(
+                                                first: backupFirstBlocks, second: backupBlocks)
+                                            imuCalibrationTimer?.invalidate()
+                                            imuCalibrationTimer = nil
+                                            imuCalibration = nil
+                                            imuCalibrationStatus = "IMU calibration saved and all settings verified twice; check persistence after power cycle"
+                                        } catch { failIMUCalibration(); break }
+                                    }
                                     let captured = try HojaBoundConfigurationBackup.capture(
                                         first: backupFirstBlocks, second: backupBlocks,
                                         firmware: pair)
                                     let wasPreflight = restore?.phase == .preflight
+                                    let wasIMUPreflight = imuCalibration?.phase == .preflight
                                     if var transaction = restore,
                                        transaction.phase == .preflight {
                                         do {
@@ -1914,6 +2008,14 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                                             restore = transaction
                                         } catch { failRestore(); break }
                                     }
+                                    if var transaction = imuCalibration,
+                                       transaction.phase == .preflight {
+                                        do {
+                                            try transaction.acceptPreflight(
+                                                first: backupFirstBlocks, second: backupBlocks)
+                                            imuCalibration = transaction
+                                        } catch { failIMUCalibration(); break }
+                                    }
                                     backupBlocks = [:]
                                     backupFirstBlocks = [:]
                                     backupIndex = nil
@@ -1921,6 +2023,17 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                                         backupStatus = nil
                                         restoreStatus = "Current settings unchanged; staging \(restore?.changedBlocks.count ?? 0) changed blocks"
                                         try startNextRestoreBlock()
+                                    } else if wasIMUPreflight {
+                                        backupStatus = nil
+                                        guard let command = imuCalibration?.calibrationCommand else {
+                                            failIMUCalibration()
+                                            break
+                                        }
+                                        imuCalibrationStatus = "Calibrating; keep the controller still"
+                                        do {
+                                            try send(HojaWrite.webPacket(command))
+                                            armIMUCalibrationTimer(100)
+                                        } catch { failIMUCalibration() }
                                     } else {
                                         backupData = captured
                                         backupStatus = "Nine active HHL blocks verified twice; save the private bound backup"
@@ -1955,7 +2068,9 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
             case .input, .updateState: break
             }
         } catch {
-            if profileSnapshot != nil {
+            if imuCalibration != nil {
+                failIMUCalibration()
+            } else if profileSnapshot != nil {
                 fail("Saved-profile response invalid; reconnect and read again")
             } else {
                 fail(restore == nil ? "Invalid configuration protocol frame" :
@@ -1970,6 +2085,7 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
               outstandingWrites > 0 else { return }
         outstandingWrites = max(0, outstandingWrites - 1)
         if error != nil {
+            if imuCalibration != nil { failIMUCalibration(); return }
             fail(restore == nil ? "Configuration request was not acknowledged" :
                  "Settings restore write unacknowledged; reconnect and inspect current settings")
             return
