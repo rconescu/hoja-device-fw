@@ -21,6 +21,14 @@ Status values: `done`, `active`, `queued`, `physical`, `blocked`. Each item rema
 | E13 | active | Qualify a separate encrypted, owner-authenticated BLE path for optional host/profile controls and any future wireless update. The HHL-compatible token path is unencrypted. FLOSS supports LE Secure Connections, passkey input, authenticated GATT permissions and security-level checks, but its SMP configuration is global and the SInput BLE mode changes it for gameplay. A vendor path must isolate configuration mode, preserve HHL and Switch 2 radio behavior, survive reconnect/replay/failure tests, and then pass physical Mac/iPhone interoperability before sensitive wireless writes are release-ready. See [BLE security boundary](ble-config-security.md). |
 | E14 | physical | **Change Grip/Order disconnect regression.** On the installed pair, opening the Switch 2's Change Grip/Order menu disconnects controllers, but the GCU promptly pages its saved host and claims player 1 again. The desired behavior is LED fade and battery shutdown. An opt-in, default-off candidate now cancels reconnect grace on modeled remote-user termination or remote-power-off, including a late GAP event; 19 compiled-target emulator cases pass, with 17 flag-off controls. The menu's actual event is not captured, so this is not yet a proven fix or a deployable image. The installed USB interface does not expose the HID/GAP reason, and SRAM-only diagnostics replace the gameplay app; capture menu/sleep/transient events with a separately authorized instrumented image or external link analysis before qualifying the fix. See [E14 qualification](../qualification/change-grip-order.md). |
 
+E13 transport qualification: the pinned FLOSS stack can carry the 54-byte
+face-sequence SET frame after an ATT MTU of at least 57 is negotiated. A
+new simulator found and an opt-in patch corrected acceptance of writes larger
+than a link's negotiated MTU. Three transport cases, 11 FLOSS suites, the
+production callback sanitizer test and a combined RP2040 target build pass.
+Real Apple/ESP32 MTU negotiation is still unverified. See
+[ATT transport qualification](../qualification/floss-att-mtu.md).
+
 E14 combined integration: both mutually exclusive wake variants compile with
 host selection, RGB, automation, secure BLE and the default-off grip option;
 19 compiled-target callback cases pass in each variant. This is modeled

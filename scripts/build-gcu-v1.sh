@@ -7,6 +7,7 @@ bond_patch_mode=${GCU_FLOSS_BOND_DURABILITY:-0}
 classic_delete_mode=${GCU_FLOSS_CLASSIC_DELETE_DURABILITY:-0}
 le_bond_patch_mode=${GCU_FLOSS_LE_BOND_DURABILITY:-0}
 smp_getter_mode=${GCU_FLOSS_SMP_CONFIG_GETTER:-0}
+att_mtu_mode=${GCU_FLOSS_ATT_MTU_GUARD:-0}
 secure_ble_mode=${GCU_SECURE_BLE_CONFIG:-0}
 if [ "$bond_patch_mode" != 0 ] && [ "$bond_patch_mode" != 1 ]; then
     printf '%s\n' 'GCU_FLOSS_BOND_DURABILITY must be 0 or 1.' >&2
@@ -22,6 +23,10 @@ if [ "$le_bond_patch_mode" != 0 ] && [ "$le_bond_patch_mode" != 1 ]; then
 fi
 if [ "$smp_getter_mode" != 0 ] && [ "$smp_getter_mode" != 1 ]; then
     printf '%s\n' 'GCU_FLOSS_SMP_CONFIG_GETTER must be 0 or 1.' >&2
+    exit 1
+fi
+if [ "$att_mtu_mode" != 0 ] && [ "$att_mtu_mode" != 1 ]; then
+    printf '%s\n' 'GCU_FLOSS_ATT_MTU_GUARD must be 0 or 1.' >&2
     exit 1
 fi
 if [ "$secure_ble_mode" != 0 ] && [ "$secure_ble_mode" != 1 ]; then
@@ -44,6 +49,10 @@ if [ "$secure_ble_mode" = 1 ] && [ "$smp_getter_mode" != 1 ]; then
     printf '%s\n' 'Secure BLE config requires all three pinned FLOSS patches.' >&2
     exit 1
 fi
+if [ "$att_mtu_mode" = 1 ] && [ "$secure_ble_mode" != 1 ]; then
+    printf '%s\n' 'ATT MTU guard requires secure BLE config and its pinned patches.' >&2
+    exit 1
+fi
 # Keep patched and stock objects apart even when the caller reuses GCU_BUILD_DIR.
 if [ "$bond_patch_mode" = 1 ]; then
     work="$work/floss-bond-durability"
@@ -56,6 +65,9 @@ if [ "$le_bond_patch_mode" = 1 ]; then
 fi
 if [ "$smp_getter_mode" = 1 ]; then
     work="$work/smp-config-snapshot"
+fi
+if [ "$att_mtu_mode" = 1 ]; then
+    work="$work/att-mtu-guard"
 fi
 mkdir -p "$work"
 work=$(cd "$work" && pwd)
@@ -105,6 +117,16 @@ if [ "$bond_patch_mode" = 1 ]; then
         fi
         git -C "$library_source/external/floss" apply --check "$getter_patch"
         git -C "$library_source/external/floss" apply "$getter_patch"
+    fi
+    if [ "$att_mtu_mode" = 1 ]; then
+        att_patch="$root/patches/floss/0005-att-negotiated-mtu.patch"
+        att_expected=c5ad6e3a0ecfd2fd5ef56a206d37187f47557322d16fc02fdd0a96f937de6aa1
+        if [ "$(shasum -a 256 "$att_patch" | cut -d ' ' -f 1)" != "$att_expected" ]; then
+            printf '%s\n' 'Pinned ATT MTU patch changed; review before building.' >&2
+            exit 1
+        fi
+        git -C "$library_source/external/floss" apply --check "$att_patch"
+        git -C "$library_source/external/floss" apply "$att_patch"
     fi
 fi
 : "${PICO_SDK_PATH:?Set PICO_SDK_PATH to a Pico SDK 2.2.0 checkout with TinyUSB and BTstack initialized}"

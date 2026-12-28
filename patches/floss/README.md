@@ -77,3 +77,13 @@ The source copy is isolated in the build directory. Reproduce the fault cases
 and 11 FLOSS suites with `sh scripts/test-floss-classic-delete-patch.sh`.
 The two integrated opt-in target builds and remaining physical limits are
 recorded in [Classic delete qualification](../../docs/qualification/floss-classic-delete.md).
+
+## Optional negotiated ATT MTU guard
+
+`0005-att-negotiated-mtu.patch` corrects the server's inbound PDU limit to
+use each connection's negotiated MTU. The isolated test and build procedure,
+hash, failure reproduced on the pinned source and physical boundary are in
+[ATT transport qualification](../../docs/qualification/floss-att-mtu.md).
+It is selected only with `GCU_FLOSS_ATT_MTU_GUARD=1` plus the optional secure
+BLE service and its bond/SMP prerequisites. The installed controller is
+unchanged.

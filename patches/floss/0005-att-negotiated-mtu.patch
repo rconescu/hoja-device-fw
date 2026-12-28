@@ -1,0 +1,13 @@
+diff --git a/src/le/floss_att.c b/src/le/floss_att.c
+--- a/src/le/floss_att.c
++++ b/src/le/floss_att.c
+@@ -629,7 +629,7 @@ void floss_att_on_pdu(uint16_t conn, const uint8_t *pdu, uint16_t len) {
+     if (L == NULL || len == 0) {
+         return;
+     }
+-    if (len > FLOSS_ATT_MTU) {
+-        /* Larger than the MTU we offered: protocol violation. Commands are
++    if (len > att_mtu(conn)) {
++        /* Larger than this link's negotiated MTU: protocol violation. Commands are
+          * dropped; requests get Invalid PDU so the client is not left waiting. */
+         if (!(pdu[0] & FLOSS_ATT_OP_COMMAND_FLAG) && !att_is_unsolicited(pdu[0])) {
