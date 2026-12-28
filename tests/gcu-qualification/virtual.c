@@ -35,6 +35,8 @@ static uint16_t left_trigger, right_trigger;
 static uint16_t sticks[4] = {2048, 2048, 2048, 2048};
 static uint64_t simulated_time;
 static bool imu_read_fails;
+static bool virtual_game_hold;
+static unsigned virtual_forgets;
 extern uint8_t _calibration_ch_active;
 
 #if defined(HOJA_GCU_R4K_HOST_PROFILE) && HOJA_GCU_R4K_HOST_PROFILE
@@ -182,8 +184,8 @@ void cb_hoja_read_input(mapper_input_s *input)
 bool hhl_tusb_webusb_report_ready_blocking(int timeout) { (void)timeout; return true; }
 void mapper_app_heard(void) {}
 void mapper_webusb_remap_preview_end(void) {}
-void mapper_hold_game_inputs(bool hold) { (void)hold; }
-bool mapper_game_inputs_held(void) { return false; }
+void mapper_hold_game_inputs(bool hold) { virtual_game_hold = hold; }
+bool mapper_game_inputs_held(void) { return virtual_game_hold; }
 void mapper_init(void) {}
 bool haptics_init(void) { return true; }
 void rgb_init(int mode, int brightness) { (void)mode; (void)brightness; }
@@ -199,7 +201,12 @@ void sys_hal_rom_bootloader(void) {}
 void boot_set_memory(boot_memory_s *memory) { (void)memory; }
 bool hoja_request_usb_mode(core_reportformat_t format) { (void)format; return false; }
 bool transport_dongle_forget(void) { return false; }
-bool transport_bt_forget_host(core_reportformat_t format) { (void)format; return false; }
+bool transport_bt_forget_host(core_reportformat_t format)
+{
+    (void)format;
+    ++virtual_forgets;
+    return false;
+}
 void battery_get_status(battery_status_s *status) { *status = (battery_status_s){.plugged = true}; }
 core_params_s *core_current_params(void) { return &core_params; }
 core_reportformat_t core_current_reportformat(void) { return CORE_REPORTFORMAT_SWPRO; }
@@ -394,6 +401,30 @@ int main(int argc, char **argv)
                 printf("fresh-calibration-accepted %u\n",
                        analog_config->analog_calibration_set &&
                        _calibration_ch_active == 0xffu);
+                break;
+            }
+            case 'g':
+            {
+                // The stale gamepad command must neither hold gameplay nor
+                // forget a host after a same-port reconnect.
+                const webusb_session_s old = webusb_session_capture();
+                webusb_set_sink(NULL);
+                settings_config_command_session(CFG_BLOCK_GAMEPAD,
+                                                GAMEPAD_CMD_HOLD_INPUTS, 1u, old);
+                settings_config_command_session(CFG_BLOCK_GAMEPAD,
+                                                GAMEPAD_CMD_FORGET_HOST,
+                                                CORE_REPORTFORMAT_SWPRO, old);
+                printf("stale-gamepad-unchanged %u\n",
+                       !virtual_game_hold && virtual_forgets == 0u);
+                const webusb_session_s current = webusb_session_capture();
+                settings_config_command_session(CFG_BLOCK_GAMEPAD,
+                                                GAMEPAD_CMD_HOLD_INPUTS, 1u,
+                                                current);
+                settings_config_command_session(CFG_BLOCK_GAMEPAD,
+                                                GAMEPAD_CMD_FORGET_HOST,
+                                                CORE_REPORTFORMAT_SWPRO, current);
+                printf("fresh-gamepad-accepted %u\n",
+                       virtual_game_hold && virtual_forgets == 1u);
                 break;
             }
             case 'F': write_limit = atoi(line + 2); break;

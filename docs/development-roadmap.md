@@ -926,3 +926,11 @@ limits](qualification/webusb-immediate-command-admission.md). Mapper is
 target-compiled but not runtime tested by the new virtual fault case.
 Live transport behavior, physical calibration and remaining gamepad command
 callbacks remain open. The installed controller is unchanged.
+
+**GCU-07 gamepad command ownership:** The remaining HHL gamepad command
+confirmations now retain the admitted session. Stale-session checks cover
+reboot, mode, input hold, tournament and host-forget actions. Production
+virtual fault injection for hold/forget, compiled WebUSB regression, 21 HHL
+virtual operations and ordinary/optional target builds pass; [evidence and
+limits](qualification/webusb-gamepad-command-admission.md). Hardware-side
+handoff and physical HHL behavior remain open. The installed pair is unchanged.

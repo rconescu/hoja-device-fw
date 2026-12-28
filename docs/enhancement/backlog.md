@@ -1,5 +1,14 @@
 # Persistent enhancement backlog and blocker ledger
 
+E13 gamepad command ownership: HHL gamepad commands now retain the original
+WebUSB session for admission and confirmation. Reboot, mode, hold, tournament
+and host-forget operations recheck ownership before their state change. A
+same-port reconnect fault test rejects stale HOLD_INPUTS/FORGET_HOST and
+accepts fresh commands; WebUSB regression, 21 actual HHL virtual operations
+and both target builds pass. Live hardware-side handoff remains open; see
+[qualification](../qualification/webusb-gamepad-command-admission.md).
+No device write ran. E14 Change Grip/Order remains default-off.
+
 E13 immediate manufacturer commands: analog, hover and mapper commands now
 use the dispatcher's original WebUSB session for admission and confirmation.
 Production analog/hover stale-session tests, compiled reply routing, HHL's
