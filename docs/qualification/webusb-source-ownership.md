@@ -148,3 +148,33 @@ The profile task still cannot hold an exclusive session claim across an
 in-progress flash operation. Other manufacturer confirmations and profile
 reads have not yet been migrated to session tickets; do not enable sensitive
 wireless writes on the strength of this transaction alone.
+
+## Bounded cross-core deferred queue
+
+The deferred WebUSB ring now protects its head, tail and packet copies with a
+bounded atomic lock while local interrupts are disabled. A sink change either
+clears the ring under that lock or leaves old entries tagged with their
+previous session for the next drain to discard. The transport `send` callback
+runs after the queue lock is released, so a slow dongle or USB send cannot
+block the producer inside the critical section. The ready flag is atomic.
+
+The compiled production WebUSB fixture checked a cross-core deferred reply,
+discard after sink re-claim, and 2,000 concurrent producer/consumer replies.
+It passed ASan/UBSan and ThreadSanitizer. The default-off and combined opt-in
+target builds passed at `SOURCE_DATE_EPOCH=1798412810`, with UF2 SHA-256
+`07f7ac3879951a4cb6e5c69f90eeba01ccf7b86e1efedeef7eade9bed8ea0378`
+and `a6cfcc18d694f41953578d18062676b26e9797117d023e8d285410eca4520572`.
+The combined app uses 454,764 of 978,944 application flash bytes and 135,112
+of 262,144 RAM bytes. The official HHL app passed 21 virtual-controller
+checks after the queue change. These images are ignored, uninstalled test
+outputs.
+
+The bounded lock may drop a reply if another core holds it beyond 128
+attempts; session-aware callers receive failure, while legacy void callers
+can only observe a timeout. An ownership change
+can still occur after the last session check but during an already-started
+transport send. The BLE predecessor sink can also become obsolete while a
+BLE session is active. These cases need a transport-level ownership policy
+and physical interoperability tests before secure wireless writes are
+enabled. Earlier sections record the state at their respective checkpoints;
+this section supersedes their description of the deferred ring.

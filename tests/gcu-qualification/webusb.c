@@ -1,6 +1,9 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+#include <pthread.h>
+#include <stdatomic.h>
+#include <sched.h>
 
 #include "hoja.h"
 #include "input/imu.h"
@@ -11,6 +14,24 @@ extern uint8_t _webusb_focused_hover;
 static unsigned analog_reinits, config_commands, static_reads, sends, sink_changes;
 static uint8_t last_reply[64];
 static uint16_t reply_size;
+static _Thread_local uint32_t fixture_core = 1u;
+static atomic_bool queue_producer_done;
+static webusb_session_s queue_session;
+extern void webusb_test_drain_deferred(void);
+
+static void *queue_producer(void *unused)
+{
+    (void)unused;
+    fixture_core = 0u;
+    for (unsigned i = 0; i < 2000u; ++i)
+    {
+        uint8_t reply[] = {0xB4, (uint8_t)i};
+        while (!webusb_send_bulk_session(queue_session, reply, sizeof(reply)))
+            sched_yield();
+    }
+    atomic_store(&queue_producer_done, true);
+    return NULL;
+}
 
 void imu_set_read_mode(imu_mode_t mode) { (void)mode; }
 void mapper_app_heard(void) {}
@@ -24,7 +45,7 @@ void rgb_init(int mode, int brightness) { (void)mode; (void)brightness; }
 void anm_authentic_refresh(void) {}
 void profiles_webusb(const uint8_t *data, uint32_t size) { (void)data; (void)size; }
 void snapback_capture_arm(uint8_t stick) { (void)stick; }
-uint32_t sys_hal_core_num(void) { return 1; }
+uint32_t sys_hal_core_num(void) { return fixture_core; }
 uint32_t sys_hal_irq_save(void) { return 0; }
 void sys_hal_irq_restore(uint32_t state) { (void)state; }
 bool hhl_tusb_webusb_report_ready_blocking(int timeout) { (void)timeout; return true; }
@@ -179,6 +200,32 @@ int main(void)
     webusb_command_confirm_cb_session(new_session, CFG_BLOCK_GAMEPAD, 255,
                                       true, NULL, 0);
     assert(sends == previous_sends + 2 && last_reply[0] == WEBUSB_ID_CONFIG_COMMAND);
+    previous_sends = sends;
+    fixture_core = 0u;
+    assert(webusb_send_bulk_session(new_session, old_reply, sizeof(old_reply)));
+    fixture_core = 1u;
+    assert(sends == previous_sends);
+    webusb_test_drain_deferred();
+    assert(sends == previous_sends + 1 && last_reply[0] == 0xB4);
+    fixture_core = 0u;
+    assert(webusb_send_bulk_session(new_session, old_reply, sizeof(old_reply)));
+    fixture_core = 1u;
     webusb_set_sink(NULL);
-    puts("PASS compiled WebUSB dispatch, guarded release and reconnect-bound reply");
+    webusb_set_sink(&foreign_sink);
+    previous_sends = sends;
+    webusb_test_drain_deferred();
+    assert(sends == previous_sends); // Old session's queued reply was discarded.
+    queue_session = webusb_session_capture();
+    previous_sends = sends;
+    pthread_t producer;
+    assert(pthread_create(&producer, NULL, queue_producer, NULL) == 0);
+    while (!atomic_load(&queue_producer_done) || sends < previous_sends + 2000u)
+    {
+        webusb_test_drain_deferred();
+        sched_yield();
+    }
+    assert(pthread_join(producer, NULL) == 0);
+    assert(sends == previous_sends + 2000u);
+    webusb_set_sink(NULL);
+    puts("PASS compiled WebUSB dispatch, session replies and cross-core deferred queue");
 }

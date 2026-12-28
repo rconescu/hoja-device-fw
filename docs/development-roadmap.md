@@ -108,6 +108,14 @@ the compiled WebUSB sanitizer fixture, both target builds and 21 official-HHL
 browser checks pass. The source remains uninstalled, and this does not cancel
 an in-progress flash write. See [source ownership qualification](qualification/webusb-source-ownership.md).
 
+**GCU-07 deferred reply continuation (library `058bf62`):** The WebUSB cross-core deferred ring
+now has a bounded atomic lock and session-tagged entries. A 2,000-reply
+ThreadSanitizer stress case, ASan/UBSan, default and combined RP2040 builds,
+and 21 official-HHL virtual checks pass. Transport sends can still overlap a
+handoff, and BLE can retain an obsolete predecessor sink; secure writes stay
+disabled and no image was installed. See [source ownership
+qualification](qualification/webusb-source-ownership.md).
+
 **GCU-05 offline continuation (candidate prepared; status remains Blocked):**
 An ignored owner-local, single-host powered-standby RP2040 candidate and a
 33-file guided installer package are pinned to device source `b36d7fd` and
