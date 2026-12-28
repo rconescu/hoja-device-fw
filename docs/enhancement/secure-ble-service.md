@@ -224,3 +224,8 @@ combined GCU 1 UF2 hashes are
 and `60559343f9f300b8d5e3ff04b916744ede070e22312b0fee87574f8d7cc21a8f`.
 This is still a source-only candidate; a same-sink connection reuse and
 concurrent ownership change remain unqualified.
+
+The secure link now clears the generic input-stream state only when it
+releases its own sink generation. The combined target build after that change
+has GCU 1 UF2 SHA-256
+`0786ce17203469b573ae1ce9875ebb00b7d2701c8bffced0b95477010340deae`.

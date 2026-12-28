@@ -311,3 +311,11 @@ The pinned official HHL app again passed 21 virtual operations with the
 rebuilt production handler. This does not make sink handoff atomic and does
 not prove that a late call through an old BLE sink is harmless if that sink
 reuses a mutable connection handle. No image was installed.
+
+The opt-in secure-mode exit now stops WebUSB input streaming only when it
+successfully releases its exact captured sink generation. A late exit from
+an old session leaves a newer owner and stream untouched. The production GATT
+fixture passed both close cases under ASan/UBSan. The affected combined GCU 1
+target builds at `SOURCE_DATE_EPOCH=1798412810` with UF2 SHA-256
+`0786ce17203469b573ae1ce9875ebb00b7d2701c8bffced0b95477010340deae`.
+This is source qualification; no controller update occurred.

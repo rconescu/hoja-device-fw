@@ -92,6 +92,7 @@ static uint32_t test_sink_generation = 2u;
 static unsigned dispatched_config_packets;
 static unsigned secure_config_packets;
 static bool suppress_secure_reply;
+static unsigned stream_stops;
 const webusb_sink_s *webusb_get_sink(void) { return test_sink; }
 void webusb_set_sink(const webusb_sink_s *sink)
 {
@@ -128,6 +129,7 @@ bool webusb_command_handler_session(webusb_session_s session,
 }
 void webusb_send_rawinput(uint64_t timestamp) { (void)timestamp; }
 void webusb_drain_replies(void) {}
+void webusb_stream_stop(void) { ++stream_stops; }
 bool webusb_set_sink_if_current(const webusb_sink_s *expected,
                                 const webusb_sink_s *replacement)
 {
@@ -729,6 +731,7 @@ int main(void)
     assert(!_secure_mode && !_secure_command_queued);
     assert(secure_config_packets == before_dispatch);
     assert(test_sink == &replacement_sink);
+    unsigned before_stream_stop = stream_stops;
     // A late close from an old secure link cannot release a new claim that
     // happens to reuse the same static sink pointer.
     webusb_set_sink(&_secure_webusb_sink);
@@ -738,6 +741,12 @@ int main(void)
     _secure_conn = 1;
     _secure_exit(false);
     assert(test_sink == &_secure_webusb_sink);
+    assert(stream_stops == before_stream_stop);
+    _secure_webusb_session = webusb_session_capture();
+    _secure_mode = true;
+    _secure_conn = 1;
+    _secure_exit(false);
+    assert(test_sink == NULL && stream_stops == before_stream_stop + 1u);
     webusb_set_sink(NULL);
     return 0;
 }
