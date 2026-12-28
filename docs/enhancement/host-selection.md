@@ -28,7 +28,7 @@ results. Actual Switch host handoff, Auto mode progression and radio timing
 still require a separately authorized installation and physical tests. The
 installed firmware was not changed.
 
-The working `1798120004 / 0xB005` pair still uses HHL's single Switch host MAC and Classic link key. The optional ID 5 database is separate and cannot replace those bytes in the manufacturer settings block. HHL's `settings_commit_blocks()` schedules a later profile-store write, while `console_hosts_save()` writes ID 5 immediately. A scheme that changes both records as one selection is not atomic across power loss.
+The protected installed `1798360006 / 0xB005` pair still uses HHL's single Switch host MAC and Classic link key. The optional ID 5 database is separate and cannot replace those bytes in the manufacturer settings block. HHL's `settings_commit_blocks()` schedules a later profile-store write, while `console_hosts_save()` writes ID 5 immediately. A scheme that changes both records as one selection is not atomic across power loss.
 
 The connection planner therefore treats HHL's saved pair as authoritative for the legacy slot and does not write it when choosing a secondary console. In automatic mode it attempts that slot first, then distinct database hosts in priority order. A manual override returns exactly one database host; it does not silently fall back. If a manufacturer re-pair changes a key for the same MAC, the planner drops stale database metadata and its wake permission. If the HHL slot contains a MAC with a damaged key, no database key for that MAC is resurrected. An absent or invalid ID 5 record leaves the existing HHL connection path available. Console type and wake remain unknown until an explicit evidence source confirms them.
 
