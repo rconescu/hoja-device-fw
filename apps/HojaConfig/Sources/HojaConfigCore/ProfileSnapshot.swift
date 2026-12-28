@@ -158,6 +158,20 @@ public struct HojaPrivateProfilesBackup: Equatable, Sendable {
             saved.records[index] == live.records[index] ? nil : UInt8(index)
         }
     }
+
+    // A saved-profile export can be older than the INFO list even when the
+    // device and firmware still match. Refuse a guarded rename if any visible
+    // record name has diverged; the owner must export a fresh private backup.
+    public func matchesProfileNames(_ profiles: [HojaProfileInfo]) throws -> Bool {
+        try HojaProfiles.validateSnapshot(profiles)
+        for (index, profile) in profiles.enumerated() {
+            let packet = Data([HojaProfiles.id, 0, 1, UInt8(HojaProfiles.count),
+                               profile.activeIndex, UInt8(index)]) + records[index].prefix(24)
+            let saved = try HojaProfileInfo.decode(packet, requestedIndex: UInt8(index))
+            if saved.name != profile.name { return false }
+        }
+        return true
+    }
 }
 
 // Owns the eight-record, two-pass read. The second pass is compared as it

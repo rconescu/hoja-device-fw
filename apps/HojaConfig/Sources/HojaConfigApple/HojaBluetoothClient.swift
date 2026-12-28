@@ -545,7 +545,8 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         let settings = try HojaBoundConfigurationBackup.decode(settingsData)
         let saved = try HojaPrivateProfilesBackup.decode(profileData)
         guard settings.firmware == firmwarePair, saved.firmware == firmwarePair,
-              saved.deviceMAC == settings.deviceMAC else { throw HojaProtocolError.invalidState }
+              saved.deviceMAC == settings.deviceMAC,
+              try saved.matchesProfileNames(profiles) else { throw HojaProtocolError.invalidState }
         profileRename = try HojaProfileRename(target: index, name: name, current: profiles)
         profileReadBuffer = []
         profileReadStatus = "Checking current profile twice before rename"

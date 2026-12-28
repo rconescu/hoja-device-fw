@@ -15,6 +15,8 @@ static bool _send_pending, _connected;
 static uint32_t _wii_last_report_ms;
 static unsigned generated, sent, marked, shutdowns;
 static uint8_t last_payload;
+static uint8_t physical_input;
+static bool use_physical_input;
 static floss_err_t send_result = FLOSS_OK;
 static bool can_send = true;
 static uint32_t now_ms = 100;
@@ -30,7 +32,7 @@ static bool core_get_generated_report(core_report_s *out)
     ++generated;
     out->size = 2;
     out->data[0] = 0x30;
-    out->data[1] = (uint8_t)generated;
+    out->data[1] = use_physical_input ? physical_input : (uint8_t)generated;
     return true;
 }
 floss_err_t floss_hid_send_input_now(uint8_t id, const uint8_t *data, uint16_t len)
@@ -96,6 +98,47 @@ int main(void)
     handoff_state = PROFILES_HOST_HANDOFF_FAILED;
     _bt_hal_try_send();
     assert(!_send_pending && generated == 5 && sent == 5 && shutdowns == 2);
+
+    // Repeated radio pool congestion must never deliver a previous input.
+    // This runs the extracted production report producer, not a rewritten
+    // scheduling model. The physical input changes even on deferred ticks.
+    handoff_state = PROFILES_HOST_HANDOFF_READY;
+    use_physical_input = true;
+    unsigned successful = 0, deferred = 0;
+    for (unsigned tick = 0; tick < 8192; ++tick)
+    {
+        physical_input = (uint8_t)(tick * 73u + 19u);
+        now_ms = 1000u + tick;
+        can_send = tick % 13u != 0u;
+        send_result = tick % 7u == 0u ? FLOSS_ERR_BUSY : FLOSS_OK;
+        _send_pending = true;
+        unsigned before = marked;
+        _bt_hal_try_send();
+        if (!can_send || send_result == FLOSS_ERR_BUSY)
+        {
+            assert(_send_pending && marked == before);
+            ++deferred;
+        }
+        else
+        {
+            assert(!_send_pending && marked == before + 1);
+            assert(last_payload == physical_input);
+            assert(_wii_last_report_ms == now_ms);
+            ++successful;
+        }
+    }
+    assert(successful > 0 && deferred > 0);
+    can_send = true;
+    send_result = FLOSS_ERR_BUSY;
+    _send_pending = true;
+    _bt_hal_try_send();
+    assert(_send_pending);
+    send_result = FLOSS_OK;
+    physical_input = 0xEE;
+    ++now_ms;
+    _bt_hal_try_send();
+    assert(!_send_pending && last_payload == physical_input);
+    assert(_wii_last_report_ms == now_ms);
     puts("production report handoff gate and freshness passed");
     return 0;
 }

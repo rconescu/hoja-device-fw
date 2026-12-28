@@ -11,3 +11,9 @@ delivery timestamp at each step: it advances only after `FLOSS_OK`, not when
 the pool reports `BUSY` or the connection reports `STATE`. It also verifies
 that a failed exact-host profile handoff discards a pending retry before any
 old-host input is generated. `test-report-gate.sh` passes under ASan/UBSan.
+An 8,192-tick deterministic stress case now varies the simulated physical
+input during repeated `can_send_now` denial and `FLOSS_ERR_BUSY` returns. The
+same extracted production callback passes: successful sends carry the current
+input and update the delivery timestamp; deferred sends do neither and leave
+a fresh retry pending. This is source-level report freshness and congestion
+coverage, not a measured Bluetooth latency distribution or a physical test.

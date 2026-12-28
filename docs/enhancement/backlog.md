@@ -222,3 +222,15 @@ before processor consent, and the experimental restore launcher can consume
 it without a copied command log. The 85-test release-preflight suite passes;
 device binding, physical ROM restoration and `hosts-v1` installation remain
 closed. See [recovery guide](private-top-restoration.md).
+
+Latest E07/GCU-08 rename guard: the native apps reject a saved-profile backup
+whose four record names no longer match the current manufacturer INFO list,
+even if device and firmware identity match. The full Swift suite (93 Core,
+one owner-local skip; two Apple) and both release app builds pass. This guards
+against stale names, not unseen settings edits; no firmware was installed.
+See [rename qualification](../qualification/native-profile-rename.md).
+
+Latest E09 report freshness stress: the extracted production Bluetooth send
+callback passed 8,192 deterministic congestion ticks under ASan/UBSan, with
+current input on successful sends and no false delivery on `BUSY`. This is not
+a physical input-to-console latency result. See [report qualification](report-busy-retry.md).

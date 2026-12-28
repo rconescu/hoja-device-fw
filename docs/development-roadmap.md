@@ -497,3 +497,13 @@ virtual-flash save/reboot test, the full Swift suite and both release app
 bundles pass. The installed firmware lacks the optional profile snapshot, so
 this source-only editor is unavailable there; live BLE and HHL round trip
 remain physical. See [qualification](qualification/native-profile-rename.md).
+
+**GCU-08 rename backup guard and GCU-10 report stress:** A profile rename now
+rejects an exported saved-record archive if any of its four names differs
+from the current manufacturer INFO list. The affected Core test, full Swift
+suite (93 Core with one owner-local skip; two Apple) and both release app
+bundles pass. The extracted production Bluetooth send callback also passed
+8,192 deterministic congestion ticks under ASan/UBSan; successful sends carry
+fresh input and `BUSY` leaves a retry pending. Neither test substitutes for
+physical BLE configuration or input-to-console latency qualification. The
+installed `1798360006 / 0xB005` pair was untouched.

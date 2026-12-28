@@ -78,6 +78,30 @@ final class ProfileSnapshotTests: XCTestCase {
             imported: corrupt, current: archive))
     }
 
+    func testRenameBackupMustMatchAllCurrentProfileNames() throws {
+        let pair = HojaFirmwarePair(rp2040: 1798360006, esp32: 0xB005)
+        let names = ["Default", "Arcade", "Travel", "Quiet"]
+        let records = names.map { name -> Data in
+            Data(name.utf8) + Data(repeating: 0, count: 24 - name.utf8.count) +
+                Data(repeating: 0xA5, count: 41)
+        }
+        let backup = try HojaPrivateProfilesBackup(
+            firmware: pair, deviceMAC: Data([1, 2, 3, 4, 5, 6]), records: records)
+        func info(_ values: [String], active: UInt8 = 1) throws -> [HojaProfileInfo] {
+            try values.enumerated().map { index, name in
+                let packet = Data([7, 0, 1, 4, active, UInt8(index)]) + Data(name.utf8) +
+                    Data(repeating: 0, count: 24 - name.utf8.count)
+                return try HojaProfileInfo.decode(packet, requestedIndex: UInt8(index))
+            }
+        }
+        XCTAssertTrue(try backup.matchesProfileNames(info(names)))
+        var changed = names
+        changed[3] = "Other"
+        XCTAssertFalse(try backup.matchesProfileNames(info(changed)))
+        XCTAssertTrue(try backup.matchesProfileNames(info(names, active: 2)))
+        XCTAssertThrowsError(try backup.matchesProfileNames(Array(info(names).dropLast())))
+    }
+
     func testEightRecordTransactionRejectsChangedSecondPass() throws {
         let pair = HojaFirmwarePair(rp2040: 1798120004, esp32: 0xB005)
         var blocks = Dictionary(uniqueKeysWithValues: HojaConfigBlock.allCases.map {

@@ -12,6 +12,13 @@ installed firmware lacks the optional saved-profile snapshot command, this
 native write path is unavailable on the installed pair. It is intended for a
 future separately authorized, opt-in firmware candidate.
 
+The app also compares all four visible INFO names with the corresponding raw
+saved-record names in the exported `.hjpf` archive before starting the write.
+An older archive with a renamed profile is rejected even if its device MAC and
+firmware pair still match. Matching names alone cannot prove every saved
+setting byte is current; an external configuration change without a rename
+still requires a fresh backup.
+
 The owner can rename any one of the four saved profiles without switching
 the active slot. The name must be nonempty,
 printable UTF-8, at most 23 encoded bytes, and unchanged leading/trailing
@@ -30,8 +37,10 @@ Offline evidence:
 - The production WebUSB/profile task virtual-flash fixture sends the active
   RENAME, waits for the deferred save acknowledgement, restarts the virtual
   controller, and confirms only the selected record's 24-byte name changed.
-- The full Swift suite passes: 92 Core tests (one owner-local skip) and two
+- The full Swift suite passes: 93 Core tests (one owner-local skip) and two
   Apple tests. Both Mac and unsigned iPhone release app bundles build.
+- The additional stale-backup test rejects a changed name in any of the four
+  records and rejects an incomplete INFO list.
 
 Physical CoreBluetooth exchange, file-export UX, power-cycle persistence and
 official HHL round trip remain unverified. This does not qualify profile COPY,
