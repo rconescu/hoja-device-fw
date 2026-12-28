@@ -260,3 +260,15 @@ combined GCU 1 UF2 SHA-256 values are
 and `aeb1f470b5eb8f6a254dd9276f166fa11911a1767fd951b30fe3a5fd4e804e88`.
 These builds remain uninstalled; physical secure pairing and normal app
 write operations are still unqualified.
+
+The next source revision atomically claims the WebUSB sink generation during
+secure enrollment, then changed ordinary BLE and dongle stop paths to release
+their captured session instead of matching only a reusable sink pointer. The
+production GATT interloper and reused-pointer cases, WebUSB concurrency
+campaigns, HHL virtual app and target builds passed. The latest protected and
+combined opt-in UF2 SHA-256 values are
+`ec8302a9b76987e1290575c52d87834f98a4bfecf7cefe1ca325fde4215dda80`
+and `aeea85e04f4d9103aa0486b70ccbf61a2932d0d49d280135b4f8c4c7a625a85e`.
+No image was installed. In-flight transport sends, live Apple pairing and
+authenticated optional write UX remain open. See
+[atomic claim qualification](../qualification/webusb-atomic-claim.md).
