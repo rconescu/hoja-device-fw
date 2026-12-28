@@ -113,6 +113,17 @@ public struct HojaConfigView: View {
         return selected.isEmpty ? "None" : selected.joined(separator: " + ")
     }
 
+    private var secureProbeBusy: Bool {
+#if DEBUG
+        switch secureProbe.state {
+        case .unavailable, .idle, .passed, .failed: return false
+        default: return true
+        }
+#else
+        return false
+#endif
+    }
+
     public var body: some View {
         Form {
             Section("Connection") {
@@ -121,7 +132,7 @@ public struct HojaConfigView: View {
                 if let error = client.lastError { Text(error).foregroundStyle(.red) }
                 HStack {
                     Button("Find controller") { client.scan() }
-                        .disabled(client.state != .idle)
+                        .disabled(client.state != .idle || secureProbeBusy)
                     Button("Stop scan") { client.stopScan() }
                         .disabled(client.state != .scanning)
                     Button("Disconnect") { client.disconnect() }
@@ -130,7 +141,8 @@ public struct HojaConfigView: View {
                 ForEach(client.discovered) { item in
                     Button("Connect \(item.name) (\(item.id.uuidString.prefix(8)), RSSI \(item.rssi))") {
                         client.connect(to: item.id)
-                    }.disabled(client.state != .idle && client.state != .scanning)
+                    }.disabled((client.state != .idle && client.state != .scanning) ||
+                               secureProbeBusy)
                 }
             }
 #if DEBUG
