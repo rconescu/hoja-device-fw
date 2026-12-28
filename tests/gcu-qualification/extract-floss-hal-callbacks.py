@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile the complete production HAL callback bodies in a host FLOSS test.
+"""Compile selected production function bodies in host integration tests.
 
 Extraction fails if a function is renamed or its opening/closing syntax changes.
 The generated file is disposable and must never be edited as a test fixture.
@@ -11,7 +11,7 @@ import sys
 
 
 def extract(source: str, name: str) -> str:
-    pattern = rf"(?m)^(?:static )?(?:void|bool) {re.escape(name)}\([^;]*?\)\n\{{"
+    pattern = rf"(?m)^(?:static )?(?:void|bool|next_t|core_reportformat_t) {re.escape(name)}\([^;]*?\)\n\{{"
     matches = list(re.finditer(pattern, source, re.S))
     if len(matches) != 1:
         raise SystemExit(f"expected one definition of {name}, found {len(matches)}")
@@ -21,7 +21,7 @@ def extract(source: str, name: str) -> str:
         raise SystemExit(f"no end of {name}")
     end = matches[0].end() + close.end()
     body = source[start:end]
-    if re.search(r"(?m)^static (?:void|bool) ", body[len(matches[0].group()):]):
+    if re.search(r"(?m)^static (?:void|bool|next_t|core_reportformat_t) ", body[len(matches[0].group()):]):
         raise SystemExit(f"nested definition while extracting {name}")
     return body
 
@@ -46,6 +46,17 @@ required = {
     "_bt_hal_is_stored_identity_valid": ("bytes[0]", "bytes[1]"),
     "transport_bt_host_paired": ("case CORE_REPORTFORMAT_SWPRO:",
                                  "_bt_hal_is_stored_identity_valid("),
+    "_order_load": ("AUTO_HOST_SWITCH", "_order_next = 0"),
+    "_order_has": ("_order_len",),
+    "_host_format": ("AUTO_HOST_SWITCH", "AUTO_HOST_WII", "AUTO_HOST_STEAM"),
+    "_order_step": ("transport_bt_host_paired(f)",),
+    "_dongle_carries": ("AUTODETECT_DONGLE",),
+    "_wireless_plan": ("_order_load()", "_order_step(&host, true)"),
+    "_switch_to": ("_switch_pending = true",),
+    "_order_walk": ("_order_step(&host, false)",),
+    "autodetect_bt_calling": ("PHASE_BT_HOST",),
+    "autodetect_bt_call_result": ("_order_walk()",),
+    "autodetect_take_switch": ("_switch_pending = false",),
     "dongle_api_gamepad_hook_config_rx": ("webusb_session_capture()", "_bt_hal_dongle_webusb_sink"),
     "dongle_api_gamepad_hook_app_unread": ("webusb_session_capture()", "_bt_hal_dongle_webusb_sink"),
     "_bt_hal_dongle_task": ("webusb_command_handler_session(", "webusb_session_current("),

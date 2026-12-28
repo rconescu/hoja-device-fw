@@ -15,3 +15,4 @@ cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined \
     "$root/tests/gcu-qualification/floss-host-route.c" \
     "$lib/src/utilities/console_hosts.c" -o "$build/host-route"
 "$build/host-route"
+sh "$root/tests/gcu-qualification/test-autodetect-host-route.sh"

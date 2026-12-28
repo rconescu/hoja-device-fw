@@ -9,6 +9,10 @@ pass; two combined UF2 images at `1798360009` match at SHA-256
 `4a930345196a60d2e39fd6c0388b7740317af20e9c045805237cf628d3d48774`.
 Physical multi-console Auto handoff remains open. The installed firmware was
 not changed. See [host selection](enhancement/host-selection.md).
+The follow-up source-extracted HHL Auto/HAL integration test passes under
+ASan/UBSan across secondary-only, manual, disabled-mode and Wii/Steam fallback
+cases; the pre-fix HAL fails its secondary-only assertion. No firmware build
+was repeated for this test-only increment.
 
 This is the authoritative execution ledger for the enhancement Goal. The owner has now authorized continuous offline work through the remaining backlog, superseding the earlier one-chunk pause rule. Stable IDs are `GCU-01` through `GCU-10`; do not renumber them. An individual chunk is not completion of the Goal. The installed RP2040 `1798360006` and ESP32 `0xB005` pair remains protected. Persistent firmware writes always require separate owner authorization.
 

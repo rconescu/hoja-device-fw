@@ -28,6 +28,15 @@ results. Actual Switch host handoff, Auto mode progression and radio timing
 still require a separately authorized installation and physical tests. The
 installed firmware was not changed.
 
+A second source-extracted sanitizer harness joins production HHL
+`_wireless_plan` / `_order_step` / `autodetect_bt_call_result` to the HAL
+`transport_bt_host_paired` decision and ID 5 loader. It passes secondary-only
+Switch startup, failure progression through Wii and Steam, successful Switch
+completion, manual selection, invalid-record fallback, disabled Switch order
+and no-host fallback. A saved Wii-first order remains ahead of secondary
+Switch hosts. The pre-fix HAL fails the secondary-only assertion.
+This checks mode ordering, not RP2040 task timing or RF behavior.
+
 Any future multi-host release must also pass the Switch 2 Change Grip/Order
 disconnect check. The installed controller has been observed to reclaim
 player 1 after that menu disconnects controllers. The separate default-off

@@ -12,6 +12,9 @@ multi-console handoff remains open; see [host selection](host-selection.md).
 Before enabling multi-host Auto in a release, include the E14 Change
 Grip/Order player-slot check alongside ordinary sleep and transient-loss
 reconnection. Its physical disconnect signal remains uncaptured.
+The source-extracted HHL Auto plus HAL host-availability integration test
+passes under ASan/UBSan; the pre-fix source fails its secondary-only case.
+It covers failure progression to Wii/Steam without claiming live radio timing.
 
 For execution order, start with [docs/development-roadmap.md](../development-roadmap.md). This file retains the detailed evidence and blocker ledger. The owner has authorized continued offline development through the remaining backlog; persistent firmware writes still require separate authorization.
 
