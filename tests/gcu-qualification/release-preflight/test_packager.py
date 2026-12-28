@@ -79,6 +79,13 @@ class PackagerTests(unittest.TestCase):
         self.assertIn('gcu-closed-shell-radio.py', radio)
         self.assertNotIn(' install ', radio)
 
+    def test_private_capture_is_packaged_as_nonwriting_default(self):
+        launcher = PACKAGER.PRIVATE_CAPTURE_LAUNCHER
+        self.assertTrue((ROOT / "scripts/gcu-closed-case-snapshot.py").is_file())
+        self.assertIn('shasum -a 256 -c SHA256SUMS >/dev/null', launcher)
+        self.assertIn('gcu-closed-case-snapshot.py" --root "$root" "$@"', launcher)
+        self.assertNotIn('--capture', launcher)
+
     def test_recovery_plan_launcher_has_no_execute_path(self):
         self.assertIn("gcu-release-plan.py", PACKAGER.RECOVERY_PLAN_LAUNCHER)
         self.assertIn("shasum -a 256 -c SHA256SUMS", PACKAGER.RECOVERY_PLAN_LAUNCHER)

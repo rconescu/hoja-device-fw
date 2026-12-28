@@ -1,0 +1,96 @@
+# GCU-R4K firmware completion roadmap
+
+**Rebaseline: 2026-12-28.** This is the execution plan for the active
+firmware-completion Goal. The detailed historical evidence remains in
+[`development-roadmap.md`](development-roadmap.md) and
+[`enhancement/backlog.md`](enhancement/backlog.md). Those files are evidence
+ledgers, not additional work queues. Package IDs `FW-01` through `FW-05` are
+stable. Complete a package's acceptance gate before marking it complete.
+
+The physically installed reference is RP2040 `1798360006` with ESP32 `0xB005`
+at the last read-only verification. Its working Switch compatibility, battery
+display, manufacturer settings, private calibration and recovery images are
+protected. The Mac did not enumerate a GCU during this rebaseline, so present
+physical state has not been rechecked. The Change Grip/Order candidate remains
+disabled and uninstalled. No new firmware may be flashed without separate
+owner authorization.
+
+## Scope and test economy
+
+- Deliver one integrated RP2040/ESP32 firmware pair and its recovery-aware
+  installation package. Reuse the present host store, RGB engine, profile
+  integration, face automation, secure configuration service, HHL handlers,
+  Mac tools and qualified tests. Fix defects found by evidence.
+- Preserve all iPhone source and history. iPhone app development, signing,
+  deployment and qualification are deferred to a separate assignment. Do not
+  count them in completion or release acceptance.
+- Keep the official HHL app usable for ordinary configuration. Retain the
+  existing functional Mac backup/diagnostic/update path; add only release-
+  blocking Mac behavior. No companion-app redesign or wireless firmware
+  updater is required by this release.
+- Reuse previously passing source tests when the relevant code and dependencies
+  are unchanged. Run affected tests after each change, then one final combined
+  target/HHL/package regression. Use a coordinated physical session for ROM
+  preflight and backup, a focused diagnostic install only if live disconnect
+  evidence cannot be captured otherwise, and one integrated release install.
+- Protect the original and current firmware images, private pairing and
+  calibration outside public Git. Keep one canonical `gcu-v1-enhancements`
+  branch in each personal fork; commit and push each qualified package and
+  verify clean, matching local/remote tips. Preserve unfinished branches in
+  verified bundles before removing them.
+
+## Five dependent packages
+
+| Package | Remaining implementation | Qualification and physical gate | Active engineering | Physical time | Dependencies and deliverable |
+| --- | --- | --- | ---: | ---: | --- |
+| **FW-01 Recovery and private data** | Reuse the owner kit, top-area backup and bounded restore. Close gaps in owner-operated closed-case backup, exact device binding, optional-record preservation and post-restore verification. Keep `hosts-v1` installation blocked until its restoration is truly qualified. | Exact packaged fault-injection and offline Mac run; read-only normal USB, both independent ROM paths, complete private backup and return to stock operation. A full top-area restore/readback and calibration/pairing proof requires a separately authorized physical write. | 16–32 h | 3–8 h | First. Deliver a checked backup/recovery package and a precise installation gate. ROM access or owner attendance may determine the schedule. |
+| **FW-02 Switch 2 lifecycle and Change Grip/Order** | Resolve E14 from the actual HID/GAP event; retain intentional sleep shutdown and bounded recovery from transient loss. Integrate the existing wake and low-battery/power code only after the installed pair's repeat behavior is established. | Capture menu, sleep and transient-loss events; test repeated wake, menu control, battery/charge, HHL and shutdown/current on the exact candidate. Use SRAM diagnostics where possible; any diagnostic flash needs separate consent. | 24–50 h | 5–12 h | FW-01 backup gate. Deliver qualified disconnect policy and wake/power behavior. Unknown console disconnect event is the key uncertainty. |
+| **FW-03 Existing feature integration** | Consolidate exact-bond multi-host selection, profile handoff, RGB, turbo, face sequences and the existing authenticated BLE configuration service. Repair integration defects only. Retain ordinary HHL and functional Mac configuration; leave iPhone source untouched. | Target and production-handler tests for records, callbacks, report modes and fault cases; one actual HHL app virtual run, then coordinated physical two-console, LED, input, configuration and persistence tests. | 36–80 h | 6–14 h | FW-01 record recovery; FW-02 wake/disconnect policy. Deliver one feature-flagged integrated candidate with private-data schema and HHL compatibility. |
+| **FW-04 Switch 1 wake and ESP32 backend** | Resolve the missing RF transmit/timestamp/descriptor/handoff path on the original ESP32. Reuse the isolated controller-only and hybrid research; implement a firmware-only backend only if a discriminating probe supports it. Preserve Switch 2 wake. | SRAM/ROM feature probes, HCI and bridge fault tests, RF timing/enrollment/wake/gameplay trials. If hardware incompatibility is conclusively demonstrated, present the evidence and request the owner's decision before removing Switch 1 wake from scope. | 40–160 h | 4–20 h | FW-01 recovery; can investigate in parallel with FW-02/03 after backup. Deliver working own-identity wake or an evidence-backed hardware decision. Highest uncertainty; no guarantee of feasibility or duration. |
+| **FW-05 Integrated release** | Pin the final firmware pair, feature flags, record layout, dependency revisions, manifests, hashes and owner installer. Optimize only measured input, radio or power bottlenecks. Keep rollback and protected baseline available. | One affected-test sweep plus final combined build, HHL virtual app, exact-package recovery/fault trial and physical USB/BT, wake, legacy modes, latency/current, configuration and long-run acceptance. | 32–72 h | 8–20 h | FW-01–04 decisions. Deliver one recoverable release and explicit pass/fail qualification, with clean synchronized forks. |
+
+The ranges exclude waiting for hardware access, consent and defect-driven
+rework. They are remaining estimates, not actual time already spent. Sum:
+**148–394 active engineering hours** and **26–74 owner-assisted physical
+hours**. An optimistic full result is about **175 hours** with favorable radio
+evidence; a realistic planning envelope is **270–340 hours** plus scheduling;
+a pessimistic result is **470+ hours** if the ESP32 RF path or physical faults
+require extended work. The critical path is FW-01 recovery evidence → FW-02
+actual disconnect/wake evidence → FW-03 integrated candidate → FW-05 physical
+acceptance. FW-04 may dominate or invalidate the calendar ETA because the
+Switch 1 RF backend is unresolved. These are engineering estimates, not a
+promise that software can overcome a hardware limitation.
+
+## Backlog disposition and minimum remaining evidence
+
+| Backlog | Reused completed work | Minimum remaining implementation and qualification | Package |
+| --- | --- | --- | --- |
+| E01 baseline | Installed images, hashes, private backups and kit exist. | Verify current attached identity before a new physical test; preserve unchanged baseline. | FW-01 |
+| E02 Switch 2 wake | Installed own-bond wake and isolated source/target tests. | Repeat exact installed wake and automatic gameplay return; check any changed power/host path on final pair. | FW-02, FW-05 |
+| E03 host database | Versioned ID 5, guarded controls, deferred capture and virtual flash tests. | Restore private host data; complete physical two-host enrollment and power-cycle persistence. | FW-01, FW-03 |
+| E04 host selection | Exact-bond manual/Auto routing, profile handoff and modeled reconnect tests. | Whole-HAL event regression and physical host choice, wrong-key, timeout and first-report tests. | FW-03 |
+| E05 RGB | Event-driven ID 8 renderer and config route; source tests. | Final wake/profile/fault event integration plus measured LED current and input impact. | FW-03, FW-05 |
+| E06 updater/recovery | Checked manifests, private backups, ROM adapter, app-only USB updater and fault tests. | Qualify exact closed-case routine path and independent ROM/top-area restoration; package final pair. | FW-01, FW-05 |
+| E07 configuration | Shared protocol, guarded Mac flows and manufacturer handlers exist. | Keep firmware secure-service/HHL/Mac paths functional; verify actual HHL and Mac exchanges. Defer all iPhone app work. | FW-03, FW-05 |
+| E08 automation | Face turbo/sequences, safe profile, record IDs and report-mode guards; offline tests. | Final mode/regression and physical timing, persistence and cancellation checks. | FW-03, FW-05 |
+| E09 performance | Button scan baseline and targeted transport/scheduler fixes. | Measure whole-path latency, jitter, report freshness and power on stock/current versus integrated pair; optimize proven bottlenecks. | FW-05 |
+| E10 Switch 1 wake | Isolated protocol, ROM/HCI probes, policy and ESP32 link experiment. | Determine exact RF/backend feasibility; implement and physically prove wake plus gameplay if feasible. | FW-04 |
+| E11 physical acceptance | Historical ROM and Switch 2 observations. | Coordinate current-version recovery, wake, multi-host, configuration, power and legacy-mode trials. | FW-01–05 |
+| E12 release | Reproducible builds and targeted sanitizers/report tests. | Final exact-source candidate, packages, full affected regression and owner acceptance report. | FW-05 |
+| E13 secure BLE | Default-off level-4 authenticated service and fault tests. | Prove live Mac pairing/security and HHL/gameplay coexistence; no wireless flashing. | FW-03 |
+| E14 Change Grip/Order | Default-off event candidates, RAM trace and modeled controls. | Capture actual console event, implement matching shutdown rule, verify sleep/transient reconnect and player-slot release. | FW-02 |
+
+## Execution ledger
+
+| ID | Status | Evidence and next gate |
+| --- | --- | --- |
+| FW-01 | In progress | Existing offline owner kit and ROM simulation pass; fresh closed-case backup and physical private restore remain. Start with the attached-device non-writing preflight when available. |
+| FW-02 | Not started | Use installed `1798360006 / 0xB005` as protected wake control. |
+| FW-03 | Not started | Reuse opt-in source and existing targeted tests. |
+| FW-04 | Not started | Resume isolated ESP32 evidence; do not substitute speculative code in the integrated image. |
+| FW-05 | Not started | Release only after earlier packages' decisions. |
+
+To resume from any checkpoint: inspect this ledger, both clean branch tips,
+`docs/enhancement/backlog.md`, the exact installed pair and private kit. Execute
+only the next incomplete package's unmet work; do not rerun unaffected suites
+or flash without a new explicit owner authorization.

@@ -1,5 +1,10 @@
 # GC Ultimate V1 sequential development roadmap
 
+**Current firmware execution plan:** [firmware-completion-roadmap.md](firmware-completion-roadmap.md)
+replaces the ten-chunk scheduling below for the firmware-only Goal. This file
+retains historical source, test and physical evidence. Native iPhone app work
+is preserved but deferred outside the current release.
+
 **GCU-04/E06 private-state comparison:** The owner-package read-only launcher can
 compare two private 64 KiB top-area captures without printing pairing data.
 It detects changes to prior active record payloads and to the four reserved

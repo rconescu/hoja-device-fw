@@ -90,6 +90,21 @@ exec "$python" -E -s -B "$here/tools/gcu-closed-shell-install.py" "$@" --root "$
 CLOSED_CASE_RADIO_LAUNCHER = CLOSED_CASE_LAUNCHER.replace(
     'set -- probe', 'set -- plan').replace(
     'gcu-closed-shell-install.py', 'gcu-closed-shell-radio.py')
+PRIVATE_CAPTURE_LAUNCHER = """#!/bin/zsh
+set -euo pipefail
+here=${0:A:h}
+root=${here:h}
+kit="$root/GCU-R4K-Recovery"
+python="$kit/runtime/bin/python3.13"
+if [[ ! -x "$python" ]]; then
+  print -u2 'Bundled recovery Python is missing.'
+  exit 1
+fi
+cd "$here"
+shasum -a 256 -c SHA256SUMS >/dev/null
+(cd "$kit" && shasum -a 256 -c SHA256SUMS >/dev/null)
+exec "$python" -E -s -B "$here/tools/gcu-closed-case-snapshot.py" --root "$root" "$@"
+"""
 TURBO_LAUNCHER = """#!/bin/zsh
 set -euo pipefail
 here=${0:A:h}
@@ -252,7 +267,8 @@ def main():
     output = args.output.resolve()
     is_hotfix = output.name == "GCU-R4K-Enhancement-Installed-Hotfix-1798360005"
     source_names = SOURCES + (("gcu-closed-shell-install.py", "gcu-closed-shell-radio.py",
-                               "gcu-ch340-auto.py") if is_hotfix else ())
+                               "gcu-ch340-auto.py", "gcu-closed-case-snapshot.py")
+                              if is_hotfix else ())
     if output.parent != LOCAL.resolve() or not output.is_dir() or output.is_symlink():
         raise ValueError("Output must be an existing direct child of GCU-R4K-Local")
     source_paths = ["scripts/" + name for name in source_names]
@@ -261,6 +277,7 @@ def main():
     source_paths.append("docs/enhancement/recovery-plan.md")
     if is_hotfix:
         source_paths.append("docs/qualification/closed-case-owner.md")
+        source_paths.append("docs/qualification/private-closed-case-capture.md")
     dirty = subprocess.check_output(["git", "status", "--porcelain", "--", *source_paths],
                                     cwd=ROOT, text=True)
     if dirty:
@@ -291,8 +308,13 @@ def main():
         radio_launcher = output / "ClosedCaseESP32.command"
         radio_launcher.write_text(CLOSED_CASE_RADIO_LAUNCHER)
         radio_launcher.chmod(0o755)
+        capture_launcher = output / "PrivateClosedCaseCapture.command"
+        capture_launcher.write_text(PRIVATE_CAPTURE_LAUNCHER)
+        capture_launcher.chmod(0o755)
         shutil.copyfile(ROOT / "docs/qualification/closed-case-owner.md",
                         output / "READ-ME-FIRST-CLOSED-CASE.md")
+        shutil.copyfile(ROOT / "docs/qualification/private-closed-case-capture.md",
+                        output / "PRIVATE-CLOSED-CASE-CAPTURE.md")
     turbo_launcher = output / "TurboSettings.command"
     turbo_launcher.write_text(TURBO_LAUNCHER)
     turbo_launcher.chmod(0o755)
@@ -355,6 +377,7 @@ def main():
             ["tools/" + name for name in source_names] + ["rom/" + name for name in PICOTOOL_FILES]
     if is_hotfix:
         paths.extend(("ClosedCaseRP2040.command", "ClosedCaseESP32.command",
+                      "PrivateClosedCaseCapture.command", "PRIVATE-CLOSED-CASE-CAPTURE.md",
                       "READ-ME-FIRST-CLOSED-CASE.md"))
     checksums = []
     for relative in paths:
