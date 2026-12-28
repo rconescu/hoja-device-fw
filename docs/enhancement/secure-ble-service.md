@@ -88,11 +88,14 @@ An isolated CoreBluetooth probe in the shared Apple app library scans only the
 new service, reads its nonce (allowing the OS to request pairing), sends one
 sequenced PING with a response, reads and acknowledges its result, then reads
 and acknowledges the cached STATUS and gamepad-block chunks before disconnecting.
-An explicit debug-only option additionally reads the RGB header through the
+An explicit debug-only option additionally reads the RGB header and ordered
+rules through the
 restricted WebUSB route, retrying only ATT "insufficient resources" responses
 while a delayed result is pending. It ACKs the verified response and never
 sends a settings write. The live Apple retry sequence is not yet simulated or
 physically tested.
+The bounded full-rule reader and its source qualification are recorded in
+[the RGB receipt](../qualification/secure-rgb-read.md).
 An Apple-specific unit test now confirms that the diagnostic retries only
 ATT `insufficient resources`, stops after 30 attempts, and fails promptly on
 permission or unrelated errors. The full Swift suite passed 63 core tests
