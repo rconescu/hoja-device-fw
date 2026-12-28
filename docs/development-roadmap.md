@@ -197,6 +197,11 @@ reader tests, full app tests and native
 builds pass; CoreBluetooth and radio coexistence remain physical gates. See
 [RGB qualification](qualification/secure-rgb-read.md).
 
+**GCU-07 read-only turbo continuation:** The debug secure-service probe can
+read the four turbo profiles twice and export a checked firmware-pair-bound
+`.gctb` backup. The secure codec and app tests pass; the installed controller
+does not expose this service. See [turbo qualification](qualification/secure-turbo-read.md).
+
 **GCU-05 offline continuation (candidate prepared; status remains Blocked):**
 
 An ignored owner-local, single-host powered-standby RP2040 candidate and a

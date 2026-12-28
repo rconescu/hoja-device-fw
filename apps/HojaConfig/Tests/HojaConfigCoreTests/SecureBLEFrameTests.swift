@@ -91,6 +91,27 @@ final class SecureBLEFrameTests: XCTestCase {
                                                                        matches: request))
     }
 
+    func testAuthenticatedTurboReadBindsCheckedBackupToFirmwarePair() throws {
+        var codec = try HojaSecureBLEFrame(authenticatedNonce: Data([1, 2, 3, 4, 5, 6, 7, 8]))
+        let request = try codec.encode(.webPacket(HojaTurbo.read()))
+        let disabled = HojaTurboSetting(faceMask: 0, dutyPercent: 0, periodMs: 0)
+        let payload = try HojaTurboSnapshot.encode(Array(repeating: disabled, count: 4))
+        let reply = Data(request.prefix(14)) + Data([0, UInt8(payload.count)]) + payload
+        let decoded = try HojaSecureBLEFrame.parseWebPacketReply(reply, matches: request)
+        let first = try HojaTurboSnapshot.decode(decoded)
+        let second = try HojaTurboSnapshot.decode(decoded)
+        XCTAssertEqual(first, second)
+        let backup = try HojaTurboBackup.encode(rp2040: 1798412810, esp32: 0xB005,
+                                                settings: first.settings)
+        let restored = try HojaTurboBackup.decode(backup)
+        XCTAssertEqual(restored.rp2040, 1798412810)
+        XCTAssertEqual(restored.esp32, 0xB005)
+        XCTAssertEqual(restored.settings, first.settings)
+        var stale = reply
+        stale[10] = 2
+        XCTAssertThrowsError(try HojaSecureBLEFrame.parseWebPacketReply(stale, matches: request))
+    }
+
     func testReadOnlyStatusReplyRequiresExactRequestAndValidFields() throws {
         let nonce = Data([1, 2, 3, 4, 5, 6, 7, 8])
         var codec = try HojaSecureBLEFrame(authenticatedNonce: nonce)

@@ -15,9 +15,12 @@ public struct HojaConfigView: View {
 #if DEBUG
     @StateObject private var secureProbe = HojaSecureEnrollmentProbe()
     @State private var secureRGBRules = false
+    @State private var secureTurbo = false
     @State private var secureRGBBackupDocument: HojaRGBBackupDocument?
     @State private var exportingSecureRGBBackup = false
-    @State private var secureRGBExportError: String?
+    @State private var secureExportError: String?
+    @State private var secureTurboBackupDocument: HojaTurboBackupDocument?
+    @State private var exportingSecureTurboBackup = false
 #endif
     @State private var selectedBlock: HojaConfigBlock = .gamepad
     @State private var readError: String?
@@ -131,16 +134,17 @@ public struct HojaConfigView: View {
             Section("Experimental secure BLE check") {
                 Text("Only for an authorized opt-in firmware candidate. Hold HOME, Plus and Minus for two seconds, then scan. This checks encrypted readback; it changes no settings.")
                 Toggle("Also read optional RGB rules", isOn: $secureRGBRules)
+                Toggle("Also read optional turbo profiles", isOn: $secureTurbo)
                 Text("Status: \(secureProbe.state.rawValue)")
                 if let message = secureProbe.message { Text(message) }
-                if let secureRGBExportError { Text(secureRGBExportError).foregroundStyle(.red) }
+                if let secureExportError { Text(secureExportError).foregroundStyle(.red) }
                 Button("Export verified secure RGB backup") {
                     guard let data = secureProbe.rgbBackupData else { return }
                     do {
-                        secureRGBExportError = nil
+                        secureExportError = nil
                         secureRGBBackupDocument = try HojaRGBBackupDocument(contents: data)
                         exportingSecureRGBBackup = true
-                    } catch { secureRGBExportError = "Secure RGB backup is invalid: \(error)" }
+                    } catch { secureExportError = "Secure RGB backup is invalid: \(error)" }
                 }
                 .disabled(secureProbe.state != .passed || secureProbe.rgbBackupData == nil)
                 .fileExporter(isPresented: $exportingSecureRGBBackup,
@@ -148,7 +152,24 @@ public struct HojaConfigView: View {
                               contentType: .data,
                               defaultFilename: "gcu-secure-rgb.gcrb") { result in
                     if case .failure(let error) = result {
-                        secureRGBExportError = "Secure RGB export failed: \(error)"
+                        secureExportError = "Secure RGB export failed: \(error)"
+                    }
+                }
+                Button("Export verified secure turbo backup") {
+                    guard let data = secureProbe.turboBackupData else { return }
+                    do {
+                        secureExportError = nil
+                        secureTurboBackupDocument = try HojaTurboBackupDocument(contents: data)
+                        exportingSecureTurboBackup = true
+                    } catch { secureExportError = "Secure turbo backup is invalid: \(error)" }
+                }
+                .disabled(secureProbe.state != .passed || secureProbe.turboBackupData == nil)
+                .fileExporter(isPresented: $exportingSecureTurboBackup,
+                              document: secureTurboBackupDocument,
+                              contentType: .data,
+                              defaultFilename: "gcu-secure-turbo.gctb") { result in
+                    if case .failure(let error) = result {
+                        secureExportError = "Secure turbo export failed: \(error)"
                     }
                 }
                 if let status = secureProbe.status {
@@ -158,8 +179,9 @@ public struct HojaConfigView: View {
                 }
                 HStack {
                     Button("Find secure service") {
-                        secureRGBExportError = nil
-                        secureProbe.scan(includeRGBRules: secureRGBRules)
+                        secureExportError = nil
+                        secureProbe.scan(includeRGBRules: secureRGBRules,
+                                         includeTurbo: secureTurbo)
                     }
                         .disabled(client.state != .idle ||
                                   (secureProbe.state != .idle && secureProbe.state != .failed &&

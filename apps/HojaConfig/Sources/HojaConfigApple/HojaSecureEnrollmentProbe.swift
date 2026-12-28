@@ -3,9 +3,9 @@ import Foundation
 import HojaConfigCore
 
 // A separate, read-only enrollment diagnostic for the opt-in service. Its
-// optional WebUSB requests read RGB rules; it never writes settings.
+// optional WebUSB requests read RGB and turbo records; it never writes settings.
 public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
-    static func shouldRetryPendingRGBResult(_ error: Error, attempts: Int) -> Bool {
+    static func shouldRetryPendingWebResult(_ error: Error, attempts: Int) -> Bool {
         let att = error as NSError
         return attempts < 30 && att.domain == CBATTErrorDomain &&
                att.code == CBATTError.Code.insufficientResources.rawValue
@@ -19,6 +19,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         case sendingRGBHeader, readingRGBHeader, sendingRGBHeaderAck
         case sendingRGBRule, readingRGBRule, sendingRGBRuleAck
         case sendingRGBThreshold, readingRGBThreshold, sendingRGBThresholdAck
+        case sendingTurbo, readingTurbo, sendingTurboAck
     }
 
     @Published public private(set) var state: State = .unavailable
@@ -27,6 +28,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     @Published public private(set) var status: HojaSecureBLEStatus?
     @Published public private(set) var firmwarePair: HojaFirmwarePair?
     @Published public private(set) var rgbBackupData: Data?
+    @Published public private(set) var turboBackupData: Data?
 
     private var central: CBCentralManager!
     private var peripheral: CBPeripheral?
@@ -46,7 +48,11 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     private var expectedRGBThreshold: Data?
     private var rgbReader: HojaSecureRGBRead?
     private var firstRGBRead: HojaSecureRGBRead?
-    private var rgbReadAttempts = 0
+    private var turboRequested = false
+    private var expectedTurbo: Data?
+    private var turboSnapshot: HojaTurboSnapshot?
+    private var firstTurboSnapshot: HojaTurboSnapshot?
+    private var pendingReadAttempts = 0
     private let service = CBUUID(nsuuid: HojaSecureBLE.service)
     private let nonce = CBUUID(nsuuid: HojaSecureBLE.nonce)
     private let command = CBUUID(nsuuid: HojaSecureBLE.command)
@@ -57,7 +63,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         central = CBCentralManager(delegate: self, queue: .main)
     }
 
-    public func scan(includeRGBRules: Bool = false) {
+    public func scan(includeRGBRules: Bool = false, includeTurbo: Bool = false) {
         guard central.state == .poweredOn, peripheral == nil else { return }
         stopScan()
         discovered = [:]
@@ -66,11 +72,16 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         status = nil
         firmwarePair = nil
         rgbBackupData = nil
+        turboBackupData = nil
         rgbRulesRequested = includeRGBRules
+        turboRequested = includeTurbo
         rgbReader = nil
         firstRGBRead = nil
         expectedRGBRule = nil
         expectedRGBThreshold = nil
+        expectedTurbo = nil
+        turboSnapshot = nil
+        firstTurboSnapshot = nil
         state = .scanning
         central.scanForPeripherals(withServices: [service], options: nil)
         armTimeout(15, expected: .scanning)
@@ -103,12 +114,16 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         expectedRGBThreshold = nil
         rgbReader = nil
         firstRGBRead = nil
+        expectedTurbo = nil
+        turboSnapshot = nil
+        firstTurboSnapshot = nil
         blockReader = nil
         verifiedBlockLength = nil
         codec = nil
         status = nil
         firmwarePair = nil
         rgbBackupData = nil
+        turboBackupData = nil
         state = central.state == .poweredOn ? .idle : .unavailable
     }
 
@@ -146,12 +161,16 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
         expectedRGBThreshold = nil
         rgbReader = nil
         firstRGBRead = nil
+        expectedTurbo = nil
+        turboSnapshot = nil
+        firstTurboSnapshot = nil
         blockReader = nil
         verifiedBlockLength = nil
         codec = nil
         status = nil
         firmwarePair = nil
         rgbBackupData = nil
+        turboBackupData = nil
         message = reason
         state = .failed
     }
@@ -300,8 +319,8 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
         if (state == .readingRGBHeader || state == .readingRGBRule ||
             state == .readingRGBThreshold) && characteristic.uuid == result {
             if let error {
-                if Self.shouldRetryPendingRGBResult(error, attempts: rgbReadAttempts) {
-                    rgbReadAttempts += 1
+                if Self.shouldRetryPendingWebResult(error, attempts: pendingReadAttempts) {
+                    pendingReadAttempts += 1
                     replyRetryTimer?.invalidate()
                     replyRetryTimer = Timer.scheduledTimer(withTimeInterval: 0.2,
                                                             repeats: false) { [weak self, weak peripheral] _ in
@@ -351,6 +370,44 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
             } catch { fail("Authenticated RGB result was invalid or timed out") }
             return
         }
+        if state == .readingTurbo && characteristic.uuid == result {
+            if let error {
+                if Self.shouldRetryPendingWebResult(error, attempts: pendingReadAttempts) {
+                    pendingReadAttempts += 1
+                    replyRetryTimer?.invalidate()
+                    replyRetryTimer = Timer.scheduledTimer(withTimeInterval: 0.2,
+                                                            repeats: false) { [weak self, weak peripheral] _ in
+                        guard let self, let peripheral,
+                              self.peripheral === peripheral,
+                              self.state == .readingTurbo else { return }
+                        peripheral.readValue(for: characteristic)
+                    }
+                    return
+                }
+                fail("Authenticated turbo read failed: \(error.localizedDescription)")
+                return
+            }
+            guard let value = characteristic.value, let expectedTurbo else {
+                fail("Authenticated turbo result was missing"); return
+            }
+            replyRetryTimer?.invalidate()
+            replyRetryTimer = nil
+            do {
+                let packet = try HojaSecureBLEFrame.parseWebPacketReply(value, matches: expectedTurbo)
+                turboSnapshot = try HojaTurboSnapshot.decode(packet)
+                guard var codec,
+                      let write = characteristic.service?.characteristics?.first(where: { $0.uuid == command })
+                else { fail("Secure BLE turbo ACK could not start"); return }
+                let sequence = UInt32(expectedTurbo[10]) | UInt32(expectedTurbo[11]) << 8 |
+                               UInt32(expectedTurbo[12]) << 16 | UInt32(expectedTurbo[13]) << 24
+                let acknowledgement = try codec.encode(.acknowledge(sequence))
+                self.codec = codec
+                state = .sendingTurboAck
+                peripheral.writeValue(acknowledgement, for: write, type: .withResponse)
+                armTimeout(10, expected: .sendingTurboAck)
+            } catch { fail("Authenticated turbo result was invalid or timed out") }
+            return
+        }
         guard state == .readingNonce, characteristic.uuid == nonce else { return }
         guard error == nil, let value = characteristic.value else {
             fail("Authenticated nonce read failed: \(error?.localizedDescription ?? "unknown error")")
@@ -379,7 +436,8 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                state == .sendingIdentity || state == .sendingIdentityAck ||
                state == .sendingRGBHeader || state == .sendingRGBHeaderAck ||
                state == .sendingRGBRule || state == .sendingRGBRuleAck ||
-               state == .sendingRGBThreshold || state == .sendingRGBThresholdAck),
+               state == .sendingRGBThreshold || state == .sendingRGBThresholdAck ||
+               state == .sendingTurbo || state == .sendingTurboAck),
               characteristic.uuid == command else { return }
         if let error {
             fail("Secure BLE command rejected: \(error.localizedDescription)"); return
@@ -411,6 +469,7 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
         }
         if state == .sendingIdentityAck {
             if rgbRulesRequested { sendRGBHeader(to: peripheral, command: characteristic) }
+            else if turboRequested { sendTurbo(to: peripheral, command: characteristic) }
             else { finishDiagnostic(peripheral) }
             return
         }
@@ -431,12 +490,27 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                 fail("Secure BLE RGB threshold sequence stopped"); return
             }
             if let firstRGBRead {
-                if firstRGBRead == rgbReader { finishDiagnostic(peripheral) }
+                if firstRGBRead == rgbReader {
+                    if turboRequested { sendTurbo(to: peripheral, command: characteristic) }
+                    else { finishDiagnostic(peripheral) }
+                }
                 else { fail("RGB rules changed during authenticated read") }
             } else {
                 firstRGBRead = rgbReader
                 self.rgbReader = nil
                 sendRGBHeader(to: peripheral, command: characteristic)
+            }
+            return
+        }
+        if state == .sendingTurboAck {
+            guard let turboSnapshot else { fail("Secure BLE turbo sequence stopped"); return }
+            if let firstTurboSnapshot {
+                if firstTurboSnapshot == turboSnapshot { finishDiagnostic(peripheral) }
+                else { fail("Turbo settings changed during authenticated read") }
+            } else {
+                firstTurboSnapshot = turboSnapshot
+                self.turboSnapshot = nil
+                sendTurbo(to: peripheral, command: characteristic)
             }
             return
         }
@@ -448,10 +522,11 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                 state == .sendingIdentity ? .readingIdentity :
                 state == .sendingRGBHeader ? .readingRGBHeader :
                 state == .sendingRGBRule ? .readingRGBRule :
-                state == .sendingRGBThreshold ? .readingRGBThreshold : .readingResult
+                state == .sendingRGBThreshold ? .readingRGBThreshold :
+                state == .sendingTurbo ? .readingTurbo : .readingResult
         peripheral.readValue(for: readback)
         armTimeout(state == .readingRGBHeader || state == .readingRGBRule ||
-                   state == .readingRGBThreshold ? 8 : 10,
+                   state == .readingRGBThreshold || state == .readingTurbo ? 8 : 10,
                    expected: state)
     }
 
@@ -461,7 +536,7 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
             let request = try codec.encode(.webPacket(HojaRGBRules.headerRequest()))
             self.codec = codec
             expectedRGBHeader = request
-            rgbReadAttempts = 0
+            pendingReadAttempts = 0
             state = .sendingRGBHeader
             peripheral.writeValue(request, for: command, type: .withResponse)
             armTimeout(10, expected: .sendingRGBHeader)
@@ -476,7 +551,7 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
             let request = try codec.encode(.webPacket(HojaRGBRules.ruleRequest(index)))
             self.codec = codec
             expectedRGBRule = request
-            rgbReadAttempts = 0
+            pendingReadAttempts = 0
             state = .sendingRGBRule
             peripheral.writeValue(request, for: command, type: .withResponse)
             armTimeout(10, expected: .sendingRGBRule)
@@ -491,11 +566,24 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
             let request = try codec.encode(.webPacket(HojaRGBRules.thresholdRequest()))
             self.codec = codec
             expectedRGBThreshold = request
-            rgbReadAttempts = 0
+            pendingReadAttempts = 0
             state = .sendingRGBThreshold
             peripheral.writeValue(request, for: command, type: .withResponse)
             armTimeout(10, expected: .sendingRGBThreshold)
         } catch { fail("Secure BLE RGB threshold request failed") }
+    }
+
+    private func sendTurbo(to peripheral: CBPeripheral, command: CBCharacteristic) {
+        guard var codec else { fail("Secure BLE turbo read could not start"); return }
+        do {
+            let request = try codec.encode(.webPacket(HojaTurbo.read()))
+            self.codec = codec
+            expectedTurbo = request
+            pendingReadAttempts = 0
+            state = .sendingTurbo
+            peripheral.writeValue(request, for: command, type: .withResponse)
+            armTimeout(10, expected: .sendingTurbo)
+        } catch { fail("Secure BLE turbo request failed") }
     }
 
     private func sendIdentity(to peripheral: CBPeripheral, command: CBCharacteristic) {
@@ -522,6 +610,17 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                     rules: rgbReader.rules.map(\.rule), threshold: threshold)
             } catch { fail("Secure RGB backup could not be encoded"); return }
         }
+        if turboRequested {
+            guard let firmwarePair, let turboSnapshot,
+                  firstTurboSnapshot == turboSnapshot else {
+                fail("Secure turbo backup requires two matching reads"); return
+            }
+            do {
+                turboBackupData = try HojaTurboBackup.encode(
+                    rp2040: firmwarePair.rp2040, esp32: firmwarePair.esp32,
+                    settings: turboSnapshot.settings)
+            } catch { fail("Secure turbo backup could not be encoded"); return }
+        }
         timer?.invalidate()
         timer = nil
         replyRetryTimer?.invalidate()
@@ -531,6 +630,7 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
                   (firmwarePair.map { ", RP2040 \($0.rp2040), ESP32 0x\(String($0.esp32, radix: 16))" } ?? "") +
                   (rgbReader?.complete == true ?
                     ", RGB rules verified twice: \(rgbReader?.rules.count ?? 0), low threshold: \(rgbReader?.threshold ?? 0)%" : "") +
+                  (turboSnapshot != nil ? ", turbo profiles verified twice" : "") +
                   ". No settings changed."
         central.cancelPeripheralConnection(peripheral)
         self.peripheral = nil
@@ -541,8 +641,11 @@ extension HojaSecureEnrollmentProbe: CBPeripheralDelegate {
         expectedRGBHeader = nil
         expectedRGBRule = nil
         expectedRGBThreshold = nil
+        expectedTurbo = nil
         rgbReader = nil
         firstRGBRead = nil
+        turboSnapshot = nil
+        firstTurboSnapshot = nil
         blockReader = nil
         verifiedBlockLength = nil
         codec = nil

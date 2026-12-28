@@ -96,6 +96,8 @@ sends a settings write. The live Apple retry sequence is not yet simulated or
 physically tested.
 The bounded full-rule reader and its source qualification are recorded in
 [the RGB receipt](../qualification/secure-rgb-read.md).
+The same debug probe can optionally read the turbo settings twice and offer
+a checked local `.gctb` backup; see [the turbo receipt](../qualification/secure-turbo-read.md).
 An Apple-specific unit test now confirms that the diagnostic retries only
 ATT `insufficient resources`, stops after 30 attempts, and fails promptly on
 permission or unrelated errors. The full Swift suite passed 63 core tests
