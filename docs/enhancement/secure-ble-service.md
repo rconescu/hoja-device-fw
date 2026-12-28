@@ -73,8 +73,10 @@ their separate build flags are enabled. It also admits the existing read-only
 console-host metadata request (`0xB1`, version 1, exactly three bytes) when
 host configuration is enabled. The 17-byte response can contain a console
 address and classification but no pairing key. Malformed versions and trailing
-bytes are rejected; `0xB2` host edits remain rejected. Manufacturer block
-writes, profile restore and firmware updates also remain rejected. There is
+bytes are rejected. `0xB2` host edits are admitted only with their saved-address
+guard when both host flags are enabled; the four-byte automatic choice has no
+slot to guard. Shorter legacy slot-edit forms remain rejected. Manufacturer
+block writes, profile restore and firmware updates also remain rejected. There is
 no general settings or notification path yet.
 
 The shared Swift codec carries this authenticated host read and decodes the
@@ -84,6 +86,10 @@ Ordinary native-app host management has not migrated to the secure service:
 the legacy token path still exposes `0xB1`, and no live Bluetooth exchange
 has been qualified. The manufacturer service and installed firmware remain
 unchanged.
+
+The guarded `0xB2` source gate is [qualified separately](../qualification/secure-host-control.md).
+The ordinary app has not moved host edits to it, and the source-only build is
+not an installation image.
 
 CONFIG_CHUNK (operation 5) takes `[block][part]` after the 14-byte command
 header. It uses the existing manufacturer configuration block pointer and

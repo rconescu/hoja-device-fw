@@ -7,6 +7,24 @@ public enum HojaHostControl {
     public static let version: UInt8 = 1
     public static let automatic: UInt8 = 0xFF
 
+    // The experimental authenticated service accepts only address-guarded
+    // slot edits. Legacy USB commands retain their existing wire format.
+    static func secureRequestAllowed(_ packet: Data) -> Bool {
+        guard packet.count >= 4, packet[0] == id, packet[1] == version else { return false }
+        let index = packet[3]
+        switch packet[2] {
+        case 1: return (index == automatic && packet.count == 4) ||
+                       (index < 4 && packet.count == 10)
+        case 2: return index < 4 && packet.count == 12 &&
+                       (packet[4] == 1 || packet[4] == 2) &&
+                       (packet[5] == 0 || packet[5] == packet[4])
+        case 3: return index < 4 && packet.count == 11 && packet[4] < 4
+        case 4: return index < 4 && packet.count == 10
+        case 5: return index < 4 && packet.count == 11 && packet[4] < 4
+        default: return false
+        }
+    }
+
     public static func select(_ index: UInt8) throws -> Data {
         guard index == automatic else { throw HojaProtocolError.invalidLength }
         return Data([id, version, 1, index])

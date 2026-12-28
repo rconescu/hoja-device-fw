@@ -148,6 +148,12 @@ bool webusb_command_handler_session(webusb_session_s session,
                 reply[5] = 0xffu;
                 reply_size = 17u;
             }
+            else if (size == 10u && data[0] == 0xB2u && data[1] == 1u &&
+                     data[2] == 1u && data[3] == 0u)
+            {
+                memcpy(reply, (const uint8_t[]){0xB2u, 1u, 1u, 0u, 0u}, 5u);
+                reply_size = 5u;
+            }
             else
             {
                 assert(size == 3u && data[0] == 0xB4u && data[1] == 1u);
@@ -347,7 +353,17 @@ int main(void)
     assert(_secure_webusb_allowed((const uint8_t[]){0xB1u, 1u, 0xffu}, 3u));
     assert(!_secure_webusb_allowed((const uint8_t[]){0xB1u, 2u, 0xffu}, 3u));
     assert(!_secure_webusb_allowed((const uint8_t[]){0xB1u, 1u, 0xffu, 0u}, 4u));
+    assert(_secure_webusb_allowed((const uint8_t[]){0xB2u, 1u, 1u, 0xffu}, 4u));
+    assert(_secure_webusb_allowed((const uint8_t[]){0xB2u, 1u, 1u, 0u, 1u, 2u, 3u, 4u, 5u, 6u}, 10u));
+    assert(_secure_webusb_allowed((const uint8_t[]){0xB2u, 1u, 2u, 0u, 2u, 2u, 1u, 2u, 3u, 4u, 5u, 6u}, 12u));
+    assert(_secure_webusb_allowed((const uint8_t[]){0xB2u, 1u, 3u, 0u, 2u, 1u, 2u, 3u, 4u, 5u, 6u}, 11u));
+    assert(_secure_webusb_allowed((const uint8_t[]){0xB2u, 1u, 4u, 0u, 1u, 2u, 3u, 4u, 5u, 6u}, 10u));
+    assert(_secure_webusb_allowed((const uint8_t[]){0xB2u, 1u, 5u, 0u, 3u, 1u, 2u, 3u, 4u, 5u, 6u}, 11u));
     assert(!_secure_webusb_allowed((const uint8_t[]){0xB2u, 1u, 0u}, 3u));
+    assert(!_secure_webusb_allowed((const uint8_t[]){0xB2u, 1u, 2u, 0u, 2u, 2u}, 6u));
+    assert(!_secure_webusb_allowed((const uint8_t[]){0xB2u, 1u, 3u, 0u, 2u}, 5u));
+    assert(!_secure_webusb_allowed((const uint8_t[]){0xB2u, 1u, 1u, 0xffu, 1u, 2u, 3u, 4u, 5u, 6u}, 10u));
+    assert(!_secure_webusb_allowed((const uint8_t[]){0xB2u, 1u, 5u, 0u, 4u, 1u, 2u, 3u, 4u, 5u, 6u}, 11u));
     assert(!_secure_webusb_allowed((const uint8_t[]){0xB7u, 1u, 0u}, 3u));
     assert(!_secure_webusb_allowed((const uint8_t[]){0xB4u, 1u}, 2u));
     uint8_t readback[8] = {0};
@@ -507,26 +523,45 @@ int main(void)
            web_reply[16] == 0xB1u && web_reply[17] == 1u &&
            web_reply[20] == 0xffu && web_reply[21] == 0xffu);
     ack_reply(31);
+    uint8_t unguarded_host_edit[20] = {1, GCU_SECURE_OP_WEBUSB};
+    memcpy(unguarded_host_edit + 2, nonce, sizeof nonce);
+    unguarded_host_edit[10] = 33;
+    memcpy(unguarded_host_edit + 14, (const uint8_t[]){0xB2u, 1u, 2u, 0u, 2u, 2u}, 6u);
+    assert(_secure_rx_write(1, 0, NULL, 0, unguarded_host_edit,
+                            sizeof unguarded_host_edit, 0) == FLOSS_ATT_ERR_WRITE_NOT_PERMITTED);
+    assert(_secure_channel.next_sequence == 33);
+    uint8_t guarded_host_edit[24] = {1, GCU_SECURE_OP_WEBUSB};
+    memcpy(guarded_host_edit + 2, nonce, sizeof nonce);
+    guarded_host_edit[10] = 33;
+    memcpy(guarded_host_edit + 14,
+           (const uint8_t[]){0xB2u, 1u, 1u, 0u, 1u, 2u, 3u, 4u, 5u, 6u}, 10u);
+    assert(_secure_rx_write(1, 0, NULL, 0, guarded_host_edit,
+                            sizeof guarded_host_edit, 0) == 0);
+    _secure_task(now_us, &quiet);
+    assert(_secure_reply_read(1, 0, NULL, 0, web_reply, sizeof web_reply) == 21);
+    assert(web_reply[14] == 0u && web_reply[15] == 5u &&
+           memcmp(web_reply + 16, (const uint8_t[]){0xB2u, 1u, 1u, 0u, 0u}, 5u) == 0);
+    ack_reply(33);
     suppress_secure_reply = true;
-    secure_web[10] = 33;
+    secure_web[10] = 35;
     assert(_secure_rx_write(1, 0, NULL, 0, secure_web,
                             sizeof secure_web, 0) == 0);
     _secure_task(now_us, &quiet);
-    assert(secure_config_packets == 4u);
+    assert(secure_config_packets == 5u);
     assert(_secure_reply_read(1, 0, NULL, 0, web_reply, sizeof web_reply) ==
            -FLOSS_ATT_ERR_INSUFFICIENT_RESOURCES);
     _secure_task(now_us + BLE_SECURE_COMMAND_TIMEOUT_US, &quiet);
     assert(_secure_reply_read(1, 0, NULL, 0, web_reply, sizeof web_reply) == 16);
     assert(web_reply[14] == 2u && web_reply[15] == 0u);
-    ack_reply(33);
-    secure_web[10] = 35;
+    ack_reply(35);
+    secure_web[10] = 37;
     assert(!_secure_sink_send_session(_secure_webusb_session,
                                      (const uint8_t[]){0xB4u, 1u, 2u}, 3u));
     assert(_secure_rx_write(1, 0, NULL, 0, secure_web,
                             sizeof secure_web, 0) == FLOSS_ATT_ERR_WRITE_NOT_PERMITTED);
-    assert(_secure_channel.next_sequence == 35);
+    assert(_secure_channel.next_sequence == 37);
     ping[1] = GCU_SECURE_OP_PING;
-    ping[10] = 35;
+    ping[10] = 37;
     assert(_secure_rx_write(1, 0, NULL, 0, ping, sizeof ping,
                             FLOSS_GATT_WRITE_F_CMD) == FLOSS_ATT_ERR_WRITE_NOT_PERMITTED);
     security_level = 3;

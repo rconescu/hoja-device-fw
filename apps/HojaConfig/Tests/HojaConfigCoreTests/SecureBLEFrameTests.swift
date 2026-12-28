@@ -89,6 +89,24 @@ final class SecureBLEFrameTests: XCTestCase {
         XCTAssertThrowsError(try codec.encode(.webPacket(Data([0xb1, 2, 0xff]))))
         XCTAssertThrowsError(try codec.encode(.webPacket(Data([0xb1, 1, 0xff, 0]))))
         XCTAssertThrowsError(try codec.encode(.webPacket(Data([0xb2, 1, 0]))))
+        let address = Data([1, 2, 3, 4, 5, 6])
+        for packet in [try HojaHostControl.select(0xff),
+                       try HojaHostControl.guardedSelect(index: 0, address: address),
+                       try HojaHostControl.guardedConfirm(index: 0, consoleType: 2,
+                                                          wake: 2, address: address),
+                       try HojaHostControl.guardedProfile(index: 0, profile: 2,
+                                                          address: address),
+                       try HojaHostControl.clearConfirmation(index: 0, address: address),
+                       try HojaHostControl.priority(index: 0, priority: 3,
+                                                    address: address)] {
+            XCTAssertNoThrow(try codec.encode(.webPacket(packet)))
+        }
+        XCTAssertThrowsError(try codec.encode(.webPacket(
+            try HojaHostControl.confirm(index: 0, consoleType: 2, wake: 2))))
+        XCTAssertThrowsError(try codec.encode(.webPacket(
+            try HojaHostControl.profile(index: 0, profile: 2))))
+        XCTAssertThrowsError(try codec.encode(.webPacket(Data([0xb2, 1, 1, 0xff]) + address)))
+        XCTAssertThrowsError(try codec.encode(.webPacket(Data([0xb2, 1, 5, 0, 4]) + address)))
         var stale = wrapped
         stale[10] = 9
         XCTAssertThrowsError(try HojaSecureBLEFrame.parseWebPacketReply(stale, matches: request))
