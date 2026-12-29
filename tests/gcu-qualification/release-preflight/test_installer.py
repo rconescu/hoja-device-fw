@@ -303,6 +303,19 @@ class InstallerTests(unittest.TestCase):
         self.assertIn("Unified execution is disabled", result.stderr)
         self.assertNotIn("SW15", result.stderr)
 
+    def test_resume_requires_a_private_backup_before_usb_access(self):
+        root = ROOT / "GCU-R4K-Local"
+        manifest = root / "GCU-R4K-Enhancement-Installed-Hotfix-1798360005/compatibility.json"
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "scripts/gcu-unified-installer.py"),
+             "--package-root", str(root), "--manifest", str(manifest),
+             "--from-pair", "installed-1798120004-b005",
+             "--to-pair", "experimental-installed-hotfix-1798360005-b005",
+             "--resume-rp2040"], capture_output=True, text=True, timeout=15)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("--private-backup is required", result.stderr)
+        self.assertNotIn("SW15", result.stderr)
+
     @staticmethod
     def target_schema(backend, count=9):
         backend.manifest = {"pairs": [{"name": "candidate", "record_id_count": count}]}
@@ -573,6 +586,24 @@ class InstallerTests(unittest.TestCase):
                 turbo[:12] + bytes((2, 50, 100, 0)) + turbo[16:]))
             with self.assertRaisesRegex(ValueError, "changed"):
                 backend.require_optional_records_unchanged(["turbo-v1"])
+
+    def test_resume_requires_matching_private_optional_backup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            backend = object.__new__(INSTALLER.PhysicalBackend)
+            backend.output = Path(directory)
+            backend.optional_backups = {}
+            setting = bytes((0xB3, 1, 0, 0)) + bytes(16)
+            path = backend.output / "turbo.gctb"
+            path.write_bytes(TURBO.make_backup(10, 0xB005, setting))
+            path.chmod(0o600)
+            with patch.object(INSTALLER, "sibling", return_value=TURBO):
+                backend.load_optional_backups(["turbo-v1"], (10, 0xB005))
+                self.assertEqual(backend.optional_backups["turbo-v1"], setting)
+                with self.assertRaisesRegex(ValueError, "another firmware pair"):
+                    backend.load_optional_backups(["turbo-v1"], (11, 0xB005))
+                path.chmod(0o644)
+                with self.assertRaisesRegex(ValueError, "absent or shared"):
+                    backend.load_optional_backups(["turbo-v1"], (10, 0xB005))
 
     def test_local_pair_commands_use_three_verified_target_images(self):
         package = ROOT / "GCU-R4K-Local"

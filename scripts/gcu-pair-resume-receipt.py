@@ -113,3 +113,26 @@ def verify(directory, source_pair, target_pair, topology, manifest_bytes, app, b
     if set(receipt) != FIELDS or receipt != expected:
         raise ValueError("Private resume receipt differs from reviewed package or device")
     return receipt
+
+
+def topology_for(directory, source_pair, target_pair, manifest_bytes):
+    """Read an untrusted same-port selector; full identity checks still follow USB reads."""
+    directory = _private_directory(directory)
+    raw = _private_file(directory / NAME, 2048)
+    try:
+        receipt = json.loads(raw)
+    except (UnicodeError, json.JSONDecodeError) as error:
+        raise ValueError("Invalid private resume receipt") from error
+    if not isinstance(receipt, dict) or set(receipt) != FIELDS or \
+            receipt.get("schema") != 1 or receipt.get("source_pair") != source_pair or \
+            receipt.get("target_pair") != target_pair or \
+            receipt.get("manifest_sha256") != digest(manifest_bytes):
+        raise ValueError("Resume receipt is for another package or firmware pair")
+    bus, ports = receipt["usb_bus"], receipt["usb_ports"]
+    if type(bus) is not int or bus < 0 or type(ports) is not list or not ports or \
+            any(type(port) is not int or port < 0 for port in ports) or \
+            any(type(receipt[key]) is not str or len(receipt[key]) != 64 or
+                any(char not in "0123456789abcdef" for char in receipt[key])
+                for key in ("app_sha256", "bootloader_sha256", "private_top_sha256")):
+        raise ValueError("Invalid same-port selector in resume receipt")
+    return bus, tuple(ports)

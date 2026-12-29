@@ -3,7 +3,6 @@
 import hashlib
 import importlib.util
 import json
-import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -35,6 +34,8 @@ class ReceiptTests(unittest.TestCase):
     def test_create_verify_and_no_replace(self):
         path = RECEIPT.create(*self.args)
         self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(RECEIPT.topology_for(self.private, "source", "target",
+                                               self.manifest), (1, (2, 3)))
         self.assertEqual(RECEIPT.verify(*self.args)["app_sha256"],
                          hashlib.sha256(self.app).hexdigest())
         with self.assertRaises(FileExistsError):
@@ -77,6 +78,22 @@ class ReceiptTests(unittest.TestCase):
         self.private.chmod(0o755)
         with self.assertRaises(ValueError):
             RECEIPT.verify(*self.args)
+
+    def test_untrusted_port_selector_rejects_wrong_pair_package_and_types(self):
+        path = RECEIPT.create(*self.args)
+        for source, target, manifest in (("other", "target", self.manifest),
+                                         ("source", "other", self.manifest),
+                                         ("source", "target", b"changed")):
+            with self.assertRaises(ValueError):
+                RECEIPT.topology_for(self.private, source, target, manifest)
+        saved = path.read_text()
+        for bad in ([], {"schema": 1}, {**json.loads(saved), "usb_bus": True},
+                    {**json.loads(saved), "usb_ports": [False]},
+                    {**json.loads(saved), "app_sha256": "bad"}):
+            path.write_text(json.dumps(bad))
+            with self.assertRaises(ValueError):
+                RECEIPT.topology_for(self.private, "source", "target", self.manifest)
+        path.write_text(saved)
 
     def test_invalid_layout_rejected(self):
         for index, value in ((3, (1, ())), (5, b""), (6, b"B"), (7, b"P")):

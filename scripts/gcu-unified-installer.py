@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """GCU-R4K firmware-pair planner and closed-case backend under qualification.
 
-Execution remains disabled until generic interrupted-update resume and
-radio-changing mixed-pair recovery are qualified. The backend uses the
+Normal pair execution remains disabled until closed-case resume is physically
+qualified and radio-changing mixed-pair recovery is established. The backend uses the
 working application's USB commands and never requests hidden board switches.
 """
 
@@ -150,6 +150,26 @@ class PhysicalBackend:
             _, value = self._read_optional_record(name)
             if value != self.optional_backups.get(name):
                 raise ValueError(f"Optional {name} settings changed during firmware transition")
+
+    def load_optional_backups(self, names, source_identity):
+        files = {"rgb-v1": "rgb.gcrb", "rgb-v2": "rgb.gcrb",
+                 "turbo-v1": "turbo.gctb", "sequence-v1": "sequence.gcsq"}
+        for name in names:
+            if name not in files:
+                raise ValueError("Unknown optional record in resume plan")
+            path = self.output / files[name]
+            if path.is_symlink() or not path.is_file() or \
+                    stat.S_IMODE(path.stat().st_mode) & 0o077 or \
+                    path.stat().st_size > 0x10000:
+                raise ValueError(f"Private {name} backup is absent or shared")
+            helper = sibling("gcu-rgb-settings.py" if name.startswith("rgb-") else
+                             "gcu-turbo-settings.py" if name == "turbo-v1" else
+                             "gcu-sequence-settings.py", "gcu_resume_" + name.replace("-", "_"))
+            verify = helper.verify_backup_v2 if name == "rgb-v2" else helper.verify_backup
+            rp, radio, value = verify(path.read_bytes())
+            if (rp, radio) != source_identity:
+                raise ValueError(f"Private {name} backup belongs to another firmware pair")
+            self.optional_backups[name] = value
 
     def _same_port_rom(self):
         if self.topology is None:
@@ -416,6 +436,90 @@ class PhysicalBackend:
             raise ValueError("One or more configuration blocks differ from the private backup")
         print("All nine configuration blocks match the fresh private backup.")
 
+    def resume_rp2040(self, plan):
+        """Resume one interrupted app-slot write from an already present HOJA updater.
+
+        This does not enter update mode through the application. The original
+        consent receipt, exact owner package and protected flash must all match.
+        A failed or canceled resume never automatically writes a rollback.
+        """
+        if plan["radio_write_required"] or not plan["rp2040_write_required"] or \
+                "hosts-v1" in plan["source_optional_records"] or \
+                "hosts-v1" in plan["target_optional_records"]:
+            raise ValueError("This pair is not qualified for closed-case RP2040-only resume")
+        if self.package is None or self.manifest_file is None or self.output is None or \
+                not self.snapshot.private_destination_allowed(
+                    self.output, self.root, self.snapshot.checkout_root_for(__file__)):
+            raise ValueError("Reviewed package and owner-only backup are required for resume")
+        source_pair = pair_for(self.manifest, self.source_name)
+        saved = self.snapshot.verify_private_snapshot(self.output, self.preflight.CONFIG_SIZES)
+        source_identity = (source_pair["rp2040"]["version"],
+                           int(source_pair["esp32"]["version"], 16))
+        if (saved["rp2040"], saved["esp32"]) != source_identity:
+            raise ValueError("Private backup is for another source firmware pair")
+        self.load_optional_backups(plan["source_optional_records"], source_identity)
+        receipt = sibling("gcu-pair-resume-receipt.py", "gcu_pair_resume_entry")
+        manifest_bytes = self.manifest_file.read_bytes()
+        topology = receipt.topology_for(self.output, self.source_name,
+                                        self.target_name, manifest_bytes)
+        self.topology = topology
+        from ch340.protocol_ch340 import usb_backend
+        updater = sibling("gcu-closed-shell-install.py", "gcu_pair_resume_updater")
+        device = updater.wait_device(usb_backend(), topology)
+        link = updater.HojaLink(device)
+        wrote = False
+        restarted = False
+        try:
+            boot = link.read(0, updater.BOOT_SIZE)
+            top = link.read(updater.TOP_OFFSET, updater.FLASH_SIZE - updater.TOP_OFFSET)
+            if link.read(0, updater.BOOT_SIZE) != boot or \
+                    link.read(updater.TOP_OFFSET, updater.FLASH_SIZE - updater.TOP_OFFSET) != top:
+                raise ValueError("Protected flash changed during resume preflight")
+            app = self.preflight.verified_closed_case_application(
+                self.root, pair_for(self.manifest, self.target_name), boot)
+            receipt.verify(self.output, self.source_name, self.target_name,
+                           topology, manifest_bytes, app, boot, top)
+            self._require_no_unqualified_host_record(top)
+            self._require_target_record_capacity(top)
+            print("Same-port HOJA updater, exact application, bootloader, private flash, "
+                  "and nine-block source backup verified. No write yet.", flush=True)
+            phrase = f"RESUME RP2040 {self.target_name}"
+            if input(f"Type {phrase} to authorize rewriting the application slot: ").strip() != phrase:
+                raise ValueError("Owner canceled before resumed flash write")
+            if link.read(0, updater.BOOT_SIZE) != boot or \
+                    link.read(updater.TOP_OFFSET, updater.FLASH_SIZE - updater.TOP_OFFSET) != top or \
+                    self.manifest_file.read_bytes() != manifest_bytes:
+                raise ValueError("Protected flash or package changed after resume consent")
+            receipt.verify(self.output, self.source_name, self.target_name,
+                           topology, manifest_bytes, app, boot, top)
+            wrote = True
+            link.write_app(app)
+            if link.read(0, updater.BOOT_SIZE) != boot or \
+                    link.read(updater.TOP_OFFSET, updater.FLASH_SIZE - updater.TOP_OFFSET) != top:
+                raise ValueError("Protected flash changed during resumed RP2040 update")
+            link.reboot()
+            restarted = True
+        finally:
+            pending_error = sys.exc_info()[0] is not None
+            try:
+                link.close()
+            except Exception:
+                if not pending_error:
+                    raise
+            if not restarted:
+                print("HOJA updater was left in update mode. If its application is "
+                      "partial, keep the same Mac port, owner package and private "
+                      "receipt for a reviewed resume. No automatic rollback was "
+                      "attempted.", file=sys.stderr)
+        target = self._wait_pair(self.target_name)
+        self.require_configuration_unchanged(self.output, target)
+        common_optional = [name for name in plan["source_optional_records"]
+                           if name in plan["target_optional_records"]]
+        if common_optional:
+            self.require_optional_records_unchanged(common_optional)
+        print("Resumed RP2040 application and private configuration verified. "
+              "Physical gameplay and wake acceptance remain required.")
+
     def print_physical_acceptance_plan(self):
         print("Next: verify HHL settings and calibration, all inputs, battery/charging, wired and wireless modes, and Switch wake/reconnection. Keep the standalone recovery kit available.")
 
@@ -427,11 +531,14 @@ def main():
     parser.add_argument("--from-pair", required=True)
     parser.add_argument("--to-pair", required=True)
     parser.add_argument("--private-backup", type=Path)
-    parser.add_argument("--execute", action="store_true", help="Disabled pending closed-case recovery qualification")
+    actions = parser.add_mutually_exclusive_group()
+    actions.add_argument("--execute", action="store_true", help="Disabled pending closed-case recovery qualification")
+    actions.add_argument("--resume-rp2040", action="store_true",
+                         help="Resume a prior owner-authorized RP2040 app write from HOJA update mode")
     args = parser.parse_args()
     if args.execute:
-        raise ValueError("Unified execution is disabled pending closed-case resume and "
-                         "mixed-pair recovery qualification. Keep a booting GCU closed; "
+        raise ValueError("Unified execution is disabled pending physical closed-case resume "
+                         "and mixed-pair recovery qualification. Keep a booting GCU closed; "
                          "use the separately qualified closed-case tools.")
     preflight = sibling("gcu-release-preflight.py", "gcu_preflight")
     plan_module = sibling("gcu-release-plan.py", "gcu_plan")
@@ -444,9 +551,11 @@ def main():
     preflight.verify_manifest(root, manifest)
     plan = plan_module.transition_plan(manifest, args.from_pair, args.to_pair)
     print(json.dumps(plan, indent=2))
-    if not args.execute:
+    if not args.execute and not args.resume_rp2040:
         print("Plan only. No controller operation requested.")
         return
+    if args.resume_rp2040 and args.private_backup is None:
+        raise ValueError("--private-backup is required to resume a prior RP2040 write")
     if not (plan["radio_write_required"] or plan["rp2040_write_required"]):
         raise ValueError("Selected pairs require no firmware write")
     if plan["radio_write_required"]:
@@ -461,6 +570,9 @@ def main():
                               args.private_backup, preflight, snapshot, launch, recover)
     backend.package = args.manifest.parent.resolve()
     backend.manifest_file = args.manifest.resolve()
+    if args.resume_rp2040:
+        backend.resume_rp2040(plan)
+        return
     print("Execution requires the owner at the controller. No write occurs until its exact processor confirmation.")
     try:
         sequence.run_transition(plan, backend)
