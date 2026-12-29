@@ -11,6 +11,8 @@ private final class StatefulUSBDevice: @unchecked Sendable {
     var writes: [Data] = []
     var focusRequests: [Data] = []
     var failSave = false
+    var faceSequenceEnabled = false
+    var faceSequenceReads = 0
 
     init() {
         blocks[.gamepad]!.replaceSubrange(2..<8, with: Data([1, 2, 3, 4, 5, 6]))
@@ -28,6 +30,21 @@ private final class StatefulUSBConnection: HojaUSBSettingsTransport {
 
     func sendReadRequest(_ request: Data) throws {
         if request == HojaLEDFrame.request { return }
+        if request.count == 4, request[0] == 0xB5 {
+            guard device.faceSequenceEnabled, request[1] == 1,
+                  request[2] == 0, request[3] < 4 else {
+                throw HojaProtocolError.invalidState
+            }
+            device.faceSequenceReads += 1
+            let profile = request[3]
+            let value = profile == 1 ?
+                HojaFaceSequenceValue(triggerMask: 3,
+                    steps: [.init(faceMask: 1, durationMs: 100)]) :
+                HojaFaceSequenceValue(triggerMask: 0, steps: [])
+            let packet = try HojaFaceSequenceReply(profile: profile, value: value).encode()
+            replies.append(packet + Data(repeating: 0, count: 64 - packet.count))
+            return
+        }
         if request.count == 3, request[0] == 5, request[1] == 1,
            request[2] < 36 {
             device.focusRequests.append(request)
@@ -219,6 +236,27 @@ final class USBClientLifecycleTests: XCTestCase {
         try await waitUntilIdle(client)
         XCTAssertNil(client.savedHosts)
         XCTAssertTrue(client.status.contains("unavailable"))
+        XCTAssertTrue(device.writes.isEmpty)
+    }
+
+    func testMacFaceSequenceBackupReadAndUnsupportedFirmware() async throws {
+        let device = StatefulUSBDevice()
+        let client = HojaUSBReadClient(makeSettingsTransport: { device.connection() })
+        client.capture()
+        try await waitUntilIdle(client)
+        client.readFaceSequences()
+        try await waitUntilIdle(client)
+        XCTAssertNil(client.faceSequenceArchive)
+        XCTAssertTrue(client.status.contains("unavailable"))
+        device.faceSequenceEnabled = true
+        client.readFaceSequences()
+        try await waitUntilIdle(client)
+        let archive = try XCTUnwrap(client.faceSequenceArchive)
+        let document = try HojaUSBFaceSequenceDocument(contents: archive)
+        XCTAssertEqual(document.contents, archive)
+        XCTAssertEqual(try HojaFaceSequenceBackup.decode(archive).replies[1]
+            .value.steps[0].durationMs, 100)
+        XCTAssertEqual(device.faceSequenceReads, 8)
         XCTAssertTrue(device.writes.isEmpty)
     }
 

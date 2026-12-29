@@ -1,5 +1,15 @@
 # GC Ultimate V1 sequential development roadmap
 
+**Mac USB face-sequence backup (2026-12-29):** The native USB page now reads
+the existing opt-in B5 face-sequence record for all four profiles twice through
+an exact read-only packet gate. It checks USB padding, parses the production
+record format, verifies that both passes agree, and rechecks the nine-block
+settings snapshot before exporting the existing checksum-protected `.gcsq`
+archive. It fails closed on an unsupported firmware, changed record, changed
+settings or malformed reply. Core, bridge and stateful Mac-client tests pass.
+The installed diagnostic does not expose B5; this is not a physical read or a
+USB sequence editor. The controller firmware and settings were untouched.
+
 **Mac face-sequence editor (2026-12-29):** The existing opt-in face-only
 automation workflow now has visual A/B/X/Y output controls for each step, a
 duration slider, step reordering and a proportional sequence timeline. A blank

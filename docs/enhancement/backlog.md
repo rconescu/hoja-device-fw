@@ -1,5 +1,13 @@
 # Persistent enhancement backlog and blocker ledger
 
+E07 Mac USB face-sequence backup: the optional B5 record now has an exact
+read-only native USB route, two-pass record verification, before/after
+manufacturer settings check and existing `.gcsq` export. Stateful Mac-client,
+production gate and malformed/changed-record tests pass. The installed
+diagnostic lacks B5, so live GUI export remains unqualified. USB editing of
+the sequence remains open; the authenticated configuration editor retains its
+guarded write path. No controller write ran.
+
 E07 Mac USB saved-console view and selection: the optional B1 host metadata route now has
 an exact read-only USB gate and a two-pass native Mac reader. The USB page
 shows console type, wake choice, associated profile and priority, hiding

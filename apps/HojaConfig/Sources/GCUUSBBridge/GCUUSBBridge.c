@@ -132,6 +132,9 @@ void gcu_usb_close(GCUUSBHandle *handle) {
 
 int gcu_usb_request_allowed(const uint8_t *data, int length) {
     if (!data) return 0;
+    if (length == 4 && data[0] == 0xB5 && data[1] == 1 &&
+        data[2] == 0 && data[3] < 4)
+        return 1; // Opt-in face-sequence read only; SET uses a separate command.
     if (length == 3 && data[0] == 0xB1 && data[1] == 1 &&
         (data[2] < 4 || data[2] == 0xFF || data[2] == 0xFE))
         return 1; // Opt-in saved-host metadata or capture status; no key export.

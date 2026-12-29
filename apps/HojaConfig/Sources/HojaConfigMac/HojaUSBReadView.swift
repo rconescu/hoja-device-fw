@@ -47,6 +47,28 @@ struct HojaUSBProfilesDocument: FileDocument {
     }
 }
 
+struct HojaUSBFaceSequenceDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.data] }
+    let contents: Data
+
+    init(contents: Data) throws {
+        _ = try HojaFaceSequenceBackup.decode(contents)
+        self.contents = contents
+    }
+
+    init(configuration: ReadConfiguration) throws {
+        guard let data = configuration.file.regularFileContents else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        _ = try HojaFaceSequenceBackup.decode(data)
+        contents = data
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: contents)
+    }
+}
+
 struct HojaGripTraceDocument: FileDocument {
     static var readableContentTypes: [UTType] { [.json] }
     let contents: Data
@@ -111,6 +133,9 @@ struct HojaUSBReadView: View {
     @State private var profilesDocument: HojaUSBProfilesDocument?
     @State private var exportingProfiles = false
     @State private var profilesExportStatus: String?
+    @State private var faceSequenceDocument: HojaUSBFaceSequenceDocument?
+    @State private var exportingFaceSequences = false
+    @State private var faceSequenceExportStatus: String?
     @State private var exportedCurrentProfiles: Data?
     @State private var importingProfiles = false
     @State private var importedProfiles: Data?
@@ -332,6 +357,44 @@ struct HojaUSBReadView: View {
                 }
                 Text("Export the current private backup before switching, renaming or copying. The manufacturer USB copy command replaces only the active backed-up slot. Compatible optional firmware can copy into an inactive slot through guarded profile restore.")
                     .foregroundStyle(.secondary)
+            }
+            Section("Face sequences") {
+                Button("Read optional face sequences") { client.readFaceSequences() }
+                    .disabled(client.snapshot == nil || client.busy || client.monitoring ||
+                              client.restoring || client.calibratingIMU || client.testingHaptic ||
+                              client.guidingCalibration || client.readingHardware)
+                if let archive = client.faceSequenceArchive,
+                   let saved = try? HojaFaceSequenceBackup.decode(archive) {
+                    ForEach(0..<saved.replies.count, id: \.self) { index in
+                        let value = saved.replies[index].value
+                        LabeledContent("Profile \(index + 1)", value: value.steps.isEmpty ?
+                            "Ordinary input" : "\(value.steps.count) timed steps · \(value.steps.reduce(0) { $0 + Int($1.durationMs) }) ms")
+                    }
+                    Button("Export private face-sequence backup") {
+                        do {
+                            faceSequenceDocument = try HojaUSBFaceSequenceDocument(contents: archive)
+                            faceSequenceExportStatus = nil
+                            exportingFaceSequences = true
+                        } catch {
+                            faceSequenceExportStatus = "Face-sequence archive failed integrity validation"
+                        }
+                    }
+                    .fileExporter(isPresented: $exportingFaceSequences,
+                                  document: faceSequenceDocument, contentType: .data,
+                                  defaultFilename: "gcu-usb-face-sequences.gcsq") { outcome in
+                        switch outcome {
+                        case .success:
+                            faceSequenceExportStatus = archive == client.faceSequenceArchive ?
+                                "Private face sequences exported" :
+                                "Controller state changed; read sequences again"
+                        case .failure:
+                            faceSequenceExportStatus = "Face-sequence export failed"
+                        }
+                    }
+                }
+                if let faceSequenceExportStatus { Text(faceSequenceExportStatus) }
+                Text("Read-only USB backup on compatible optional firmware. This does not enable or edit automation; profile 1 remains ordinary input.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("Saved consoles") {
                 Button("Read saved console metadata") { client.readSavedHosts() }
@@ -674,6 +737,10 @@ struct HojaUSBReadView: View {
             exportedCurrentProfiles = nil
             importedProfiles = nil
             preparedProfileTarget = nil
+        }
+        .onReceive(client.$faceSequenceArchive) { _ in
+            faceSequenceDocument = nil
+            faceSequenceExportStatus = nil
         }
         .onReceive(client.$profileInfo) { info in
             if let info {

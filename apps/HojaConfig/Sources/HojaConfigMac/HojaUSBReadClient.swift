@@ -182,12 +182,16 @@ final class HojaUSBReadClient: ObservableObject {
     @Published private(set) var busy = false
     @Published private(set) var status = "Connect one GCU 1 to this Mac by USB in normal mode."
     @Published private(set) var snapshot: HojaUSBReadSnapshot? {
-        didSet { savedProfilesArchive = nil }
+        didSet {
+            savedProfilesArchive = nil
+            faceSequenceArchive = nil
+        }
     }
     @Published private(set) var hardwareDetails: HojaUSBHardwareDetails?
     @Published private(set) var profileInfo: HojaUSBProfileInfo?
     @Published private(set) var savedHosts: [HojaConsoleHostInfo]?
     @Published private(set) var savedProfilesArchive: Data?
+    @Published private(set) var faceSequenceArchive: Data?
     @Published private(set) var readingHardware = false
     @Published private(set) var monitoring = false
     @Published private(set) var restoring = false
@@ -358,6 +362,37 @@ final class HojaUSBReadClient: ObservableObject {
                     self.status = "Saved console metadata matched on two reads"
                 case .failure:
                     self.status = "Saved host metadata is unavailable or changed during read; no pairing data was modified"
+                }
+            }
+        }
+    }
+
+    func readFaceSequences() {
+        guard !busy && !monitoring && !restoring && !calibratingIMU &&
+              !testingHaptic && !guidingCalibration && !readingHardware,
+              let expected = snapshot?.privateBackup else { return }
+        busy = true
+        faceSequenceArchive = nil
+        status = "Reading optional face sequences and checking settings…"
+        let makeTransport = makeSettingsTransport
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let outcome: Result<Data, Error> = Result {
+                try HojaUSBFaceSequenceReadWorkflow.capture(
+                    from: makeTransport(), expectedSettings: expected)
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.busy = false
+                switch outcome {
+                case .success(let archive):
+                    guard self.snapshot?.privateBackup == expected else {
+                        self.status = "Controller snapshot changed; read settings again"
+                        return
+                    }
+                    self.faceSequenceArchive = archive
+                    self.status = "Four face sequences matched on two USB reads; export the private archive"
+                case .failure:
+                    self.status = "Face-sequence read failed or is unavailable on this firmware; no settings changed"
                 }
             }
         }
