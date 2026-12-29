@@ -7,17 +7,19 @@ private enum HojaUSBError: LocalizedError {
     case open(String)
     case disconnected
     case request
+    case settings
 
     var errorDescription: String? {
         switch self {
         case .open(let message): message
         case .disconnected: "GCU 1 USB read stopped; reconnect and try again"
         case .request: "GCU 1 rejected a read-only settings request"
+        case .settings: "GCU 1 settings write was not acknowledged; read current settings before retrying"
         }
     }
 }
 
-final class HojaUSBConnection: HojaUSBReadTransport {
+final class HojaUSBConnection: HojaUSBSettingsTransport {
     private let handle: OpaquePointer
 
     init() throws {
@@ -53,6 +55,14 @@ final class HojaUSBConnection: HojaUSBReadTransport {
         guard result >= 0 else { throw HojaUSBError.disconnected }
         return result == 0 ? nil : Data(buffer.prefix(Int(result)))
     }
+
+    func sendSettingsRequest(_ request: Data) throws {
+        let result = request.withUnsafeBytes { raw in
+            gcu_usb_write_settings(handle, raw.bindMemory(to: UInt8.self).baseAddress,
+                                   Int32(request.count))
+        }
+        guard result == 0 else { throw HojaUSBError.settings }
+    }
 }
 
 @MainActor
@@ -61,11 +71,12 @@ final class HojaUSBReadClient: ObservableObject {
     @Published private(set) var status = "Connect one GCU 1 to this Mac by USB in normal mode."
     @Published private(set) var snapshot: HojaUSBReadSnapshot?
     @Published private(set) var monitoring = false
+    @Published private(set) var restoring = false
     @Published private(set) var liveInput: HojaLiveInputReport?
     @Published private(set) var reportRate: Int?
 
     func capture() {
-        guard !busy && !monitoring else { return }
+        guard !busy && !monitoring && !restoring else { return }
         busy = true
         snapshot = nil
         status = "Reading firmware, hardware and all nine settings blocks twice…"
@@ -88,7 +99,7 @@ final class HojaUSBReadClient: ObservableObject {
     }
 
     func monitorForTwentySeconds() {
-        guard !busy && !monitoring else { return }
+        guard !busy && !monitoring && !restoring else { return }
         monitoring = true
         liveInput = nil
         reportRate = nil
@@ -97,7 +108,7 @@ final class HojaUSBReadClient: ObservableObject {
             let outcome: Result<Void, Error> = Result {
                 let connection = try HojaUSBConnection()
                 // An ordinary static read starts the manufacturer's USB stream.
-                // The C bridge allows no configuration or firmware write command.
+                // This call uses the bridge's read-only entry point.
                 try connection.sendReadRequest(HojaStaticBlock.device.readRequest)
                 let stop = Date().addingTimeInterval(20)
                 var lastPublish = Date()
@@ -129,6 +140,33 @@ final class HojaUSBReadClient: ObservableObject {
                 case .success:
                     self.status = "Live USB input capture finished. The displayed rate is the configuration stream, not gameplay latency."
                 case .failure(let error): self.status = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    func restore(targetArchive: Data, exportedCurrentArchive: Data) {
+        guard !busy && !monitoring && !restoring,
+              snapshot?.privateBackup == exportedCurrentArchive else { return }
+        restoring = true
+        snapshot = nil // The read is stale as soon as staging begins.
+        status = "Rechecking the exact current settings, then restoring and verifying…"
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let outcome: Result<HojaUSBReadSnapshot, Error> = Result {
+                try HojaUSBSettingsWorkflow.restore(
+                    targetArchive: targetArchive,
+                    exportedCurrentArchive: exportedCurrentArchive,
+                    using: HojaUSBConnection())
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.restoring = false
+                switch outcome {
+                case .success(let verified):
+                    self.snapshot = verified
+                    self.status = "Settings restored and verified twice. Reconnect the controller to check persistence after a power cycle."
+                case .failure:
+                    self.status = "Settings outcome uncertain or preflight failed. Do not retry blindly; reconnect and read current settings first."
                 }
             }
         }

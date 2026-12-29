@@ -761,7 +761,12 @@ editors, live configuration input decoding, and manufacturer haptic test.
 Priority app gap: guarded WebUSB editing, save and verification for the protected
 installed firmware. The new Mac USB path can double-read and export all nine
 settings blocks; the exact reader passed a non-writing physical USB test,
-while GUI export and all edit/save paths remain unqualified.
+while GUI export and all edit/save paths remain physically unqualified. A
+guarded same-device backup restore workflow now passes stateful USB fault
+tests without writing the physical controller. Seven basic typed Mac editors
+now prepare changes through that transaction; the remaining input remap,
+calibration, custom extension and other HHL editors still need USB integration
+and physical acceptance.
 Follow with full per-mode HHL input editing and a physically tested
 read/edit/save/power-cycle lifecycle. The installed firmware and private
 controller data remain untouched by this app work.

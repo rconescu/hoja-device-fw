@@ -2,13 +2,18 @@ import Foundation
 import XCTest
 @testable import HojaConfigCore
 
-private final class SimulatedUSB: HojaUSBReadTransport {
+private final class SimulatedUSB: HojaUSBSettingsTransport {
     var requests: [Data] = []
     var replies: [Data] = []
     var corruptSecondPass = false
     var rejectRequest = false
+    var rejectSave = false
+    var rejectSettingsAfter: Int?
+    var corruptStagedHapticRead = false
+    var wrongSaveReply = false
+    var settingsWrites: [Data] = []
     var padToUSBReport = false
-    let blocks: [HojaConfigBlock: Data]
+    var blocks: [HojaConfigBlock: Data]
     let statics: [HojaStaticBlock: Data]
     private var readCount: [UInt8: Int] = [:]
 
@@ -17,6 +22,7 @@ private final class SimulatedUSB: HojaUSBReadTransport {
             ($0, Data(repeating: UInt8($0.rawValue + 1), count: $0.byteCount))
         })
         blocks[.gamepad]!.replaceSubrange(2..<8, with: Data([2, 3, 4, 5, 6, 7]))
+        blocks[.haptic] = Data([0x11, 128, 1, 0, 0, 0, 0, 0])
         self.blocks = blocks
         var device = Data(repeating: 0, count: 802)
         device.replaceSubrange(0..<5, with: Data("GCU 1".utf8))
@@ -44,6 +50,8 @@ private final class SimulatedUSB: HojaUSBReadTransport {
         else { throw HojaProtocolError.invalidState }
         if corruptSecondPass && request == HojaConfigBlock.hover.readRequest &&
             readCount[key] == 2 { bytes[10] ^= 1 }
+        if corruptStagedHapticRead && request == HojaConfigBlock.haptic.readRequest &&
+            readCount[key] == 3 { bytes[1] ^= 1 }
         replies.append(Data([255]) + Data(repeating: 0, count: 63)) // live input interleave
         for offset in stride(from: 0, to: bytes.count, by: 32) {
             let length = min(32, bytes.count - offset)
@@ -57,6 +65,30 @@ private final class SimulatedUSB: HojaUSBReadTransport {
 
     func receivePacket(timeoutMs: Int) throws -> Data? {
         replies.isEmpty ? nil : replies.removeFirst()
+    }
+
+    func sendSettingsRequest(_ request: Data) throws {
+        if let limit = rejectSettingsAfter, settingsWrites.count >= limit {
+            throw HojaProtocolError.invalidState
+        }
+        settingsWrites.append(request)
+        guard request.count >= 4 else { throw HojaProtocolError.invalidLength }
+        if request == HojaBlockWriter.saveAll {
+            if rejectSave { throw HojaProtocolError.invalidState }
+            let ack = Data([4, 0, 255, wrongSaveReply ? 0 : 1])
+            replies.append(padToUSBReport ? ack + Data(repeating: 0, count: 60) : ack)
+            return
+        }
+        guard request[0] == 2, let block = HojaConfigBlock(rawValue: request[1]),
+              var bytes = blocks[block] else { throw HojaProtocolError.invalidState }
+        if request[3] != 255 {
+            let offset = Int(request[3]) * 32
+            let length = Int(request[2])
+            guard request.count == length + 4, length > 0,
+                  offset + length <= bytes.count else { throw HojaProtocolError.invalidLength }
+            bytes.replaceSubrange(offset..<(offset + length), with: request.dropFirst(4))
+            blocks[block] = bytes
+        }
     }
 }
 
@@ -91,5 +123,52 @@ final class USBReadWorkflowTests: XCTestCase {
         try bad.sendReadRequest(HojaStaticBlock.device.readRequest)
         bad.replies[1][63] = 1
         XCTAssertThrowsError(try HojaUSBReadWorkflow.capture(from: bad))
+    }
+
+    func testGuardedSettingsRestoreAndUnknownSaveOutcome() throws {
+        let usb = SimulatedUSB()
+        usb.padToUSBReport = true
+        let before = try HojaUSBReadWorkflow.capture(from: usb).privateBackup
+        let original = try HojaBoundConfigurationBackup.decode(before)
+        var targetBlocks = original.blocks
+        targetBlocks[.haptic]![1] = 90
+        let target = try HojaBoundConfigurationBackup(
+            firmware: original.firmware, blocks: targetBlocks).encode()
+        let after = try HojaUSBSettingsWorkflow.restore(
+            targetArchive: target, exportedCurrentArchive: before, using: usb)
+        XCTAssertEqual(after.privateBackup, target)
+        XCTAssertEqual(usb.settingsWrites.last, HojaBlockWriter.saveAll)
+        XCTAssertTrue(usb.settingsWrites.allSatisfy { $0.first == 2 || $0 == HojaBlockWriter.saveAll })
+
+        let stale = SimulatedUSB()
+        stale.blocks[.haptic]![1] = 77
+        XCTAssertThrowsError(try HojaUSBSettingsWorkflow.restore(
+            targetArchive: target, exportedCurrentArchive: before, using: stale))
+        XCTAssertTrue(stale.settingsWrites.isEmpty)
+
+        let failedSave = SimulatedUSB()
+        failedSave.rejectSave = true
+        XCTAssertThrowsError(try HojaUSBSettingsWorkflow.restore(
+            targetArchive: target, exportedCurrentArchive: before, using: failedSave))
+        XCTAssertEqual(failedSave.settingsWrites.filter { $0 == HojaBlockWriter.saveAll }.count, 1)
+
+        let stagedMismatch = SimulatedUSB()
+        stagedMismatch.corruptStagedHapticRead = true
+        XCTAssertThrowsError(try HojaUSBSettingsWorkflow.restore(
+            targetArchive: target, exportedCurrentArchive: before, using: stagedMismatch))
+        XCTAssertFalse(stagedMismatch.settingsWrites.contains(HojaBlockWriter.saveAll))
+
+        let interrupted = SimulatedUSB()
+        interrupted.rejectSettingsAfter = 1
+        XCTAssertThrowsError(try HojaUSBSettingsWorkflow.restore(
+            targetArchive: target, exportedCurrentArchive: before, using: interrupted))
+        XCTAssertEqual(interrupted.settingsWrites.count, 1)
+        XCTAssertFalse(interrupted.settingsWrites.contains(HojaBlockWriter.saveAll))
+
+        let badAck = SimulatedUSB()
+        badAck.wrongSaveReply = true
+        XCTAssertThrowsError(try HojaUSBSettingsWorkflow.restore(
+            targetArchive: target, exportedCurrentArchive: before, using: badAck))
+        XCTAssertEqual(badAck.settingsWrites.filter { $0 == HojaBlockWriter.saveAll }.count, 1)
     }
 }

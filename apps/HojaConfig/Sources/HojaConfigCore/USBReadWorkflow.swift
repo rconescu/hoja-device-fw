@@ -5,6 +5,10 @@ public protocol HojaUSBReadTransport {
     func receivePacket(timeoutMs: Int) throws -> Data?
 }
 
+public protocol HojaUSBSettingsTransport: HojaUSBReadTransport {
+    func sendSettingsRequest(_ request: Data) throws
+}
+
 public struct HojaUSBReadSnapshot: Sendable {
     public let firmware: HojaFirmwarePair
     public let device: HojaDeviceCapabilities
@@ -15,6 +19,10 @@ public struct HojaUSBReadSnapshot: Sendable {
 // The same manufacturer block readers as BLE, used through a hard read-only
 // USB bridge. The first and second full passes must agree before export.
 public enum HojaUSBReadWorkflow {
+    public static func readBlock(_ block: HojaConfigBlock,
+                                 from transport: HojaUSBReadTransport) throws -> Data {
+        try read(block, from: transport)
+    }
     public static func capture(from transport: HojaUSBReadTransport) throws -> HojaUSBReadSnapshot {
         let deviceBytes = try read(.device, from: transport)
         let analogBytes = try read(HojaStaticBlock.analog, from: transport)

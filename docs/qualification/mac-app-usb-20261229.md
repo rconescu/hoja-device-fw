@@ -24,10 +24,24 @@ settings were compared in process memory and were not logged or published.
   manifest. A known mismatch prevents the guided update button. Manifest
   parsing and mismatch behavior have automated tests; the complete GUI and
   installer handoff remain unverified.
-- The C bridge test rejects settings writes, firmware/update commands,
+- The C read-entry gate test rejects settings writes, firmware/update commands,
   unsupported static blocks and malformed request lengths. Stateful USB
   tests cover interleaved input, padded reports, corrupt padding, a torn
   second settings pass and request failure.
+- A separate C settings gate now permits only bounded manufacturer block
+  chunks and SAVE_ALL. The app requires a verified current archive exported
+  in the same session, accepts a prior archive only for the same firmware pair
+  and device MAC, rechecks the current archive before staging, reads each
+  changed block back, saves once, and double-reads the final state. Stateful
+  tests cover a successful restore, stale current data, corrupted staged
+  readback, interrupted packet writes, rejected save and malformed save reply.
+  **This write path has not been run on the physical GCU.**
+- The native USB page now reuses the existing typed archive codecs for fitted
+  L/R triggers, stick dead zones, response curves, snapback, haptic strength,
+  base RGB mode/brightness/speed, and default wired/wireless modes. Each edit
+  prepares a target archive, then requires the same fresh-backup confirmation
+  and exact-state transaction. Synthetic populated and disconnected page
+  screenshots render offscreen. No GUI button was used to write the GCU.
 - The signed release Mac bundle builds with a SHA-256-pinned libusb 1.0.30
   source archive. The bundle includes the libusb license and macOS 14
   deployment target. Offscreen screenshots cover Hardware, Sticks,
@@ -43,8 +57,8 @@ PKG_CONFIG_PATH="$PWD/.build/libusb-macos14/install/lib/pkgconfig" \
 
 ## Limits
 
-The tests invoke the same connection and reader as the app but do not click
-through the native GUI or export a file. The optional BLE editor remains
-unverified on the installed pair. No USB configuration edit, save, power-cycle
-persistence, firmware installation or recovery action was tested. The
+The physical tests invoke the same connection and reader as the app but do not
+click through the native GUI or export a file. The optional BLE editor remains
+unverified on the installed pair. No physical USB configuration edit, save,
+power-cycle persistence, firmware installation or recovery action was tested. The
 configuration input stream is not a gameplay latency measurement.

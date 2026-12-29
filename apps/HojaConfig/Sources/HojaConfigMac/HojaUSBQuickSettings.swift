@@ -1,0 +1,225 @@
+import HojaConfigCore
+import SwiftUI
+
+// Reuses the exact guarded HHL archive editors already used by the BLE pages.
+// Each button only prepares a target; the parent requires explicit confirmation
+// and runs the fresh-backup USB restore transaction before a settings write.
+struct HojaUSBQuickSettings: View {
+    let snapshot: HojaUSBReadSnapshot
+    let canPrepare: Bool
+    let onTarget: (String, Data) -> Void
+
+    private let trigger: HojaFittedTriggerSnapshot?
+    private let deadzone: HojaAnalogDeadzoneSnapshot?
+    private let curves: HojaAnalogCurveSnapshot?
+    private let snapback: HojaSnapbackSnapshot?
+    private let haptic: HojaHapticSnapshot?
+    private let rgb: HojaBaseRGBSnapshot?
+    private let modes: HojaDefaultModeSnapshot?
+
+    @State private var triggerL: HojaFittedTriggerChoice
+    @State private var triggerR: HojaFittedTriggerChoice
+    @State private var zones: [Int]
+    @State private var curveValues: [Int]
+    @State private var snapModes: [HojaSnapbackMode]
+    @State private var snapCutoffs: [Int]
+    @State private var motorStrength: Int
+    @State private var triggerRumble: Bool
+    @State private var rgbMode: HojaBaseRGBMode
+    @State private var rgbBrightness: Int
+    @State private var rgbSpeed: Int
+    @State private var rgbIdle: Bool
+    @State private var wired: HojaDefaultMode
+    @State private var wireless: HojaDefaultMode
+    @State private var error: String?
+
+    init(snapshot: HojaUSBReadSnapshot, canPrepare: Bool,
+         onTarget: @escaping (String, Data) -> Void) {
+        self.snapshot = snapshot
+        self.canPrepare = canPrepare
+        self.onTarget = onTarget
+        let archive = snapshot.privateBackup
+        let trigger = try? HojaFittedTriggerSnapshot(archive: archive,
+                                                     capabilities: snapshot.device)
+        let deadzone = try? HojaAnalogDeadzoneSnapshot(archive: archive)
+        let curves = try? HojaAnalogCurveSnapshot(archive: archive)
+        let snapback = try? HojaSnapbackSnapshot(archive: archive)
+        let haptic = try? HojaHapticSnapshot(archive: archive)
+        let rgb = try? HojaBaseRGBSnapshot(archive: archive)
+        let modes = try? HojaDefaultModeSnapshot(archive: archive)
+        self.trigger = trigger
+        self.deadzone = deadzone
+        self.curves = curves
+        self.snapback = snapback
+        self.haptic = haptic
+        self.rgb = rgb
+        self.modes = modes
+        _triggerL = State(initialValue: trigger?.left.choice ?? .automatic)
+        _triggerR = State(initialValue: trigger?.right.choice ?? .automatic)
+        _zones = State(initialValue: deadzone.map {
+            [$0.tenths.leftCenter, $0.tenths.rightCenter,
+             $0.tenths.leftEdge, $0.tenths.rightEdge]
+        } ?? [0, 0, 0, 0])
+        _curveValues = State(initialValue: curves.map {
+            [$0.curves.leftHundredths, $0.curves.rightHundredths]
+        } ?? [100, 100])
+        _snapModes = State(initialValue: snapback.map {
+            [$0.settings.left, $0.settings.right]
+        } ?? [.lowPass, .lowPass])
+        _snapCutoffs = State(initialValue: snapback.map {
+            [$0.settings.leftCutoffTenthsHz, $0.settings.rightCutoffTenthsHz]
+        } ?? [600, 600])
+        _motorStrength = State(initialValue: Int(haptic?.settings.strength ?? 0))
+        _triggerRumble = State(initialValue: haptic?.settings.triggerRumble ?? false)
+        _rgbMode = State(initialValue: rgb?.settings.mode ?? .authentic)
+        _rgbBrightness = State(initialValue: Int(rgb?.settings.brightness ?? 0))
+        _rgbSpeed = State(initialValue: Int(rgb?.settings.speedMs ?? 300))
+        _rgbIdle = State(initialValue: rgb?.settings.idleGlow ?? false)
+        _wired = State(initialValue: modes?.settings.wired ?? .automatic)
+        _wireless = State(initialValue: modes?.settings.wireless ?? .automatic)
+    }
+
+    var body: some View {
+        if let trigger {
+            Section("Fitted L/R triggers") {
+                Picker("L trigger", selection: $triggerL) {
+                    ForEach(HojaFittedTriggerChoice.allCases) { Text($0.title).tag($0) }
+                }
+                Picker("R trigger", selection: $triggerR) {
+                    ForEach(HojaFittedTriggerChoice.allCases) { Text($0.title).tag($0) }
+                }
+                Button("Prepare trigger change") {
+                    prepare("Fitted triggers") {
+                        try trigger.targetArchive(left: triggerL, right: triggerR)
+                    }
+                }.disabled(!canPrepare)
+            }
+        }
+        if let deadzone {
+            Section("Stick dead zones") {
+                Stepper("Left center: \(Double(zones[0]) / 10, specifier: "%.1f")%",
+                        value: $zones[0], in: 0...480, step: 5)
+                Stepper("C-stick center: \(Double(zones[1]) / 10, specifier: "%.1f")%",
+                        value: $zones[1], in: 0...480, step: 5)
+                Stepper("Left edge: \(Double(zones[2]) / 10, specifier: "%.1f")%",
+                        value: $zones[2], in: 0...480, step: 5)
+                Stepper("C-stick edge: \(Double(zones[3]) / 10, specifier: "%.1f")%",
+                        value: $zones[3], in: 0...480, step: 5)
+                Button("Prepare dead-zone change") {
+                    prepare("Stick dead zones") {
+                        try deadzone.targetArchive(HojaDeadzoneTenths(
+                            leftCenter: zones[0], rightCenter: zones[1],
+                            leftEdge: zones[2], rightEdge: zones[3]))
+                    }
+                }.disabled(!canPrepare)
+            }
+        }
+        if let curves {
+            Section("Stick response") {
+                Stepper("Left response: \(Double(curveValues[0]) / 100, specifier: "%.2f")",
+                        value: $curveValues[0], in: 50...300, step: 5)
+                Stepper("C-stick response: \(Double(curveValues[1]) / 100, specifier: "%.2f")",
+                        value: $curveValues[1], in: 50...300, step: 5)
+                Button("Prepare response change") {
+                    prepare("Stick response") {
+                        try curves.targetArchive(HojaAnalogCurves(
+                            leftHundredths: curveValues[0],
+                            rightHundredths: curveValues[1]))
+                    }
+                }.disabled(!canPrepare)
+            }
+        }
+        if let snapback {
+            Section("Snapback") {
+                Picker("Left stick", selection: $snapModes[0]) {
+                    ForEach(HojaSnapbackMode.allCases) { Text($0.title).tag($0) }
+                }
+                Picker("C-stick", selection: $snapModes[1]) {
+                    ForEach(HojaSnapbackMode.allCases) { Text($0.title).tag($0) }
+                }
+                Stepper("Left cutoff: \(Double(snapCutoffs[0]) / 10, specifier: "%.1f") Hz",
+                        value: $snapCutoffs[0], in: 300...1500, step: 5)
+                    .disabled(snapModes[0] != .lowPass)
+                Stepper("C-stick cutoff: \(Double(snapCutoffs[1]) / 10, specifier: "%.1f") Hz",
+                        value: $snapCutoffs[1], in: 300...1500, step: 5)
+                    .disabled(snapModes[1] != .lowPass)
+                Button("Prepare snapback change") {
+                    prepare("Snapback") {
+                        try snapback.targetArchive(HojaSnapbackSettings(
+                            left: snapModes[0], right: snapModes[1],
+                            leftCutoffTenthsHz: snapCutoffs[0],
+                            rightCutoffTenthsHz: snapCutoffs[1]))
+                    }
+                }.disabled(!canPrepare)
+            }
+        }
+        if let haptic {
+            Section("Vibration") {
+                Slider(value: Binding(get: { Double(motorStrength) },
+                                      set: { motorStrength = Int($0) }), in: 0...255, step: 1) {
+                    Text("Motor strength: \(motorStrength)")
+                }
+                Toggle("Trigger rumble", isOn: $triggerRumble)
+                Button("Prepare vibration change") {
+                    prepare("Vibration") {
+                        try haptic.targetArchive(HojaHapticSettings(
+                            strength: UInt8(motorStrength), triggerRumble: triggerRumble))
+                    }
+                }.disabled(!canPrepare)
+            }
+        }
+        if let rgb {
+            Section("Base lighting") {
+                Picker("Effect", selection: $rgbMode) {
+                    ForEach(HojaBaseRGBMode.allCases) { Text($0.title).tag($0) }
+                }
+                Slider(value: Binding(get: { Double(rgbBrightness) },
+                                      set: { rgbBrightness = Int($0) }), in: 0...4096, step: 64) {
+                    Text("Brightness: \(rgbBrightness)")
+                }
+                Stepper("Animation speed: \(rgbSpeed) ms", value: $rgbSpeed,
+                        in: 300...5000, step: 100)
+                Toggle("Idle glow", isOn: $rgbIdle)
+                Button("Prepare lighting change") {
+                    prepare("Base lighting") {
+                        try rgb.targetArchive(HojaBaseRGBSettings(
+                            mode: rgbMode, speedMs: UInt16(rgbSpeed),
+                            brightness: UInt16(rgbBrightness), idleGlow: rgbIdle))
+                    }
+                }.disabled(!canPrepare)
+            }
+        }
+        if let modes {
+            Section("Startup mode") {
+                Picker("Wired", selection: $wired) {
+                    ForEach(HojaDefaultMode.wiredChoices) { Text($0.title).tag($0) }
+                }
+                Picker("Wireless", selection: $wireless) {
+                    ForEach(HojaDefaultMode.wirelessChoices) { Text($0.title).tag($0) }
+                }
+                Button("Prepare startup-mode change") {
+                    prepare("Startup mode") {
+                        try modes.targetArchive(HojaDefaultModeSettings(
+                            wired: wired, wireless: wireless))
+                    }
+                }.disabled(!canPrepare)
+            }
+        }
+        if let error { Text(error).foregroundStyle(.red) }
+    }
+
+    private func prepare(_ name: String, make: () throws -> Data) {
+        guard canPrepare else { return }
+        do {
+            let target = try make()
+            guard target != snapshot.privateBackup else {
+                error = "No \(name.lowercased()) change to save"
+                return
+            }
+            error = nil
+            onTarget(name, target)
+        } catch {
+            self.error = "\(name) value is outside this controller's supported range"
+        }
+    }
+}

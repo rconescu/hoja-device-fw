@@ -312,9 +312,11 @@ Mac application functionality continuation: the
 [capability matrix](qualification/mac-app-capability-matrix.md) is the current
 HHL parity inventory. Guarded fitted-trigger, snapback and axis-direction
 editors, production live-input decoding, and a manufacturer motor-test control
-are source-qualified. A native read-only Mac USB path double-reads manufacturer
+are source-qualified. A native Mac USB path double-reads manufacturer
 settings and exports a private device-bound backup; its safety gate, fault
-tests and live non-writing USB read of the installed pair passed. Native USB
+tests and live non-writing USB read of the installed pair passed. A guarded
+backup restoration path and seven basic typed USB editors pass simulated
+save/failure tests but have no physical write acceptance. Remaining USB typed
 editing and GUI file export,
 broader per-mode input editing, and physical configuration round trips remain
 open. This work changes

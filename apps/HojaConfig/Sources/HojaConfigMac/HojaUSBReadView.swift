@@ -29,14 +29,22 @@ struct HojaUSBReadView: View {
     @State private var document: HojaUSBBackupDocument?
     @State private var exporting = false
     @State private var exportStatus: String?
+    @State private var exportedCurrent: Data?
+    @State private var importing = false
+    @State private var importedTarget: Data?
+    @State private var changedBlocks: [HojaConfigBlock] = []
+    @State private var confirmingRestore = false
+    @State private var pendingEditTarget: Data?
+    @State private var pendingEditName = ""
+    @State private var confirmingSettingsEdit = false
 
     var body: some View {
         Form {
             Section("Connected controller") {
-                Text("Read the controller through its manufacturer USB configuration interface. This page sends only read requests and cannot change firmware, settings or pairing.")
+                Text("Read the controller through its manufacturer USB configuration interface. Reading and live monitoring do not change persistent settings. A separate, confirmed restore action is available below.")
                     .foregroundStyle(.secondary)
                 Button("Read GCU 1 over USB") { client.capture() }
-                    .disabled(client.busy || client.monitoring)
+                    .disabled(client.busy || client.monitoring || client.restoring)
                 if client.busy { ProgressView("Reading two complete settings passes") }
                 Text(client.status)
                 if let snapshot = client.snapshot {
@@ -50,7 +58,7 @@ struct HojaUSBReadView: View {
                 Button("Monitor USB inputs for 20 seconds") {
                     client.monitorForTwentySeconds()
                 }
-                .disabled(client.busy || client.monitoring)
+                .disabled(client.busy || client.monitoring || client.restoring)
                 if client.monitoring { ProgressView("Listening to controller inputs") }
                 if let report = client.liveInput {
                     LabeledContent("Pressed controls", value:
@@ -82,16 +90,36 @@ struct HojaUSBReadView: View {
                         exportStatus = "Backup failed integrity validation"
                     }
                 }
-                .disabled(client.snapshot == nil || client.busy)
+                .disabled(client.snapshot == nil || client.busy || client.restoring)
                 .fileExporter(isPresented: $exporting,
                               document: document, contentType: .data,
                               defaultFilename: "gcu-usb-private-settings.hjb2") { result in
                     switch result {
-                    case .success: exportStatus = "Private backup exported"
-                    case .failure: exportStatus = "Backup export failed"
+                    case .success:
+                        exportedCurrent = client.snapshot?.privateBackup
+                        exportStatus = "Private backup exported"
+                    case .failure:
+                        exportedCurrent = nil
+                        exportStatus = "Backup export failed"
                     }
                 }
                 if let exportStatus { Text(exportStatus) }
+            }
+            Section("Restore saved settings") {
+                Text("Choose a prior backup from this same controller and firmware pair. The app rechecks every current settings block, stages only changed manufacturer blocks, saves once, then reads everything twice. A disconnect during the write has an uncertain outcome; read current settings before any retry.")
+                    .foregroundStyle(.secondary)
+                Button("Choose previous private backup") { importing = true }
+                    .disabled(exportedCurrent == nil || client.restoring || client.busy)
+                if !changedBlocks.isEmpty {
+                    Text("Changed blocks: \(changedBlocks.map { String(describing: $0) }.joined(separator: ", "))")
+                    Button("Restore selected settings backup") { confirmingRestore = true }
+                        .disabled(client.restoring || client.busy ||
+                                  exportedCurrent != client.snapshot?.privateBackup ||
+                                  importedTarget == nil)
+                }
+                if client.restoring { ProgressView("Restoring and verifying settings") }
+                Text("This restores configuration and calibration. It does not install firmware or replace the standalone recovery kit.")
+                    .foregroundStyle(.secondary)
             }
             if let snapshot = client.snapshot {
                 Section("Current controller settings") {
@@ -132,8 +160,74 @@ struct HojaUSBReadView: View {
                     Text("Values read from the controller. Editing remains in the guarded configuration service or official HHL application.")
                         .foregroundStyle(.secondary)
                 }
+                HojaUSBQuickSettings(
+                    snapshot: snapshot,
+                    canPrepare: exportedCurrent == snapshot.privateBackup &&
+                                !client.restoring && !client.busy,
+                    onTarget: { name, target in
+                        pendingEditName = name
+                        pendingEditTarget = target
+                        confirmingSettingsEdit = true
+                    })
+                    .id(snapshot.privateBackup)
             }
         }
         .formStyle(.grouped)
+        .onReceive(client.$snapshot) { _ in
+            exportedCurrent = nil
+            importedTarget = nil
+            changedBlocks = []
+            pendingEditTarget = nil
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.data],
+                      allowsMultipleSelection: false) { result in
+            do {
+                guard let url = try result.get().first,
+                      let current = exportedCurrent,
+                      current == client.snapshot?.privateBackup else {
+                    throw HojaProtocolError.invalidState
+                }
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                let values = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+                guard values.isRegularFile == true,
+                      values.fileSize == HojaBoundConfigurationBackup.archiveLength else {
+                    throw HojaProtocolError.invalidLength
+                }
+                let data = try Data(contentsOf: url)
+                let restore = try HojaConfigurationRestore(
+                    targetArchive: data, currentArchive: current)
+                importedTarget = data
+                changedBlocks = restore.changedBlocks
+                exportStatus = changedBlocks.isEmpty ?
+                    "This backup already matches the controller" :
+                    "Previous backup verified for this controller and firmware pair"
+            } catch {
+                importedTarget = nil
+                changedBlocks = []
+                exportStatus = "Previous backup is invalid or belongs to another firmware pair or controller"
+            }
+        }
+        .confirmationDialog("Restore \(changedBlocks.count) settings blocks?",
+                            isPresented: $confirmingRestore) {
+            Button("Recheck, restore once and verify") {
+                guard let current = exportedCurrent, let target = importedTarget,
+                      current == client.snapshot?.privateBackup else { return }
+                client.restore(targetArchive: target, exportedCurrentArchive: current)
+            }
+        } message: {
+            Text("Your freshly exported backup stays available for recovery. The app writes only changed manufacturer settings blocks. A failed or interrupted save must be inspected before retrying.")
+        }
+        .alert("Save \(pendingEditName) settings?",
+               isPresented: $confirmingSettingsEdit) {
+            Button("Recheck, save once and verify") {
+                guard let current = exportedCurrent, let target = pendingEditTarget,
+                      current == client.snapshot?.privateBackup else { return }
+                client.restore(targetArchive: target, exportedCurrentArchive: current)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The app rechecks the private backup, writes only the changed manufacturer block, saves once, then reads every settings block twice. A failed save needs a new read before retrying.")
+        }
     }
 }

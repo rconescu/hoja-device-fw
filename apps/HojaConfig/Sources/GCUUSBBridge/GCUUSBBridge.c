@@ -145,6 +145,28 @@ int gcu_usb_write(GCUUSBHandle *handle, const uint8_t *data, int length) {
     return result == 0 && written == length ? 0 : -1;
 }
 
+int gcu_usb_settings_request_allowed(const uint8_t *data, int length) {
+    static const int block_sizes[9] = {64, 256, 1024, 256, 64, 32, 8, 64, 2048};
+    if (!data || length < 4) return 0;
+    if (length == 4 && data[0] == 0x04 && data[1] == 0 &&
+        data[2] == 0xff && data[3] == 0xff) return 1;
+    if (data[0] != 0x02 || data[1] > 8) return 0;
+    int count = data[2];
+    int part = data[3];
+    if (part == 0xff) return count == 0 && length == 4;
+    return count > 0 && count <= 32 && length == count + 4 &&
+           part * 32 < block_sizes[data[1]] &&
+           count <= block_sizes[data[1]] - part * 32;
+}
+
+int gcu_usb_write_settings(GCUUSBHandle *handle, const uint8_t *data, int length) {
+    if (!handle || !gcu_usb_settings_request_allowed(data, length)) return -1;
+    int written = 0;
+    int result = libusb_bulk_transfer(handle->device, 0x02, (unsigned char *)data,
+                                      length, &written, 750);
+    return result == 0 && written == length ? 0 : -1;
+}
+
 int gcu_usb_read(GCUUSBHandle *handle, uint8_t *data, int capacity, int timeout_ms) {
     if (!handle || !data || capacity < 64 || capacity > 4096 ||
         timeout_ms < 1 || timeout_ms > 1000) return -1;

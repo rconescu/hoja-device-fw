@@ -9,22 +9,33 @@ USB safety, and offscreen view tests. For local tests against the bundled
 dependency, set `PKG_CONFIG_PATH` to
 `.build/libusb-macos14/install/lib/pkgconfig`.
 
-The **USB device** page is currently a separate read-only manufacturer USB
-path. It identifies one connected `GCU 1`, reads firmware and hardware flags,
+The **USB device** page is a separate native manufacturer USB path. It
+identifies one connected `GCU 1`, reads firmware and hardware flags,
 compares two complete passes of all nine configuration blocks before allowing
 a private backup export, and can show a bounded live diagnostic input stream.
-The native C bridge rejects settings, bootloader, and firmware-write commands.
+The normal C read entry point rejects every mutation. A separate guarded
+settings entry point accepts only bounded manufacturer block chunks and
+SAVE_ALL. The GUI requires a fresh matching private backup export, verifies
+the selected prior backup belongs to this same controller and firmware pair,
+rechecks the current state, stages changed blocks, saves once, and verifies
+the final state twice. The USB page also exposes guarded editors for fitted
+triggers, stick dead zones, response curves, snapback, vibration, base RGB
+behavior and default modes through the same transaction. It stops on uncertain
+outcomes without retrying.
+The C bridge has no bootloader or firmware-write API.
 Do not commit the exported backup: it contains device-specific configuration,
-calibration and pairing data. The USB transport and double-read workflow passed both a stateful
+calibration and pairing data. The USB transport and double-read workflow passed
+both a stateful
 simulated controller and a non-writing test against the attached GCU at
 `1798534803 / 0xB005`. Live USB input decoding passed too. GUI interaction,
-private file export and settings persistence have not been physically qualified
-in this application.
+private file export, guarded settings edits and persistence have not been
+physically qualified in this application.
 
 The main configuration pages use the optional BLE configuration service. The
 protected installed diagnostic firmware pair has not been shown to expose
-that service, so those editors are not yet a replacement for HHL Gamepad
-Config on the installed controller. Many editor transactions are source-level
+that service, so those pages do not yet provide every HHL operation on the
+installed controller. The USB page covers the listed basic settings; many
+other editor transactions are source-level
 and simulated-device qualified; live read/edit/save/restart testing remains.
 The **Firmware** page verifies a standalone package and opens its independent
 installer/recovery launchers. This application never bypasses their checks or

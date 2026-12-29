@@ -1112,14 +1112,17 @@ current native Mac application with the pinned HHL app and production firmware.
 The Mac app now has source-level, guarded editors for fitted L/R trigger mode,
 stick snapback and capability-gated axis inversion, plus decoded live input and
 the manufacturer motor-test command. Offscreen disconnected-page renders and
-Swift transaction tests pass. A separate read-only native Mac USB page now
+Swift transaction tests pass. A separate native Mac USB page now
 identifies the firmware and hardware and double-reads all nine manufacturer
 settings blocks before private backup export and displays live inputs. Its C
-bridge rejects mutation commands. The exact USB transport and block reader
+read entry rejects mutation commands. The exact USB transport and block reader
 passed a non-writing check against the connected `1798534803 / 0xB005` pair;
-the live input decoder passed too. The GUI and settings edits remain untested.
-The critical remaining application dependency is guarded native USB editing,
-saving and readback: the present editor uses optional BLE configuration, which
+the live input decoder passed too. An isolated, guarded same-device USB backup
+restoration path and seven basic typed USB editors pass simulated save and
+failure tests but have not been run on the controller. The critical remaining
+application dependency is accepting physical save/persistence and connecting
+the remaining typed editors to USB: the full-featured editor uses optional BLE
+configuration, which
 the protected installed diagnostic pair has not been shown to expose. Full HHL
 per-mode remapping, hover thresholds, battery/PMIC
 detail, gamepad identity and firmware progress still need work. No hardware
