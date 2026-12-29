@@ -182,6 +182,14 @@ before USB ROM entry; the entry rechecks the flash ID in ROM. Focused source
 tests pass. The existing capture remains unbound and no controller write was
 performed.
 
+FW-04 interface check: the installed `0xB005` bridge offers serial link
+statistics and standard HCI, but no live CSB descriptor, clock or controller
+function-table query. The prepared flash-resident state probe is uninstalled;
+the pure-RAM stock-BTDM probe does not link. Continue smaller RAM-bootstrap
+research or qualify an isolated diagnostic application after the recovery
+gate and separate installation authorization. Neither result establishes a
+radio hardware limitation or Switch 1 wake.
+
 To resume from any checkpoint: inspect this ledger, both clean branch tips,
 `docs/enhancement/backlog.md`, the exact installed pair and private kit. Execute
 only the next incomplete package's unmet work; do not rerun unaffected suites
