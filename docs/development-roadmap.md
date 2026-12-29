@@ -1598,6 +1598,10 @@ A subsequent stateful Mac-client test also ran this notch target through the
 real USB restore workflow, a verified save acknowledgement, and a simulated
 restart readback. It preserved the physical calibration angle. No physical
 controller write was performed.
+The angle plot also accepts direct pointer adjustment, constrained to the
+validated range between neighboring output notches. The on-screen Stepper
+remains available for exact and accessible adjustments; pointer geometry and
+render tests pass. Physical drag and save behavior remain unverified.
 
 **Mac inactive profile duplication (2026-12-29):** The profile page can select
 the freshly exported current four-slot private archive as a source for an

@@ -73,7 +73,13 @@ struct HojaUSBNotchSettingsView: View {
             if let current {
                 NotchDirectionPreview(inputAngle: current.inputAngle,
                                       outputAngle: Double(angleHundredths) / 100,
-                                      snapAngle: Double(snapTenths) / 10)
+                                      snapAngle: Double(snapTenths) / 10,
+                                      onOutputDrag: { degrees in
+                    let candidate = Int((degrees * 100).rounded())
+                    angleHundredths = min(
+                        max(candidate, current.outputAngleRangeHundredths.lowerBound),
+                        current.outputAngleRangeHundredths.upperBound)
+                })
                     .frame(height: 156)
                 HStack(spacing: 16) {
                     Label("Physical \(current.inputAngle, specifier: "%.2f")°",
@@ -110,30 +116,47 @@ struct HojaUSBNotchSettingsView: View {
     }
 }
 
-private struct NotchDirectionPreview: View {
+struct NotchDirectionPreview: View {
     let inputAngle: Double
     let outputAngle: Double
     let snapAngle: Double
+    let onOutputDrag: (Double) -> Void
+
+    static func angle(at point: CGPoint, in size: CGSize) -> Double? {
+        let dx = Double(point.x - size.width / 2)
+        let dy = Double(size.height / 2 - point.y)
+        guard hypot(dx, dy) >= 12 else { return nil }
+        let degrees = atan2(dy, dx) * 180 / .pi
+        return degrees < 0 ? degrees + 360 : degrees
+    }
 
     var body: some View {
-        Canvas { context, size in
-            let center = CGPoint(x: size.width / 2, y: size.height / 2)
-            let radius = min(size.width, size.height) * 0.37
-            let circle = Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius,
-                                                width: radius * 2, height: radius * 2))
-            context.stroke(circle, with: .color(.secondary.opacity(0.4)), lineWidth: 1)
-            func ray(_ angle: Double, color: Color, width: CGFloat) {
-                let radians = angle * .pi / 180
-                var path = Path()
-                path.move(to: center)
-                path.addLine(to: CGPoint(x: center.x + radius * CGFloat(cos(radians)),
-                                         y: center.y - radius * CGFloat(sin(radians))))
-                context.stroke(path, with: .color(color), lineWidth: width)
+        GeometryReader { geometry in
+            Canvas { context, size in
+                let center = CGPoint(x: size.width / 2, y: size.height / 2)
+                let radius = min(size.width, size.height) * 0.37
+                let circle = Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius,
+                                                    width: radius * 2, height: radius * 2))
+                context.stroke(circle, with: .color(.secondary.opacity(0.4)), lineWidth: 1)
+                func ray(_ angle: Double, color: Color, width: CGFloat) {
+                    let radians = angle * .pi / 180
+                    var path = Path()
+                    path.move(to: center)
+                    path.addLine(to: CGPoint(x: center.x + radius * CGFloat(cos(radians)),
+                                             y: center.y - radius * CGFloat(sin(radians))))
+                    context.stroke(path, with: .color(color), lineWidth: width)
+                }
+                ray(inputAngle, color: .secondary, width: 2)
+                ray(outputAngle - snapAngle, color: .orange.opacity(0.35), width: 1)
+                ray(outputAngle + snapAngle, color: .orange.opacity(0.35), width: 1)
+                ray(outputAngle, color: .orange, width: 3)
             }
-            ray(inputAngle, color: .secondary, width: 2)
-            ray(outputAngle - snapAngle, color: .orange.opacity(0.35), width: 1)
-            ray(outputAngle + snapAngle, color: .orange.opacity(0.35), width: 1)
-            ray(outputAngle, color: .orange, width: 3)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { value in
+                if let degrees = Self.angle(at: value.location, in: geometry.size) {
+                    onOutputDrag(degrees)
+                }
+            })
         }
         .accessibilityLabel("Physical notch \(inputAngle, specifier: "%.2f") degrees; output \(outputAngle, specifier: "%.2f") degrees; snap zone \(snapAngle, specifier: "%.1f") degrees")
     }

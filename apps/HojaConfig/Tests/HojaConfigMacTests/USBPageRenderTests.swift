@@ -7,6 +7,14 @@ import XCTest
 
 @MainActor
 final class USBPageRenderTests: XCTestCase {
+    func testNotchPlotPointerAnglesAndDeadCenter() {
+        let size = CGSize(width: 200, height: 200)
+        XCTAssertNil(NotchDirectionPreview.angle(at: CGPoint(x: 100, y: 100), in: size))
+        XCTAssertEqual(NotchDirectionPreview.angle(at: CGPoint(x: 180, y: 100), in: size), 0)
+        XCTAssertEqual(NotchDirectionPreview.angle(at: CGPoint(x: 100, y: 20), in: size), 90)
+        XCTAssertEqual(NotchDirectionPreview.angle(at: CGPoint(x: 20, y: 100), in: size), 180)
+        XCTAssertEqual(NotchDirectionPreview.angle(at: CGPoint(x: 100, y: 180), in: size), 270)
+    }
     func testFittedNotchEditorRendersFromValidatedMap() throws {
         var blocks = Dictionary(uniqueKeysWithValues: HojaConfigBlock.allCases.map {
             ($0, Data(repeating: 0, count: $0.byteCount))
