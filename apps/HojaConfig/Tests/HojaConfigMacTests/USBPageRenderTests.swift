@@ -51,6 +51,14 @@ final class USBPageRenderTests: XCTestCase {
         blocks[.rgb]![0] = 0x12
         blocks[.rgb]![2] = 44
         blocks[.rgb]![3] = 1
+        blocks[.rgb]![133] = 8 // 50% brightness in the synthetic preview
+        for group in GCULEDGroup.allCases {
+            let color = group.defaultHex
+            let offset = 4 + group.rawValue * 4
+            for byte in 0..<4 {
+                blocks[.rgb]![offset + byte] = UInt8(truncatingIfNeeded: color >> (byte * 8))
+            }
+        }
         blocks[.haptic] = Data([0x11, 128, 1, 0, 0, 0, 0, 0])
         let firmware = HojaFirmwarePair(rp2040: 1798534803, esp32: 0xB005)
         let archive = try HojaBoundConfigurationBackup(
@@ -86,10 +94,21 @@ final class USBPageRenderTests: XCTestCase {
         inputStatic.replaceSubrange(271..<278, with: Data("Stick X".utf8))
         var bluetoothStatic = Data(repeating: 0, count: 63)
         bluetoothStatic[55] = 1
+        var rgbStatic = Data(repeating: 0, count: 258)
+        rgbStatic[0] = 6
+        for (index, group) in GCULEDGroup.allCases.enumerated() {
+            let bytes = Array(group.title.utf8.prefix(7))
+            rgbStatic.replaceSubrange((1 + index * 8)..<(1 + index * 8 + bytes.count),
+                                      with: bytes)
+        }
         let hardware = try HojaUSBHardwareDetails(
             input: inputStatic, haptic: Data([1]), imu: Data([15]),
             battery: Data(repeating: 0, count: 76), bluetooth: bluetoothStatic,
-            rgb: Data(repeating: 0, count: 258))
+            rgb: rgbStatic)
+        try render(Form {
+            HojaUSBQuickSettings(snapshot: snapshot, hardware: hardware,
+                                 canPrepare: true, onTarget: { _, _ in })
+        }.formStyle(.grouped), name: "usb-rgb-groups-simulated", height: 1800)
         try render(Form {
             HojaUSBPerModeMappingView(snapshot: snapshot, hardware: hardware,
                                       canPrepare: true, onTarget: { _, _ in },

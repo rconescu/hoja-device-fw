@@ -907,3 +907,9 @@ packet gate never admits DEFAULT_ALL. Source, stateful USB and offscreen view
 tests pass; no physical Mac mapping save, reset or restart persistence has been
 qualified. Full advanced HHL mapping controls and a supervised GUI lifecycle
 remain outstanding.
+
+Mac RGB parity continuation (2026-12-29): the USB settings page now offers
+native color swatches for the six fitted GC Ultimate V1 LED groups. It reuses
+the existing HHL RGB block editor and guarded backup/save/readback workflow;
+offscreen rendering and source tests pass. The preview does not claim measured
+LED output, and a physical GUI edit and restart remain unqualified.

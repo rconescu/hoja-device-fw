@@ -1,5 +1,23 @@
 import HojaConfigCore
 import SwiftUI
+import AppKit
+
+private enum HojaUSBColorCodec {
+    static func color(_ rgb: UInt32) -> Color {
+        Color(red: Double((rgb >> 16) & 0xff) / 255,
+              green: Double((rgb >> 8) & 0xff) / 255,
+              blue: Double(rgb & 0xff) / 255)
+    }
+
+    static func rgb(_ color: Color) -> UInt32 {
+        guard let value = NSColor(color).usingColorSpace(.deviceRGB) else { return 0 }
+        func byte(_ component: CGFloat) -> UInt32 {
+            UInt32((min(max(component, 0), 1) * 255).rounded())
+        }
+        return byte(value.redComponent) << 16 |
+            byte(value.greenComponent) << 8 | byte(value.blueComponent)
+    }
+}
 
 // Reuses the exact guarded HHL archive editors already used by the BLE pages.
 // Each button only prepares a target; the parent requires explicit confirmation
@@ -30,6 +48,7 @@ struct HojaUSBQuickSettings: View {
     @State private var rgbBrightness: Int
     @State private var rgbSpeed: Int
     @State private var rgbIdle: Bool
+    @State private var rgbColors: [UInt32]
     @State private var wired: HojaDefaultMode
     @State private var wireless: HojaDefaultMode
     @State private var error: String?
@@ -77,6 +96,7 @@ struct HojaUSBQuickSettings: View {
         _rgbBrightness = State(initialValue: Int(rgb?.settings.brightness ?? 0))
         _rgbSpeed = State(initialValue: Int(rgb?.settings.speedMs ?? 300))
         _rgbIdle = State(initialValue: rgb?.settings.idleGlow ?? false)
+        _rgbColors = State(initialValue: rgb?.groupColors ?? GCULEDGroup.allCases.map(\.defaultHex))
         _wired = State(initialValue: modes?.settings.wired ?? .automatic)
         _wireless = State(initialValue: modes?.settings.wireless ?? .automatic)
     }
@@ -188,11 +208,31 @@ struct HojaUSBQuickSettings: View {
                 Stepper("Animation speed: \(rgbSpeed) ms", value: $rgbSpeed,
                         in: 300...5000, step: 100)
                 Toggle("Idle glow", isOn: $rgbIdle)
+                if let hardware, hardware.rgbGroups.count >= GCULEDGroup.allCases.count {
+                    HStack(spacing: 12) {
+                        ForEach(GCULEDGroup.allCases) { group in
+                            VStack(spacing: 4) {
+                                ColorPicker(group.title, selection: Binding(
+                                    get: { HojaUSBColorCodec.color(rgbColors[group.rawValue]) },
+                                    set: { rgbColors[group.rawValue] = HojaUSBColorCodec.rgb($0) }))
+                                    .labelsHidden()
+                                    .accessibilityLabel("\(group.title) LED color")
+                                Text(group.title).font(.caption2)
+                                    .lineLimit(2).multilineTextAlignment(.center)
+                            }.frame(maxWidth: .infinity)
+                        }
+                    }
+                    .padding(.vertical, 6)
+                } else {
+                    Text("Read the fitted RGB groups before editing their colors.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 Button("Prepare lighting change") {
                     prepare("Base lighting") {
                         try rgb.targetArchive(HojaBaseRGBSettings(
                             mode: rgbMode, speedMs: UInt16(rgbSpeed),
-                            brightness: UInt16(rgbBrightness), idleGlow: rgbIdle))
+                            brightness: UInt16(rgbBrightness), idleGlow: rgbIdle),
+                            groupColors: rgbColors)
                     }
                 }.disabled(!canPrepare)
             }

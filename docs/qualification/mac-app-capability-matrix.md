@@ -40,7 +40,7 @@ The ordinary per-mode mapping path now has a stateful USB lifecycle test coverin
 | Gameplay input latency measurement | N | N | N | — | — | — | N | N | Missing; config stream rate is not gameplay latency |
 | Haptic intensity / trigger haptics | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation |
 | Haptic test pulse | Y | Y | Y | — | — | Y | Y | N | Awaiting physical validation; native USB exact-command gate and simulated acknowledgement, no physical pulse |
-| Six physical RGB group colors | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; preview is simulated |
+| Six physical RGB group colors | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; Mac USB now shows six fitted color swatches and prepares guarded palette edits through the existing RGB block restore. Preview is simulated; no physical edit |
 | Manufacturer RGB effect, speed, brightness, idle glow | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation |
 | Custom RGB status / profile / battery rules | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; opt-in extension only |
 | Requested LED-driver frame feedback | Y | Y | Y | — | — | Y | Y | N | Awaiting physical validation on opt-in firmware; installed build has no 0xB9 response, so the app explicitly shows a lighting preview. This is a post-brightness requested frame, not measured optical output |
