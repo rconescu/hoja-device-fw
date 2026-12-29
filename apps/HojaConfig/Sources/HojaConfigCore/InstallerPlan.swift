@@ -19,6 +19,10 @@ public struct HojaInstallerPlan: Equatable, Sendable {
         ["--from-pair", source, "--to-pair", target]
     }
 
+    // The packaged owner launcher rejects identical source/target selections;
+    // its planner reports no processor write for that case.
+    public var requestsFirmwareChange: Bool { source != target }
+
     public static func availablePairs(in data: Data) throws -> [String] {
         guard data.count <= 256 * 1024,
               let manifest = try JSONSerialization.jsonObject(with: data) as? [String: Any],

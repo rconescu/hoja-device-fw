@@ -8,6 +8,9 @@ final class InstallerPlanTests: XCTestCase {
         let names = try HojaInstallerPlan.availablePairs(in: manifest)
         let plan = try HojaInstallerPlan(source: names[0], target: names[1], available: names)
         XCTAssertEqual(plan.arguments, ["--from-pair", names[0], "--to-pair", names[1]])
+        XCTAssertTrue(plan.requestsFirmwareChange)
+        let samePair = try HojaInstallerPlan(source: names[0], target: names[0], available: names)
+        XCTAssertFalse(samePair.requestsFirmwareChange)
         XCTAssertFalse(plan.arguments.contains("--execute"))
         XCTAssertThrowsError(try HojaInstallerPlan(source: "unlisted", target: names[1],
                                                    available: names))

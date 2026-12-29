@@ -99,6 +99,10 @@ struct HojaInstallerPlanView: View {
                     Picker("Requested firmware pair", selection: $target) {
                         ForEach(pairs, id: \.self) { Text($0).tag($0) }
                     }
+                    if source == target {
+                        Text("This selects the installed pair. The current offline installer performs a read-only check and does not reinstall an identical image.")
+                            .foregroundStyle(.secondary)
+                    }
                     Text("Confirm the current firmware pair before continuing.")
                         .foregroundStyle(.secondary)
                     Button("Verify package and show read-only plan") { runPlan() }
@@ -219,7 +223,8 @@ struct HojaInstallerPlanView: View {
     private var guidedUpdateReady: Bool {
         guard !running, let package, package == verifiedPackage,
               let verifiedPlan, verifiedPlan.source == source,
-              verifiedPlan.target == target else { return false }
+              verifiedPlan.target == target,
+              verifiedPlan.requestsFirmwareChange else { return false }
         guard HojaInstallerPlan.sourceMatchesConnected(
             source, versions: versionedPairs,
             connected: usbClient.snapshot?.firmware) else { return false }

@@ -803,6 +803,12 @@ into the currently active, exported-backup-bound slot. It does not overwrite
 an inactive destination over USB without an independent backup. Physical GUI
 copy, settings readback and restart persistence remain unqualified.
 
+Mac firmware-center correction: a same-pair package selection is now shown as
+read-only and cannot open the guided updater, matching the packaged planner
+and owner launcher's actual behavior. A forced same-image reinstall remains
+an unimplemented workflow requiring a separately qualified install plan and
+physical recovery acceptance.
+
 Native Mac app functional-parity audit: see the
 [capability matrix](../qualification/mac-app-capability-matrix.md). Current
 source has guarded fitted-trigger, snapback and optional axis inversion

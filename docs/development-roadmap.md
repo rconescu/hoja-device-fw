@@ -1293,3 +1293,11 @@ transport from simulated persisted blocks and verifies the resulting private
 archive. Calibration and unrelated settings blocks must match the initial
 archive. This is a transport/configuration simulation; it is not a physical
 GUI save or proof of controller flash endurance.
+
+**Mac installer same-pair guard (2026-12-29):** Source inspection found that
+the packaged planner emits no write when both selected pair names are equal,
+and the guided owner launcher rejects that selection. The app now labels this
+as a read-only check and disables its guided-update action for that case.
+Actual same-image reinstallation is not implemented; it requires a separately
+qualified forced-write plan and physical recovery acceptance, so it is not
+presented as a working feature.
