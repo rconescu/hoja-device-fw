@@ -5,7 +5,9 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const [modulePath, romPath, uf2, elf] = process.argv.slice(2);
+const [modulePath, romPath, uf2, elf, hostOption] = process.argv.slice(2);
+assert.ok(hostOption === undefined || hostOption === '--host-manual', 'unknown host policy option');
+const hostManual = hostOption === '--host-manual';
 const { RP2040 } = await import(pathToFileURL(resolve(modulePath)));
 const { bootromB1 } = await import(pathToFileURL(resolve(romPath)));
 const firmware = readFileSync(uf2);
@@ -19,7 +21,8 @@ const earlyRgb = symbols.gcu_poweron_wake_rgb_tick !== undefined;
 function exercise({ mode = 0, transport = 4, bonded = true, nativeBond = true,
                     classicHostMatches = true,
                     battery = true, batteryInit = true, batteryRetry = true,
-                    plugged = false, pmic = 0, millivolts = 4200 } = {}) {
+                    plugged = false, pmic = 0, millivolts = 4200,
+                    hostAllowed = true } = {}) {
   const mcu = new RP2040();
   mcu.loadBootrom(bootromB1);
   mcu.flash.fill(0xff);
@@ -45,6 +48,8 @@ function exercise({ mode = 0, transport = 4, bonded = true, nativeBond = true,
   const config = boot + 0x100;
   mcu.writeUint32(address('gamepad_config'), config);
   for (let i = 0; i < 6; ++i) mcu.writeUint8(config + 24 + i, classicHostMatches ? 3 : 4);
+  if (hostManual)
+    mcu.writeUint32(address('switchpair_config'), boot + 0x200);
   let samples = 0, wakes = 0, finalBusHz = 0, rgbInits = 0, rgbTicks = 0;
   const stubs = new Map([
     [address('boot_get_info'), () => boot],
@@ -83,6 +88,17 @@ function exercise({ mode = 0, transport = 4, bonded = true, nativeBond = true,
     [address('rgb_init'), () => { rgbInits++; }],
     [address('rgb_task'), () => { rgbTicks++; }],
   ]);
+  if (hostManual) {
+    stubs.set(address('console_hosts_load'), () => 0); // No optional host record.
+    stubs.set(address('console_hosts_legacy_wake_allowed'), (saved, legacyMac, legacyKey,
+                                                              activeMac) => {
+      assert.equal(saved, 0);
+      assert.equal(mcu.readUint8(legacyMac), classicHostMatches ? 3 : 4);
+      assert.equal(activeMac, 0);
+      assert.ok(legacyKey);
+      return Number(hostAllowed);
+    });
+  }
   const exit = 0x20041f80;
   core.PC = address('cb_hoja_poweron_wake');
   core.SP = 0x20041f00;
@@ -104,6 +120,8 @@ assert.deepEqual(exercise(), { samples: 1, wakes: 1, finalBusHz: 400000, ...yesR
 assert.deepEqual(exercise({ bonded: false }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
 assert.deepEqual(exercise({ nativeBond: false }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
 assert.deepEqual(exercise({ classicHostMatches: false }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
+if (hostManual)
+  assert.deepEqual(exercise({ hostAllowed: false }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
 assert.deepEqual(exercise({ mode: 2 }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
 assert.deepEqual(exercise({ transport: 2 }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
 assert.deepEqual(exercise({ battery: false }), { samples: 1, wakes: 1, finalBusHz: 400000, ...yesRgb });
