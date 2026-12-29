@@ -37,6 +37,9 @@ Qualification on 2026-12-29:
   durable write, stale preflight, active-slot refusal and a lost COMMIT reply.
 - `swift test`: Mac 24 tests (5 physical cases skipped), Core 198 (1 owner
   package case skipped), Apple 6; zero failures.
+- A later Mac-client test also passed: an installed-style firmware without B6
+  rejects the saved-profile read without a settings write or export. The full
+  suite was not repeated after adding that test alone.
 - `./build-mac-app.sh`: release bundle built and ad hoc signature verified.
 - The production B6 handler and `.hjpf` codec already had separate source and
   virtual-controller tests; this change adds the previously missing Mac USB
