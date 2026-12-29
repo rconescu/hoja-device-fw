@@ -195,6 +195,18 @@ the physical changed-sector restore still requires a reviewed sequence and
 separate owner authorization. The public evidence records counts only, with
 no pairing or calibration bytes.
 
+A second read-only layout check found that all six older sectors belong to
+two record IDs with four valid generations each. A one-sector trial could
+therefore select an older generation while leaving the current copy and at
+least two other historical copies of that ID intact. This is a **planning
+property of the 2026-12-28 capture**, not authority to write or proof of
+recovery. Before any consented trial, double-read the live top area, require
+an exact match to a fresh owner-only capture, and recompute the newest-record
+and fallback counts. Abort if the layout changed, the proposed sector is
+current, or no other valid fallback remains. The trial must end with the
+existing bounded restore, full ROM readback, normal boot and nine-block and
+pairing comparison. No private record payload is published here.
+
 **FW-01 status: physical restoration gate open.** The current application-
 dependent USB backup and radio ROM probe passed. Historical board-button
 BOOTSEL and ESP32 ROM entry evidence still needs a current independent
