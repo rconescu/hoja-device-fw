@@ -48,3 +48,13 @@ public enum HojaUSBMapperPreview {
         guard reply[3] == 1 else { throw HojaProtocolError.invalidState }
     }
 }
+
+public extension HojaRemapMode {
+    /// Preview reports use output indices, unlike ordinary physical USB
+    /// reports. Never reuse physical input names for these bits.
+    func previewOutputNames(in report: HojaLiveInputReport?) -> [String] {
+        guard let report, report.mode == .raw else { return [] }
+        let names = Dictionary(uniqueKeysWithValues: outputChoices.map { ($0.code, $0.title) })
+        return report.activeCodes.map { names[$0] ?? "Output \($0)" }
+    }
+}

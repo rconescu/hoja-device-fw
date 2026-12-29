@@ -805,10 +805,7 @@ struct HojaUSBReadView: View {
                 }
                 if let report = client.liveInput {
                     let pressed = client.monitoredPreviewMode.map { mode in
-                        (client.liveRawInput?.activeCodes ?? []).map { code in
-                            mode.outputChoices.first(where: { $0.code == code })?.title ??
-                                "Output \(code)"
-                        }
+                        mode.previewOutputNames(in: client.liveRawInput)
                     } ?? client.liveRawInput?.pressedInputs ?? []
                     LabeledContent(client.monitoredPreviewMode == nil ? "Pressed controls" : "Mapped outputs", value:
                         pressed.isEmpty ? "None" : pressed.joined(separator: ", "))
