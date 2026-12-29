@@ -1,5 +1,11 @@
 # GCU 1 closed-case RP2040 update
 
+**Current controller reference: RP2040 `1798360006`, ESP32 `0xB005`.**
+This is the preserved **historical `1798360005` installer**. Do not run its
+`ClosedCaseRP2040.command install` or `resume` actions on the current
+controller. No further firmware installation is authorized by this guide.
+The current non-writing backup and ROM checks are described below.
+
 **Current operating rule:** If the GCU boots, keep the case closed. Use its
 software ROM/updater and radio-upload commands when USB communicates; do not
 use SW14, SW15 or SW16 for routine preflight, installation or recovery. The
@@ -10,9 +16,10 @@ cannot guarantee recovery from an image that fails before USB starts.
 The board also already recognizes external ZL + Plus at startup for its HOJA
 USB updater and ZR + Plus for ESP32 upload mode. These are application boot
 chords, not independent ROM recovery. Source-only, no-write preflights for
-both chords are recorded in [the pair backend qualification](closed-case-pair-backend.md);
-they are not in this historical package and have not yet passed a physical
-entry/return check on the current firmware. Keep the shell closed if the
+both chords are recorded in [the pair backend qualification](closed-case-pair-backend.md).
+The owner package now includes the read-only ZR + Plus radio probe option;
+neither chord has passed a physical entry/return check on the current
+firmware. Keep the shell closed if the
 application boots even when its WebUSB command path fails.
 The source-tree legacy `recovery/diagnose.py --standby` route is retired
 because it asked for hidden buttons on a booting unit. Use the verified
@@ -20,8 +27,8 @@ because it asked for hidden buttons on a booting unit. Use the verified
 diagnostic. Older, checksummed recovery kits remain preserved for the
 nonbooting exception and are not silently rewritten by this source change.
 
-This package is for the GCU-R4K currently running RP2040 `1798120004` and
-ESP32 `0xB005`. It can install RP2040 `1798360005` through the controller's
+This package was prepared for the GCU-R4K then running RP2040 `1798120004`
+and ESP32 `0xB005`. It could install RP2040 `1798360005` through the controller's
 existing USB updater **without opening the case**. It does not change ESP32
 firmware. No installation is started merely by opening the package.
 
@@ -40,6 +47,8 @@ and a fresh match against all nine live configuration blocks. The non-writing
 CH340/ESP32 ROM flash-ID probe passed on `1798360006 / 0xB005` and returned to
 normal USB on the same Mac port. It depends on a
 working RP2040 application and does not replace independent ROM recovery.
+
+## Historical 1798360005 installation record — do not repeat on 1798360006
 
 1. Connect the GCU directly to the same Mac USB port with a data cable in
    normal `GCU 1` mode. Close the HHL configuration browser tab.
@@ -62,8 +71,9 @@ keep the same Mac USB port and the private `Private Before 1798360005` folder.
 protected areas before asking for the uppercase word `RESUME` and rewriting
 the application slot. A resumed flash write requires separate authorization.
 
-The `1798360005` install steps above are historical and must not be run on the
-currently installed `1798360006` pair. `Installer.command` execution remains
+## Current non-writing checks
+
+`Installer.command` execution remains
 disabled while generic closed-case resume and mixed-pair radio recovery are
 unqualified; its plan-only mode remains. For the current pair,
 `PrivateClosedCaseROMTop.command --probe --snapshot PATH` verifies the full
