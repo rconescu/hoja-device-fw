@@ -36,7 +36,10 @@ SHA-256 is
 The build script itself verifies both store offsets and symbol relocations in
 the pinned archive before compiling; its positive and changed-offset tests
 pass. The archived image is kept owner-local and excluded from the normal
-installation package.
+installation package. The exact image and receipt are also copied outside
+hidden Git metadata to `GCU-R4K-Local/GCU-R4K-NS1-Controller-Probe/`, with a
+SHA-256 manifest and an explicit no-install instruction. This preservation
+does not authorize an ESP32 flash or change the image's unexecuted status.
 This is an uninstalled diagnostic variant, not a wake backend or release
 image. A live positive match would establish the initialized controller's
 hook-table contents, but not the private receive descriptor layout, RF
