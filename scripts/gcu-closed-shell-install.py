@@ -36,16 +36,34 @@ EXPECTED_UF2 = "d05dbd061eea7fcfa8e5f77dcaeca3f10632780e7209f4f199e691ff3792acf0
 EXPECTED_BIN = "e8c1887cdd2eda86d86fe25ceb5657ff6fcfddc243b9023aaa9b047bfa34bcb7"
 EXPECTED_INSTALLED_BOOT = "ce38fd7b51d65dbb7cdcc287925514b7924ef41d38e3ff4ab9c460903bf08c48"
 PRIVATE_BEFORE = "Private Before 1798360005"
+CANDIDATE_UF2_NAME = "gcu_r4k.uf2"
+CANDIDATE_BIN_NAME = "gcu_r4k.bin"
+EXPECTED_EMBEDDED_BOOT = None
 
 
 def select_release(name):
     """Select only a reviewed, hash-pinned closed-case application transition."""
     if name == "installed-hotfix-1798360005":
         return
-    if name != "wake-repair-1798360006":
+    if name not in ("wake-repair-1798360006", "wake-grip-diagnostic-1798534800"):
         raise ValueError("Unknown reviewed application transition")
     global SOURCE_PAIR, TARGET_PAIR, SOURCE_VERSION, TARGET_VERSION
     global PACKAGE_DIR, CANDIDATE_DIR, EXPECTED_UF2, EXPECTED_BIN, PRIVATE_BEFORE
+    global CANDIDATE_UF2_NAME, CANDIDATE_BIN_NAME, EXPECTED_EMBEDDED_BOOT
+    if name == "wake-grip-diagnostic-1798534800":
+        SOURCE_PAIR = "wake-repair-1798360006-b005"
+        TARGET_PAIR = "wake-grip-diagnostic-1798534800-b005"
+        SOURCE_VERSION = 1798360006
+        TARGET_VERSION = 1798534800
+        PACKAGE_DIR = "GCU-R4K-Enhancement-Wake-Grip-Diagnostic-1798534800"
+        CANDIDATE_DIR = "GCU-R4K-Wake-Grip-Diagnostic-1798534800"
+        CANDIDATE_UF2_NAME = "gcu_1-diagnostic.uf2"
+        CANDIDATE_BIN_NAME = "gcu_1-diagnostic.bin"
+        EXPECTED_UF2 = "de64396309d7128d81a064587e28f68a280cbc7d62d79d7ddfd1a0cf5feeacfb"
+        EXPECTED_BIN = "0cab7283f76a956814d770b595e28108c7faffe7e76fd5b2e4f379ef9a2ff65f"
+        EXPECTED_EMBEDDED_BOOT = "8a401d3c0d427f4e4da4a61cbf46ff6afa8999a06328a07ed39986daa1e82f3a"
+        PRIVATE_BEFORE = "Private Before 1798534800"
+        return
     SOURCE_PAIR = "experimental-installed-hotfix-1798360005-b005"
     TARGET_PAIR = "wake-repair-1798360006-b005"
     SOURCE_VERSION = 1798360005
@@ -147,8 +165,8 @@ def candidate_image(root):
     if (meta.get("rp2040_uf2_sha256"), meta.get("rp2040_bin_sha256")) != \
             (EXPECTED_UF2, EXPECTED_BIN):
         raise ValueError("Candidate hashes differ from the reviewed build")
-    uf2 = safe_file(directory / "gcu_r4k.uf2", meta["rp2040_uf2_sha256"])
-    binary = safe_file(directory / "gcu_r4k.bin", meta["rp2040_bin_sha256"])
+    uf2 = safe_file(directory / CANDIDATE_UF2_NAME, meta["rp2040_uf2_sha256"])
+    binary = safe_file(directory / CANDIDATE_BIN_NAME, meta["rp2040_bin_sha256"])
     if not BOOT_SIZE + SECTOR <= len(binary) < STAGE_OFFSET or len(uf2) % 512:
         raise ValueError("Candidate image is outside the application flash range")
     # Reject a mislabeled BIN. Every UF2 payload must match the exact BIN.
@@ -166,6 +184,8 @@ def candidate_image(root):
         chunks[number] = block[32:288]
     if b''.join(chunks[i] for i in range(len(chunks)))[:len(binary)] != binary:
         raise ValueError("UF2 and BIN contents differ")
+    if EXPECTED_EMBEDDED_BOOT is not None and digest(binary[:BOOT_SIZE]) != EXPECTED_EMBEDDED_BOOT:
+        raise ValueError("Embedded bootloader differs from the reviewed diagnostic build")
     return binary[APP_OFFSET:]
 
 
@@ -269,7 +289,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=('probe', 'install', 'resume'))
     parser.add_argument('--release', default='installed-hotfix-1798360005',
-                        choices=('installed-hotfix-1798360005', 'wake-repair-1798360006'))
+                        choices=('installed-hotfix-1798360005', 'wake-repair-1798360006',
+                                 'wake-grip-diagnostic-1798534800'))
     parser.add_argument('--root', required=True, type=Path,
                         help='Owner-local folder containing candidate, recovery kit and installer')
     args = parser.parse_args()
@@ -318,6 +339,12 @@ def main():
     try:
         original_boot_data = link.read(0, BOOT_SIZE)
         verify_installed_bootloader(original_boot_data)
+        if EXPECTED_EMBEDDED_BOOT is not None:
+            target = next(pair for pair in manifest['pairs'] if pair['name'] == TARGET_PAIR)
+            reviewed_app = preflight.verified_closed_case_application(root, target,
+                                                                       original_boot_data)
+            if reviewed_app != app:
+                raise ValueError('Reviewed diagnostic application differs from candidate')
         original_boot = digest(original_boot_data)
         top_data = link.read(TOP_OFFSET, FLASH_SIZE - TOP_OFFSET)
         original_top = digest(top_data)
