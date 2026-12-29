@@ -67,6 +67,10 @@ final class USBPageRenderTests: XCTestCase {
         var inputStatic = Data(repeating: 0, count: 360)
         inputStatic[0] = 1
         inputStatic.replaceSubrange(1..<6, with: Data("South".utf8))
+        inputStatic[110] = 2
+        inputStatic.replaceSubrange(111..<119, with: Data("L travel".utf8))
+        inputStatic[270] = 3
+        inputStatic.replaceSubrange(271..<278, with: Data("Stick X".utf8))
         var bluetoothStatic = Data(repeating: 0, count: 63)
         bluetoothStatic[55] = 1
         let hardware = try HojaUSBHardwareDetails(
@@ -76,7 +80,7 @@ final class USBPageRenderTests: XCTestCase {
         try render(Form {
             HojaUSBPerModeMappingView(snapshot: snapshot, hardware: hardware,
                                       canPrepare: true, onTarget: { _, _ in })
-        }.formStyle(.grouped), name: "usb-per-mode-mapping-simulated")
+        }.formStyle(.grouped), name: "usb-per-mode-mapping-simulated", height: 820)
     }
 
     private func render<V: View>(_ content: V, name: String, height: CGFloat = 660) throws {

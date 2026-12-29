@@ -769,6 +769,15 @@ handling. Physical GUI switch/persistence remain untested; no settings were
 written during this increment. USB rename/copy still need a safe profile
 archive for the protected firmware or owner use of HHL Gamepad Config.
 
+Mac per-mode analog mapping continuation: the native USB page now prepares
+analog trigger or stick-direction input to button/D-pad mappings with rapid
+or threshold activation through the existing backup-bound settings
+transaction. Offline byte-layout and simulated rendering tests pass; physical
+save and power-cycle persistence remain open. The app catalog now includes
+the firmware's Switch and Wii flick outputs with an enum compile gate.
+Analog-to-analog and other advanced outputs remain app gaps supported by
+HHL Gamepad Config.
+
 Native Mac app functional-parity audit: see the
 [capability matrix](../qualification/mac-app-capability-matrix.md). Current
 source has guarded fitted-trigger, snapback and optional axis inversion

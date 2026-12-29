@@ -82,5 +82,14 @@ final class PerModeDigitalRemapTests: XCTestCase {
             XCTAssertEqual(Set(codes).count, codes.count)
             XCTAssertTrue(codes.allSatisfy { (0..<maxCodes[mode.rawValue]).contains($0) })
         }
+        XCTAssertEqual(HojaRemapMode.wiiClassic.outputChoices.first(where: {
+            $0.title == "Pointer-Center"
+        })?.code, 44)
+        XCTAssertEqual(HojaRemapMode.wiiClassic.outputChoices.first(where: {
+            $0.title == "Extension-Toggle"
+        })?.code, 45)
+        XCTAssertEqual(HojaRemapMode.switchPro.outputChoices.first(where: {
+            $0.title == "Flick-Up"
+        })?.code, 26)
     }
 }

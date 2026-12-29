@@ -1229,3 +1229,16 @@ retry. Stateful success/stale/malformed tests and the native gate tests pass.
 The physical app switch and power-cycle persistence remain outstanding; no
 controller settings were changed during development. Rename/copy on the
 installed USB firmware remain HHL-app workflows until separately qualified.
+
+**Mac per-mode analog-to-button increment (2026-12-29):** The guarded USB
+settings path now exposes analog trigger travel and stick directions as
+sources for button/D-pad output in supported modes. The editor follows the
+manufacturer's five-byte input slot and preserves static output and reserved
+bits. Rapid and threshold modes use a conservative 3–97% setting range.
+Tests compare every supported mode's changed bytes, hardware and version
+rejections, invalid output/threshold handling, and an offscreen populated
+render. The Mac catalog now includes pinned Switch and Wii flick output codes;
+a host compile gate checks the exact manufacturer enum values. Physical GUI
+save and power-cycle persistence remain unqualified. Analog-to-analog routing
+and other advanced outputs still use HHL Gamepad Config;
+this source increment does not change the installed controller.

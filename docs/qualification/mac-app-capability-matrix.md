@@ -21,8 +21,8 @@ The manufacturer's four-slot PROFILE SWITCH now has a separate exact-command USB
 | Digital ZL / ZR shoulders | Y | — | — | — | — | — | Y | N | Complete representation; these controls have no analog hardware |
 | Dual-stage L/R trigger calibration | Y | Y | Y | Y | Y | Y | Y | P | Awaiting physical validation; native USB layout read passed, guided Start/Finish/save simulated only |
 | L/R analog threshold / rapid-trigger mapping | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; USB editor is gated by detected analog trigger hardware and fitted mode |
-| Per-mode input remap: Switch | P | Y | Y | P | Y | Y | Y | N | Partial; face plus selected D-pad/shoulder/menu slots now have USB editors, other inputs remain HHL-only |
-| Per-mode input remap: XInput, SNES, N64, GameCube, SInput, Wii | P | Y | Y | P | Y | Y | Y | P | Partial; guarded USB digital-to-digital/D-pad editor covers supported profiles; analog, sticks, gesture and advanced outputs remain HHL-only. Four modes decoded on installed GCU, no GUI save |
+| Per-mode input remap: Switch | P | Y | Y | P | Y | Y | Y | N | Partial; guarded USB digital-to-button and analog-to-button editors include firmware flick outputs. Analog-to-analog remains HHL-only; no GUI save |
+| Per-mode input remap: XInput, SNES, N64, GameCube, SInput, Wii | P | Y | Y | P | Y | Y | Y | P | Partial; guarded USB digital-to-button/D-pad and analog-to-button editors cover supported profiles, including Wii flick outputs. Analog-to-analog and other advanced outputs remain HHL-only. Four modes decoded on installed GCU, no GUI save |
 | Default wired / battery output mode | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; guarded gamepad edit |
 | Stick center / edge deadzones | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation |
 | Stick response curves | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation |
