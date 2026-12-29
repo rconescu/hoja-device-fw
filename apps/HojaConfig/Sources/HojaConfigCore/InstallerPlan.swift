@@ -35,6 +35,39 @@ public struct HojaInstallerPlan: Equatable, Sendable {
         return names
     }
 
+    // The owner package declares both versions for every named image pair.
+    // Names alone are not proof that the connected controller has that pair.
+    public static func versionedPairs(in data: Data) throws -> [String: HojaFirmwarePair] {
+        let names = try availablePairs(in: data)
+        guard let manifest = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let entries = manifest["pairs"] as? [[String: Any]] else {
+            throw HojaProtocolError.invalidLength
+        }
+        var result: [String: HojaFirmwarePair] = [:]
+        for (name, entry) in zip(names, entries) {
+            guard let rp = entry["rp2040"] as? [String: Any],
+                  let radio = entry["esp32"] as? [String: Any],
+                  let rpVersion = rp["version"] as? Int,
+                  rpVersion > 0, rpVersion <= Int(UInt32.max),
+                  let radioString = radio["version"] as? String,
+                  radioString.hasPrefix("0x"),
+                  let radioVersion = UInt16(radioString.dropFirst(2), radix: 16),
+                  radioVersion != 0 else {
+                throw HojaProtocolError.invalidState
+            }
+            result[name] = HojaFirmwarePair(rp2040: UInt32(rpVersion),
+                                            esp32: radioVersion)
+        }
+        return result
+    }
+
+    public static func sourceMatchesConnected(_ source: String,
+                                              versions: [String: HojaFirmwarePair],
+                                              connected: HojaFirmwarePair?) -> Bool {
+        guard let connected else { return true } // Offline plan still needs owner confirmation.
+        return versions[source] == connected
+    }
+
     private static func validName(_ name: String) -> Bool {
         guard let first = name.utf8.first, name.utf8.count <= 64,
               (first >= 65 && first <= 90) || (first >= 97 && first <= 122) ||

@@ -753,3 +753,15 @@ guarded HHL settings flow. Rear/shoulder views are schematic. Live input,
 live LED state and full-window visual QA remain unverified; this is app source
 only and does not close the firmware wake or Change Grip defects. See
 [qualification](../qualification/mac-controller-studio.md).
+
+Native Mac app functional-parity audit: see the
+[capability matrix](../qualification/mac-app-capability-matrix.md). Current
+source has guarded fitted-trigger, snapback and optional axis inversion
+editors, live configuration input decoding, and manufacturer haptic test.
+Priority app gap: guarded WebUSB editing, save and verification for the protected
+installed firmware. The new Mac USB path can double-read and export all nine
+settings blocks; the exact reader passed a non-writing physical USB test,
+while GUI export and all edit/save paths remain unqualified.
+Follow with full per-mode HHL input editing and a physically tested
+read/edit/save/power-cycle lifecycle. The installed firmware and private
+controller data remain untouched by this app work.

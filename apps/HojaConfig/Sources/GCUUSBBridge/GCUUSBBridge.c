@@ -1,0 +1,156 @@
+#include "GCUUSBBridge.h"
+#include <libusb.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+struct GCUUSBHandle {
+    libusb_context *context;
+    libusb_device_handle *device;
+    int interface_number;
+};
+
+static void set_error(char *error, size_t size, const char *message) {
+    if (error && size) snprintf(error, size, "%s", message);
+}
+
+static int named_gcu(libusb_device_handle *device,
+                     const struct libusb_device_descriptor *descriptor) {
+    unsigned char manufacturer[64] = {0};
+    unsigned char product[64] = {0};
+    if (!descriptor->iManufacturer || !descriptor->iProduct) return 0;
+    int m = libusb_get_string_descriptor_ascii(device, descriptor->iManufacturer,
+                                                manufacturer, sizeof manufacturer);
+    int p = libusb_get_string_descriptor_ascii(device, descriptor->iProduct,
+                                                product, sizeof product);
+    return m == 3 && p == 5 && memcmp(manufacturer, "HHL", 3) == 0 &&
+           memcmp(product, "GCU 1", 5) == 0;
+}
+
+static int vendor_interface(libusb_device *device) {
+    struct libusb_config_descriptor *config = NULL;
+    if (libusb_get_active_config_descriptor(device, &config) != 0) return -1;
+    int found = -1;
+    for (int i = 0; i < config->bNumInterfaces; i++) {
+        const struct libusb_interface *interface = &config->interface[i];
+        for (int j = 0; j < interface->num_altsetting; j++) {
+            const struct libusb_interface_descriptor *alt = &interface->altsetting[j];
+            if (alt->bInterfaceClass != 0xff || alt->bInterfaceSubClass != 0 ||
+                alt->bNumEndpoints != 2) continue;
+            int in = 0, out = 0;
+            for (int k = 0; k < alt->bNumEndpoints; k++) {
+                const struct libusb_endpoint_descriptor *ep = &alt->endpoint[k];
+                if ((ep->bmAttributes & LIBUSB_TRANSFER_TYPE_MASK) != LIBUSB_TRANSFER_TYPE_BULK)
+                    continue;
+                in += ep->bEndpointAddress == 0x82;
+                out += ep->bEndpointAddress == 0x02;
+            }
+            if (in == 1 && out == 1) {
+                if (found >= 0) { found = -1; goto done; }
+                found = alt->bInterfaceNumber;
+            }
+        }
+    }
+done:
+    libusb_free_config_descriptor(config);
+    return found;
+}
+
+int gcu_usb_open(GCUUSBHandle **out, char *error, size_t error_size) {
+    if (!out) return -1;
+    *out = NULL;
+    libusb_context *context = NULL;
+    if (libusb_init(&context) != 0) {
+        set_error(error, error_size, "USB library could not start");
+        return -1;
+    }
+    libusb_device **list = NULL;
+    ssize_t count = libusb_get_device_list(context, &list);
+    if (count < 0) {
+        set_error(error, error_size, "USB devices could not be listed");
+        libusb_exit(context);
+        return -1;
+    }
+    libusb_device_handle *selected = NULL;
+    int selected_interface = -1;
+    int matches = 0;
+    for (ssize_t i = 0; i < count; i++) {
+        struct libusb_device_descriptor descriptor;
+        if (libusb_get_device_descriptor(list[i], &descriptor) != 0) continue;
+        if (!((descriptor.idVendor == 0x057e && descriptor.idProduct == 0x2009) ||
+              (descriptor.idVendor == 0x2e8a && (descriptor.idProduct == 0x10dd ||
+                                                  descriptor.idProduct == 0x10c6)))) continue;
+        libusb_device_handle *candidate = NULL;
+        if (libusb_open(list[i], &candidate) != 0) continue;
+        int interface_number = vendor_interface(list[i]);
+        if (named_gcu(candidate, &descriptor) && interface_number >= 0) {
+            matches++;
+            if (!selected) {
+                selected = candidate;
+                selected_interface = interface_number;
+                continue;
+            }
+        }
+        libusb_close(candidate);
+    }
+    libusb_free_device_list(list, 1);
+    if (matches != 1 || !selected) {
+        if (selected) libusb_close(selected);
+        libusb_exit(context);
+        set_error(error, error_size, matches > 1 ? "Connect only one GCU 1" :
+                  "GCU 1 USB configuration interface not found");
+        return -1;
+    }
+    if (libusb_claim_interface(selected, selected_interface) != 0) {
+        libusb_close(selected);
+        libusb_exit(context);
+        set_error(error, error_size, "GCU 1 USB interface is busy; close HHL Gamepad Config");
+        return -1;
+    }
+    GCUUSBHandle *handle = calloc(1, sizeof *handle);
+    if (!handle) {
+        libusb_release_interface(selected, selected_interface);
+        libusb_close(selected);
+        libusb_exit(context);
+        set_error(error, error_size, "USB memory allocation failed");
+        return -1;
+    }
+    handle->context = context;
+    handle->device = selected;
+    handle->interface_number = selected_interface;
+    *out = handle;
+    return 0;
+}
+
+void gcu_usb_close(GCUUSBHandle *handle) {
+    if (!handle) return;
+    libusb_release_interface(handle->device, handle->interface_number);
+    libusb_close(handle->device);
+    libusb_exit(handle->context);
+    free(handle);
+}
+
+int gcu_usb_request_allowed(const uint8_t *data, int length) {
+    return data && length == 2 &&
+        ((data[0] == 0x01 && data[1] <= 8) ||
+         (data[0] == 0x03 && (data[1] == 0 || data[1] == 2 || data[1] == 6)));
+}
+
+int gcu_usb_write(GCUUSBHandle *handle, const uint8_t *data, int length) {
+    // Hard read-only gate: no settings, mode, bootloader or flash command.
+    if (!handle || !gcu_usb_request_allowed(data, length)) return -1;
+    int written = 0;
+    int result = libusb_bulk_transfer(handle->device, 0x02, (unsigned char *)data,
+                                      length, &written, 750);
+    return result == 0 && written == length ? 0 : -1;
+}
+
+int gcu_usb_read(GCUUSBHandle *handle, uint8_t *data, int capacity, int timeout_ms) {
+    if (!handle || !data || capacity < 64 || capacity > 4096 ||
+        timeout_ms < 1 || timeout_ms > 1000) return -1;
+    int received = 0;
+    int result = libusb_bulk_transfer(handle->device, 0x82, data, 64,
+                                      &received, (unsigned int)timeout_ms);
+    if (result == LIBUSB_ERROR_TIMEOUT) return 0;
+    return result == 0 ? received : -1;
+}

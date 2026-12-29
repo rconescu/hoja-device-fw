@@ -46,7 +46,10 @@ private struct HojaMacWorkspace: View {
                 .padding(12)
             }
         } detail: {
-            if selectedPage == .firmware {
+            if selectedPage == .usb {
+                HojaUSBReadView()
+                    .navigationTitle("USB device")
+            } else if selectedPage == .firmware {
                 HojaInstallerPlanView()
                     .navigationTitle("Firmware")
             } else {

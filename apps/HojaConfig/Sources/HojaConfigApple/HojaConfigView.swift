@@ -9,14 +9,16 @@ private struct HojaSequenceDraftStep: Identifiable {
 }
 
 public enum HojaConfigPage: String, CaseIterable, Identifiable {
-    case overview, controls, sticks, lighting, consoles, profiles, automation, data, diagnostics, firmware
+    case overview, usb, controls, hardware, sticks, lighting, consoles, profiles, automation, data, diagnostics, firmware
 
     public var id: Self { self }
     public var title: String { rawValue.capitalized }
     public var symbol: String {
         switch self {
         case .overview: "gamecontroller"
+        case .usb: "cable.connector"
         case .controls: "button.programmable"
+        case .hardware: "cpu"
         case .sticks: "circle.grid.2x2"
         case .lighting: "lightbulb"
         case .consoles: "tv"
@@ -143,6 +145,9 @@ public struct HojaConfigView: View {
     @State private var confirmingSecureFaceEdit = false
     @State private var selectedBlock: HojaConfigBlock = .gamepad
     @State private var readError: String?
+    @State private var diagnosticDocument: HojaDiagnosticDocument?
+    @State private var exportingDiagnosticReport = false
+    @State private var diagnosticExportError: String?
     @State private var backupDocument: HojaBackupDocument?
     @State private var exportingBackup = false
     @State private var exportedBackup: Data?
@@ -158,6 +163,19 @@ public struct HojaConfigView: View {
     @State private var deadzoneRightEdge = 0
     @State private var confirmingDeadzoneEdit = false
     @State private var deadzoneError: String?
+    @State private var snapbackSnapshot: HojaSnapbackSnapshot?
+    @State private var snapbackSourceArchive: Data?
+    @State private var snapbackLeft: HojaSnapbackMode = .lowPass
+    @State private var snapbackRight: HojaSnapbackMode = .lowPass
+    @State private var snapbackLeftCutoff = 600
+    @State private var snapbackRightCutoff = 600
+    @State private var confirmingSnapbackEdit = false
+    @State private var snapbackError: String?
+    @State private var inversionSnapshot: HojaAxisInversionSnapshot?
+    @State private var inversionSourceArchive: Data?
+    @State private var inversionDraft = [false, false, false, false]
+    @State private var confirmingInversionEdit = false
+    @State private var inversionError: String?
     @State private var curveSnapshot: HojaAnalogCurveSnapshot?
     @State private var curveSourceArchive: Data?
     @State private var curveLeft = 100
@@ -194,6 +212,12 @@ public struct HojaConfigView: View {
     @State private var defaultModeWireless: HojaDefaultMode = .automatic
     @State private var confirmingDefaultModeEdit = false
     @State private var defaultModeError: String?
+    @State private var fittedTriggerSnapshot: HojaFittedTriggerSnapshot?
+    @State private var fittedTriggerSourceArchive: Data?
+    @State private var fittedTriggerLeft: HojaFittedTriggerChoice = .automatic
+    @State private var fittedTriggerRight: HojaFittedTriggerChoice = .automatic
+    @State private var confirmingFittedTriggerEdit = false
+    @State private var fittedTriggerError: String?
     @State private var faceRemapSnapshot: HojaSwitchFaceRemapSnapshot?
     @State private var faceRemapSourceArchive: Data?
     @State private var faceA: HojaSwitchFaceOutput = .a
@@ -368,7 +392,7 @@ public struct HojaConfigView: View {
 
     public var body: some View {
         #if os(macOS)
-        if let page, [.overview, .controls, .sticks, .lighting, .automation].contains(page) {
+        if let page, [.overview, .controls, .hardware, .sticks, .lighting, .automation].contains(page) {
             HSplitView {
                 GCUControllerStudio(selected: $studioSelected,
                                     ledColors: $baseRGBColors,
@@ -395,6 +419,235 @@ public struct HojaConfigView: View {
         #else
         content
         #endif
+    }
+
+    @ViewBuilder private var snapbackContent: some View {
+        if visible(.sticks) {
+            Section("Stick snapback filtering") {
+                Button("Load snapback settings from verified backup") {
+                    guard let data = exportedBackup, data == client.backupData else { return }
+                    do {
+                        let snapshot = try HojaSnapbackSnapshot(archive: data)
+                        snapbackSnapshot = snapshot
+                        snapbackSourceArchive = data
+                        snapbackLeft = snapshot.settings.left
+                        snapbackRight = snapshot.settings.right
+                        snapbackLeftCutoff = snapshot.settings.leftCutoffTenthsHz
+                        snapbackRightCutoff = snapshot.settings.rightCutoffTenthsHz
+                        snapbackError = nil
+                    } catch {
+                        snapbackSnapshot = nil
+                        snapbackSourceArchive = nil
+                        snapbackError = "This analog settings layout needs the official HHL editor"
+                    }
+                }
+                .disabled(client.state != .ready || exportedBackup == nil ||
+                          exportedBackup != client.backupData)
+                if let snapshot = snapbackSnapshot,
+                   snapbackSourceArchive == exportedBackup,
+                   exportedBackup == client.backupData {
+                    Picker("Left stick filter", selection: $snapbackLeft) {
+                        ForEach(HojaSnapbackMode.allCases) { mode in Text(mode.title).tag(mode) }
+                    }
+                    Picker("C-stick filter", selection: $snapbackRight) {
+                        ForEach(HojaSnapbackMode.allCases) { mode in Text(mode.title).tag(mode) }
+                    }
+                    Stepper("Left low-pass cutoff: \(Double(snapbackLeftCutoff) / 10, specifier: "%.1f") Hz",
+                            value: $snapbackLeftCutoff, in: 300...1500, step: 5)
+                        .disabled(snapbackLeft != .lowPass)
+                    Stepper("C-stick low-pass cutoff: \(Double(snapbackRightCutoff) / 10, specifier: "%.1f") Hz",
+                            value: $snapbackRightCutoff, in: 300...1500, step: 5)
+                        .disabled(snapbackRight != .lowPass)
+                    Button("Apply and verify snapback") { confirmingSnapbackEdit = true }
+                        .disabled(client.state != .ready ||
+                                  (snapbackLeft == snapshot.settings.left &&
+                                   snapbackRight == snapshot.settings.right &&
+                                   snapbackLeftCutoff == snapshot.settings.leftCutoffTenthsHz &&
+                                   snapbackRightCutoff == snapshot.settings.rightCutoffTenthsHz))
+                }
+                if let snapbackError { Text(snapbackError).foregroundStyle(.red) }
+                if let status = client.restoreStatus { Text(status) }
+                guidance("Low-pass cutoff affects stick responsiveness. Auto detects rebound; Off leaves it unfiltered. The app preserves spring tuning and all unchanged raw settings.")
+            }
+        }
+    }
+
+    @ViewBuilder private var axisInversionContent: some View {
+        if visible(.sticks) {
+            Section("Stick axis direction") {
+                Button("Load axis direction from verified backup") {
+                    guard let data = exportedBackup, data == client.backupData,
+                          let capabilities = client.analogCapabilities else { return }
+                    do {
+                        let snapshot = try HojaAxisInversionSnapshot(
+                            archive: data, capabilities: capabilities)
+                        inversionSnapshot = snapshot
+                        inversionSourceArchive = data
+                        inversionDraft = snapshot.inverted
+                        inversionError = nil
+                    } catch {
+                        inversionSnapshot = nil
+                        inversionSourceArchive = nil
+                        inversionError = "This controller firmware does not allow stick-axis inversion"
+                    }
+                }
+                .disabled(client.state != .ready ||
+                          client.analogCapabilities?.invertAllowed != true ||
+                          exportedBackup == nil || exportedBackup != client.backupData)
+                if let snapshot = inversionSnapshot,
+                   let capabilities = client.analogCapabilities,
+                   inversionSourceArchive == exportedBackup,
+                   exportedBackup == client.backupData {
+                    ForEach(HojaStickAxis.allCases) { axis in
+                        Toggle("Invert \(axis.title)", isOn: $inversionDraft[axis.rawValue])
+                            .disabled(!capabilities.supports(axis))
+                    }
+                    Button("Apply and verify axis direction") { confirmingInversionEdit = true }
+                        .disabled(client.state != .ready || inversionDraft == snapshot.inverted)
+                }
+                if let inversionError { Text(inversionError).foregroundStyle(.red) }
+                if let status = client.restoreStatus { Text(status) }
+                guidance("Availability comes from the firmware's analog hardware report. Calibration center and all other bits remain unchanged.")
+            }
+        }
+    }
+
+    @ViewBuilder private var hardwareContent: some View {
+            if visible(.hardware) {
+            Section("Controller hardware") {
+                if let pair = client.firmwarePair, let capabilities = client.deviceCapabilities {
+                    LabeledContent("Controller", value: "GCU 1 · RP2040 + ESP32")
+                    LabeledContent("RP2040 firmware", value: String(pair.rp2040))
+                    LabeledContent("ESP32 firmware", value: "0x\(String(pair.esp32, radix: 16, uppercase: true))")
+                    LabeledContent("Fitted L/R trigger modes", value: capabilities.mechanicalTriggers ? "Supported" : "Unavailable")
+                    LabeledContent("Joybus", value: capabilities.joybus ? "Reported" : "Not reported")
+                    LabeledContent("SNES", value: capabilities.snes ? "Reported" : "Not reported")
+                    LabeledContent("Axis inversion", value: client.analogCapabilities?.invertAllowed == true ? "Supported" : "Not reported")
+                } else {
+                    Text("Connect and read firmware identity to inspect hardware capabilities.")
+                        .foregroundStyle(.secondary)
+                }
+                guidance("ZL and ZR are digital shoulder controls. The fitted analog or mechanical setting applies to the separate L and R triggers.")
+            }
+            Section("Fitted L/R triggers") {
+                Button("Load trigger modes from verified backup") {
+                    guard let data = exportedBackup, data == client.backupData,
+                          let capabilities = client.deviceCapabilities else { return }
+                    do {
+                        let snapshot = try HojaFittedTriggerSnapshot(archive: data,
+                                                                    capabilities: capabilities)
+                        fittedTriggerSnapshot = snapshot
+                        fittedTriggerSourceArchive = data
+                        fittedTriggerLeft = snapshot.left.choice
+                        fittedTriggerRight = snapshot.right.choice
+                        fittedTriggerError = nil
+                    } catch {
+                        fittedTriggerSnapshot = nil
+                        fittedTriggerSourceArchive = nil
+                        fittedTriggerError = "This hardware or firmware does not expose the fitted-trigger setting"
+                    }
+                }
+                .disabled(client.state != .ready ||
+                          client.deviceCapabilities?.mechanicalTriggers != true ||
+                          exportedBackup == nil || exportedBackup != client.backupData)
+                if let snapshot = fittedTriggerSnapshot,
+                   fittedTriggerSourceArchive == exportedBackup,
+                   exportedBackup == client.backupData,
+                   client.deviceCapabilities?.mechanicalTriggers == true {
+                    Picker("Left trigger", selection: $fittedTriggerLeft) {
+                        ForEach(HojaFittedTriggerChoice.allCases) { choice in
+                            Text(choice.title).tag(choice)
+                        }
+                    }
+                    Picker("Right trigger", selection: $fittedTriggerRight) {
+                        ForEach(HojaFittedTriggerChoice.allCases) { choice in
+                            Text(choice.title).tag(choice)
+                        }
+                    }
+                    LabeledContent("Left detected", value: snapshot.left.detectedMechanical ? "Mechanical" : "Analog")
+                    LabeledContent("Right detected", value: snapshot.right.detectedMechanical ? "Mechanical" : "Analog")
+                    Button("Apply and verify trigger modes") { confirmingFittedTriggerEdit = true }
+                        .disabled(client.state != .ready ||
+                                  (fittedTriggerLeft == snapshot.left.choice &&
+                                   fittedTriggerRight == snapshot.right.choice))
+                }
+                if let fittedTriggerError { Text(fittedTriggerError).foregroundStyle(.red) }
+                if let status = client.restoreStatus { Text(status) }
+                guidance("The app edits only the two owner-choice bits. Firmware detection and every other setting stay intact. Export a current private backup before editing.")
+            }
+            }
+    }
+
+    @ViewBuilder private var liveInputContent: some View {
+            if visible(.diagnostics) {
+            Section("Live controller input") {
+                HStack {
+                    Button("Show buttons and triggers") {
+                        do { try client.setLiveInputMode(.raw); readError = nil }
+                        catch { readError = "Could not request live button reports" }
+                    }
+                    Button("Show stick processing") {
+                        do { try client.setLiveInputMode(.joysticks); readError = nil }
+                        catch { readError = "Could not request live stick reports" }
+                    }
+                }
+                .disabled(client.state != .ready)
+                if let status = client.liveInputStatus { Text(status) }
+                if let rate = client.liveReportRate {
+                    LabeledContent("Configuration stream", value: String(format: "%.1f reports/s", rate))
+                }
+                if let input = client.liveInput {
+                    LabeledContent("Battery", value: input.batteryPercent.map { "\($0)%" } ?? "Unavailable")
+                    LabeledContent("Charging", value: input.charging ? "Yes" : "No")
+                    LabeledContent("Charge complete", value: input.chargeComplete ? "Yes" : "No")
+                    if input.mode == .raw {
+                        Text(input.pressedInputs.isEmpty ? "No buttons pressed" :
+                             "Pressed: \(input.pressedInputs.joined(separator: ", "))")
+                        ForEach(0..<input.triggerTravel.count, id: \.self) { index in
+                            LabeledContent(index == 0 ? "L travel" : "R travel") {
+                                ProgressView(value: Double(input.triggerTravel[index]), total: 127)
+                                    .frame(width: 160)
+                            }
+                        }
+                    } else {
+                        let names = ["Left X", "Left Y", "C-stick X", "C-stick Y"]
+                        ForEach(0..<input.sticksBeforeDeadzone.count, id: \.self) { index in
+                            LabeledContent(names[index], value:
+                                "\(input.sticksBeforeDeadzone[index]) → \(input.sticksAfterDeadzone[index])")
+                        }
+                    }
+                    LabeledContent("Accelerometer raw", value: input.acceleration.map(String.init).joined(separator: ", "))
+                    LabeledContent("Gyroscope raw", value: input.gyro.map(String.init).joined(separator: ", "))
+                }
+                Button("Export non-private diagnostic summary") {
+                    guard let firmware = client.firmwarePair,
+                          let hardware = client.deviceCapabilities else { return }
+                    do {
+                        let report = try HojaDiagnosticReport(
+                            captured: Date(), firmware: firmware, hardware: hardware,
+                            analog: client.analogCapabilities, input: client.liveInput,
+                            link: client.linkInfo,
+                            reportsPerSecond: client.liveReportRate)
+                        diagnosticDocument = HojaDiagnosticDocument(contents: try report.encode())
+                        diagnosticExportError = nil
+                        exportingDiagnosticReport = true
+                    } catch {
+                        diagnosticExportError = "Could not create diagnostic report"
+                    }
+                }
+                .disabled(client.state != .ready || client.firmwarePair == nil ||
+                          client.deviceCapabilities == nil)
+                .fileExporter(isPresented: $exportingDiagnosticReport,
+                              document: diagnosticDocument, contentType: .json,
+                              defaultFilename: "gcu-diagnostics.json") { result in
+                    if case .failure = result { diagnosticExportError = "Diagnostic export failed" }
+                }
+                if let diagnosticExportError {
+                    Text(diagnosticExportError).foregroundStyle(.red)
+                }
+                guidance("Live reports appear only with a connected compatible configuration service. This rate measures configuration reports, not gameplay latency. Sensor units are raw firmware values.")
+            }
+            }
     }
 
     private var content: some View {
@@ -877,6 +1130,8 @@ public struct HojaConfigView: View {
                 guidance("A restore writes only changed HHL blocks, checks them before saving, then reads all nine blocks twice. Keep the exported current backup. A failed or interrupted restore needs current-settings inspection before another write.")
             }
             }
+            snapbackContent
+            axisInversionContent
             if visible(.sticks) {
             Section("Joystick deadzones") {
                 guidance("Export a current private active-settings backup first. Values are percentages of full stick travel, with 0.1% steps and the manufacturer range of 0–48% per field.")
@@ -1038,6 +1293,7 @@ public struct HojaConfigView: View {
                 guidance("Changing the battery default can change Switch 2 wake behavior. New defaults apply at the next controller startup; the official HHL app remains available.")
             }
             }
+            hardwareContent
             if visible(.controls) && showFaceEditor {
             Section("Switch face buttons") {
                 guidance("Export a current private active-settings backup first. This editor changes only A, X, B and Y outputs in the manufacturer's Switch profile. Other mappings remain available in HHL Gamepad Config.")
@@ -1175,6 +1431,11 @@ public struct HojaConfigView: View {
                                   hapticSourceArchive != exportedBackup)
                 }
                 if let hapticError { Text(hapticError).foregroundStyle(.red) }
+                Button("Test motor briefly") {
+                    do { try client.testHaptics(); hapticError = nil }
+                    catch { hapticError = "Motor test could not start; finish other configuration work first" }
+                }.disabled(client.state != .ready)
+                if let status = client.hapticTestStatus { Text(status) }
                 guidance("Only the changed haptic bytes are written. Motor strength is initialized at controller startup, so restart after a verified save to apply it. The official HHL app remains available.")
             }
             }
@@ -1425,6 +1686,7 @@ public struct HojaConfigView: View {
                 }
             }
             }
+            liveInputContent
             if visible(.profiles) {
             Section("Profiles") {
                 Button("Read profiles") {
@@ -1991,6 +2253,50 @@ public struct HojaConfigView: View {
         } message: {
             Text("This can change calibration, mappings and saved pairing settings. Use only a backup from this controller and firmware. The app checks staged blocks before SAVE_ALL and verifies the result twice. Keep the current private backup for recovery.")
         }
+        .confirmationDialog("Change stick axis direction?",
+                            isPresented: $confirmingInversionEdit) {
+            Button("Write, save and verify axis direction") {
+                guard let current = exportedBackup, current == client.backupData,
+                      current == inversionSourceArchive,
+                      let inversionSnapshot else { return }
+                do {
+                    let target = try inversionSnapshot.targetArchive(inverted: inversionDraft)
+                    try client.restoreActiveSettings(targetArchive: target,
+                                                     exportedCurrentBackup: current)
+                    self.inversionSnapshot = nil
+                    inversionSourceArchive = nil
+                    inversionError = nil
+                } catch {
+                    inversionError = "Axis edit could not start; read and export current settings again"
+                }
+            }
+        } message: {
+            Text("The app verifies all settings twice before changing only allowed axis-direction bits, saves, and verifies all blocks twice. Keep your private backup.")
+        }
+        .confirmationDialog("Change stick snapback filters?",
+                            isPresented: $confirmingSnapbackEdit) {
+            Button("Write, save and verify snapback") {
+                guard let current = exportedBackup, current == client.backupData,
+                      current == snapbackSourceArchive,
+                      let snapbackSnapshot else { return }
+                do {
+                    let desired = try HojaSnapbackSettings(
+                        left: snapbackLeft, right: snapbackRight,
+                        leftCutoffTenthsHz: snapbackLeftCutoff,
+                        rightCutoffTenthsHz: snapbackRightCutoff)
+                    let target = try snapbackSnapshot.targetArchive(desired)
+                    try client.restoreActiveSettings(targetArchive: target,
+                                                     exportedCurrentBackup: current)
+                    self.snapbackSnapshot = nil
+                    snapbackSourceArchive = nil
+                    snapbackError = nil
+                } catch {
+                    snapbackError = "Snapback edit could not start; read and export current settings again"
+                }
+            }
+        } message: {
+            Text("The app reads every setting twice before editing the analog block, saves, then verifies all blocks twice. Preserve your private backup and check stick feel afterward.")
+        }
         .confirmationDialog("Change joystick deadzones?",
                             isPresented: $confirmingDeadzoneEdit) {
             Button("Write, save and verify analog settings") {
@@ -2182,6 +2488,28 @@ public struct HojaConfigView: View {
             }
         } message: {
             Text("Leave both sticks centered while Start is sent. Roll both sticks along their outer edges, then select Finish. The app preserves your current response curves and checks both sticks before saving. On interruption, power cycle and compare with your exported private backup.")
+        }
+        .confirmationDialog("Change fitted L/R trigger modes?",
+                            isPresented: $confirmingFittedTriggerEdit) {
+            Button("Write, save and verify trigger modes") {
+                guard let current = exportedBackup, current == client.backupData,
+                      current == fittedTriggerSourceArchive,
+                      client.deviceCapabilities?.mechanicalTriggers == true,
+                      let fittedTriggerSnapshot else { return }
+                do {
+                    let target = try fittedTriggerSnapshot.targetArchive(
+                        left: fittedTriggerLeft, right: fittedTriggerRight)
+                    try client.restoreActiveSettings(targetArchive: target,
+                                                     exportedCurrentBackup: current)
+                    self.fittedTriggerSnapshot = nil
+                    fittedTriggerSourceArchive = nil
+                    fittedTriggerError = nil
+                } catch {
+                    fittedTriggerError = "Trigger-mode edit could not start; read and export current settings again"
+                }
+            }
+        } message: {
+            Text("The app checks all settings twice before editing the manufacturer hover block, saves it, then verifies all blocks twice. Keep the exported private backup and check both fitted triggers afterward.")
         }
         .confirmationDialog("Change default operating modes?",
                             isPresented: $confirmingDefaultModeEdit) {

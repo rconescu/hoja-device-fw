@@ -39,10 +39,16 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     @Published public private(set) var rgbReadStatus: String?
     @Published public private(set) var rgbBackupData: Data?
     @Published public private(set) var firmwarePair: HojaFirmwarePair?
+    @Published public private(set) var deviceCapabilities: HojaDeviceCapabilities?
+    @Published public private(set) var analogCapabilities: HojaAnalogHardwareCapabilities?
     @Published public private(set) var identityStatus: String?
     @Published public private(set) var linkInfo: HojaLinkInfo?
     @Published public private(set) var updateInfo: HojaUpdateInfo?
     @Published public private(set) var diagnosticStatus: String?
+    @Published public private(set) var hapticTestStatus: String?
+    @Published public private(set) var liveInput: HojaLiveInputReport?
+    @Published public private(set) var liveReportRate: Double?
+    @Published public private(set) var liveInputStatus: String?
     @Published public private(set) var backupStatus: String?
     @Published public private(set) var backupData: Data?
     @Published public private(set) var restoreStatus: String?
@@ -123,6 +129,10 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     private var rgbEdit: HojaRGBEdit?
     private var rgbThresholdEdit: HojaRGBThresholdEdit?
     private var diagnosticTimer: Timer?
+    private var hapticTestTimer: Timer?
+    private var liveWindowStart: Date?
+    private var liveWindowCount = 0
+    private var liveLastPublished: Date?
     private let tokens = HojaTokenStore()
     private var keepalive: Timer?
     private var scanTimer: Timer?
@@ -239,7 +249,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         turboReadTimer != nil || turboEdit != nil ||
         faceSequenceTimer != nil || faceSequenceEdit != nil ||
         rgbReadTimer != nil || rgbEdit != nil || rgbThresholdEdit != nil ||
-        diagnosticTimer != nil
+        diagnosticTimer != nil || hapticTestTimer != nil
     }
 
     public func read(_ block: HojaConfigBlock) throws {
@@ -876,6 +886,28 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         }
     }
 
+    public func testHaptics() throws {
+        guard state == .ready, !hasPendingConfigurationWork else {
+            throw HojaProtocolError.invalidState
+        }
+        hapticTestStatus = "Testing motor for approximately one second"
+        do { try send(HojaWrite.webPacket(HojaHapticTest.request)) }
+        catch { hapticTestStatus = "Haptic test request failed"; throw error }
+        hapticTestTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: false) { [weak self] _ in
+            guard let self, self.hapticTestTimer != nil else { return }
+            self.hapticTestTimer = nil
+            self.hapticTestStatus = "Haptic test not acknowledged; check the connection"
+        }
+    }
+
+    public func setLiveInputMode(_ mode: HojaLiveInputReport.Mode) throws {
+        guard state == .ready, !hasPendingConfigurationWork else {
+            throw HojaProtocolError.invalidState
+        }
+        try send(HojaWrite.webPacket(mode.request))
+        liveInputStatus = "Requested \(mode.title.lowercased()) reports; waiting for controller data"
+    }
+
     private func requestProfile(_ index: UInt8) throws {
         requestedProfileIndex = index
         do { try send(HojaWrite.webPacket(HojaProfiles.infoRequest(index: index))) }
@@ -1220,6 +1252,8 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
             throw HojaProtocolError.invalidState
         }
         firmwarePair = nil
+        deviceCapabilities = nil
+        analogCapabilities = nil
         backupData = nil
         backupStatus = nil
         profileSnapshotData = nil
@@ -1251,9 +1285,12 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         identityTimer?.invalidate()
         identityTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in
             guard let self, self.identityReader != nil else { return }
+            let optionalAnalog = self.firmwarePair != nil && self.identityReader?.block == .analog
             self.identityReader = nil
             self.identityDevice = nil
-            self.identityStatus = "Firmware version read timed out"
+            self.identityStatus = optionalAnalog ?
+                "Firmware pair read; stick inversion capability unavailable" :
+                "Firmware version read timed out"
         }
     }
 
@@ -1308,7 +1345,18 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         identityTimer = nil
         identityDevice = nil
         firmwarePair = nil
+        deviceCapabilities = nil
+        analogCapabilities = nil
         identityStatus = nil
+        hapticTestTimer?.invalidate()
+        hapticTestTimer = nil
+        hapticTestStatus = nil
+        liveInput = nil
+        liveReportRate = nil
+        liveInputStatus = nil
+        liveWindowStart = nil
+        liveWindowCount = 0
+        liveLastPublished = nil
         backupIndex = nil
         backupBlocks = [:]
         backupFirstBlocks = [:]
@@ -1535,6 +1583,17 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                 pairingCode = nil
                 state = .ready
             case .packet(let packet):
+                if packet.first == 0x04, hapticTestTimer != nil {
+                    do {
+                        try HojaHapticTest.accept(packet)
+                        hapticTestTimer?.invalidate()
+                        hapticTestTimer = nil
+                        hapticTestStatus = "Motor test acknowledged"
+                    } catch {
+                        hapticTestStatus = "Unexpected motor test response"
+                    }
+                    break
+                }
                 if (packet.first == 0xB6 || packet.first == HojaProfiles.id),
                    var transaction = profileCopy {
                     do {
@@ -1745,14 +1804,24 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                         if active.block == .device {
                             identityDevice = data
                             try requestStatic(.bluetooth)
+                        } else if active.block == .analog {
+                            analogCapabilities = try? HojaAnalogHardwareCapabilities(staticBlock: data)
+                            identityStatus = analogCapabilities == nil ?
+                                "Firmware pair read; stick inversion capability unavailable" :
+                                "Firmware and hardware capabilities read from the controller"
                         } else {
                             guard let identityDevice else {
                                 throw HojaProtocolError.invalidState
                             }
                             firmwarePair = try HojaFirmwarePair.decode(device: identityDevice,
                                                                        bluetooth: data)
+                            deviceCapabilities = try HojaDeviceCapabilities(device: identityDevice)
                             self.identityDevice = nil
                             identityStatus = "Firmware pair read from the controller"
+                            do { try requestStatic(.analog) }
+                            catch {
+                                identityStatus = "Firmware pair read; stick inversion capability unavailable"
+                            }
                         }
                     } else {
                         identityReader = active
@@ -2406,7 +2475,30 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                 } catch {
                     diagnosticStatus = "Unsupported update-info format"
                 }
-            case .input, .updateState: break
+            case .input(let bytes):
+                do {
+                    let report = try HojaLiveInputReport(bytes)
+                    let now = Date()
+                    if liveWindowStart == nil { liveWindowStart = now }
+                    liveWindowCount += 1
+                    if let start = liveWindowStart,
+                       now.timeIntervalSince(start) >= 1 {
+                        liveReportRate = Double(liveWindowCount) / now.timeIntervalSince(start)
+                        liveWindowStart = now
+                        liveWindowCount = 0
+                    }
+                    let modeChanged = liveInput?.mode != report.mode
+                    if modeChanged || liveLastPublished.map({ now.timeIntervalSince($0) >= 0.05 }) != false {
+                        liveInput = report
+                        liveLastPublished = now
+                        if modeChanged {
+                            liveInputStatus = "Live \(report.mode.title.lowercased()) from controller"
+                        }
+                    }
+                } catch {
+                    liveInputStatus = "Unsupported live input report; display paused"
+                }
+            case .updateState: break
             }
         } catch {
             if stickCalibration != nil {

@@ -3,6 +3,11 @@ import XCTest
 @testable import HojaConfigCore
 
 final class HapticEditTests: XCTestCase {
+    func testManufacturerMotorTestReply() throws {
+        XCTAssertEqual(HojaHapticTest.request, Data([4, 6, 1, 255]))
+        try HojaHapticTest.accept(Data([4, 6, 1, 1]))
+        XCTAssertThrowsError(try HojaHapticTest.accept(Data([4, 6, 1, 0])))
+    }
     private func archive(version: UInt8 = 0x11, triggers: UInt8 = 1) throws -> Data {
         var blocks = Dictionary(uniqueKeysWithValues: HojaConfigBlock.allCases.map { block in
             (block, Data(repeating: 0, count: block.byteCount))

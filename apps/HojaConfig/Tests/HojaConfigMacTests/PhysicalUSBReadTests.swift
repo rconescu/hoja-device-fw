@@ -1,0 +1,73 @@
+#if os(macOS)
+import Foundation
+import HojaConfigCore
+import XCTest
+@testable import HojaConfigMac
+
+final class PhysicalUSBReadTests: XCTestCase {
+    func testConnectedControllerReadOnlySnapshot() throws {
+        guard ProcessInfo.processInfo.environment["GCU_LIVE_USB_READ"] == "YES" else {
+            throw XCTSkip("Opt-in, non-writing read of a connected GCU 1")
+        }
+        let transport = RecordingTransport(base: try HojaUSBConnection())
+        let snapshot: HojaUSBReadSnapshot
+        do { snapshot = try HojaUSBReadWorkflow.capture(from: transport) }
+        catch {
+            print("GCU USB read framing: \(transport.headers.suffix(6))")
+            throw error
+        }
+        let decoded = try HojaBoundConfigurationBackup.decode(snapshot.privateBackup)
+        XCTAssertEqual(decoded.firmware, snapshot.firmware)
+        XCTAssertEqual(decoded.blocks.count, HojaConfigBlock.allCases.count)
+        XCTAssertGreaterThan(snapshot.firmware.rp2040, 0)
+        XCTAssertGreaterThan(snapshot.firmware.esp32, 0)
+        XCTAssertNotNil(try? HojaAnalogDeadzoneSnapshot(archive: snapshot.privateBackup))
+        XCTAssertNotNil(try? HojaAnalogCurveSnapshot(archive: snapshot.privateBackup))
+        XCTAssertNotNil(try? HojaSnapbackSnapshot(archive: snapshot.privateBackup))
+        XCTAssertNotNil(try? HojaHapticSnapshot(archive: snapshot.privateBackup))
+        if snapshot.device.mechanicalTriggers {
+            XCTAssertNotNil(try? HojaFittedTriggerSnapshot(
+                archive: snapshot.privateBackup, capabilities: snapshot.device))
+        }
+        // No private block, MAC, calibration or pairing bytes are logged.
+        print("GCU USB read passed: RP2040 \(snapshot.firmware.rp2040), ESP32 0x\(String(snapshot.firmware.esp32, radix: 16, uppercase: true))")
+    }
+
+    func testConnectedControllerLiveInputStream() throws {
+        guard ProcessInfo.processInfo.environment["GCU_LIVE_USB_READ"] == "YES" else {
+            throw XCTSkip("Opt-in, non-writing input stream read of a connected GCU 1")
+        }
+        let connection = try HojaUSBConnection()
+        try connection.sendReadRequest(HojaStaticBlock.device.readRequest)
+        let deadline = Date().addingTimeInterval(3)
+        var report: HojaLiveInputReport?
+        while Date() < deadline, report == nil {
+            if let packet = try connection.receivePacket(timeoutMs: 250),
+               packet.count == 64 {
+                report = try? HojaLiveInputReport(packet)
+            }
+        }
+        XCTAssertNotNil(report)
+        XCTAssertEqual(report?.mode, .raw)
+        print("GCU USB live input read passed")
+    }
+}
+
+private final class RecordingTransport: HojaUSBReadTransport {
+    let base: HojaUSBConnection
+    var headers: [String] = []
+    init(base: HojaUSBConnection) { self.base = base }
+    func sendReadRequest(_ request: Data) throws {
+        headers.append("request \(request.map(String.init).joined(separator: "/"))")
+        try base.sendReadRequest(request)
+    }
+    func receivePacket(timeoutMs: Int) throws -> Data? {
+        let packet = try base.receivePacket(timeoutMs: timeoutMs)
+        if let packet {
+            let header = (packet.first == 1 || packet.first == 3) ? packet.prefix(4) : packet.prefix(1)
+            headers.append("frame \(packet.count):\(header.map(String.init).joined(separator: "/"))")
+        }
+        return packet
+    }
+}
+#endif

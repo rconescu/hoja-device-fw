@@ -18,6 +18,10 @@ final class ConfigurationBlocksTests: XCTestCase {
         XCTAssertNil(try reader.accept(Data([0x03, 6, 31, 1]) + radio.suffix(31)))
         XCTAssertEqual(try reader.accept(Data([0x03, 6, 0, 0xff])), radio)
         XCTAssertThrowsError(try reader.accept(Data([0x03, 6, 0, 0xff])))
+        XCTAssertEqual(HojaStaticBlock.analog.readRequest, Data([0x03, 2]))
+        var analogReader = HojaStaticBlockReader(block: .analog)
+        XCTAssertNil(try analogReader.accept(Data([0x03, 2, 1, 0, 0x4f])))
+        XCTAssertEqual(try analogReader.accept(Data([0x03, 2, 0, 0xff])), Data([0x4f]))
         var invalid = radio
         invalid[0] = 0
         XCTAssertThrowsError(try HojaFirmwarePair.decode(device: device, bluetooth: invalid))

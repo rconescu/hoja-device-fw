@@ -83,9 +83,15 @@ public struct HojaBlockReader {
 }
 
 public enum HojaStaticBlock: UInt8, Sendable {
-    case device = 0, bluetooth = 6
+    case device = 0, analog = 2, bluetooth = 6
 
-    public var byteCount: Int { self == .device ? 802 : 63 }
+    public var byteCount: Int {
+        switch self {
+        case .device: 802
+        case .analog: 1
+        case .bluetooth: 63
+        }
+    }
     public var readRequest: Data { Data([0x03, rawValue]) }
 }
 

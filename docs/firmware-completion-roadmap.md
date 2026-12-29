@@ -307,3 +307,15 @@ photo remains private. See
 [controller studio qualification](qualification/mac-controller-studio.md).
 The installed firmware and source-only wake/Grip diagnostic are unchanged;
 physical wake and Grip defects remain open.
+
+Mac application functionality continuation: the
+[capability matrix](qualification/mac-app-capability-matrix.md) is the current
+HHL parity inventory. Guarded fitted-trigger, snapback and axis-direction
+editors, production live-input decoding, and a manufacturer motor-test control
+are source-qualified. A native read-only Mac USB path double-reads manufacturer
+settings and exports a private device-bound backup; its safety gate, fault
+tests and live non-writing USB read of the installed pair passed. Native USB
+editing and GUI file export,
+broader per-mode input editing, and physical configuration round trips remain
+open. This work changes
+only the application; it neither installs `1798534804` nor closes FW-02.

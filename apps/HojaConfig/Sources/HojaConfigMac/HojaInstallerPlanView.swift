@@ -10,6 +10,8 @@ struct HojaInstallerPlanView: View {
     @State private var choosingPackage = false
     @State private var package: URL?
     @State private var pairs: [String] = []
+    @State private var versionedPairs: [String: HojaFirmwarePair] = [:]
+    @StateObject private var usbClient = HojaUSBReadClient()
     @State private var source = ""
     @State private var target = ""
     @State private var running = false
@@ -21,6 +23,24 @@ struct HojaInstallerPlanView: View {
     var body: some View {
         Form {
             Section("Standalone firmware package") {
+                Button("Read connected firmware over USB") { usbClient.capture() }
+                    .disabled(running || usbClient.busy)
+                if usbClient.busy { ProgressView("Checking connected firmware and settings") }
+                if let installed = usbClient.snapshot?.firmware {
+                    LabeledContent("Connected RP2040", value: String(installed.rp2040))
+                    LabeledContent("Connected ESP32", value:
+                        "0x\(String(installed.esp32, radix: 16, uppercase: true))")
+                    if !versionedPairs.isEmpty {
+                        let matches = pairs.filter { versionedPairs[$0] == installed }
+                        Text(matches.isEmpty ?
+                             "This exact firmware pair is absent from the selected package. Choose a matching package before an update." :
+                             "Matching package pair: \(matches.joined(separator: ", "))")
+                            .foregroundStyle(matches.isEmpty ? .red : .secondary)
+                    }
+                } else {
+                    Text("Connected firmware has not been checked in this session. Confirm the source pair manually if USB is unavailable.")
+                        .foregroundStyle(.secondary)
+                }
                 Button("Choose offline enhancement package") { choosingPackage = true }
                     .disabled(running)
                 if let package { Text(package.lastPathComponent) }
@@ -88,11 +108,16 @@ struct HojaInstallerPlanView: View {
                 }
                 let manifest = try Data(contentsOf: url.appendingPathComponent("compatibility.json"))
                 let names = try HojaInstallerPlan.availablePairs(in: manifest)
+                let versions = try HojaInstallerPlan.versionedPairs(in: manifest)
                 package = url
                 verifiedPackage = nil
                 verifiedPlan = nil
                 pairs = names
-                source = names[0]
+                versionedPairs = versions
+                let installed = usbClient.snapshot?.firmware
+                source = installed.flatMap { pair in
+                    names.first(where: { versions[$0] == pair })
+                } ?? names[0]
                 target = names.count > 1 ? names[1] : names[0]
                 result = "Package selected. Run the read-only verification plan."
             } catch {
@@ -100,8 +125,16 @@ struct HojaInstallerPlanView: View {
                 verifiedPackage = nil
                 verifiedPlan = nil
                 pairs = []
+                versionedPairs = [:]
                 result = "Package selection failed; choose the standalone GCU-R4K enhancement folder"
             }
+        }
+        .onReceive(usbClient.$snapshot) { snapshot in
+            guard let pair = snapshot?.firmware,
+                  let match = pairs.first(where: { versionedPairs[$0] == pair }) else { return }
+            source = match
+            verifiedPlan = nil
+            verifiedPackage = nil
         }
     }
 
@@ -123,6 +156,9 @@ struct HojaInstallerPlanView: View {
         guard !running, let package, package == verifiedPackage,
               let verifiedPlan, verifiedPlan.source == source,
               verifiedPlan.target == target else { return false }
+        guard HojaInstallerPlan.sourceMatchesConnected(
+            source, versions: versionedPairs,
+            connected: usbClient.snapshot?.firmware) else { return false }
         return HojaInstallerPlanRunner.isTrustedGuidedLauncher(package: package)
     }
 
@@ -159,6 +195,9 @@ struct HojaInstallerPlanView: View {
     private func runPlan() {
         guard let package, let plan = try? HojaInstallerPlan(
             source: source, target: target, available: pairs),
+              HojaInstallerPlan.sourceMatchesConnected(
+                source, versions: versionedPairs,
+                connected: usbClient.snapshot?.firmware),
               isDirectory(package),
               isRegularFile(package.appendingPathComponent("Installer.command")) else {
             result = "Read-only plan could not start; choose the package again"

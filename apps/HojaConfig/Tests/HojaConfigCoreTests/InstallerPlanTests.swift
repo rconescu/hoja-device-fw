@@ -24,6 +24,24 @@ final class InstallerPlanTests: XCTestCase {
         }
     }
 
+    func testVersionedPairMatchRejectsMalformedVersions() throws {
+        let valid = Data(#"{"hardware":"GCU-R4K","pairs":[{"name":"stock","rp2040":{"version":1752900969},"esp32":{"version":"0xA02C"}},{"name":"candidate","rp2040":{"version":1798534803},"esp32":{"version":"0xB005"}}]}"#.utf8)
+        let pairs = try HojaInstallerPlan.versionedPairs(in: valid)
+        XCTAssertEqual(pairs["candidate"], HojaFirmwarePair(rp2040: 1798534803,
+                                                               esp32: 0xB005))
+        XCTAssertTrue(HojaInstallerPlan.sourceMatchesConnected(
+            "candidate", versions: pairs,
+            connected: .init(rp2040: 1798534803, esp32: 0xB005)))
+        XCTAssertFalse(HojaInstallerPlan.sourceMatchesConnected(
+            "stock", versions: pairs,
+            connected: .init(rp2040: 1798534803, esp32: 0xB005)))
+        XCTAssertFalse(HojaInstallerPlan.sourceMatchesConnected(
+            "missing", versions: pairs,
+            connected: .init(rp2040: 1798534803, esp32: 0xB005)))
+        let malformed = Data(#"{"hardware":"GCU-R4K","pairs":[{"name":"bad","rp2040":{"version":0},"esp32":{"version":"0xB005"}}]}"#.utf8)
+        XCTAssertThrowsError(try HojaInstallerPlan.versionedPairs(in: malformed))
+    }
+
     #if os(macOS)
     func testPlanRunnerRetainsFinalResultAfterNoisyChecks() throws {
         let directory = FileManager.default.temporaryDirectory

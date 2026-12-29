@@ -1,0 +1,80 @@
+# GC Ultimate V1 macOS application capability audit
+
+Audit date: 2026-12-29. Sources: the current [HHL Gamepad Config](https://github.com/HandHeldLegend/hhl-gamepad-config) source at pinned HEAD `811c6e0` (local reference `.git/qualification/hhl-811c6e0/src/sections/registry.js`), `library/HOJA-LIB-RP2040/include/settings_shared_types.h`, `rp2040/gcu_1/board_config.h`, the modified firmware, and `apps/HojaConfig`. The production handlers and the macOS client were inspected separately.
+
+**Transport boundary:** the Mac editor communicates through the optional authenticated BLE configuration service. The installed diagnostic firmware has not been shown to expose that service. The official HHL application uses the controller's WebUSB configuration interface. The Mac app now has a separate native USB **read-only** page: it identifies the firmware and hardware, reads all nine manufacturer settings blocks twice, exports a device-bound private backup, and displays a bounded live input stream. Its C bridge rejects every command except read requests. The exact app transport and reader passed a non-writing test against the connected GCU (`1798534803 / 0xB005`) after correcting the manufacturer's 64-byte USB report padding. The GUI export and all edit/save/restart paths remain untested. Thus `Y` below means a source-level UI and client path exists on a compatible opt-in firmware, **not** that the installed controller has completed the workflow. `P` means partial. `N` means absent. `—` means inapplicable. No row earns physical qualification from codecs or simulated devices.
+
+Columns: **UI** functional control; **Tx** real firmware command path; **Rd** device readback; **Ed** validated edit; **Sv** persistent save and final read; **Err** explicit failure handling; **QA** relevant automated qualification; **Hw** physical Mac application test. State is Complete, Partial, Missing, Unsupported hardware, or Awaiting physical validation. The matrix includes user-requested features beyond the manufacturer's pages; it does not count HHL's optional games as controller configuration.
+
+| Capability | UI | Tx | Rd | Ed | Sv | Err | QA | Hw | State / exact gap |
+| --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
+| Controller drawing, teal housing, selectable appearance | Y | — | — | Y | Y | Y | Y | N | Awaiting physical validation; app-local appearance |
+| Controller discovery / selection | Y | Y | Y | — | — | Y | P | P | Partial; one identified GCU passed USB transport test, no multi-device selection or GUI acceptance |
+| Authentication / private pairing token | Y | Y | Y | — | Y | Y | Y | N | Awaiting physical validation on opt-in firmware |
+| RP2040 / ESP32 version | Y | Y | Y | — | — | Y | Y | P | Partial physical; USB workflow read installed 1798534803 / 0xB005, GUI display unverified |
+| Hardware capability flags | Y | Y | Y | — | — | Y | Y | P | Partial; USB static read passed, full HHL flag set and GUI acceptance pending |
+| Fitted L/R Auto / Analog / Mechanical | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; static capability and hover v1 gated |
+| Digital ZL / ZR shoulders | Y | — | — | — | — | — | Y | N | Complete representation; these controls have no analog hardware |
+| Dual-stage L/R trigger calibration | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation on opt-in firmware |
+| L/R analog threshold / rapid-trigger mapping | N | N | N | N | N | N | N | N | Missing; HHL input hover editor supports it |
+| Per-mode input remap: Switch | P | Y | Y | P | Y | Y | Y | N | Partial; face plus selected D-pad/shoulder/menu slots only |
+| Per-mode input remap: XInput, SNES, N64, GameCube, SInput, Wii | N | N | N | N | N | N | N | N | Missing; HHL exposes supported modes by capability |
+| Default wired / battery output mode | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; guarded gamepad edit |
+| Stick center / edge deadzones | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation |
+| Stick response curves | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation |
+| Stick invert axes | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation only on firmware reporting invert allowed; current GCU board configuration does not enable it |
+| Stick angle / notch output mapping | P | Y | Y | P | Y | Y | Y | N | Partial; one guarded notch at a time |
+| Stick snapback filtering | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; guarded modes and cutoffs |
+| Guided stick calibration | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation |
+| Gyro / accelerometer sensitivity | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation |
+| Stationary IMU calibration | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation |
+| Live gyro / accelerometer raw view | Y | Y | Y | — | — | Y | Y | P | Partial physical; USB report decoded, GUI visualization unverified |
+| Live buttons / trigger travel | Y | Y | Y | — | — | Y | Y | P | Partial physical; USB report decoded, GUI visualization unverified |
+| Live sticks before / after deadzone | Y | Y | Y | — | — | Y | Y | N | Awaiting physical validation; new report parser |
+| Gameplay input latency measurement | N | N | N | — | — | — | N | N | Missing; config stream rate is not gameplay latency |
+| Haptic intensity / trigger haptics | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation |
+| Haptic test pulse | Y | Y | Y | — | — | Y | Y | N | Awaiting physical validation; manufacturer one-second command |
+| Six physical RGB group colors | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; preview is simulated |
+| Manufacturer RGB effect, speed, brightness, idle glow | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation |
+| Custom RGB status / profile / battery rules | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; opt-in extension only |
+| Actual LED state feedback | N | N | N | — | — | — | N | N | Missing; visual preview shows configured values |
+| Battery percentage / charging / charge complete | Y | Y | Y | — | — | Y | Y | P | Partial physical; USB report decoded, GUI visualization unverified |
+| PMIC / fuel-gauge detailed diagnostics | N | N | N | — | — | — | N | N | Missing; HHL battery page exposes more |
+| Battery protection thresholds | — | — | — | — | — | — | Y | — | Unsupported as user setting; firmware safety limits must stay fixed |
+| Bluetooth module identity / link parameters | P | Y | Y | — | — | Y | Y | N | Partial; version and config-link info only |
+| Pairing key display/export | — | — | — | — | — | — | — | — | Intentionally unavailable; private records stay private |
+| Saved host metadata / preferred host / console generation | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; opt-in extension |
+| Wake strategy / reconnection preference editor | P | P | P | P | P | P | P | N | Partial; host priority/profile controls, no complete policy editor |
+| Four on-controller profiles: read / switch / rename / copy | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; some commands source-only |
+| Saved profile private backup / inactive restore | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; opt-in firmware required |
+| Arbitrary create / delete profile slots | — | — | — | — | — | — | — | — | Unsupported by fixed four-slot firmware schema |
+| Profile import / export | P | Y | Y | P | P | Y | Y | N | Partial; bounded archive and inactive restore, no flexible profile interchange |
+| Console-specific profile preference | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; opt-in host record |
+| Configurable startup profile chords | N | N | N | N | N | N | N | N | Missing firmware support; must protect recovery and mode chords |
+| Turbo face assignments / period / duty | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; opt-in extension, profile 1 off |
+| Turbo hold / toggle style | N | N | N | N | N | N | N | N | Missing firmware support; only bounded existing turbo mode |
+| Two-button-triggered face sequences and timing | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; at most 8 steps / 2 s |
+| Arbitrary button macro / explicit cancellation policy | N | N | N | N | N | N | N | N | Missing firmware support; not advertised as working |
+| Private active nine-block backup / restore | Y | Y | Y | P | P | Y | Y | P | Partial; native USB double-read passed on device in memory, GUI export and restore untested |
+| Factory reset / stock restoration | P | P | P | P | P | Y | Y | N | Partial; opens independent kit, not integrated Mac progress |
+| RP2040 package verification / guided install | P | P | P | P | P | Y | Y | N | Partial; exact connected source pair gate, verified plan and external Terminal launcher; no in-app progress |
+| ESP32 package verification / guided install | P | P | P | P | P | Y | Y | N | Partial; exact connected source pair gate, verified plan and external Terminal launcher; no in-app progress |
+| Downgrade / reinstall / previous version management | P | P | P | P | P | Y | P | N | Partial; manifest pairs, no app-maintained history or postinstall UI |
+| Independent ROM recovery for nonbooting app | P | — | — | — | — | Y | Y | N | Partial; standalone kit, may need physical buttons |
+| Interrupted update detection / resume | P | P | P | P | P | Y | Y | N | Partial; delegated to kit, absent from Mac progress view |
+| Configuration report-rate estimate | Y | Y | Y | — | — | Y | Y | N | Awaiting physical validation; config stream only |
+| Reset and error history export | N | N | N | — | — | N | N | N | Missing; diagnostic firmware exposes only limited transient trace |
+| Diagnostic report export | Y | Y | Y | — | — | Y | Y | N | Awaiting physical validation; redacted firmware/telemetry JSON only |
+| Appearance light/dark/window resizing | Y | — | — | Y | Y | — | P | N | Awaiting visual review on unlocked Mac |
+
+## Qualification accounting and critical path
+
+This inventory has 58 rows. Of the 55 rows with a meaningful UI, 35 have a source-level control, 11 are partial, and 9 are missing. Counting a partial control as half gives **74% UI coverage** (40.5/55); this is not end-to-end functional completeness. Of 56 rows with applicable automated qualification, 43 have relevant tests, 4 have partial tests, and 9 have none: **80% row-level automated coverage** (45/56), which likewise does not establish full workflow coverage. **7 of 55 applicable rows have partial physical transport/reader evidence; none has passed a complete Mac GUI read/edit/save/restart lifecycle.** These figures are audit bookkeeping, not release acceptance.
+
+The matrix is a coverage inventory, not a claim that `Y` rows are complete on the installed device. Current source increments cover fitted triggers, the production live-input report decoder, snapback modes and cutoffs, capability-gated stick-axis inversion, the manufacturer motor test command, a redacted diagnostic export, and the native read-only USB path. Automated tests cover byte layout, no-op, capability rejection, reserved-bit preservation, USB command gating, full double-pass read and torn-read failure, error cases and guarded save state transitions. The opt-in physical test executes the app's actual USB connection and read workflow, compares two settings passes and decodes one live input report, but does not drive the GUI or write configuration. Offscreen screenshots in `docs/qualification/screenshots/` show disconnected Hardware, Sticks, Diagnostics and USB pages; they are not proof of live operation.
+
+1. Qualify the USB page and private export in the GUI, then add guarded native USB edits for the installed firmware, reusing the qualified manufacturer protocol and recovery tools. Without edit, save, readback and persistence verification, HHL parity on the installed pair is blocked.
+2. Close manufacturer parity gaps: all supported input modes, hover thresholds, snapback, axis inversion, HHL battery and wireless views, haptic test, and gamepad identity fields. Preserve guard checks and exact readback on every write.
+3. Finish opt-in feature UI and protocol gaps only where the firmware actually implements them. Fixed profile count, arbitrary macros, and toggle turbo are firmware dependencies, not hidden app features.
+4. Integrate firmware progress and postinstall verification with the existing standalone installer. Keep application-independent ROM recovery and explicit flash authorization.
+5. Run stateful transaction tests, locked/offscreen visual reviews, then one coordinated physical Mac-app/HHL round trip on compatible firmware. No controller flash occurs as part of this audit.

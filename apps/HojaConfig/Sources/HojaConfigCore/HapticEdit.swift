@@ -1,5 +1,16 @@
 import Foundation
 
+public enum HojaHapticTest {
+    // Existing manufacturer HAPTIC_CMD_TEST_STRENGTH, approximately one second.
+    public static let request = Data([0x04, HojaConfigBlock.haptic.rawValue, 1, 0xff])
+
+    public static func accept(_ reply: Data) throws {
+        guard reply == Data([0x04, HojaConfigBlock.haptic.rawValue, 1, 1]) else {
+            throw HojaProtocolError.invalidState
+        }
+    }
+}
+
 // HHL hapticConfig_s v0x11: version, strength, trigger rumble, reserved[5].
 // Preserve unknown/reserved bytes and all other blocks verbatim.
 public struct HojaHapticSettings: Equatable, Sendable {
