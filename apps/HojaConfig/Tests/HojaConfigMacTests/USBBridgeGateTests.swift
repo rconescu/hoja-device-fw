@@ -60,6 +60,26 @@ final class USBBridgeGateTests: XCTestCase {
         XCTAssertFalse(allowed([7, 1, 0]))
     }
 
+    func testProfileRenameHasItsOwnExactMutationGate() {
+        func allowedRename(_ bytes: [UInt8]) -> Bool {
+            bytes.withUnsafeBufferPointer {
+                gcu_usb_profile_rename_allowed($0.baseAddress, Int32($0.count)) != 0
+            }
+        }
+        let valid: [UInt8] = [7, 2, 1, 0, 65] + [UInt8](repeating: 0, count: 23)
+        XCTAssertTrue(allowedRename(valid))
+        XCTAssertFalse(allowed(valid))
+        XCTAssertFalse(allowedRename([7, 2, 1]))
+        for packet: [UInt8] in [[7, 2, 4, 0, 65] + [UInt8](repeating: 0, count: 23),
+                                [7, 2, 1, 1, 65] + [UInt8](repeating: 0, count: 23),
+                                [7, 2, 1, 0, 0] + [UInt8](repeating: 0, count: 23),
+                                [7, 2, 1, 0, 65, 0, 66] +
+                                    [UInt8](repeating: 0, count: 21),
+                                [7, 2, 1, 0, 10] + [UInt8](repeating: 0, count: 23)] {
+            XCTAssertFalse(allowedRename(packet))
+        }
+    }
+
     func testIMUCalibrationHasItsOwnExactCommandGate() {
         func allowed(_ bytes: [UInt8]) -> Bool {
             bytes.withUnsafeBufferPointer {

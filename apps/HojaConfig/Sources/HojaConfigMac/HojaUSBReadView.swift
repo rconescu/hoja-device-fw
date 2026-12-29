@@ -49,6 +49,9 @@ struct HojaUSBReadView: View {
     @State private var confirmingTriggerCalibration = false
     @State private var profileSwitchTarget = 0
     @State private var confirmingProfileSwitch = false
+    @State private var profileRenameTarget = 0
+    @State private var profileRenameName = ""
+    @State private var confirmingProfileRename = false
 
     private var canStartStickCalibration: Bool {
         guard let current = exportedCurrent,
@@ -135,8 +138,28 @@ struct HojaUSBReadView: View {
                         .disabled(exportedCurrent != client.snapshot?.privateBackup ||
                                   profileSwitchTarget == profiles.active || client.busy ||
                                   client.monitoring || client.restoring || client.guidingCalibration)
+                    Picker("Rename profile", selection: $profileRenameTarget) {
+                        ForEach(0..<profiles.names.count, id: \.self) { index in
+                            Text("\(index + 1) · \(profiles.names[index])").tag(index)
+                        }
+                    }
+                    .onChange(of: profileRenameTarget) { _, index in
+                        if profiles.names.indices.contains(index) {
+                            profileRenameName = profiles.names[index]
+                        }
+                    }
+                    TextField("Profile name", text: $profileRenameName)
+                        .textFieldStyle(.roundedBorder)
+                    Button("Rename selected profile") { confirmingProfileRename = true }
+                        .disabled(exportedCurrent != client.snapshot?.privateBackup ||
+                                  client.busy || client.monitoring || client.restoring ||
+                                  client.guidingCalibration ||
+                                  (try? HojaUSBProfileRenameWorkflow.request(
+                                    target: profileRenameTarget,
+                                    name: profileRenameName)) == nil ||
+                                  profiles.names[profileRenameTarget] == profileRenameName)
                 }
-                Text("Export the current private backup before switching. Rename and copy still use the compatible configuration service or HHL Gamepad Config.")
+                Text("Export the current private backup before switching or renaming. Copy still uses the compatible configuration service or HHL Gamepad Config.")
                     .foregroundStyle(.secondary)
             }
             Section("Live input") {
@@ -358,7 +381,11 @@ struct HojaUSBReadView: View {
             pendingEditTarget = nil
         }
         .onReceive(client.$profileInfo) { info in
-            if let info { profileSwitchTarget = info.active }
+            if let info {
+                profileSwitchTarget = info.active
+                profileRenameTarget = info.active
+                profileRenameName = info.names[info.active]
+            }
         }
         .confirmationDialog("Activate profile \(profileSwitchTarget + 1)?",
                             isPresented: $confirmingProfileSwitch) {
@@ -370,6 +397,17 @@ struct HojaUSBReadView: View {
             }
         } message: {
             Text("The manufacturer saves the profile you leave. A lost acknowledgement has an uncertain result; the app will not retry automatically. Keep your exported private backup and read the controller again before another edit.")
+        }
+        .confirmationDialog("Rename profile \(profileRenameTarget + 1)?",
+                            isPresented: $confirmingProfileRename) {
+            Button("Recheck, rename once and verify") {
+                guard let exportedCurrent,
+                      exportedCurrent == client.snapshot?.privateBackup else { return }
+                client.renameProfile(at: profileRenameTarget, to: profileRenameName,
+                                     exportedCurrentArchive: exportedCurrent)
+            }
+        } message: {
+            Text("The name is stored in the controller profile record. A lost acknowledgement has an uncertain result; the app will not retry automatically. Keep your exported private backup.")
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.data],
                       allowsMultipleSelection: false) { result in

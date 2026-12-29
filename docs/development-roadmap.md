@@ -1265,3 +1265,13 @@ Physical GUI save, readback and restart persistence remain unqualified; the
 installed controller has not been changed for this work. The existing digital
 editor now accepts a current analog destination so that a button can be mapped
 back to a button without discarding its preserved analog output value.
+
+**Mac native USB profile rename increment (2026-12-29):** An exact, separate
+manufacturer PROFILE RENAME command gate now supports the four fixed profile
+names. The Mac page requires a fresh exported private backup and confirmation;
+the client rechecks settings and profile INFO twice before sending one rename,
+then verifies the acknowledgement, two profile reads and unchanged settings.
+Ambiguous results never retry automatically. Stateful tests cover success,
+stale data, malformed acknowledgement and invalid UTF-8-length names. This
+source path has not renamed a profile on the physical controller; copy still
+uses the compatible BLE service or HHL Gamepad Config.

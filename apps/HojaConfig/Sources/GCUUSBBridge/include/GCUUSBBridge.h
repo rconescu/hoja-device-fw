@@ -31,6 +31,9 @@ int gcu_usb_write_guided_calibration(GCUUSBHandle *handle, const uint8_t *data, 
 // Manufacturer's exact existing PROFILE SWITCH, isolated from the read gate.
 int gcu_usb_profile_switch_allowed(const uint8_t *data, int length);
 int gcu_usb_write_profile_switch(GCUUSBHandle *handle, const uint8_t *data, int length);
+// Exact manufacturer PROFILE RENAME, kept separate from INFO and SWITCH.
+int gcu_usb_profile_rename_allowed(const uint8_t *data, int length);
+int gcu_usb_write_profile_rename(GCUUSBHandle *handle, const uint8_t *data, int length);
 int gcu_usb_read(GCUUSBHandle *handle, uint8_t *data, int capacity, int timeout_ms);
 
 #endif

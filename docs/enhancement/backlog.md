@@ -793,6 +793,11 @@ are still pending. This closes the four ordinary source/destination mapping
 directions in the Mac editor; advanced manufacturer mapping workflows remain
 to be audited separately.
 
+Mac native USB profile rename: the four-slot manufacturer command now has a
+separate gate and backup-bound app workflow with double profile and settings
+readback. Offline stateful and gate tests pass. Physical GUI rename and
+persistence remain unqualified; USB copy of an inactive slot is still absent.
+
 Native Mac app functional-parity audit: see the
 [capability matrix](../qualification/mac-app-capability-matrix.md). Current
 source has guarded fitted-trigger, snapback and optional axis inversion

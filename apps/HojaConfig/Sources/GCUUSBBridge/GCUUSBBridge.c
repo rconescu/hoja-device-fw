@@ -156,6 +156,25 @@ int gcu_usb_write_profile_switch(GCUUSBHandle *handle, const uint8_t *data, int 
     return result == 0 && written == length ? 0 : -1;
 }
 
+int gcu_usb_profile_rename_allowed(const uint8_t *data, int length) {
+    if (!data || length != 28 || data[0] != 0x07 || data[1] != 2 ||
+        data[2] >= 4 || data[3] != 0 || data[4] == 0) return 0;
+    int ended = 0;
+    for (int i = 4; i < 28; ++i) {
+        if (data[i] == 0) ended = 1;
+        else if (ended || data[i] < 0x20 || data[i] == 0x7f) return 0;
+    }
+    return 1;
+}
+
+int gcu_usb_write_profile_rename(GCUUSBHandle *handle, const uint8_t *data, int length) {
+    if (!handle || !gcu_usb_profile_rename_allowed(data, length)) return -1;
+    int written = 0;
+    int result = libusb_bulk_transfer(handle->device, 0x02, (unsigned char *)data,
+                                      length, &written, 750);
+    return result == 0 && written == length ? 0 : -1;
+}
+
 int gcu_usb_write(GCUUSBHandle *handle, const uint8_t *data, int length) {
     // Hard read-only gate: no settings, mode, bootloader or flash command.
     if (!handle || !gcu_usb_request_allowed(data, length)) return -1;
