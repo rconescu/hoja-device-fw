@@ -47,6 +47,23 @@ An isolated [hybrid stack link experiment](switch1-hybrid-stack.md) now establis
 
 A separate [controller-only wake design](switch1-controller-only.md) now distinguishes the demonstration's Bluedroid pairing/gameplay code from the raw baseband wake requirement. A source-only admission and handoff policy passes ASan/UBSan, including exact-host selection, bounded attempt, host-change cancellation and fail-closed VHCI return. No ESP32 backend or RF function has been implemented or installed.
 
+The pinned ESP-IDF 5.5.7 also offers `CONFIG_APP_BUILD_TYPE_RAM` and
+`CONFIG_APP_BUILD_TYPE_PURE_RAM_APP`, which can produce an `esptool --no-stub
+load_ram` image. An isolated build of the **full** HCI bridge with the
+controller-state probe and both options reached the linker, but its IRAM
+segment exceeded `iram0_0_seg` by 200,080 bytes. Pure-RAM mode also removed
+flash functions that the bridge still references (`esp_flash_read/write`,
+`esp_flash_erase_region`, `spi_flash_mmap/munmap`). The first configuration
+attempt stalled because the pinned Bluetooth CMake file expanded an unset
+`idf_target` to a filesystem-root glob; setting `-Didf_target=esp32` let the
+build reach the linker. The failed link log and staged inputs are retained
+locally in `.git/qualification/ns1-ram-probe-attempt-20261228/` without a
+controller write. This rules out loading the existing full bridge image as
+an unchanged RAM-only diagnostic; it does **not** rule out a smaller,
+purpose-built RAM probe or Switch 1 wake on the installed hardware. Any RAM
+probe still needs a checked image memory map and a closed-case ROM return
+procedure before a physical run.
+
 The source-tree `gcu-closed-shell-radio.py fingerprint` action now combines
 the already checked software ALTFLASH entry with the read-only ROM code
 fingerprint tool. It verifies the owner package, requires an operator to be
