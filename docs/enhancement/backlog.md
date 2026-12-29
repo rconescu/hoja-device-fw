@@ -1,5 +1,17 @@
 # Persistent enhancement backlog and blocker ledger
 
+E07 Mac USB saved-console metadata editor: B1 read remains available without
+B2, while a new read-only B2 capability probe gates the optional editor. The
+native Mac page can set owner-confirmed console type, Switch 2 wake choice,
+profile association and priority using the existing address-guarded B2
+handler. The private settings backup, firmware pair and complete host list are
+rechecked before one write; ACK, two slot reads, whole-list and settings
+readback follow. No automatic retry occurs after an uncertain result. The
+app hides saved addresses and keys. Core, C gate and stateful Mac-client
+tests pass; the installed firmware lacks the optional host commands and a
+physical GUI write/restart still requires separate authorization. Switch 1
+wake is not presented as a working option.
+
 E07 Mac USB face-sequence editor: the source now offers one guarded B5 edit for
 profiles 2–4 through the shared visual step UI. It requires both current
 private backups, sends one packet through a separate bounded C gate, and

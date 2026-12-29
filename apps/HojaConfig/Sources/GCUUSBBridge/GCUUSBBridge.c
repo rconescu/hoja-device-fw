@@ -132,6 +132,9 @@ void gcu_usb_close(GCUUSBHandle *handle) {
 
 int gcu_usb_request_allowed(const uint8_t *data, int length) {
     if (!data) return 0;
+    if (length == 4 && data[0] == 0xB2 && data[1] == 1 &&
+        data[2] == 0 && data[3] == 0xFF)
+        return 1; // Read-only probe for the separate optional B2 handler.
     if (length == 4 && data[0] == 0xB5 && data[1] == 1 &&
         data[2] == 0 && data[3] < 4)
         return 1; // Opt-in face-sequence read only; SET uses a separate command.
@@ -237,6 +240,30 @@ int gcu_usb_host_selection_allowed(const uint8_t *data, int length) {
 
 int gcu_usb_write_host_selection(GCUUSBHandle *handle, const uint8_t *data, int length) {
     if (!handle || !gcu_usb_host_selection_allowed(data, length)) return -1;
+    int written = 0;
+    int result = libusb_bulk_transfer(handle->device, 0x02, (unsigned char *)data,
+                                      length, &written, 750);
+    return result == 0 && written == length ? 0 : -1;
+}
+
+int gcu_usb_host_metadata_allowed(const uint8_t *data, int length) {
+    if (!data || length < 10 || data[0] != 0xB2 || data[1] != 1 ||
+        data[3] >= 4) return 0;
+    switch (data[2]) {
+    case 2: // Owner classification and matching wake choice.
+        return length == 12 && (data[4] == 1 || data[4] == 2) &&
+               (data[5] == 0 || data[5] == data[4]);
+    case 3: // Existing profile association.
+    case 5: // Automatic connection priority.
+        return length == 11 && data[4] < 4;
+    case 4: // Clear classification, not the pairing bond.
+        return length == 10;
+    default: return 0;
+    }
+}
+
+int gcu_usb_write_host_metadata(GCUUSBHandle *handle, const uint8_t *data, int length) {
+    if (!handle || !gcu_usb_host_metadata_allowed(data, length)) return -1;
     int written = 0;
     int result = libusb_bulk_transfer(handle->device, 0x02, (unsigned char *)data,
                                       length, &written, 750);

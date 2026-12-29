@@ -49,6 +49,10 @@ int gcu_usb_write_profile_restore(GCUUSBHandle *handle, const uint8_t *data, int
 // Guarded optional saved-host selection only; no bond or wake-policy changes.
 int gcu_usb_host_selection_allowed(const uint8_t *data, int length);
 int gcu_usb_write_host_selection(GCUUSBHandle *handle, const uint8_t *data, int length);
+// Optional B2 saved-host metadata edits (classification, profile, priority).
+// No bond erasure, pairing key access, or unguarded slot operations.
+int gcu_usb_host_metadata_allowed(const uint8_t *data, int length);
+int gcu_usb_write_host_metadata(GCUUSBHandle *handle, const uint8_t *data, int length);
 // Optional B5 face-sequence record. Never exposed through the read-only gate;
 // caller must verify private backups, device state and durable readback.
 int gcu_usb_face_sequence_set_allowed(const uint8_t *data, int length);

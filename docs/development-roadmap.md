@@ -1524,3 +1524,13 @@ readback path. The destination keeps its name. A same-archive cross-slot test
 checks that only the chosen record changes. The installed diagnostic firmware
 does not expose B7; physical copying on compatible firmware and restart
 persistence remain unverified. No controller record was changed.
+
+**Mac USB saved-console metadata editor (2026-12-29):** The native page uses
+a read-only B2 probe to distinguish B1-only firmware from the optional host
+control handler. On supported firmware it offers owner console
+classification, Switch 2 wake choice, associated profile and connection
+priority. Each address-guarded write requires a fresh private backup and host
+list preflight, durable ACK and double readback. A lost ACK stops without
+retry. Production C host tests, an opt-in RP2040 target build and stateful Mac
+client tests pass. Installed 1798534803 lacks the optional commands; physical
+GUI and restart acceptance remain outstanding. No device state changed.

@@ -28,6 +28,7 @@ final class HojaUSBConnection: HojaUSBIMUCalibrationTransport,
                                HojaUSBProfileRestoreTransport,
                                HojaUSBFaceSequenceWriteTransport,
                                HojaUSBHostSelectionTransport,
+                               HojaUSBHostMetadataTransport,
                                HojaUSBMapperResetTransport {
     private let handle: OpaquePointer
 
@@ -99,6 +100,14 @@ final class HojaUSBConnection: HojaUSBIMUCalibrationTransport,
     func sendHostSelectionRequest(_ request: Data) throws {
         let result = request.withUnsafeBytes { raw in
             gcu_usb_write_host_selection(handle,
+                raw.bindMemory(to: UInt8.self).baseAddress, Int32(request.count))
+        }
+        guard result == 0 else { throw HojaUSBError.settings }
+    }
+
+    func sendHostMetadataRequest(_ request: Data) throws {
+        let result = request.withUnsafeBytes { raw in
+            gcu_usb_write_host_metadata(handle,
                 raw.bindMemory(to: UInt8.self).baseAddress, Int32(request.count))
         }
         guard result == 0 else { throw HojaUSBError.settings }
@@ -199,6 +208,7 @@ final class HojaUSBReadClient: ObservableObject {
     @Published private(set) var hardwareDetails: HojaUSBHardwareDetails?
     @Published private(set) var profileInfo: HojaUSBProfileInfo?
     @Published private(set) var savedHosts: [HojaConsoleHostInfo]?
+    @Published private(set) var hostMetadataSupported = false
     @Published private(set) var savedProfilesArchive: Data?
     @Published private(set) var faceSequenceArchive: Data?
     @Published private(set) var readingHardware = false
@@ -228,6 +238,7 @@ final class HojaUSBReadClient: ObservableObject {
         snapshot = nil
         hardwareDetails = nil
         savedHosts = nil
+        hostMetadataSupported = false
         gripTrace = nil
         status = "Reading firmware, hardware and all nine settings blocks twice…"
         let makeTransport = makeSettingsTransport
@@ -356,19 +367,26 @@ final class HojaUSBReadClient: ObservableObject {
               !testingHaptic && !guidingCalibration && !readingHardware else { return }
         busy = true
         savedHosts = nil
+        hostMetadataSupported = false
         status = "Reading saved console metadata twice…"
         let makeTransport = makeSettingsTransport
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let outcome: Result<[HojaConsoleHostInfo], Error> = Result {
-                try HojaUSBHostReadWorkflow.capture(from: makeTransport())
+            let outcome: Result<([HojaConsoleHostInfo], Bool), Error> = Result {
+                let connection = try makeTransport()
+                let hosts = try HojaUSBHostReadWorkflow.capture(from: connection)
+                let supportsControl = (try? HojaUSBHostControlCapability.probe(on: connection)) != nil
+                return (hosts, supportsControl)
             }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.busy = false
                 switch outcome {
-                case .success(let hosts):
-                    self.savedHosts = hosts
-                    self.status = "Saved console metadata matched on two reads"
+                case .success(let result):
+                    self.savedHosts = result.0
+                    self.hostMetadataSupported = result.1
+                    self.status = result.1 ?
+                        "Saved consoles verified; optional metadata controls available" :
+                        "Saved consoles verified; this firmware has no B2 metadata editor"
                 case .failure:
                     self.status = "Saved host metadata is unavailable or changed during read; no pairing data was modified"
                 }
@@ -460,6 +478,7 @@ final class HojaUSBReadClient: ObservableObject {
         busy = true
         self.snapshot = nil
         savedHosts = nil
+        hostMetadataSupported = false
         status = "Rechecking firmware and saved hosts before one selection change…"
         let makeTransport = makeSettingsTransport
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -490,6 +509,56 @@ final class HojaUSBReadClient: ObservableObject {
                     self.status = (error as? HojaUSBHostSelectionError) == .preflight ?
                         "No host selection was sent; read hosts and export settings again" :
                         "Host selection outcome is uncertain. Read current hosts before retrying"
+                }
+            }
+        }
+    }
+
+    func editSavedHost(_ change: HojaUSBHostMetadataChange,
+                       exportedSettings: Data) {
+        guard !busy && !monitoring && !restoring && !calibratingIMU &&
+              !testingHaptic && !guidingCalibration && !readingHardware &&
+              hostMetadataSupported,
+              let before = snapshot, before.privateBackup == exportedSettings,
+              let hosts = savedHosts, !hosts.isEmpty else { return }
+        busy = true
+        snapshot = nil
+        savedHosts = nil
+        hostMetadataSupported = false
+        status = "Rechecking saved console and settings before one metadata change…"
+        let makeTransport = makeSettingsTransport
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let outcome: Result<(HojaUSBReadSnapshot, [HojaConsoleHostInfo]), Error> = Result {
+                guard let connection = try makeTransport() as? HojaUSBHostMetadataTransport else {
+                    throw HojaUSBHostMetadataError.preflight
+                }
+                do { try HojaUSBHostControlCapability.probe(on: connection) }
+                catch { throw HojaUSBHostMetadataError.preflight }
+                let updated = try HojaUSBHostMetadataWorkflow.perform(
+                    on: connection, expectedFirmware: before.firmware,
+                    expectedSettings: exportedSettings,
+                    expectedHosts: hosts, change: change)
+                let after = try HojaUSBReadWorkflow.capture(from: connection)
+                guard after.privateBackup == exportedSettings,
+                      after.firmware == before.firmware else {
+                    throw HojaUSBHostMetadataError.uncertain
+                }
+                return (after, updated)
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.busy = false
+                switch outcome {
+                case .success(let result):
+                    self.snapshot = result.0
+                    self.savedHosts = result.1
+                    self.hostMetadataSupported = true
+                    self.status = "Saved console metadata passed two readbacks. Export a fresh private settings backup."
+                case .failure(let error):
+                    self.snapshot = nil
+                    self.status = (error as? HojaUSBHostMetadataError) == .preflight ?
+                        "No host metadata write was sent; read settings and consoles again." :
+                        "Host metadata outcome is uncertain. Reconnect and read settings and consoles before another edit."
                 }
             }
         }

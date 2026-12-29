@@ -10,6 +10,7 @@ final class USBBridgeGateTests: XCTestCase {
     }
 
     func testOnlyReadRequestsCanReachUSBDevice() {
+        XCTAssertTrue(allowed([0xB2, 1, 0, 0xFF]))
         for block in UInt8(0)...8 { XCTAssertTrue(allowed([1, block])) }
         for block in UInt8(0)...7 { XCTAssertTrue(allowed([3, block])) }
         for profile in UInt8(0)...3 { XCTAssertTrue(allowed([7, 0, profile])) }
@@ -35,6 +36,8 @@ final class USBBridgeGateTests: XCTestCase {
                                     [5, 2, 11], [5, 0, 0], [5, 0, 253],
                                     [0xB1, 1, 4], [0xB1, 2, 0xFF],
                                     [0xB1, 1, 0xFD], [0xB1, 1, 0, 0],
+                                    [0xB2, 1, 1, 0xFF], [0xB2, 1, 0, 0],
+                                    [0xB2, 1, 0, 0xFF, 0],
                                     [0xB5, 1, 1, 1], [0xB5, 2, 0, 1],
                                     [0xB5, 1, 0, 4], [0xB5, 1, 0],
                                     [0xB6, 2, 0, 0], [0xB6, 1, 4, 0],
@@ -70,6 +73,34 @@ final class USBBridgeGateTests: XCTestCase {
             XCTAssertFalse(permitted(invalid), "Invalid byte at \(index) must be rejected")
         }
         XCTAssertFalse(permitted(Array(value.dropLast())))
+    }
+
+    func testSavedHostMetadataHasAddressGuardedGate() {
+        func permitted(_ bytes: [UInt8]) -> Bool {
+            bytes.withUnsafeBufferPointer {
+                gcu_usb_host_metadata_allowed($0.baseAddress, Int32($0.count)) != 0
+            }
+        }
+        let address: [UInt8] = [1, 2, 3, 4, 5, 6]
+        let valid: [[UInt8]] = [
+            [0xB2, 1, 2, 0, 2, 2] + address,
+            [0xB2, 1, 3, 0, 3] + address,
+            [0xB2, 1, 4, 0] + address,
+            [0xB2, 1, 5, 0, 0] + address,
+        ]
+        for packet in valid {
+            XCTAssertTrue(permitted(packet))
+            XCTAssertFalse(allowed(packet))
+        }
+        for packet in [[0xB2, 1, 2, 0, 1, 2] + address,
+                       [0xB2, 1, 2, 0, 2, 1] + address,
+                       [0xB2, 1, 3, 0, 4] + address,
+                       [0xB2, 1, 5, 0, 4] + address,
+                       [0xB2, 1, 4, 4] + address,
+                       [0xB2, 1, 1, 0] + address,
+                       [0xB2, 1, 4, 0] + address + [0]] {
+            XCTAssertFalse(permitted(packet))
+        }
     }
 
     func testSeparateSettingsGateRejectsOtherCommandsAndOversizedChunks() {

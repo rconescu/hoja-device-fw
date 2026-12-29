@@ -12,6 +12,17 @@ The manufacturer's four-slot PROFILE SWITCH now has a separate exact-command USB
 
 The ordinary per-mode mapping path now has a stateful USB lifecycle test covering all four source/destination directions through capture, guarded save, readback and simulated restart. It exercises the Mac core transport, while a physical GUI save and power-cycle remain unqualified. Optional Switch motion-flick and GameCube Switch 2 outputs are offered only when the corresponding IMU or input configuration version marker is present, matching the pinned HHL capability checks. Older firmware may retain these codes in a stored mapping, but the editor labels them unavailable and refuses to write them as new mappings. The native picker also follows HHL's fitted SInput outputs and Wii Nunchuk versus Classic extension groups, while retaining a currently stored cross-group code for inspection.
 
+The native USB saved-console page now also probes the separately optional B2
+handler before offering classification, Switch 2 wake choice, profile
+association and connection priority. Each edit uses the existing
+address-guarded B2 production command, fresh nine-block private backup and
+host-list comparison, one write, durable acknowledgement and two row reads.
+The read-only B2 probe does not alter pairing. An installed firmware with B1
+but no B2 remains a read-only host view. The Mac does not offer Switch 1 wake
+while its firmware implementation remains unresolved. These paths passed a
+stateful Mac-client lifecycle test and production C host-handler test; no
+physical console edit or firmware installation was performed.
+
 | Capability | UI | Tx | Rd | Ed | Sv | Err | QA | Hw | State / exact gap |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
 | Photographic front, seven housing renders, selectable appearance | Y | — | — | Y | Y | Y | Y | N | Awaiting physical visual validation; original app-local assets, front only |
@@ -49,7 +60,7 @@ The ordinary per-mode mapping path now has a stateful USB lifecycle test coverin
 | Battery protection thresholds | — | — | — | — | — | — | Y | — | Unsupported as user setting; firmware safety limits must stay fixed |
 | Bluetooth module identity / link parameters | P | Y | Y | — | — | Y | Y | N | Partial; USB now shows public module part, startup response state, update support and firmware version. Live link parameters still absent |
 | Pairing key display/export | — | — | — | — | — | — | — | — | Intentionally unavailable; private records stay private |
-| Saved host metadata / preferred host / console generation | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; opt-in extension. Mac USB now reads B1 twice, shows redacted console metadata and changes only the next-connection selection through guarded B2 with durable readback; classification, wake and profile edits remain in authenticated configuration |
+| Saved host metadata / preferred host / console generation | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; opt-in extension. Mac USB reads B1 twice, shows redacted metadata, probes B2 before editing and offers guarded selection, console type, Switch 2 wake, profile and priority with durable readback. Installed firmware lacks B1/B2; no physical edit |
 | Wake strategy / reconnection preference editor | P | P | P | P | P | P | P | N | Partial; host priority/profile controls, no complete policy editor |
 | Four on-controller profiles: read / switch / rename / copy | Y | Y | Y | Y | Y | Y | Y | P | Partial physical; native USB INFO read reported four slots on installed GCU. USB switch, rename and copy-into-backed-up-active-slot have separate source paths, but no physical write test. On compatible optional firmware, the Mac UI can use its exported current four-profile snapshot as the source for a guarded B7 copy into an inactive slot |
 | Saved profile private backup / inactive restore | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; opt-in firmware required. Mac USB now reads all four durable records twice, exports a bound archive, and can restore one inactive slot through guarded B7 with durable readback; authenticated service also supports inactive restore |

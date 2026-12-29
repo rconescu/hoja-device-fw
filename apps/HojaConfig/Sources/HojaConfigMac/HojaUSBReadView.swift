@@ -158,7 +158,23 @@ struct HojaUSBReadView: View {
     @State private var confirmingProfileRestore = false
     @State private var selectedHostChoice = -1
     @State private var confirmingHostSelection = false
+    @State private var hostEditSlot = 0
+    @State private var hostTypeChoice = 0
+    @State private var hostWakeChoice = 0
+    @State private var hostProfileChoice = 0
+    @State private var hostPriorityChoice = 0
+    @State private var pendingHostMetadata: HojaUSBHostMetadataChange?
+    @State private var confirmingHostMetadata = false
     @State private var selectedFocusedInput = -1
+
+    private func loadHostEdit(_ hosts: [HojaConsoleHostInfo]?, slot: Int) {
+        guard let hosts, hosts.indices.contains(slot) else { return }
+        let host = hosts[slot]
+        hostTypeChoice = Int(host.consoleType ?? 0)
+        hostWakeChoice = host.consoleType == 2 ? Int(host.wake ?? 0) : 0
+        hostProfileChoice = Int(host.profile ?? 0)
+        hostPriorityChoice = Int(host.priority ?? 0)
+    }
 
     private var canStartStickCalibration: Bool {
         guard let current = exportedCurrent,
@@ -531,8 +547,66 @@ struct HojaUSBReadView: View {
                                   (selectedHostChoice < 0 && hosts[0].selected == 0xFF))
                         Text("Only the next-connection choice changes. The pairing bond, console identity and wake strategy stay as read.")
                             .font(.caption).foregroundStyle(.secondary)
+                        if client.hostMetadataSupported {
+                            Picker("Console slot", selection: $hostEditSlot) {
+                                ForEach(hosts, id: \.index) { host in
+                                    Text("Saved slot \(Int(host.index) + 1)").tag(Int(host.index))
+                                }
+                            }
+                            Picker("Console", selection: $hostTypeChoice) {
+                                Text("Unconfirmed").tag(0)
+                                Text("Switch 1").tag(1)
+                                Text("Switch 2").tag(2)
+                            }
+                            Picker("Wake", selection: $hostWakeChoice) {
+                                Text("Off").tag(0)
+                                if hostTypeChoice == 2 { Text("Switch 2").tag(2) }
+                            }
+                            .disabled(hostTypeChoice != 2)
+                            Button("Save console and wake choice") {
+                                pendingHostMetadata = .classification(
+                                    index: UInt8(hostEditSlot), consoleType: UInt8(hostTypeChoice),
+                                    wake: UInt8(hostTypeChoice == 2 ? hostWakeChoice : 0))
+                                confirmingHostMetadata = true
+                            }
+                            .disabled(client.busy || exportedCurrent != client.snapshot?.privateBackup ||
+                                      !hosts.indices.contains(hostEditSlot) ||
+                                      (hosts[hostEditSlot].consoleType == UInt8(hostTypeChoice) &&
+                                       hosts[hostEditSlot].wake == UInt8(hostTypeChoice == 2 ? hostWakeChoice : 0)))
+                            Picker("Associated profile", selection: $hostProfileChoice) {
+                                ForEach(0..<4) { profile in
+                                    Text("Profile \(profile + 1)").tag(profile)
+                                }
+                            }
+                            Button("Save profile association") {
+                                pendingHostMetadata = .profile(index: UInt8(hostEditSlot),
+                                                               profile: UInt8(hostProfileChoice))
+                                confirmingHostMetadata = true
+                            }
+                            .disabled(client.busy || exportedCurrent != client.snapshot?.privateBackup ||
+                                      !hosts.indices.contains(hostEditSlot) ||
+                                      hosts[hostEditSlot].profile == UInt8(hostProfileChoice))
+                            Picker("Connection priority", selection: $hostPriorityChoice) {
+                                ForEach(0..<4) { priority in
+                                    Text("Priority \(priority)").tag(priority)
+                                }
+                            }
+                            Button("Save connection priority") {
+                                pendingHostMetadata = .priority(index: UInt8(hostEditSlot),
+                                                                priority: UInt8(hostPriorityChoice))
+                                confirmingHostMetadata = true
+                            }
+                            .disabled(client.busy || exportedCurrent != client.snapshot?.privateBackup ||
+                                      !hosts.indices.contains(hostEditSlot) ||
+                                      hosts[hostEditSlot].priority == UInt8(hostPriorityChoice))
+                            Text("Owner-set console type is not proof of native pairing. Switch 1 wake is unavailable in this firmware. Clearing a conflicting verified console type requires a separate confirmed save.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            Text("This firmware does not expose the optional USB console editor. Saved consoles are read-only here.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                     }
-                    Text("Console addresses and pairing keys are hidden. Console classification, wake and profile edits require compatible authenticated configuration firmware.")
+                    Text("Console addresses and pairing keys are hidden from this view and exports.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -865,7 +939,27 @@ struct HojaUSBReadView: View {
         .onReceive(client.$savedHosts) { hosts in
             if let current = hosts?.first?.selected {
                 selectedHostChoice = current == 0xFF ? -1 : Int(current)
+                loadHostEdit(hosts, slot: hostEditSlot)
             }
+        }
+        .onChange(of: hostEditSlot) { _, slot in
+            loadHostEdit(client.savedHosts, slot: slot)
+        }
+        .onChange(of: hostTypeChoice) { _, type in
+            if type != 2 { hostWakeChoice = 0 }
+        }
+        .confirmationDialog("Save saved-console metadata?",
+                            isPresented: $confirmingHostMetadata) {
+            Button("Recheck, save once and verify") {
+                guard let change = pendingHostMetadata,
+                      let settings = exportedCurrent,
+                      settings == client.snapshot?.privateBackup,
+                      client.hostMetadataSupported else { return }
+                client.editSavedHost(change, exportedSettings: settings)
+                pendingHostMetadata = nil
+            }
+        } message: {
+            Text("The app rechecks firmware, the private settings backup and saved hosts before one address-guarded metadata write. If acknowledgement is lost, reconnect and read again before retrying. Pairing keys are unchanged.")
         }
         .confirmationDialog("Change next wireless connection?",
                             isPresented: $confirmingHostSelection) {

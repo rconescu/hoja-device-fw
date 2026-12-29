@@ -15,6 +15,17 @@ private final class StatefulUSBDevice: @unchecked Sendable {
     var faceSequenceReads = 0
     var faceSequenceWrites: [Data] = []
     var loseFaceAck = false
+    var hostReadEnabled = false
+    var hostControlEnabled = false
+    var hostSelected: UInt8 = 0
+    var hostType: UInt8 = 2
+    var hostWake: UInt8 = 2
+    var hostProfile: UInt8 = 0
+    var hostPriority: UInt8 = 0
+    var hostConfirmation: UInt8 = 2
+    var hostMetadataWrites: [Data] = []
+    var loseHostAck = false
+    let hostAddress = Data([1, 2, 3, 4, 5, 6])
     var faceSequences = (0..<4).map { index in
         index == 1 ? HojaFaceSequenceValue(triggerMask: 3,
             steps: [.init(faceMask: 1, durationMs: 100)]) :
@@ -29,7 +40,8 @@ private final class StatefulUSBDevice: @unchecked Sendable {
 }
 
 private final class StatefulUSBConnection: HojaUSBSettingsTransport,
-                                           HojaUSBFaceSequenceWriteTransport {
+                                           HojaUSBFaceSequenceWriteTransport,
+                                           HojaUSBHostMetadataTransport {
     private let device: StatefulUSBDevice
     private var replies: [Data] = []
     private var inputMode: UInt8?
@@ -38,6 +50,30 @@ private final class StatefulUSBConnection: HojaUSBSettingsTransport,
 
     func sendReadRequest(_ request: Data) throws {
         if request == HojaLEDFrame.request { return }
+        if request == HojaUSBHostControlCapability.request {
+            if device.hostControlEnabled {
+                replies.append(Data([0xB2, 1, 0, 0, 0xFF]) +
+                               Data(repeating: 0, count: 59))
+            }
+            return
+        }
+        if request.count == 3, request[0] == 0xB1, request[1] == 1 {
+            guard device.hostReadEnabled else { throw HojaProtocolError.invalidState }
+            let packet: Data
+            switch request[2] {
+            case 0xFF:
+                packet = Data([0xB1, 1, 0, 1, device.hostSelected, 0xFF]) +
+                         Data(repeating: 0, count: 11)
+            case 0:
+                packet = Data([0xB1, 1, 0, 1, device.hostSelected, 0]) +
+                         device.hostAddress + Data([device.hostType, device.hostWake,
+                                                    device.hostProfile, device.hostPriority,
+                                                    device.hostConfirmation])
+            default: throw HojaProtocolError.invalidState
+            }
+            replies.append(packet + Data(repeating: 0, count: 64 - packet.count))
+            return
+        }
         if request.count == 4, request[0] == 0xB5 {
             guard device.faceSequenceEnabled, request[1] == 1,
                   request[2] == 0, request[3] < 4 else {
@@ -154,6 +190,31 @@ private final class StatefulUSBConnection: HojaUSBSettingsTransport,
             replies.append(ack + Data(repeating: 0, count: 59))
         }
     }
+
+    func sendHostMetadataRequest(_ request: Data) throws {
+        guard device.hostControlEnabled, request.count >= 10,
+              request.prefix(2) == Data([0xB2, 1]), request[3] == 0,
+              Data(request.suffix(6)) == device.hostAddress else {
+            throw HojaProtocolError.invalidState
+        }
+        device.hostMetadataWrites.append(request)
+        switch request[2] {
+        case 2 where request.count == 12:
+            device.hostType = request[4]
+            device.hostWake = request[5]
+        case 3 where request.count == 11: device.hostProfile = request[4]
+        case 4 where request.count == 10:
+            device.hostType = 0
+            device.hostWake = 0
+            device.hostConfirmation = 0
+        case 5 where request.count == 11: device.hostPriority = request[4]
+        default: throw HojaProtocolError.invalidState
+        }
+        if !device.loseHostAck {
+            replies.append(Data([0xB2, 1, request[2], 0, 0]) +
+                           Data(repeating: 0, count: 59))
+        }
+    }
 }
 
 @MainActor
@@ -257,6 +318,57 @@ final class USBClientLifecycleTests: XCTestCase {
         XCTAssertNil(client.savedHosts)
         XCTAssertTrue(client.status.contains("unavailable"))
         XCTAssertTrue(device.writes.isEmpty)
+    }
+
+    func testMacSavedConsoleMetadataLifecycleAndUncertainAck() async throws {
+        let device = StatefulUSBDevice()
+        device.hostReadEnabled = true
+        device.hostControlEnabled = true
+        let client = HojaUSBReadClient(makeSettingsTransport: { device.connection() })
+        client.capture()
+        try await waitUntilIdle(client)
+        let backup = try XCTUnwrap(client.snapshot?.privateBackup)
+        client.readSavedHosts()
+        try await waitUntilIdle(client)
+        XCTAssertTrue(client.hostMetadataSupported)
+        XCTAssertEqual(client.savedHosts?.first?.wake, 2)
+        client.editSavedHost(.classification(index: 0, consoleType: 2, wake: 0),
+                             exportedSettings: backup)
+        try await waitUntilIdle(client)
+        XCTAssertEqual(client.savedHosts?.first?.wake, 0)
+        XCTAssertEqual(device.hostMetadataWrites.count, 1)
+        XCTAssertEqual(device.hostMetadataWrites[0],
+                       Data([0xB2, 1, 2, 0, 2, 0]) + device.hostAddress)
+        client.capture() // Reconnect and read persisted metadata.
+        try await waitUntilIdle(client)
+        client.readSavedHosts()
+        try await waitUntilIdle(client)
+        XCTAssertEqual(client.savedHosts?.first?.wake, 0)
+        device.loseHostAck = true
+        client.editSavedHost(.priority(index: 0, priority: 2),
+                             exportedSettings: backup)
+        try await waitUntilIdle(client)
+        XCTAssertNil(client.snapshot)
+        XCTAssertNil(client.savedHosts)
+        XCTAssertFalse(client.hostMetadataSupported)
+        XCTAssertTrue(client.status.contains("uncertain"))
+        XCTAssertEqual(device.hostMetadataWrites.count, 2)
+    }
+
+    func testMacSavedConsoleReadWithoutControlStaysReadOnly() async throws {
+        let device = StatefulUSBDevice()
+        device.hostReadEnabled = true
+        let client = HojaUSBReadClient(makeSettingsTransport: { device.connection() })
+        client.capture()
+        try await waitUntilIdle(client)
+        let backup = try XCTUnwrap(client.snapshot?.privateBackup)
+        client.readSavedHosts()
+        try await waitUntilIdle(client)
+        XCTAssertEqual(client.savedHosts?.count, 1)
+        XCTAssertFalse(client.hostMetadataSupported)
+        client.editSavedHost(.priority(index: 0, priority: 2),
+                             exportedSettings: backup)
+        XCTAssertTrue(device.hostMetadataWrites.isEmpty)
     }
 
     func testMacFaceSequenceBackupReadAndUnsupportedFirmware() async throws {

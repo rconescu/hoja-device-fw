@@ -2,7 +2,8 @@ import Foundation
 import XCTest
 @testable import HojaConfigCore
 
-private final class SimulatedHostUSB: HojaUSBHostSelectionTransport {
+private final class SimulatedHostUSB: HojaUSBHostSelectionTransport,
+                                      HojaUSBHostMetadataTransport {
     var requests: [Data] = []
     var replies: [Data] = []
     var selections: [Data] = []
@@ -11,9 +12,26 @@ private final class SimulatedHostUSB: HojaUSBHostSelectionTransport {
     var changedSecondPass = false
     var corruptPadding = false
     var reject = false
+    var metadataWrites: [Data] = []
+    var loseMetadataAck = false
+    var alterOtherHostOnWrite = false
+    var types: [UInt8] = [2, 2]
+    var wakes: [UInt8] = [2, 2]
+    var profiles: [UInt8] = [1, 1]
+    var priorities: [UInt8] = [0, 1]
+    var confirmations: [UInt8] = [2, 2]
+    var supportControl = true
+    var malformedControlProbe = false
 
     func sendReadRequest(_ request: Data) throws {
         requests.append(request)
+        if request == HojaUSBHostControlCapability.request {
+            if supportControl {
+                let reply = Data([0xB2, 1, 0, malformedControlProbe ? 1 : 0, 0xFF])
+                replies.append(reply + Data(repeating: 0, count: 59))
+            }
+            return
+        }
         if request.count == 2 {
             let data: Data
             if request[0] == 1, let block = HojaConfigBlock(rawValue: request[1]) {
@@ -58,8 +76,10 @@ private final class SimulatedHostUSB: HojaUSBHostSelectionTransport {
             if changedSecondPass && requests.count > 3 && index == 0 {
                 address[0] ^= 1
             }
+            let slot = Int(index)
             packet = Data([0xB1, 1, 0, 2, selected, index]) + address +
-                     Data([2, 2, 1, index, 2])
+                     Data([types[slot], wakes[slot], profiles[slot],
+                           priorities[slot], confirmations[slot]])
         }
         var padded = packet + Data(repeating: 0, count: 64 - packet.count)
         if corruptPadding { padded[63] = 1 }
@@ -83,9 +103,53 @@ private final class SimulatedHostUSB: HojaUSBHostSelectionTransport {
             replies.append(ack + Data(repeating: 0, count: 64 - ack.count))
         }
     }
+
+    func sendHostMetadataRequest(_ request: Data) throws {
+        guard request.count >= 10, request.prefix(2) == Data([0xB2, 1]),
+              (2...5).contains(request[2]), request[3] < 2 else {
+            throw HojaProtocolError.invalidState
+        }
+        let slot = Int(request[3])
+        let address = Data([1, 2, 3, 4, 5, request[3] + 6])
+        let prefix = request[2] == 2 ? 6 : request[2] == 3 || request[2] == 5 ? 5 : 4
+        guard request.count == prefix + 6,
+              Data(request.suffix(6)) == address else {
+            throw HojaProtocolError.invalidState
+        }
+        metadataWrites.append(request)
+        switch request[2] {
+        case 2:
+            types[slot] = request[4]
+            wakes[slot] = request[5]
+            confirmations[slot] = 2
+        case 3: profiles[slot] = request[4]
+        case 4:
+            types[slot] = 0
+            wakes[slot] = 0
+            confirmations[slot] = 0
+        case 5: priorities[slot] = request[4]
+        default: throw HojaProtocolError.invalidState
+        }
+        if alterOtherHostOnWrite { priorities[1 - slot] ^= 1 }
+        if !loseMetadataAck {
+            let ack = Data([0xB2, 1, request[2], 0, request[3]])
+            replies.append(ack + Data(repeating: 0, count: 59))
+        }
+    }
 }
 
 final class USBHostReadWorkflowTests: XCTestCase {
+    func testOptionalB2CapabilityProbe() throws {
+        let supported = SimulatedHostUSB()
+        try HojaUSBHostControlCapability.probe(on: supported)
+        XCTAssertEqual(supported.requests, [HojaUSBHostControlCapability.request])
+        let rejected = SimulatedHostUSB()
+        rejected.malformedControlProbe = true
+        XCTAssertThrowsError(try HojaUSBHostControlCapability.probe(on: rejected))
+        let absent = SimulatedHostUSB()
+        absent.supportControl = false
+        XCTAssertThrowsError(try HojaUSBHostControlCapability.probe(on: absent))
+    }
     func testGuardedUSBHostSelectionAndLostAck() throws {
         let usb = SimulatedHostUSB()
         let snapshot = try HojaUSBReadWorkflow.capture(from: usb)
@@ -133,5 +197,61 @@ final class USBHostReadWorkflowTests: XCTestCase {
         let unsupported = SimulatedHostUSB()
         unsupported.reject = true
         XCTAssertThrowsError(try HojaUSBHostReadWorkflow.capture(from: unsupported))
+    }
+
+    func testGuardedUSBHostClassificationProfileAndPriority() throws {
+        let usb = SimulatedHostUSB()
+        let settings = try HojaUSBReadWorkflow.capture(from: usb)
+        let original = try HojaUSBHostReadWorkflow.capture(from: usb)
+        let noWake = try HojaUSBHostMetadataWorkflow.perform(
+            on: usb, expectedFirmware: settings.firmware,
+            expectedSettings: settings.privateBackup, expectedHosts: original,
+            change: .classification(index: 0, consoleType: 2, wake: 0))
+        XCTAssertEqual(noWake[0].wake, 0)
+        let linked = try HojaUSBHostMetadataWorkflow.perform(
+            on: usb, expectedFirmware: settings.firmware,
+            expectedSettings: settings.privateBackup, expectedHosts: noWake,
+            change: .profile(index: 0, profile: 2))
+        XCTAssertEqual(linked[0].profile, 2)
+        let ordered = try HojaUSBHostMetadataWorkflow.perform(
+            on: usb, expectedFirmware: settings.firmware,
+            expectedSettings: settings.privateBackup, expectedHosts: linked,
+            change: .priority(index: 0, priority: 3))
+        XCTAssertEqual(ordered[0].priority, 3)
+        let cleared = try HojaUSBHostMetadataWorkflow.perform(
+            on: usb, expectedFirmware: settings.firmware,
+            expectedSettings: settings.privateBackup, expectedHosts: ordered,
+            change: .classification(index: 0, consoleType: 0, wake: 0))
+        XCTAssertEqual(cleared[0].consoleType, 0)
+        XCTAssertEqual(usb.metadataWrites.map { $0[2] }, [2, 3, 5, 4])
+        XCTAssertTrue(usb.selections.isEmpty)
+    }
+
+    func testGuardedUSBHostMetadataFailsClosedBeforeAndAfterWrite() throws {
+        let stale = SimulatedHostUSB()
+        let settings = try HojaUSBReadWorkflow.capture(from: stale)
+        let hosts = try HojaUSBHostReadWorkflow.capture(from: stale)
+        stale.priorities[1] = 3
+        XCTAssertThrowsError(try HojaUSBHostMetadataWorkflow.perform(
+            on: stale, expectedFirmware: settings.firmware,
+            expectedSettings: settings.privateBackup, expectedHosts: hosts,
+            change: .profile(index: 0, profile: 2))) { error in
+            XCTAssertEqual(error as? HojaUSBHostMetadataError, .preflight)
+        }
+        XCTAssertTrue(stale.metadataWrites.isEmpty)
+        for fault in 0..<2 {
+            let usb = SimulatedHostUSB()
+            let current = try HojaUSBReadWorkflow.capture(from: usb)
+            let before = try HojaUSBHostReadWorkflow.capture(from: usb)
+            usb.loseMetadataAck = fault == 0
+            usb.alterOtherHostOnWrite = fault == 1
+            XCTAssertThrowsError(try HojaUSBHostMetadataWorkflow.perform(
+                on: usb, expectedFirmware: current.firmware,
+                expectedSettings: current.privateBackup, expectedHosts: before,
+                change: .priority(index: 0, priority: 3))) { error in
+                XCTAssertEqual(error as? HojaUSBHostMetadataError, .uncertain)
+            }
+            XCTAssertEqual(usb.metadataWrites.count, 1)
+        }
     }
 }

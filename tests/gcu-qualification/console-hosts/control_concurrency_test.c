@@ -18,6 +18,7 @@ static atomic_uint responses;
 static atomic_uint successes;
 static atomic_uint failures;
 static atomic_uint last_status;
+static atomic_uint last_operation;
 static atomic_bool writer_done;
 static atomic_uint session_generation = 2u;
 static const webusb_sink_s sink = {0};
@@ -59,6 +60,7 @@ void webusb_send_bulk(const uint8_t *data, uint16_t size)
 {
     assert(size == 5 && data[0] == CONSOLE_HOSTS_CONTROL_ID && data[1] == 1);
     atomic_store(&last_status, data[3]);
+    atomic_store(&last_operation, data[2]);
     if (data[3] == 0) atomic_fetch_add(&successes, 1);
     else if (data[3] != 2) atomic_fetch_add(&failures, 1);
     atomic_fetch_add(&responses, 1);
@@ -232,5 +234,14 @@ int main(void)
     console_hosts_control_task();
     assert(atomic_load(&responses) == old_responses && console_hosts_load(&result) &&
            result.hosts[0].console_type == CONSOLE_TYPE_SWITCH_2);
+    old_responses = atomic_load(&responses);
+    const uint8_t capability[] = {0xB2, 1, 0, CONSOLE_HOSTS_AUTO};
+    console_hosts_control_command(capability, sizeof(capability));
+    assert(atomic_load(&responses) == old_responses + 1u &&
+           atomic_load(&last_operation) == 0u && atomic_load(&last_status) == 0u &&
+           console_hosts_load(&result) &&
+           result.hosts[0].console_type == CONSOLE_TYPE_SWITCH_2);
+    console_hosts_control_task();
+    assert(atomic_load(&responses) == old_responses + 1u);
     return 0;
 }
