@@ -8,13 +8,12 @@ import json
 import math
 import os
 from pathlib import Path
-import re
 from statistics import median
 import sys
 import time
 
 from calibration import READ_CONFIG, READ_STATIC, StockUSB, read_block
-from launch import ROOT, copy_uf2, verify_kit
+from launch import verify_kit
 
 
 def gap_summary(gaps):
@@ -125,34 +124,12 @@ def collect(seconds, sticks):
 
 
 def standby():
-    import serial
-    from serial.tools import list_ports
-
-    image = ROOT / "diagnostics/gcu-r4k-standby.uf2"
-    if not image.is_file():
-        raise ValueError("Use the integrated kit containing the SRAM diagnostic.")
-    current_ports = {entry.device for entry in list_ports.comports()}
-    print("Keep USB connected. Enter BOOTSEL with SW15 and SW14, then release all buttons.")
-    print("After the drive disappears, press HOME within 20 seconds or wait to test timeout.")
-    copy_uf2(image, "SRAM-only standby diagnostic")
-    deadline = time.monotonic() + 28
-    while time.monotonic() < deadline:
-        ports = [entry.device for entry in list_ports.comports()
-                 if entry.vid == 0x2e8a and entry.pid == 0x000a and entry.device not in current_ports]
-        if len(ports) > 1:
-            raise ValueError("More than one new RP2040 serial interface appeared.")
-        if ports:
-            with serial.Serial(ports[0], 115200, timeout=0.5) as port:
-                while time.monotonic() < deadline:
-                    line = port.readline().decode("ascii", errors="ignore").strip()
-                    if re.fullmatch(r"GCU-STANDBY reason=(home|home-held|timeout|power) "
-                                    r"elapsed_ms=\d+ radio=0x[0-9a-f]{4}", line):
-                        print(line)
-                        port.write(b"q")
-                        return
-        time.sleep(0.2)
-    raise ValueError("No diagnostic result. Power loss or an invalid PMIC reply triggers a return to stock. "
-                     "Reconnect normally or use SW14. Check the rail and USB cable before retrying.")
+    # This older recovery-kit path assumed board-button BOOTSEL even when the
+    # application was healthy. The separate closed-case SRAM runner verifies
+    # the installed pair and enters ROM through the application's USB command.
+    raise ValueError("The legacy standby launcher is retired. For a booting GCU, "
+                     "use scripts/test-gcu-sram-standby.py from the firmware checkout "
+                     "with its verified RAM image and owner kit. Keep the shell closed.")
 
 
 def main():

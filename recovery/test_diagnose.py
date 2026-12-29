@@ -36,6 +36,10 @@ class Device:
 
 
 class DiagnosticTest(unittest.TestCase):
+    def test_legacy_standby_never_prompts_for_hidden_buttons(self):
+        with self.assertRaisesRegex(ValueError, "closed"):
+            diagnose.standby()
+
     def test_identity_offsets(self):
         self.assertEqual(diagnose.metadata(Device(1798035900)),
                          dict(device="GCU 1", rp2040=1798035900, esp32="0xB005", home_slot=20))

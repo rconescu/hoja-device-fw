@@ -7,6 +7,11 @@ separate hardware-button recovery guide applies only if the controller cannot
 boot. If it boots but USB does not communicate, diagnose the connection before
 considering any other recovery path. Software entry depends on a working application and
 cannot guarantee recovery from an image that fails before USB starts.
+The source-tree legacy `recovery/diagnose.py --standby` route is retired
+because it asked for hidden buttons on a booting unit. Use the verified
+`scripts/test-gcu-sram-standby.py` software-entry route for a supervised SRAM
+diagnostic. Older, checksummed recovery kits remain preserved for the
+nonbooting exception and are not silently rewritten by this source change.
 
 This package is for the GCU-R4K currently running RP2040 `1798120004` and
 ESP32 `0xB005`. It can install RP2040 `1798360005` through the controller's

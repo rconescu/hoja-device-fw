@@ -178,6 +178,11 @@ def main():
         print("Plan only: exact SRAM image, owner packages and private capture verified. "
               "No USB or flash operation requested.")
         return
+    if not sys.stdin.isatty():
+        raise ValueError("The live RAM probe requires an operator at the Mac")
+    if input("The controller will switch USB modes. Keep the case closed and "
+             "watch its return to normal mode. Type RUN RAM PROBE to continue: ").strip() != "RUN RAM PROBE":
+        raise ValueError("Canceled before changing USB mode")
     probe(checked)
 
 

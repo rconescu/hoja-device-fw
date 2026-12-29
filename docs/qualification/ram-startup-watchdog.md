@@ -21,6 +21,8 @@ erase, program or persistent configuration command. It rejects a moved USB
 port or unexpected device. If ROM remains available on an error, it requests
 a same-port ROM reboot; if the updater remains available, it requests a
 same-port updater reboot. A failed return still needs operator observation.
+The live route requires a terminal and a typed confirmation so it cannot
+start unattended.
 The exact UF2 is preserved locally at
 `GCU-R4K-Local/GCU-R4K-RAM-Watchdog-Probe/gcu-r4k-ram-startup-watchdog.uf2`;
 the source and checked hash remain in the personal firmware fork.
