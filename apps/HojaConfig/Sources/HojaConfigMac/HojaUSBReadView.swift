@@ -271,6 +271,46 @@ struct HojaUSBReadView: View {
         }
     }
 
+    private var privateBackupSection: some View {
+        Section("Private settings backup") {
+            Text("The backup contains calibration, configuration and device-specific pairing information. Save it only to a private location. This export does not contain every separate saved host or profile record.")
+                .foregroundStyle(.secondary)
+            Button("Export verified nine-block backup") {
+                guard let snapshot = client.snapshot else { return }
+                do {
+                    document = try HojaUSBBackupDocument(contents: snapshot.privateBackup)
+                    pendingBackup = snapshot.privateBackup
+                    exporting = true
+                    exportStatus = nil
+                } catch {
+                    exportStatus = "Backup failed integrity validation"
+                }
+            }
+            .disabled(client.snapshot == nil || client.busy || client.restoring ||
+                      client.calibratingIMU || client.testingHaptic || client.guidingCalibration)
+            .fileExporter(isPresented: $exporting,
+                          document: document, contentType: .data,
+                          defaultFilename: "gcu-usb-private-settings.hjb2") { result in
+                switch result {
+                case .success:
+                    if let pendingBackup,
+                       pendingBackup == client.snapshot?.privateBackup {
+                        exportedCurrent = pendingBackup
+                        exportStatus = "Private backup exported"
+                    } else {
+                        exportedCurrent = nil
+                        exportStatus = "Controller state changed; read and export a fresh backup"
+                    }
+                case .failure:
+                    exportedCurrent = nil
+                    exportStatus = "Backup export failed"
+                }
+                pendingBackup = nil
+            }
+            if let exportStatus { Text(exportStatus) }
+        }
+    }
+
     var body: some View {
         Form {
             Section("Connected controller") {
@@ -287,7 +327,10 @@ struct HojaUSBReadView: View {
                     LabeledContent("Stick axis inversion", value: snapshot.analog.invertAllowed ? "Supported" : "Unavailable")
                 }
             }
-            if let snapshot = client.snapshot, studioSelection != nil {
+            if let snapshot = client.snapshot {
+                if controllerAction == .controls || controllerAction == .sticks {
+                    privateBackupSection
+                }
                 if controllerAction == .controls {
                     if let hardware = client.hardwareDetails {
                         perModeMapping(snapshot, hardware: hardware)
@@ -790,41 +833,8 @@ struct HojaUSBReadView: View {
                 Text("One short manufacturer test pulse; no configuration is saved.")
                     .foregroundStyle(.secondary)
             }
-            Section("Private settings backup") {
-                Text("The backup contains calibration, configuration and device-specific pairing information. Save it only to a private location. This export does not contain every separate saved host or profile record.")
-                    .foregroundStyle(.secondary)
-                Button("Export verified nine-block backup") {
-                    guard let snapshot = client.snapshot else { return }
-                    do {
-                        document = try HojaUSBBackupDocument(contents: snapshot.privateBackup)
-                        pendingBackup = snapshot.privateBackup
-                        exporting = true
-                        exportStatus = nil
-                    } catch {
-                        exportStatus = "Backup failed integrity validation"
-                    }
-                }
-                .disabled(client.snapshot == nil || client.busy || client.restoring || client.calibratingIMU || client.testingHaptic || client.guidingCalibration)
-                .fileExporter(isPresented: $exporting,
-                              document: document, contentType: .data,
-                              defaultFilename: "gcu-usb-private-settings.hjb2") { result in
-                    switch result {
-                    case .success:
-                        if let pendingBackup,
-                           pendingBackup == client.snapshot?.privateBackup {
-                            exportedCurrent = pendingBackup
-                            exportStatus = "Private backup exported"
-                        } else {
-                            exportedCurrent = nil
-                            exportStatus = "Controller state changed; read and export a fresh backup"
-                        }
-                    case .failure:
-                        exportedCurrent = nil
-                        exportStatus = "Backup export failed"
-                    }
-                    pendingBackup = nil
-                }
-                if let exportStatus { Text(exportStatus) }
+            if controllerAction != .controls && controllerAction != .sticks {
+                privateBackupSection
             }
             Section("Motion calibration") {
                 Text("Place the controller still on a table. Export the current private backup first. The firmware measures gyro offsets; the app checks the changed bytes and saves once.")
@@ -897,7 +907,7 @@ struct HojaUSBReadView: View {
                     Text("Values read from the controller. Use Vibration below to prepare a guarded change, then confirm and verify it before saving.")
                         .foregroundStyle(.secondary)
                 }
-                if controllerAction != .sticks || studioSelection == nil {
+                if controllerAction != .sticks {
                     HojaUSBQuickSettings(
                         snapshot: snapshot, hardware: client.hardwareDetails,
                         canPrepare: canPrepareEdit(snapshot),
@@ -929,7 +939,7 @@ struct HojaUSBReadView: View {
                     })
                     .id(snapshot.privateBackup)
                 if let hardware = client.hardwareDetails,
-                   (controllerAction != .controls || studioSelection == nil) {
+                   controllerAction != .controls {
                     perModeMapping(snapshot, hardware: hardware)
                 }
             }

@@ -1402,6 +1402,13 @@ public struct HojaConfigView: View {
             }
             snapbackContent
             axisInversionContent
+            if visible(.sticks), usbBackup != nil {
+                Section("Installed controller calibration") {
+                    Button("Open USB calibration and backup") {
+                        onStudioNavigate(.sticks)
+                    }
+                }
+            }
             if visible(.sticks) {
             Section("Joystick deadzones") {
                 guidance("Export a current private active-settings backup first. Values are percentages of full stick travel, with 0.1% steps and the manufacturer range of 0–48% per field.")
@@ -1534,6 +1541,13 @@ public struct HojaConfigView: View {
                 if let notchError { Text(notchError).foregroundStyle(.red) }
                 guidance("The app refuses disabled or reordered notch maps. The existing guarded restore checks the analog block before save and all nine settings blocks after save.")
             }
+            }
+            if visible(.controls), usbBackup != nil {
+                Section("Installed controller mapping") {
+                    Button("Open USB mapping and backup") {
+                        onStudioNavigate(.controls)
+                    }
+                }
             }
             if visible(.controls) {
             Section("Default operating modes") {

@@ -999,6 +999,9 @@ top, while the ordinary USB page retains all editors. The hardware inventory
 path is exercised through a stateful virtual controller; a simulated full-page
 render and targeted navigation/lifecycle tests pass. This does not qualify a
 physical GUI edit or persistence, and it does not change the installed GCU.
+The focused page now presents the required private backup export first, and
+the Mapping and Calibration categories link to native USB without requiring
+a pictured-control selection. Optional authenticated BLE editors remain.
 
 Mac RGB parity continuation (2026-12-29): the USB settings page now offers
 native color swatches for the six fitted GC Ultimate V1 LED groups. It reuses

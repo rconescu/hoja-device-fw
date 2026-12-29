@@ -42,7 +42,7 @@ physical console edit or firmware installation was performed.
 | Stick invert axes | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation only on firmware reporting invert allowed; current GCU board configuration does not enable it |
 | Stick angle / notch output mapping | P | Y | Y | P | Y | Y | Y | N | Partial; one guarded notch at a time |
 | Stick snapback filtering | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; guarded modes and cutoffs |
-| Guided stick calibration | Y | Y | Y | Y | Y | Y | Y | P | Awaiting physical validation; native USB layout read passed, guided Start/Finish/save simulated only |
+| Guided stick calibration | Y | Y | Y | Y | Y | Y | Y | P | Awaiting physical validation; native USB layout read passed, guided Start/Finish/save simulated only. The pictured-control and Calibration category routes now surface the native guided action after private backup export |
 | Gyro / accelerometer sensitivity | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation |
 | Stationary IMU calibration | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; native USB command and save transaction simulated, physical operation untouched |
 | Live gyro / accelerometer raw view | Y | Y | Y | — | — | Y | Y | P | Partial physical; USB report decoded, GUI visualization unverified |

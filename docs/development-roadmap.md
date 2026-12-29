@@ -1571,6 +1571,14 @@ controls near the top when Calibrate is chosen on an analog control. It still
 requires the current private export and follows the existing one-connection
 transaction; the no-write simulated view is
 `docs/qualification/screenshots/usb-selected-calibration-simulated.png`.
+The private nine-block export is visible immediately before the focused editor,
+so the reason its save controls start disabled is actionable without searching
+the long USB page. Only one instance of the export control is mounted.
+The Mapping and Calibration categories also show a route to their native USB
+workflows whenever a verified connected snapshot exists; a pictured-control
+selection is optional. The optional authenticated BLE editors remain available
+for compatible future firmware. These are application changes only, with no
+physical GUI save/power-cycle acceptance yet.
 
 **Mac inactive profile duplication (2026-12-29):** The profile page can select
 the freshly exported current four-slot private archive as a source for an
