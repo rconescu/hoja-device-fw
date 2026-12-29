@@ -369,6 +369,22 @@ public struct HojaConfigView: View {
     @State private var confirmingHostPriority = false
     @State private var selectedProfile = 0
     @State private var confirmingProfileSwitch = false
+    @State private var startupChordTargets = [-1, -1, -1, -1]
+    @State private var confirmingStartupChords = false
+    @State private var startupBackupDocument: HojaStartupProfilesBackupDocument?
+    @State private var exportingStartupBackup = false
+    @State private var exportedStartupBackup: Data?
+    @State private var importingStartupBackup = false
+    @State private var importedStartupBackup: Data?
+    private var startupChordDraft: HojaStartupProfiles? {
+        guard var value = client.startupProfiles,
+              startupChordTargets.count == 4 else { return nil }
+        for direction in 0..<4 {
+            value = (try? value.replacing(direction: direction,
+                target: startupChordTargets[direction] < 0 ? nil : startupChordTargets[direction])) ?? value
+        }
+        return value
+    }
     @State private var profileNewName = ""
     @State private var profileRenameChoice = 0
     @State private var confirmingProfileRename = false
@@ -1955,6 +1971,46 @@ public struct HojaConfigView: View {
                               !client.profiles.contains(where: { Int($0.index) == selectedProfile &&
                                                                $0.activeIndex != $0.index }))
                 guidance("Uses the manufacturer's profile command. The app verifies the active profile with two complete reads after the controller saves the change.")
+                DisclosureGroup("Startup profile shortcuts") {
+                    guidance("On supported firmware, hold Capture with one D-pad direction while powering on. L/R + Plus recovery and Plus pairing always take priority. A alone remains the normal Switch startup.")
+                    Button("Read startup shortcuts") {
+                        do { try client.readStartupProfiles(); readError = nil }
+                        catch { readError = "Startup shortcut request could not start" }
+                    }.disabled(client.state != .ready)
+                    if let status = client.startupProfilesStatus { Text(status) }
+                    if client.startupProfiles != nil {
+                        Button("Export current shortcut backup") {
+                            guard let data = client.startupProfilesBackupData else { return }
+                            do {
+                                startupBackupDocument = try HojaStartupProfilesBackupDocument(contents: data)
+                                exportingStartupBackup = true
+                            } catch { readError = "Shortcut backup could not be prepared" }
+                        }.disabled(client.startupProfilesBackupData == nil)
+                        Button("Import shortcut backup") { importingStartupBackup = true }
+                            .disabled(client.startupProfilesBackupData == nil)
+                        if importedStartupBackup != nil {
+                            Text("Imported shortcut choices are shown below; save to apply them")
+                                .foregroundStyle(.secondary)
+                        }
+                        ForEach(0..<4, id: \.self) { direction in
+                            Picker(["Capture + Up", "Capture + Right", "Capture + Down", "Capture + Left"][direction],
+                                   selection: Binding(get: { startupChordTargets[direction] },
+                                                      set: { startupChordTargets[direction] = $0 })) {
+                                Text("Use normal startup").tag(-1)
+                                ForEach(0..<4, id: \.self) { profile in
+                                    Text("Profile \(profile + 1)").tag(profile)
+                                }
+                            }
+                        }
+                        Button("Save startup shortcuts") { confirmingStartupChords = true }
+                            .disabled(client.state != .ready || startupChordDraft == nil ||
+                                      startupChordDraft == client.startupProfiles ||
+                                      exportedBackup == nil || exportedBackup != client.backupData ||
+                                      exportedStartupBackup == nil ||
+                                      exportedStartupBackup != client.startupProfilesBackupData)
+                        guidance("Export both the private settings backup and current shortcut backup first. Edit while the saved manual profile is active; temporary startup or host profiles reject writes. The controller confirms a durable write and the app reads the table twice. Test each shortcut after a power cycle; no installed firmware supports this option yet.")
+                    }
+                }
                 DisclosureGroup("Saved profile tools") {
                 Button("Read four saved profile records") {
                     profileComparison = nil
@@ -2283,6 +2339,35 @@ public struct HojaConfigView: View {
             switch result {
             case .success: exportedProfileBackup = profileBackupDocument?.contents
             case .failure: readError = "Profile backup was not saved"
+            }
+        }
+        .fileExporter(isPresented: $exportingStartupBackup, document: startupBackupDocument,
+                      contentType: .data, defaultFilename: "gcu-private-shortcuts.gcsc") { result in
+            switch result {
+            case .success: exportedStartupBackup = startupBackupDocument?.contents
+            case .failure: readError = "Shortcut backup was not saved"
+            }
+        }
+        .fileImporter(isPresented: $importingStartupBackup, allowedContentTypes: [.data],
+                      allowsMultipleSelection: false) { result in
+            do {
+                guard let url = try result.get().first,
+                      let boundData = client.backupData,
+                      let current = client.startupProfiles else { throw HojaProtocolError.invalidState }
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                guard try url.resourceValues(forKeys: [.fileSizeKey]).fileSize == 51 else {
+                    throw HojaProtocolError.invalidLength
+                }
+                let data = try Data(contentsOf: url)
+                let bound = try HojaBoundConfigurationBackup.decode(boundData)
+                let saved = try HojaStartupProfilesBackup.decode(data, bound: bound,
+                                                                 active: current.active)
+                importedStartupBackup = data
+                startupChordTargets = (0..<4).map { saved.target(for: $0) ?? -1 }
+            } catch {
+                importedStartupBackup = nil
+                readError = "Shortcut backup does not match this controller and firmware"
             }
         }
         .fileImporter(isPresented: $importingProfileCompare, allowedContentTypes: [.data],
@@ -2840,6 +2925,18 @@ public struct HojaConfigView: View {
         } message: {
             Text("The manufacturer firmware saves the current profile before switching. This app requires a successful controller acknowledgement and two matching complete profile reads.")
         }
+        .confirmationDialog("Save startup profile shortcuts?",
+                            isPresented: $confirmingStartupChords) {
+            Button("Write and verify shortcuts") {
+                guard let draft = startupChordDraft, let backup = exportedBackup,
+                      let shortcuts = exportedStartupBackup else { return }
+                do { try client.updateStartupProfiles(draft, exportedSettingsBackup: backup,
+                                                      exportedShortcutBackup: shortcuts); readError = nil }
+                catch { readError = "Startup shortcut edit could not start; read and export current settings again" }
+            }
+        } message: {
+            Text("Capture plus a single D-pad direction will select a saved profile at the next boot. Keep the exported private backup. A timeout is an unknown outcome; read the shortcuts again before retrying.")
+        }
         .confirmationDialog("Rename the selected profile?",
                             isPresented: $confirmingProfileRename) {
             Button("Rename and verify") {
@@ -2946,11 +3043,26 @@ public struct HojaConfigView: View {
                 importedProfileRestore = nil
             }
         }
+        .onChange(of: client.startupProfiles) { _, current in
+            importedStartupBackup = nil
+            if exportedStartupBackup != client.startupProfilesBackupData {
+                exportedStartupBackup = nil
+            }
+            if let current {
+                startupChordTargets = (0..<4).map { current.target(for: $0) ?? -1 }
+            } else {
+                startupChordTargets = [-1, -1, -1, -1]
+            }
+        }
         .onChange(of: client.backupData) { _, current in
             if exportedBackup != current {
                 exportedBackup = nil
                 importedRestore = nil
                 restoreSummary = nil
+            }
+            if exportedStartupBackup != client.startupProfilesBackupData {
+                exportedStartupBackup = nil
+                importedStartupBackup = nil
             }
         }
         .onChange(of: client.hostSelected) { _, selected in

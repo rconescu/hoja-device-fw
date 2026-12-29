@@ -343,6 +343,17 @@ int main(int argc, char **argv)
         switch (line[0])
         {
             case 'R': packet(line + 2); break;
+#if defined(HOJA_GCU_R4K_STARTUP_PROFILES) && HOJA_GCU_R4K_STARTUP_PROFILES
+            case 'z':
+            {
+                unsigned mask, capture, reserved;
+                assert(sscanf(line + 2, "%u %u %u", &mask, &capture, &reserved) == 3);
+                bool selected = profiles_startup_select((uint8_t)mask, capture != 0, reserved != 0);
+                printf("startup-selected %u %u\n", selected ? 1u : 0u,
+                       profiles_active_index());
+                break;
+            }
+#endif
             case 'G':
             {
                 // Synthetic Classic bonds for the official-app coexistence test.

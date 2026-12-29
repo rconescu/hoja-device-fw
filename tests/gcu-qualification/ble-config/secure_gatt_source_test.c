@@ -392,6 +392,10 @@ int main(void)
     assert(_secure_service[4].perms == FLOSS_GATT_P_WRITE);
     assert(_secure_service[6].perms == FLOSS_GATT_P_READ);
     assert(_secure_webusb_allowed((const uint8_t[]){0xB3u, 1u, 0u}, 3u));
+    assert(_secure_webusb_allowed((const uint8_t[]){0xBAu, 1u, 0u}, 3u));
+    assert(_secure_webusb_allowed((const uint8_t[]){0xBAu, 1u, 1u, 0u, 0u, 0x0fu, 0xe4u}, 7u));
+    assert(!_secure_webusb_allowed((const uint8_t[]){0xBAu, 1u, 1u, 0u, 0u, 0x10u, 0u}, 7u));
+    assert(!_secure_webusb_allowed((const uint8_t[]){0xBAu, 1u, 1u, 0u}, 4u));
     assert(_secure_webusb_allowed((const uint8_t[]){0xB4u, 1u, 0u}, 3u));
     assert(_secure_webusb_allowed((const uint8_t[]){0xB5u, 1u, 0u}, 3u));
     assert(_secure_webusb_allowed((const uint8_t[]){WEBUSB_ID_PROFILE, 0u, 0u}, 3u));

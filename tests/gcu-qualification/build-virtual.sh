@@ -36,6 +36,10 @@ if [ "${GCU_VIRTUAL_PROFILE_RESTORE:-0}" = 1 ]; then
   fi
   extra_flags="$extra_flags -DHOJA_GCU_R4K_PROFILE_RESTORE=1"
 fi
+if [ "${GCU_VIRTUAL_STARTUP_PROFILES:-0}" = 1 ]; then
+  extra_flags="$extra_flags -DHOJA_GCU_R4K_STARTUP_PROFILES=1"
+  extra_sources="$extra_sources $lib/src/utilities/startup_profiles.c"
+fi
 if [ "${GCU_VIRTUAL_MAPPER:-0}" = 1 ]; then
   extra_flags="$extra_flags -DGCU_VIRTUAL_MAPPER=1"
   extra_sources="$extra_sources $lib/src/input/mapper.c"

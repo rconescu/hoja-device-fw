@@ -28,6 +28,14 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     @Published public private(set) var hostSelected: UInt8?
     @Published public private(set) var profiles: [HojaProfileInfo] = []
     @Published public private(set) var profileReadStatus: String?
+    @Published public private(set) var startupProfiles: HojaStartupProfiles?
+    @Published public private(set) var startupProfilesStatus: String?
+    public var startupProfilesBackupData: Data? {
+        guard let startupProfiles, let backupData,
+              let bound = try? HojaBoundConfigurationBackup.decode(backupData),
+              bound.firmware == firmwarePair else { return nil }
+        return HojaStartupProfilesBackup.encode(settings: startupProfiles, bound: bound)
+    }
     @Published public private(set) var turboSettings: [HojaTurboSetting] = []
     @Published public private(set) var turboReadStatus: String?
     @Published public private(set) var turboBackupData: Data?
@@ -106,6 +114,10 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     private var profileCopyTimer: Timer?
     private var profileCopyStarted: Date?
     private var confirmedActiveProfile: UInt8?
+    private var startupProfilesTimer: Timer?
+    private var startupProfilesFirst: HojaStartupProfiles?
+    private var startupProfilesReadPass = 0
+    private var startupProfilesEdit: HojaStartupProfilesEdit?
     private var profileSnapshot: HojaProfileSnapshotTransaction?
     private var profileSnapshotTimer: Timer?
     private var profileSnapshotStarted: Date?
@@ -245,6 +257,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         backupIndex != nil || restore != nil || imuCalibration != nil ||
         triggerCalibration != nil || stickCalibration != nil ||
         requestedHostIndex != nil || requestedProfileIndex != nil ||
+        startupProfilesTimer != nil || startupProfilesEdit != nil ||
         profileSwitch != nil || profileRename != nil || profileCopy != nil ||
         profileSnapshot != nil || profileRestore != nil ||
         hostSelectionEdit != nil || hostClassificationEdit != nil ||
@@ -678,6 +691,61 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         profileReadStatus = "Reading profiles"
         do { try requestProfile(0) }
         catch { profileReadStatus = "Profile request could not be sent"; throw error }
+    }
+
+    public func readStartupProfiles() throws {
+        guard state == .ready else { throw HojaProtocolError.authenticationRequired }
+        guard !hasPendingConfigurationWork else { throw HojaProtocolError.invalidState }
+        startupProfiles = nil
+        startupProfilesFirst = nil
+        startupProfilesReadPass = 0
+        startupProfilesStatus = "Reading optional startup profile chords"
+        do { try requestStartupProfiles() }
+        catch { failStartupProfiles("Startup profile request could not be sent"); throw error }
+    }
+
+    private func requestStartupProfiles() throws {
+        try send(HojaWrite.webPacket(HojaStartupProfiles.read))
+        startupProfilesTimer?.invalidate()
+        startupProfilesTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) {
+            [weak self] _ in
+            self?.failStartupProfiles("Startup profile extension unavailable or timed out")
+        }
+    }
+
+    private func failStartupProfiles(_ message: String) {
+        startupProfilesTimer?.invalidate()
+        startupProfilesTimer = nil
+        startupProfiles = nil
+        startupProfilesFirst = nil
+        startupProfilesEdit = nil
+        startupProfilesStatus = message
+    }
+
+    public func updateStartupProfiles(_ desired: HojaStartupProfiles,
+                                      exportedSettingsBackup: Data,
+                                      exportedShortcutBackup: Data) throws {
+        guard state == .ready, let current = startupProfiles,
+              let backupData, backupData == exportedSettingsBackup,
+              let firmwarePair, !hasPendingConfigurationWork else {
+            throw HojaProtocolError.invalidState
+        }
+        let backup = try HojaBoundConfigurationBackup.decode(backupData)
+        guard backup.firmware == firmwarePair else { throw HojaProtocolError.invalidState }
+        guard try HojaStartupProfilesBackup.decode(exportedShortcutBackup,
+                                                   bound: backup,
+                                                   active: current.active) == current else {
+            throw HojaProtocolError.invalidState
+        }
+        let edit = try HojaStartupProfilesEdit(current: current, desired: desired)
+        try send(HojaWrite.webPacket(edit.request))
+        startupProfilesEdit = edit
+        startupProfiles = nil
+        startupProfilesStatus = "Saving startup chord; waiting for durable acknowledgement"
+        startupProfilesTimer = Timer.scheduledTimer(withTimeInterval: 4, repeats: false) {
+            [weak self] _ in
+            self?.failStartupProfiles("Startup chord outcome unknown; read again before retrying")
+        }
     }
 
     public func switchProfile(to index: UInt8) throws {
@@ -1440,6 +1508,12 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         profileRestoreStarted = nil
         profileRestoreAdvancePending = false
         profileRestoreStatus = nil
+        startupProfilesTimer?.invalidate()
+        startupProfilesTimer = nil
+        startupProfilesFirst = nil
+        startupProfilesEdit = nil
+        startupProfiles = nil
+        startupProfilesStatus = nil
         turboReadTimer?.invalidate()
         turboReadTimer = nil
         turboCapabilityTimer?.invalidate()
@@ -1792,6 +1866,43 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                         restoreStatus = "Save acknowledged; verifying all active HHL blocks twice"
                         try beginBackupRead()
                     } catch { failRestore() }
+                    break
+                }
+                if packet.first == HojaStartupProfiles.id,
+                   startupProfilesTimer != nil {
+                    startupProfilesTimer?.invalidate()
+                    startupProfilesTimer = nil
+                    do {
+                        if var edit = startupProfilesEdit {
+                            let next = try edit.accept(packet)
+                            if edit.phase == .complete {
+                                startupProfiles = edit.verified
+                                startupProfilesEdit = nil
+                                startupProfilesStatus = "Startup chord saved and verified twice; power-cycle check remains"
+                            } else {
+                                startupProfilesEdit = edit
+                                guard let next else { throw HojaProtocolError.invalidState }
+                                try send(HojaWrite.webPacket(next))
+                                startupProfilesTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) {
+                                    [weak self] _ in
+                                    self?.failStartupProfiles("Startup chord outcome unknown; read again before retrying")
+                                }
+                            }
+                        } else {
+                            let value = try HojaStartupProfiles.decode(packet, operation: 0)
+                            if startupProfilesReadPass == 0 {
+                                startupProfilesFirst = value
+                                startupProfilesReadPass = 1
+                                try requestStartupProfiles()
+                            } else if value == startupProfilesFirst {
+                                startupProfiles = value
+                                startupProfilesFirst = nil
+                                startupProfilesStatus = "Startup chords read twice and agree"
+                            } else {
+                                failStartupProfiles("Startup chords changed during read; retry")
+                            }
+                        }
+                    } catch { failStartupProfiles("Startup chord reply invalid or operation unverified") }
                     break
                 }
                 if packet.first == HojaFaceSequence.id,

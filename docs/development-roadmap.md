@@ -1,5 +1,23 @@
 # GC Ultimate V1 sequential development roadmap
 
+**Opt-in startup profile shortcuts (2026-12-29):** The Mac Profiles page can
+read, edit and verify Capture + one D-pad direction shortcuts for the four
+fixed saved profiles on firmware explicitly built with
+`GCU_STARTUP_PROFILES=ON`. The extension is disabled by default and absent
+from the installed controller. The existing global record's reserved bytes
+carry an opt-in marker and four two-bit targets; old records have no active
+shortcut. Recovery L/R + Plus, Plus pairing and ordinary A startup retain
+precedence. A chord changes the current boot's live profile without
+silently changing the durable manual default. The authenticated BLE command
+uses compare-and-set, task-owned flash write and a durable acknowledgement;
+the app then requires two matching readbacks and exported, device-bound
+settings and shortcut backups. A same-device, same-firmware `.gcsc` shortcut
+backup can be imported to populate the edit controls.
+Production-handler virtual flash tests cover restart, stale edits and a
+failed sector write. Physical chord, HHL coexistence, battery wake timing and
+GUI read/edit/save/restart remain open. See
+[startup shortcut qualification](qualification/startup-profile-chords.md).
+
 **Mac controller tester continuation (2026-12-29):** The native USB tester now
 offers a user-stoppable, two-minute read-only session in both the controller
 view and USB diagnostics. It alternates raw/stick reports more frequently,
