@@ -1594,6 +1594,10 @@ bounded editor, and no controller settings were changed.
 The signed Mac app build passed. The complete Swift package suite after this
 integration passed: 39 Mac tests (5 opt-in physical skips), 223 Core tests
 (1 owner-package skip), and 10 Apple tests, with zero failures.
+A subsequent stateful Mac-client test also ran this notch target through the
+real USB restore workflow, a verified save acknowledgement, and a simulated
+restart readback. It preserved the physical calibration angle. No physical
+controller write was performed.
 
 **Mac inactive profile duplication (2026-12-29):** The profile page can select
 the freshly exported current four-slot private archive as a source for an

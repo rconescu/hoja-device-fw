@@ -276,6 +276,52 @@ final class USBClientLifecycleTests: XCTestCase {
         XCTAssertEqual(client.snapshot?.privateBackup, target)
     }
 
+    func testNotchEditUsesGuardedUSBSaveAndRestartReadback() async throws {
+        let device = StatefulUSBDevice()
+        var analog = Data(repeating: 0, count: try XCTUnwrap(device.blocks[.analog]).count)
+        analog[0] = 0x13
+        analog[1] = 1
+        func put(_ value: Float, at offset: Int) {
+            withUnsafeBytes(of: value.bitPattern.littleEndian) {
+                analog.replaceSubrange(offset..<offset + 4, with: $0)
+            }
+        }
+        for base in [10, 346] {
+            for slot in 0..<8 {
+                let offset = base + slot * 21
+                put(Float(slot * 45), at: offset)
+                put(Float(slot * 45), at: offset + 4)
+                put(2.5, at: offset + 8)
+                put(2000, at: offset + 12)
+                put(2048, at: offset + 16)
+                analog[offset + 20] = 1
+            }
+        }
+        device.blocks[.analog] = analog
+        let client = HojaUSBReadClient(makeSettingsTransport: { device.connection() })
+        client.capture()
+        try await waitUntilIdle(client)
+        let before = try XCTUnwrap(client.snapshot?.privateBackup)
+        let notch = try HojaNotchSnapSnapshot(archive: before,
+                                               rightStick: true, index: 3)
+        let target = try notch.targetArchive(snapTenths: 75,
+                                             outputAngleHundredths: 13750,
+                                             outputDistance: 2200)
+        client.restore(targetArchive: target, exportedCurrentArchive: before)
+        try await waitUntilIdle(client)
+        XCTAssertEqual(client.snapshot?.privateBackup, target)
+        XCTAssertEqual(device.writes.last, HojaBlockWriter.saveAll)
+        client.capture()
+        try await waitUntilIdle(client)
+        XCTAssertEqual(client.snapshot?.privateBackup, target)
+        let restored = try XCTUnwrap(client.snapshot?.privateBackup)
+        let changed = try HojaNotchSnapSnapshot(archive: restored,
+                                                 rightStick: true, index: 3)
+        XCTAssertEqual(changed.snapTenths, 75)
+        XCTAssertEqual(changed.outputDistance, 2200)
+        XCTAssertEqual(changed.inputAngle, notch.inputAngle)
+    }
+
     func testMacClientRefusesStaleBackupBeforeSettingsWrite() async throws {
         let device = StatefulUSBDevice()
         let client = HojaUSBReadClient(makeSettingsTransport: { device.connection() })
