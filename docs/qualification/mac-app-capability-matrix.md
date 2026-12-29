@@ -26,9 +26,9 @@ physical console edit or firmware installation was performed.
 | Capability | UI | Tx | Rd | Ed | Sv | Err | QA | Hw | State / exact gap |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
 | Photographic front, seven housing renders, selectable appearance | Y | — | — | Y | Y | Y | Y | N | Awaiting physical visual validation; original app-local assets, front only |
-| Controller discovery / selection | Y | Y | Y | — | — | Y | P | P | Partial; one identified GCU passed USB transport test, no multi-device selection or GUI acceptance |
+| Controller discovery / selection | Y | Y | Y | — | — | Y | P | P | Partial; a read-only USB capture and exact firmware identity now appear in the common controller header and share one client with the firmware center. A virtual connected workspace renders from production readback; one identified physical GCU passed the USB transport test. Multi-device selection and physical GUI acceptance remain open |
 | Authentication / private pairing token | Y | Y | Y | — | Y | Y | Y | N | Awaiting physical validation on opt-in firmware |
-| RP2040 / ESP32 version | Y | Y | Y | — | — | Y | Y | P | Partial physical; USB workflow read installed 1798534803 / 0xB005, GUI display unverified |
+| RP2040 / ESP32 version | Y | Y | Y | — | — | Y | Y | P | Partial physical; USB workflow read installed 1798534803 / 0xB005. The common Mac header and firmware center now show one shared double-read result; a simulated connected render passed, physical GUI display remains unverified |
 | Hardware capability flags | Y | Y | Y | — | — | Y | Y | P | Partial; USB static read passed, full HHL flag set and GUI acceptance pending |
 | Fitted L/R Auto / Analog / Mechanical | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; static capability and hover v1 gated |
 | Digital ZL / ZR shoulders | Y | — | — | — | — | — | Y | N | Complete representation; these controls have no analog hardware |

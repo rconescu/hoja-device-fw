@@ -1,5 +1,12 @@
 # Persistent enhancement backlog and blocker ledger
 
+E07 shared USB identity: the controller header now exposes the existing
+read-only USB capture from every page and displays the exact RP2040/ESP32
+versions after a verified read. The firmware center uses that same client
+and private snapshot, so it cannot silently show a second unrelated device
+state. A stateful virtual capture rendered the complete firmware workspace;
+no settings or flash write was sent. Physical GUI confirmation remains open.
+
 E07 matrix audit correction: configurable inactivity and powered standby were
 missing from the 58-row app inventory. They are now tracked explicitly as a
 firmware/software gap. The present source has fixed idle and standby timings;

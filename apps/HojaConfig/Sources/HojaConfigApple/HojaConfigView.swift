@@ -203,6 +203,9 @@ public struct HojaConfigView: View {
     private let usbStickInput: HojaLiveInputReport?
     private let usbLEDFrame: HojaLEDFrame?
     private let usbBackup: Data?
+    private let usbFirmware: HojaFirmwarePair?
+    private let readUSB: (() -> Void)?
+    private let usbReading: Bool
     private let startUSBTest: (() -> Void)?
     private let startUSBPick: (() -> Void)?
     private let stopUSBTest: (() -> Void)?
@@ -440,7 +443,9 @@ public struct HojaConfigView: View {
                 usbRawInput: HojaLiveInputReport? = nil,
                 usbStickInput: HojaLiveInputReport? = nil,
                 usbLEDFrame: HojaLEDFrame? = nil,
-                usbBackup: Data? = nil, usbTesting: Bool = false,
+                usbBackup: Data? = nil, usbFirmware: HojaFirmwarePair? = nil,
+                readUSB: (() -> Void)? = nil, usbReading: Bool = false,
+                usbTesting: Bool = false,
                 usbPicking: Bool = false, usbTestAvailable: Bool = true,
                 startUSBTest: (() -> Void)? = nil,
                 startUSBPick: (() -> Void)? = nil,
@@ -455,6 +460,9 @@ public struct HojaConfigView: View {
         self.usbStickInput = usbStickInput
         self.usbLEDFrame = usbLEDFrame
         self.usbBackup = usbBackup
+        self.usbFirmware = usbFirmware
+        self.readUSB = readUSB
+        self.usbReading = usbReading
         self.usbTesting = usbTesting
         self.usbPicking = usbPicking
         self.usbTestAvailable = usbTestAvailable
@@ -574,9 +582,18 @@ public struct HojaConfigView: View {
                                     compactHeader: true,
                                     liveRaw: usbRawInput ?? (client.liveInput?.mode == .raw ? client.liveInput : nil),
                                     liveSticks: usbStickInput ?? (client.liveInput?.mode == .joysticks ? client.liveInput : nil),
-                                    liveLEDFrame: usbLEDFrame)
+                                    liveLEDFrame: usbLEDFrame,
+                                    usbFirmware: usbFirmware)
                     .frame(height: max(270, geometry.size.height * 0.46))
                 HStack(spacing: 12) {
+                    if let readUSB {
+                        Button("Read USB", action: readUSB)
+                            .disabled(!usbTestAvailable)
+                            .buttonStyle(.bordered)
+                    }
+                    if usbReading {
+                        ProgressView().controlSize(.small)
+                    }
                     Text(usbPicking ? "Release, then press one control" :
                          usbTesting ? "USB input test running" :
                          usbRawInput != nil ? "USB input test ready" : "Input test")

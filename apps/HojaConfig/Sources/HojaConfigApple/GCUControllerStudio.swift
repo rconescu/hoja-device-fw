@@ -20,6 +20,7 @@ struct GCUControllerStudio: View {
     var liveRaw: HojaLiveInputReport? = nil
     var liveSticks: HojaLiveInputReport? = nil
     var liveLEDFrame: HojaLEDFrame? = nil
+    var usbFirmware: HojaFirmwarePair? = nil
 
     @AppStorage("gcu.appearance.housing") private var housingName = GCUHousing.emeraldBlue.rawValue
     @AppStorage("gcu.appearance.customShell") private var customShell = "667386"
@@ -65,6 +66,10 @@ struct GCUControllerStudio: View {
             HStack {
                 Text("GC Ultimate V1").font(.headline)
                 Spacer()
+                if let usbFirmware {
+                    Text("USB · \(String(usbFirmware.rp2040)) / 0x\(String(usbFirmware.esp32, radix: 16, uppercase: true))")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 Text(liveLEDFrame != nil ? "Live inputs · requested LED frame" :
                      liveRaw == nil ? "Lighting preview" : "Live inputs · lighting preview")
                     .font(.caption).foregroundStyle(.secondary)

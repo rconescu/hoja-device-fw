@@ -49,7 +49,10 @@ final class WorkspaceLayoutRenderTests: XCTestCase {
         func image(_ rawInput: HojaLiveInputReport?, _ ledFrame: HojaLEDFrame?) throws -> Data {
             let view = HojaConfigView(page: .diagnostics,
                                       usbRawInput: rawInput, usbStickInput: sticks,
-                                      usbLEDFrame: ledFrame, usbTesting: true,
+                                      usbLEDFrame: ledFrame,
+                                      usbFirmware: rawInput == nil ? nil :
+                                          HojaFirmwarePair(rp2040: 1798534803, esp32: 0xB005),
+                                      readUSB: {}, usbTesting: true,
                                       startUSBTest: {}, stopUSBTest: {})
                 .frame(width: 1180, height: 760)
                 .environment(\.colorScheme, .light)
@@ -69,6 +72,35 @@ final class WorkspaceLayoutRenderTests: XCTestCase {
                                                     withIntermediateDirectories: true)
             try live.write(to: URL(fileURLWithPath: directory)
                 .appendingPathComponent("workspace-diagnostics-live-simulated.png"))
+        }
+    }
+
+    func testCapturedVirtualControllerAppearsInSharedFirmwareWorkspace() async throws {
+        let device = StatefulUSBDevice()
+        let client = HojaUSBReadClient(makeSettingsTransport: { device.connection() })
+        client.capture()
+        let deadline = Date().addingTimeInterval(5)
+        while client.busy {
+            guard Date() < deadline else { throw HojaProtocolError.invalidState }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertNotNil(client.snapshot)
+        let view = HojaMacWorkspace(initialPage: .firmware, usbClient: client)
+            .frame(width: 1180, height: 760)
+            .environment(\.colorScheme, .light)
+        let host = NSHostingView(rootView: view)
+        host.frame = NSRect(x: 0, y: 0, width: 1180, height: 760)
+        host.layoutSubtreeIfNeeded()
+        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+        XCTAssertGreaterThan(data.count, 12_000)
+        XCTAssertTrue(device.writes.isEmpty)
+        if let directory = ProcessInfo.processInfo.environment["GCU_APP_SCREENSHOT_DIR"] {
+            try FileManager.default.createDirectory(atPath: directory,
+                                                    withIntermediateDirectories: true)
+            try data.write(to: URL(fileURLWithPath: directory)
+                .appendingPathComponent("workspace-firmware-connected-simulated.png"))
         }
     }
 

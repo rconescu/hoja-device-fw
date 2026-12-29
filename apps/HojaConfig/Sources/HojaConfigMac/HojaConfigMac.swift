@@ -16,11 +16,13 @@ struct HojaMacWorkspace: View {
     @State private var selectedControl: GCUVisualControl?
     @State private var pickingControl = false
     @State private var controlPicker = HojaLiveControlPicker()
-    @StateObject private var usbClient = HojaUSBReadClient()
+    @StateObject private var usbClient: HojaUSBReadClient
     @AppStorage("appearance") private var appearance = "system"
 
-    init(initialPage: HojaConfigPage = .overview) {
+    init(initialPage: HojaConfigPage = .overview,
+         usbClient: HojaUSBReadClient? = nil) {
         _selectedPage = State(initialValue: initialPage)
+        _usbClient = StateObject(wrappedValue: usbClient ?? HojaUSBReadClient())
     }
 
     private var colorScheme: ColorScheme? {
@@ -37,11 +39,14 @@ struct HojaMacWorkspace: View {
                        studioSelection: $selectedControl,
                        usbPanel: AnyView(HojaUSBReadView(client: usbClient,
                                                          studioSelection: $selectedControl)),
-                       firmwarePanel: AnyView(HojaInstallerPlanView()),
+                       firmwarePanel: AnyView(HojaInstallerPlanView(client: usbClient)),
                        usbRawInput: usbClient.monitoring ? usbClient.liveRawInput : nil,
                        usbStickInput: usbClient.monitoring ? usbClient.liveStickInput : nil,
                        usbLEDFrame: usbClient.monitoring ? usbClient.liveLEDFrame : nil,
                        usbBackup: usbClient.snapshot?.privateBackup,
+                       usbFirmware: usbClient.snapshot?.firmware,
+                       readUSB: { usbClient.capture() },
+                       usbReading: usbClient.busy,
                        usbTesting: usbClient.monitoring,
                        usbPicking: pickingControl,
                        usbTestAvailable: usbClient.canStartInputMonitor,

@@ -13,6 +13,9 @@ A full-window [simulated live diagnostics render](screenshots/workspace-diagnost
 shows a pressed face button, D-pad direction, trigger travel, displaced stick
 and a requested LED frame while preserving the three-region layout. The
 render is a simulated input state, not physical GUI qualification.
+The [connected firmware workspace](screenshots/workspace-firmware-connected-simulated.png)
+uses a stateful virtual USB capture through the production Mac client. Its
+displayed version values are fixture data, not the owner's installed pair.
 
 At the time of this capture, the existing SwiftUI app and its shared configuration codecs remained in place.
 The macOS window now has one native sidebar: Overview, Controls, Sticks,

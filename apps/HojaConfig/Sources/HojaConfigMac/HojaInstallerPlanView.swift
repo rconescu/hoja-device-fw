@@ -14,7 +14,7 @@ struct HojaInstallerPlanView: View {
     @State private var observedVersions: [HojaObservedFirmwareHistory.Entry] = []
     @State private var pairs: [String] = []
     @State private var versionedPairs: [String: HojaFirmwarePair] = [:]
-    @StateObject private var usbClient = HojaUSBReadClient()
+    @StateObject private var usbClient: HojaUSBReadClient
     @State private var source = ""
     @State private var target = ""
     @State private var running = false
@@ -29,6 +29,10 @@ struct HojaInstallerPlanView: View {
     @State private var backupStatus: String?
     @State private var awaitingPostInstall: HojaPostInstallVerification?
     @State private var verifyingPostInstall = false
+
+    init(client: HojaUSBReadClient? = nil) {
+        _usbClient = StateObject(wrappedValue: client ?? HojaUSBReadClient())
+    }
 
     var body: some View {
         Form {

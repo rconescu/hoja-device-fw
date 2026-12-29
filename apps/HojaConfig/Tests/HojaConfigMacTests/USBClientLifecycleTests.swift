@@ -5,7 +5,7 @@ import HojaConfigCore
 import XCTest
 @testable import HojaConfigMac
 
-private final class StatefulUSBDevice: @unchecked Sendable {
+final class StatefulUSBDevice: @unchecked Sendable {
     var blocks = Dictionary(uniqueKeysWithValues: HojaConfigBlock.allCases.map {
         ($0, Data(repeating: UInt8($0.rawValue + 1), count: $0.byteCount))
     })

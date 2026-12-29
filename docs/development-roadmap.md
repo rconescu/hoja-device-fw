@@ -1,5 +1,13 @@
 # GC Ultimate V1 sequential development roadmap
 
+**Shared Mac USB controller identity (2026-12-29):** A read-only "Read USB"
+action is now visible below the controller on every page. The title area
+shows exact RP2040/ESP32 versions after the existing double-pass settings
+capture. The firmware center receives the same USB client as the controller
+workspace, preventing separate page-local snapshots. A stateful virtual USB
+capture, offscreen connected firmware render and signed release app build
+pass. No physical setting was changed.
+
 **Power-policy inventory correction (2026-12-29):** The Mac matrix now has 59
 rows. Configurable inactivity and powered-standby policy were omitted even
 though requested. Source inspection found a fixed five-minute idle lighting

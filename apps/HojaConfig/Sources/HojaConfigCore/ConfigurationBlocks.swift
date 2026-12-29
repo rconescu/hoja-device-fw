@@ -119,6 +119,11 @@ public struct HojaFirmwarePair: Equatable, Sendable {
     public let rp2040: UInt32
     public let esp32: UInt16
 
+    public init(rp2040: UInt32, esp32: UInt16) {
+        self.rp2040 = rp2040
+        self.esp32 = esp32
+    }
+
     public static func decode(device: Data, bluetooth: Data) throws -> Self {
         guard device.count == 802, bluetooth.count == 63,
               device.prefix(5) == Data("GCU 1".utf8),
