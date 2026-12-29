@@ -26,23 +26,7 @@ public enum HojaUSBProfileSnapshotWorkflow {
                       packet[2] == request[2], packet[3] == request[3] else {
                     throw HojaProtocolError.invalidState
                 }
-                let logicalCount: Int
-                if request[3] == 0xFF {
-                    logicalCount = 11
-                } else {
-                    guard packet.count >= 10 else { throw HojaProtocolError.invalidLength }
-                    logicalCount = 10 + Int(packet[5])
-                }
-                guard packet.count >= logicalCount else { throw HojaProtocolError.invalidLength }
-                if packet.count == 64 {
-                    guard packet.dropFirst(logicalCount).allSatisfy({ $0 == 0 }) else {
-                        throw HojaProtocolError.invalidLength
-                    }
-                    matching = Data(packet.prefix(logicalCount))
-                } else {
-                    guard packet.count == logicalCount else { throw HojaProtocolError.invalidLength }
-                    matching = packet
-                }
+                matching = try logicalPacket(packet, for: request)
                 break
             }
             guard let matching else { throw HojaProtocolError.invalidState }
@@ -53,5 +37,22 @@ public enum HojaUSBProfileSnapshotWorkflow {
             throw HojaProtocolError.invalidState
         }
         return archive
+    }
+
+    static func logicalPacket(_ packet: Data, for request: Data) throws -> Data {
+        guard request.count == 4, request[0] == 0xB6,
+              packet.count >= 10, packet[0] == 0xB6,
+              packet[1] == 1, packet[2] == request[2],
+              packet[3] == request[3] else { throw HojaProtocolError.invalidState }
+        let logicalCount = request[3] == 0xFF ? 11 : 10 + Int(packet[5])
+        guard packet.count >= logicalCount else { throw HojaProtocolError.invalidLength }
+        if packet.count == 64 {
+            guard packet.dropFirst(logicalCount).allSatisfy({ $0 == 0 }) else {
+                throw HojaProtocolError.invalidLength
+            }
+            return Data(packet.prefix(logicalCount))
+        }
+        guard packet.count == logicalCount else { throw HojaProtocolError.invalidLength }
+        return packet
     }
 }

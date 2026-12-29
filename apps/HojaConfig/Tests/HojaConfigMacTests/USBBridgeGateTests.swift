@@ -102,6 +102,27 @@ final class USBBridgeGateTests: XCTestCase {
         }
     }
 
+    func testInactiveProfileRestoreHasSeparateExactPacketGate() {
+        func restoreAllowed(_ bytes: [UInt8]) -> Bool {
+            bytes.withUnsafeBufferPointer {
+                gcu_usb_profile_restore_allowed($0.baseAddress, Int32($0.count)) != 0
+            }
+        }
+        let fixed: [UInt8] = [0xB7, 1, 0, 2, 7, 0, 0, 0]
+        XCTAssertTrue(restoreAllowed(fixed + [65, 0] + [UInt8](repeating: 0, count: 8)))
+        XCTAssertTrue(restoreAllowed([0xB7, 1, 1, 2, 7, 0, 0, 0, 0, 1, 42]))
+        XCTAssertTrue(restoreAllowed([0xB7, 1, 2, 2, 7, 0, 0, 0]))
+        XCTAssertTrue(restoreAllowed([0xB7, 1, 3, 2, 7, 0, 0, 0]))
+        for packet in [fixed, [0xB7, 2, 2, 2, 7, 0, 0, 0],
+                       [0xB7, 1, 2, 4, 7, 0, 0, 0],
+                       [0xB7, 1, 2, 2, 0, 0, 0, 0],
+                       [0xB7, 1, 1, 2, 7, 0, 0, 0, 0, 0],
+                       [0xB7, 1, 4, 2, 7, 0, 0, 0]] {
+            XCTAssertFalse(restoreAllowed(packet))
+            XCTAssertFalse(allowed(packet))
+        }
+    }
+
     func testIMUCalibrationHasItsOwnExactCommandGate() {
         func allowed(_ bytes: [UInt8]) -> Bool {
             bytes.withUnsafeBufferPointer {

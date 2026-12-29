@@ -1,11 +1,14 @@
 # GC Ultimate V1 sequential development roadmap
 
-**Mac USB saved-profile export (2026-12-29):** The native USB page now has a
+**Mac USB saved-profile interchange (2026-12-29):** The native USB page now has a
 read-only route to the opt-in B6 durable profile snapshots. It requires the
 current nine-block settings backup, reads all four records twice, checks each
 record checksum, rechecks the settings snapshot after transfer, and exports a
-device- and firmware-bound private `.hjpf` archive. The installed diagnostic
-does not expose B6, so this is source/simulation qualified only. See
+device- and firmware-bound private `.hjpf` archive. A separate exact B7 gate
+can restore one inactive slot from a same-device archive after both private
+backups are exported, with fresh preflight and durable readback. An uncertain
+commit stops without retry. The installed diagnostic does not expose B6/B7,
+so this is source/simulation qualified only. See
 [USB profile export qualification](qualification/mac-usb-profile-export.md).
 No controller state was changed.
 

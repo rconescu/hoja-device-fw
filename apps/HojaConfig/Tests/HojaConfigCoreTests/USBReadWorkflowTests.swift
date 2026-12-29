@@ -4,7 +4,8 @@ import XCTest
 
 private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
                                    HojaUSBHapticTestTransport,
-                                   HojaUSBGuidedCalibrationTransport {
+                                   HojaUSBGuidedCalibrationTransport,
+                                   HojaUSBProfileRestoreTransport {
     var requests: [Data] = []
     var replies: [Data] = []
     var corruptSecondPass = false
@@ -28,7 +29,17 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
     var corruptProfilePadding = false
     var changeSettingsDuringProfileRead = false
     var profileSnapshotRequests = 0
-    var profileRecords = (0..<4).map { Data(repeating: UInt8($0 + 1), count: 65) }
+    var profileRecords = (0..<4).map { index -> Data in
+        let name = Data("Slot \(index + 1)".utf8)
+        return name + Data(repeating: 0, count: 24 - name.count) +
+               Data(repeating: UInt8(index + 1), count: 41)
+    }
+    var activeProfile = 0
+    var profileRestoreWrites: [Data] = []
+    var loseProfileCommitAck = false
+    private var stagedProfile: Data?
+    private var stagedSlot = 0
+    private var stagedToken = Data()
     var blocks: [HojaConfigBlock: Data]
     var statics: [HojaStaticBlock: Data]
     private var readCount: [UInt8: Int] = [:]
@@ -90,6 +101,12 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
 
     func sendReadRequest(_ request: Data) throws {
         requests.append(request)
+        if request.count == 3 && request[0] == 7 && request[1] == 0 && request[2] < 4 {
+            replies.append(Data([7, 0, 1, 4, UInt8(activeProfile), request[2]]) +
+                           profileRecords[Int(request[2])].prefix(24) +
+                           Data(repeating: 0, count: 34))
+            return
+        }
         if request.count == 4 && request[0] == 0xB6 {
             guard profileSnapshotEnabled, request[1] == 1, request[2] < 4 else {
                 throw HojaProtocolError.invalidState
@@ -151,6 +168,47 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
 
     func receivePacket(timeoutMs: Int) throws -> Data? {
         replies.isEmpty ? nil : replies.removeFirst()
+    }
+
+    func sendProfileRestoreRequest(_ request: Data) throws {
+        guard request.count >= 8, request[0] == 0xB7, request[1] == 1,
+              request[3] < 4 else { throw HojaProtocolError.invalidState }
+        profileRestoreWrites.append(request)
+        let op = request[2]
+        let slot = Int(request[3])
+        var nextPart: UInt8 = 0
+        if op == 0 {
+            guard request.count == 18, slot != activeProfile,
+                  Int(request[8]) == profileRecords[slot].count else {
+                throw HojaProtocolError.invalidState
+            }
+            stagedProfile = Data()
+            stagedSlot = slot
+            stagedToken = Data(request[4..<8])
+        } else if op == 1 {
+            guard request.count >= 11, slot == stagedSlot,
+                  stagedToken == request[4..<8],
+                  var staged = stagedProfile, request[8] == staged.count / 32,
+                  request.count == 10 + Int(request[9]) else {
+                throw HojaProtocolError.invalidState
+            }
+            staged.append(request.dropFirst(10))
+            stagedProfile = staged
+            nextPart = request[8] + 1
+        } else if op == 2 {
+            guard request.count == 8, slot == stagedSlot,
+                  stagedToken == request[4..<8],
+                  let staged = stagedProfile,
+                  staged.count == profileRecords[slot].count else {
+                throw HojaProtocolError.invalidState
+            }
+            profileRecords[slot] = staged
+            stagedProfile = nil
+            if loseProfileCommitAck { return }
+        } else { throw HojaProtocolError.invalidState }
+        let reply = Data([0xB7, 1, op, 0, UInt8(slot), nextPart]) + request[4..<8]
+        replies.append(padToUSBReport ?
+                       reply + Data(repeating: 0, count: 54) : reply)
     }
 
     func sendSettingsRequest(_ request: Data) throws {
@@ -233,6 +291,51 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
 }
 
 final class USBReadWorkflowTests: XCTestCase {
+    func testGuardedInactiveProfileRestoreAndUncertainCommit() throws {
+        let usb = SimulatedUSB()
+        usb.padToUSBReport = true
+        let settings = try HojaUSBReadWorkflow.capture(from: usb).privateBackup
+        let current = try HojaUSBProfileSnapshotWorkflow.capture(
+            from: usb, expectedSettings: settings)
+        let info = try XCTUnwrap(HojaUSBProfileInfoWorkflow.capture(from: usb))
+        var targetRecords = try HojaPrivateProfilesBackup.decode(current).records
+        targetRecords[2][30] ^= 0x5A
+        let bound = try HojaPrivateProfilesBackup.decode(current)
+        let target = try HojaPrivateProfilesBackup(
+            firmware: bound.firmware, deviceMAC: bound.deviceMAC,
+            records: targetRecords).encode()
+        let saved = try HojaUSBProfileRestoreWorkflow.perform(
+            on: usb, expectedSettings: settings,
+            exportedCurrentProfiles: current, targetArchive: target,
+            profile: 2, expectedInfo: info)
+        XCTAssertEqual(try HojaPrivateProfilesBackup.decode(saved).records[2], targetRecords[2])
+        XCTAssertEqual(usb.activeProfile, 0)
+        XCTAssertTrue(usb.settingsWrites.isEmpty)
+        XCTAssertEqual(usb.profileRestoreWrites.last?[2], 2)
+
+        let stale = SimulatedUSB()
+        stale.profileRecords[2][30] ^= 1
+        XCTAssertThrowsError(try HojaUSBProfileRestoreWorkflow.perform(
+            on: stale, expectedSettings: settings,
+            exportedCurrentProfiles: current, targetArchive: target,
+            profile: 2, expectedInfo: info))
+        XCTAssertTrue(stale.profileRestoreWrites.isEmpty)
+        XCTAssertThrowsError(try HojaUSBProfileRestoreWorkflow.perform(
+            on: usb, expectedSettings: settings,
+            exportedCurrentProfiles: saved, targetArchive: current,
+            profile: 0, expectedInfo: info))
+        let lost = SimulatedUSB()
+        let lostSettings = try HojaUSBReadWorkflow.capture(from: lost).privateBackup
+        let lostCurrent = try HojaUSBProfileSnapshotWorkflow.capture(
+            from: lost, expectedSettings: lostSettings)
+        let lostInfo = try XCTUnwrap(HojaUSBProfileInfoWorkflow.capture(from: lost))
+        lost.loseProfileCommitAck = true
+        XCTAssertThrowsError(try HojaUSBProfileRestoreWorkflow.perform(
+            on: lost, expectedSettings: lostSettings,
+            exportedCurrentProfiles: lostCurrent, targetArchive: target,
+            profile: 2, expectedInfo: lostInfo))
+        XCTAssertEqual(lost.profileRecords[2], targetRecords[2])
+    }
     func testReadOnlyUSBProfileExportMatchesTwoPassesAndSettingsEpoch() throws {
         let usb = SimulatedUSB()
         usb.padToUSBReport = true

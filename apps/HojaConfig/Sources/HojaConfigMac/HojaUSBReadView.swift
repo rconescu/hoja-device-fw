@@ -104,6 +104,13 @@ struct HojaUSBReadView: View {
     @State private var profilesDocument: HojaUSBProfilesDocument?
     @State private var exportingProfiles = false
     @State private var profilesExportStatus: String?
+    @State private var exportedCurrentProfiles: Data?
+    @State private var importingProfiles = false
+    @State private var importedProfiles: Data?
+    @State private var preparedProfileTarget: Data?
+    @State private var profileSourceChoice = 0
+    @State private var profileRestoreChoice = 1
+    @State private var confirmingProfileRestore = false
 
     private var canStartStickCalibration: Bool {
         guard let current = exportedCurrent,
@@ -202,12 +209,65 @@ struct HojaUSBReadView: View {
                                   document: profilesDocument, contentType: .data,
                                   defaultFilename: "gcu-usb-private-profiles.hjpf") { outcome in
                         switch outcome {
-                        case .success: profilesExportStatus = "Private profiles exported"
-                        case .failure: profilesExportStatus = "Private profiles export failed"
+                        case .success:
+                            exportedCurrentProfiles = archive == client.savedProfilesArchive ? archive : nil
+                            profilesExportStatus = exportedCurrentProfiles == nil ?
+                                "Controller state changed; read profiles again" :
+                                "Private profiles exported"
+                        case .failure:
+                            exportedCurrentProfiles = nil
+                            profilesExportStatus = "Private profiles export failed"
                         }
                     }
                     Text("Owner-private file. Requires compatible optional firmware; no profile is switched or changed.")
                         .font(.caption).foregroundStyle(.secondary)
+                    if let info = client.profileInfo,
+                       exportedCurrentProfiles == archive,
+                       exportedCurrent == client.snapshot?.privateBackup {
+                        Button("Choose previous four-profile backup") {
+                            importingProfiles = true
+                        }.disabled(client.busy)
+                        if importedProfiles != nil {
+                            Picker("Archived source slot", selection: $profileSourceChoice) {
+                                ForEach(0..<4, id: \.self) { index in
+                                    Text("Slot \(index + 1)").tag(index)
+                                }
+                            }
+                            .onChange(of: profileSourceChoice) { _, _ in
+                                preparedProfileTarget = nil
+                            }
+                            Picker("Inactive destination slot", selection: $profileRestoreChoice) {
+                                ForEach((0..<4).filter { $0 != info.active }, id: \.self) { index in
+                                    Text("Slot \(index + 1) · \(info.names[index])").tag(index)
+                                }
+                            }
+                            .onChange(of: profileRestoreChoice) { _, _ in
+                                preparedProfileTarget = nil
+                            }
+                            Button("Prepare inactive profile restore") {
+                                do {
+                                    guard let importedProfiles else {
+                                        throw HojaProtocolError.invalidState
+                                    }
+                                    preparedProfileTarget = try HojaPrivateProfilesBackup.importTarget(
+                                        imported: importedProfiles, current: archive,
+                                        source: UInt8(profileSourceChoice),
+                                        destination: UInt8(profileRestoreChoice))
+                                    profilesExportStatus = "One inactive slot is ready for review"
+                                } catch {
+                                    preparedProfileTarget = nil
+                                    profilesExportStatus = "No valid change for this inactive slot"
+                                }
+                            }.disabled(client.busy)
+                            if preparedProfileTarget != nil {
+                                Button("Restore selected inactive profile") {
+                                    confirmingProfileRestore = true
+                                }.disabled(client.busy)
+                            }
+                        }
+                        Text("A lost restore reply has an uncertain result. Read fresh backups before any retry.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                 }
                 if let profilesExportStatus { Text(profilesExportStatus) }
                 if let profiles = client.profileInfo {
@@ -511,6 +571,14 @@ struct HojaUSBReadView: View {
             importedTarget = nil
             changedBlocks = []
             pendingEditTarget = nil
+            exportedCurrentProfiles = nil
+            importedProfiles = nil
+            preparedProfileTarget = nil
+        }
+        .onReceive(client.$savedProfilesArchive) { _ in
+            exportedCurrentProfiles = nil
+            importedProfiles = nil
+            preparedProfileTarget = nil
         }
         .onReceive(client.$profileInfo) { info in
             if let info {
@@ -518,6 +586,7 @@ struct HojaUSBReadView: View {
                 profileRenameTarget = info.active
                 profileRenameName = info.names[info.active]
                 profileCopySource = (info.active + 1) % info.names.count
+                profileRestoreChoice = (info.active + 1) % info.names.count
             }
         }
         .confirmationDialog("Activate profile \(profileSwitchTarget + 1)?",
@@ -581,6 +650,48 @@ struct HojaUSBReadView: View {
                 changedBlocks = []
                 exportStatus = "Previous backup is invalid or belongs to another firmware pair or controller"
             }
+        }
+        .fileImporter(isPresented: $importingProfiles, allowedContentTypes: [.data],
+                      allowsMultipleSelection: false) { result in
+            do {
+                guard let url = try result.get().first,
+                      let current = exportedCurrentProfiles,
+                      current == client.savedProfilesArchive else {
+                    throw HojaProtocolError.invalidState
+                }
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                let values = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+                guard values.isRegularFile == true,
+                      let size = values.fileSize, size > 100 && size <= 17_000 else {
+                    throw HojaProtocolError.invalidLength
+                }
+                let data = try Data(contentsOf: url)
+                _ = try HojaPrivateProfilesBackup.changedProfiles(
+                    imported: data, current: current)
+                importedProfiles = data
+                preparedProfileTarget = nil
+                profilesExportStatus = "Previous profiles verified for this controller and firmware pair"
+            } catch {
+                importedProfiles = nil
+                preparedProfileTarget = nil
+                profilesExportStatus = "Previous profiles are invalid or belong to another controller or firmware pair"
+            }
+        }
+        .confirmationDialog("Restore inactive slot \(profileRestoreChoice + 1)?",
+                            isPresented: $confirmingProfileRestore) {
+            Button("Recheck, restore once and verify") {
+                guard let target = preparedProfileTarget,
+                      let settings = exportedCurrent,
+                      let profiles = exportedCurrentProfiles,
+                      settings == client.snapshot?.privateBackup,
+                      profiles == client.savedProfilesArchive else { return }
+                client.restoreSavedProfile(targetArchive: target,
+                    exportedSettings: settings, exportedProfiles: profiles,
+                    profile: UInt8(profileRestoreChoice))
+            }
+        } message: {
+            Text("This overwrites one inactive saved profile. The app rechecks both private backups and the active slot before BEGIN, then verifies durable record readback. Keep both exported backups. A lost reply requires a fresh read before another action.")
         }
         .confirmationDialog("Restore \(changedBlocks.count) settings blocks?",
                             isPresented: $confirmingRestore) {

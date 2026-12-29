@@ -24,7 +24,8 @@ final class HojaUSBConnection: HojaUSBIMUCalibrationTransport,
                                HojaUSBGuidedCalibrationTransport,
                                HojaUSBProfileSwitchTransport,
                                HojaUSBProfileRenameTransport,
-                               HojaUSBProfileCopyTransport {
+                               HojaUSBProfileCopyTransport,
+                               HojaUSBProfileRestoreTransport {
     private let handle: OpaquePointer
 
     init() throws {
@@ -71,6 +72,14 @@ final class HojaUSBConnection: HojaUSBIMUCalibrationTransport,
     func sendProfileCopyRequest(_ request: Data) throws {
         let result = request.withUnsafeBytes { raw in
             gcu_usb_write_profile_copy(handle,
+                raw.bindMemory(to: UInt8.self).baseAddress, Int32(request.count))
+        }
+        guard result == 0 else { throw HojaUSBError.settings }
+    }
+
+    func sendProfileRestoreRequest(_ request: Data) throws {
+        let result = request.withUnsafeBytes { raw in
+            gcu_usb_write_profile_restore(handle,
                 raw.bindMemory(to: UInt8.self).baseAddress, Int32(request.count))
         }
         guard result == 0 else { throw HojaUSBError.settings }
@@ -299,6 +308,54 @@ final class HojaUSBReadClient: ObservableObject {
                     self.status = "Four saved profiles matched on both reads; export the private archive"
                 case .failure:
                     self.status = "Saved profile read failed or is unavailable on this firmware; no device data was changed"
+                }
+            }
+        }
+    }
+
+    func restoreSavedProfile(targetArchive: Data, exportedSettings: Data,
+                             exportedProfiles: Data, profile: UInt8) {
+        guard !busy && !monitoring && !restoring && !calibratingIMU &&
+              !testingHaptic && !guidingCalibration && !readingHardware,
+              let snapshot, let info = profileInfo,
+              snapshot.privateBackup == exportedSettings,
+              savedProfilesArchive == exportedProfiles,
+              profile < HojaProfiles.count,
+              Int(profile) != info.active else { return }
+        busy = true
+        self.snapshot = nil
+        profileInfo = nil
+        status = "Rechecking both private backups before restoring one inactive saved profile…"
+        let makeTransport = makeSettingsTransport
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let outcome: Result<(HojaUSBReadSnapshot, HojaUSBProfileInfo, Data), Error> = Result {
+                guard let connection = try makeTransport() as? HojaUSBProfileRestoreTransport else {
+                    throw HojaUSBProfileRestoreError.preflight
+                }
+                let after = try HojaUSBProfileRestoreWorkflow.perform(
+                    on: connection, expectedSettings: exportedSettings,
+                    exportedCurrentProfiles: exportedProfiles,
+                    targetArchive: targetArchive, profile: profile,
+                    expectedInfo: info)
+                let settings = try HojaUSBReadWorkflow.capture(from: connection)
+                guard settings.privateBackup == exportedSettings,
+                      let latest = try HojaUSBProfileInfoWorkflow.capture(from: connection),
+                      latest == info else { throw HojaUSBProfileRestoreError.uncertain }
+                return (settings, latest, after)
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.busy = false
+                switch outcome {
+                case .success(let value):
+                    self.snapshot = value.0
+                    self.profileInfo = value.1
+                    self.savedProfilesArchive = value.2
+                    self.status = "Inactive profile restored and verified; export fresh private backups"
+                case .failure(let error):
+                    self.status = (error as? HojaUSBProfileRestoreError) == .preflight ?
+                        "No profile restore began; read and export fresh private backups" :
+                        "Restore outcome may have changed flash. Read both current backups before another action; do not retry automatically"
                 }
             }
         }

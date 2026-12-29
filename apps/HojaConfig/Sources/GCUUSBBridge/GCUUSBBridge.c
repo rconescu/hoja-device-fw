@@ -193,6 +193,33 @@ int gcu_usb_write_profile_copy(GCUUSBHandle *handle, const uint8_t *data, int le
     return result == 0 && written == length ? 0 : -1;
 }
 
+int gcu_usb_profile_restore_allowed(const uint8_t *data, int length) {
+    if (!data || length < 8 || data[0] != 0xB7 || data[1] != 1 ||
+        data[3] >= 4 || !(data[4] | data[5] | data[6] | data[7])) return 0;
+    switch (data[2]) {
+    case 0: { // BEGIN: exact record size is checked again by the firmware.
+        if (length != 18) return 0;
+        int size = data[8] | data[9] << 8;
+        return size > 24 && size <= 4096;
+    }
+    case 1:
+        return length >= 11 && length <= 42 && data[9] > 0 &&
+               data[9] <= 32 && length == 10 + data[9];
+    case 2: // COMMIT, only after the firmware has verified staged CRC.
+    case 3: // ABORT, SRAM staging only.
+        return length == 8;
+    default: return 0;
+    }
+}
+
+int gcu_usb_write_profile_restore(GCUUSBHandle *handle, const uint8_t *data, int length) {
+    if (!handle || !gcu_usb_profile_restore_allowed(data, length)) return -1;
+    int written = 0;
+    int result = libusb_bulk_transfer(handle->device, 0x02, (unsigned char *)data,
+                                      length, &written, 750);
+    return result == 0 && written == length ? 0 : -1;
+}
+
 int gcu_usb_write(GCUUSBHandle *handle, const uint8_t *data, int length) {
     // Hard read-only gate: no settings, mode, bootloader or flash command.
     if (!handle || !gcu_usb_request_allowed(data, length)) return -1;

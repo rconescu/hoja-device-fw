@@ -1,14 +1,17 @@
 # Persistent enhancement backlog and blocker ledger
 
-E07 Mac USB saved-profile export: the app now uses the already implemented
+E07 Mac USB saved-profile interchange: the app now uses the already implemented
 opt-in B6 firmware snapshot through a hard read-only USB gate to export all
 four saved profile records. Two record passes, per-record CRC, before/after
 nine-block settings reads and device/firmware binding prevent a mixed-epoch
-archive. Stateful source tests cover padded USB reports, changed records,
-settings changes and corrupt padding; the full Swift suite and signed Mac
-build pass. The installed firmware lacks B6, so GUI and physical export
-remain unqualified. See [qualification](../qualification/mac-usb-profile-export.md).
-No device firmware or settings write ran.
+archive. It also stages one inactive slot through the existing B7 firmware
+handler after two owner-private exports and fresh record/settings preflight.
+Stateful source tests cover padded USB reports, changed records, settings
+changes, corrupt padding, durable restore and a lost commit acknowledgement;
+the full Swift suite and signed Mac build pass. The installed firmware lacks
+B6/B7, so GUI and physical export/restore remain unqualified. See
+[qualification](../qualification/mac-usb-profile-export.md). No device firmware
+or settings write ran.
 
 E06 closed-case operating rule: on installed `1798360006 / 0xB005`, USB
 software entry into RP2040 ROM, read-only record access and software return
