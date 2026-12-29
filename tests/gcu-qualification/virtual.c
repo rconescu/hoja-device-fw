@@ -40,6 +40,16 @@ static bool virtual_game_hold;
 static unsigned virtual_forgets;
 static boot_memory_s virtual_boot_memory;
 static unsigned virtual_reboots;
+static unsigned virtual_hoja_bootloader;
+static unsigned virtual_rom_bootloader;
+static bool virtual_plugged = true;
+static bool virtual_remote_send(const uint8_t *data, uint16_t size)
+{
+    (void)data;
+    (void)size;
+    return true;
+}
+static const webusb_sink_s virtual_remote_sink = {.send = virtual_remote_send};
 extern uint8_t _calibration_ch_active;
 
 #if defined(HOJA_GCU_R4K_HOST_PROFILE) && HOJA_GCU_R4K_HOST_PROFILE
@@ -204,8 +214,8 @@ void sys_hal_irq_restore(uint32_t state) { (void)state; }
 uint32_t sys_hal_random(void) { return 0x42; }
 uint64_t sys_hal_now_us(void) { return simulated_time; }
 void sys_hal_reboot(void) { ++virtual_reboots; }
-void sys_hal_bootloader(void) {}
-void sys_hal_rom_bootloader(void) {}
+void sys_hal_bootloader(void) { ++virtual_hoja_bootloader; }
+void sys_hal_rom_bootloader(void) { ++virtual_rom_bootloader; }
 void boot_set_memory(boot_memory_s *memory) { virtual_boot_memory = *memory; }
 bool hoja_request_usb_mode(core_reportformat_t format) { (void)format; return false; }
 bool transport_dongle_forget(void) { return false; }
@@ -215,7 +225,10 @@ bool transport_bt_forget_host(core_reportformat_t format)
     ++virtual_forgets;
     return false;
 }
-void battery_get_status(battery_status_s *status) { *status = (battery_status_s){.plugged = true}; }
+void battery_get_status(battery_status_s *status)
+{
+    *status = (battery_status_s){.plugged = virtual_plugged};
+}
 core_params_s *core_current_params(void) { return &core_params; }
 core_reportformat_t core_current_reportformat(void) { return CORE_REPORTFORMAT_SWPRO; }
 uint32_t tasks_sent_count(void) { return 0; }
@@ -554,6 +567,44 @@ int main(int argc, char **argv)
                                                 0u, current);
                 printf("wired-radio-update-requested %u\n",
                        virtual_reboots == 1u && virtual_boot_memory.baseband_update);
+                break;
+            }
+            case 'v':
+            {
+                const webusb_session_s stale = webusb_session_capture();
+                webusb_set_sink(NULL);
+                settings_config_command_session(CFG_BLOCK_GAMEPAD,
+                                                GAMEPAD_CMD_RESET_TO_BOOTLOADER,
+                                                0u, stale);
+                settings_config_command_session(CFG_BLOCK_GAMEPAD,
+                                                GAMEPAD_CMD_RESET_TO_ROM_BOOTLOADER,
+                                                0u, stale);
+                printf("stale-rp-recovery-rejected %u\n",
+                       virtual_hoja_bootloader == 0u && virtual_rom_bootloader == 0u);
+
+                virtual_plugged = false;
+                webusb_set_sink(&virtual_remote_sink);
+                const webusb_session_s remote = webusb_session_capture();
+                settings_config_command_session(CFG_BLOCK_GAMEPAD,
+                                                GAMEPAD_CMD_RESET_TO_BOOTLOADER,
+                                                0u, remote);
+                settings_config_command_session(CFG_BLOCK_GAMEPAD,
+                                                GAMEPAD_CMD_RESET_TO_ROM_BOOTLOADER,
+                                                0u, remote);
+                printf("unplugged-rp-recovery-rejected %u\n",
+                       virtual_hoja_bootloader == 0u && virtual_rom_bootloader == 0u);
+
+                virtual_plugged = true;
+                webusb_set_sink(NULL);
+                const webusb_session_s wired = webusb_session_capture();
+                settings_config_command_session(CFG_BLOCK_GAMEPAD,
+                                                GAMEPAD_CMD_RESET_TO_BOOTLOADER,
+                                                0u, wired);
+                settings_config_command_session(CFG_BLOCK_GAMEPAD,
+                                                GAMEPAD_CMD_RESET_TO_ROM_BOOTLOADER,
+                                                0u, wired);
+                printf("wired-rp-recovery-requested %u\n",
+                       virtual_hoja_bootloader == 1u && virtual_rom_bootloader == 1u);
                 break;
             }
             case 'F': write_limit = atoi(line + 2); break;

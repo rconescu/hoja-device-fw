@@ -14,6 +14,13 @@ application updater also handled a closed-case RP2040 app-only install.
 These commands replace routine use of the hidden switches **while the RP2040
 application can communicate**. They do not constitute independent recovery
 from a nonbooting RP2040 application.
+The production settings handlers now also pass a focused virtual-controller
+check: a stale session and an unplugged wireless configuration request cannot
+invoke either RP2040 recovery entry, while a current wired request reaches
+both the HOJA updater and immutable-ROM entry functions. The existing ESP32
+ALTFLASH command regression also passes against the same virtual-handler
+source. These tests do not observe a physical USB re-enumeration or prove
+entry after a broken application startup.
 
 The exact owner package checks firmware identity, image hashes and app-slot
 bounds, preserves the installed bootloader and private top area, and verifies
