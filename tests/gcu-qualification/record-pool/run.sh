@@ -13,5 +13,6 @@ clang -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -g \
     -I tests/gcu-qualification/ble-config/stubs \
     -I rp2040/gcu_1 -I "$lib/include" \
     tests/gcu-qualification/record-pool/record_pool_test.c \
-    "$lib/src/hal/rp2040/record_hal.c" -o "$bin"
+    "$lib/src/hal/rp2040/record_hal.c" \
+    "$lib/src/utilities/console_hosts.c" -o "$bin"
 "$bin"

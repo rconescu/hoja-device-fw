@@ -5,9 +5,11 @@
 #include "hardware/flash.h"
 #include "hal/record_hal.h"
 #include "hal/rp2040/boot_layout.h"
+#include "utilities/console_hosts.h"
 #include "utilities/crc32.h"
 
 uint8_t virtual_flash[PICO_FLASH_SIZE_BYTES];
+static uint32_t tear_after;
 
 typedef struct {
     uint32_t magic;
@@ -33,6 +35,14 @@ bool flash_hal_write_sector(uint32_t offset, const uint8_t *data, uint32_t len, 
 {
     assert(offset >= BOOT_LAYOUT_TOP_OFFSET && offset + len <= PICO_FLASH_SIZE_BYTES);
     assert(offset % FLASH_SECTOR_SIZE == 0 && len == FLASH_SECTOR_SIZE && lockout_ms == 100);
+    if (tear_after) {
+        uint32_t bytes = tear_after;
+        tear_after = 0;
+        assert(bytes <= len);
+        memset(virtual_flash + offset, 0xFF, len);
+        memcpy(virtual_flash + offset, data, bytes);
+        return true; // The production readback decides whether the record is whole.
+    }
     memcpy(virtual_flash + offset, data, len);
     return true;
 }
@@ -77,5 +87,47 @@ int main(void)
     expect_record(0, replacement);
     for (uint16_t id = 1; id < RECORD_HAL_IDS; ++id)
         expect_record(id, (uint8_t)(0x40u + id));
+
+    // Exercise the production host serializer and record pool together over
+    // an application-only update. The private top area must remain intact,
+    // and an interrupted host save must retain its previous whole copy.
+    memset(virtual_flash, 0xFF, sizeof(virtual_flash));
+    assert(record_hal_init());
+    console_hosts_s hosts = {.count = 2, .selected = CONSOLE_HOSTS_AUTO};
+    for (unsigned i = 0; i < hosts.count; ++i) {
+        memset(hosts.hosts[i].host_mac, (int)(0x21u + i), 6);
+        memset(hosts.hosts[i].link_key, (int)(0x41u + i), 16);
+        hosts.hosts[i].console_type = i ? CONSOLE_TYPE_SWITCH_1 : CONSOLE_TYPE_SWITCH_2;
+        hosts.hosts[i].wake = i ? CONSOLE_WAKE_NONE : CONSOLE_WAKE_SWITCH_2;
+        hosts.hosts[i].profile = (uint8_t)i;
+        hosts.hosts[i].priority = (uint8_t)i;
+        hosts.hosts[i].confirmation = CONSOLE_CONFIRM_OWNER;
+    }
+    assert(console_hosts_save(&hosts));
+    uint32_t host_payload_len = 0;
+    assert(record_hal_find(RECORD_HAL_ID_CONSOLE_HOSTS, &host_payload_len) != NULL);
+    assert(host_payload_len > 8u);
+    uint8_t top_before[BOOT_LAYOUT_TOP_SIZE];
+    memcpy(top_before, virtual_flash + BOOT_LAYOUT_TOP_OFFSET, sizeof(top_before));
+    memset(virtual_flash + BOOT_LAYOUT_APP_OFFSET, 0xA5,
+           BOOT_LAYOUT_TOP_OFFSET - BOOT_LAYOUT_APP_OFFSET);
+    assert(memcmp(top_before, virtual_flash + BOOT_LAYOUT_TOP_OFFSET,
+                  sizeof(top_before)) == 0);
+    assert(record_hal_init()); // New application starts and scans old private records.
+    console_hosts_s loaded = {0};
+    assert(console_hosts_load(&loaded) && memcmp(&loaded, &hosts, sizeof(hosts)) == 0);
+    hosts.selected = 1;
+    tear_after = RECORD_HAL_HEADER_LEN + 8u; // Host payload and its CRC do not match.
+    assert(!console_hosts_save(&hosts));
+    assert(record_hal_init());
+    assert(console_hosts_load(&loaded) && loaded.selected == CONSOLE_HOSTS_AUTO);
+    tear_after = RECORD_HAL_HEADER_LEN + host_payload_len; // Complete record, unused tail absent.
+    assert(console_hosts_save(&hosts));
+    assert(record_hal_init());
+    assert(console_hosts_load(&loaded) && memcmp(&loaded, &hosts, sizeof(hosts)) == 0);
+    hosts.selected = 0;
+    assert(console_hosts_save(&hosts));
+    assert(record_hal_init());
+    assert(console_hosts_load(&loaded) && memcmp(&loaded, &hosts, sizeof(hosts)) == 0);
     return 0;
 }

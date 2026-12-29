@@ -174,6 +174,19 @@ button release; its corrected release-confirmed probe subsequently passed
 entry, protected double-read and normal return in one run. These
 routes all depend on a booting RP2040 application or installed bootloader.
 
+The production RP2040 `record_hal.c` and `console_hosts.c` now share an
+ASan/UBSan flash-simulation test. It saves a two-console host database with
+synthetic identities, overwrites only the modeled application region,
+reinitializes the record pool as a new application would, and verifies the
+host database still loads byte for byte. A write interrupted inside the host
+payload fails CRC validation and keeps the prior whole record. If the header
+and complete payload were written but the unused sector tail was not, the
+record remains valid by design; the test checks that boundary explicitly.
+`sh tests/gcu-qualification/record-pool/run.sh` passes. This is a
+production-code storage simulation, **not** execution of the updater or a
+physical private-data restore, so the `hosts-v1` installation gate remains
+closed.
+
 **FW-01 status: physical restoration gate open.** The current application-
 dependent USB backup and radio ROM probe passed. Historical board-button
 BOOTSEL and ESP32 ROM entry evidence still needs a current independent
