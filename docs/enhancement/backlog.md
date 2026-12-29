@@ -809,6 +809,12 @@ and owner launcher's actual behavior. A forced same-image reinstall remains
 an unimplemented workflow requiring a separately qualified install plan and
 physical recovery acceptance.
 
+Mac firmware-center recent packages: app-local preferences now list up to
+five package paths after the read-only trusted plan succeeds. Reopening one
+always invalidates its prior verification and requires a fresh package check,
+connected version match and private backup. Installed-version history and
+same-image reinstallation remain separate gaps.
+
 Native Mac app functional-parity audit: see the
 [capability matrix](../qualification/mac-app-capability-matrix.md). Current
 source has guarded fitted-trigger, snapback and optional axis inversion

@@ -65,7 +65,7 @@ The ordinary per-mode mapping path now has a stateful USB lifecycle test coverin
 | Factory reset / stock restoration | P | P | P | P | P | Y | Y | N | Partial; opens independent kit, not integrated Mac progress |
 | RP2040 package verification / guided install | P | P | P | P | P | Y | Y | N | Partial; exact connected source pair, fresh exported private backup, verified plan, external Terminal launcher and optional later USB pair readback; no in-app install progress |
 | ESP32 package verification / guided install | P | P | P | P | P | Y | Y | N | Partial; same gate and handoff as RP2040; no in-app install progress |
-| Downgrade / reinstall / previous version management | P | P | P | P | P | Y | P | N | Partial; manifest pairs and later USB pair readback. Same-pair reinstall is correctly blocked because the packaged planner emits no write and the owner launcher rejects it; no app-maintained history or confirmed install workflow |
+| Downgrade / reinstall / previous version management | P | P | P | P | P | Y | P | N | Partial; manifest pairs and later USB pair readback. App-local recent verified package paths can reopen a previous package but always require fresh checks. Same-pair reinstall is blocked because the packaged planner emits no write; no confirmed install workflow |
 | Independent ROM recovery for nonbooting app | P | — | — | — | — | Y | Y | N | Partial; standalone kit, may need physical buttons |
 | Interrupted update detection / resume | P | P | P | P | P | Y | Y | N | Partial; delegated to kit, absent from Mac progress view |
 | Configuration report-rate estimate | Y | Y | Y | — | — | Y | Y | N | Awaiting physical validation; config stream only |

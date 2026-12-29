@@ -1301,3 +1301,12 @@ as a read-only check and disables its guided-update action for that case.
 Actual same-image reinstallation is not implemented; it requires a separately
 qualified forced-write plan and physical recovery acceptance, so it is not
 presented as a working feature.
+
+**Mac previous-package locator (2026-12-29):** The firmware center now keeps
+at most five locations of packages that passed the trusted read-only plan in
+app-local preferences. Reopening a location clears its prior verification and
+requires a fresh manifest/package check, connected source-pair read and private
+backup before the guided launcher can open. No package image, calibration or
+pairing data is copied into application preferences. A moved or changed
+package must be selected and verified again. This is a locator, not proof that
+the controller ever ran a listed firmware version.

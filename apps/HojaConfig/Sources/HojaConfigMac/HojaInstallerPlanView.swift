@@ -9,6 +9,8 @@ import UniformTypeIdentifiers
 struct HojaInstallerPlanView: View {
     @State private var choosingPackage = false
     @State private var package: URL?
+    @State private var recentPackagePaths = HojaInstallerPackageRecents().paths
+    @State private var recentPackagePath = ""
     @State private var pairs: [String] = []
     @State private var versionedPairs: [String: HojaFirmwarePair] = [:]
     @StateObject private var usbClient = HojaUSBReadClient()
@@ -91,6 +93,27 @@ struct HojaInstallerPlanView: View {
                 }
                 Button("Choose offline enhancement package") { choosingPackage = true }
                     .disabled(running)
+                if !recentPackagePaths.isEmpty {
+                    Picker("Recent verified package", selection: $recentPackagePath) {
+                        Text("Choose a package").tag("")
+                        ForEach(recentPackagePaths, id: \.self) { path in
+                            Text(URL(fileURLWithPath: path).lastPathComponent).tag(path)
+                        }
+                    }
+                    Button("Reopen recent package") {
+                        do {
+                            try selectPackage(URL(fileURLWithPath: recentPackagePath))
+                            result = "Recent package selected. Reverify all checksums before an update."
+                        } catch {
+                            verifiedPlan = nil
+                            verifiedPackage = nil
+                            package = nil
+                            pairs = []
+                            versionedPairs = [:]
+                            result = "Recent package is missing or changed; choose a valid offline folder"
+                        }
+                    }.disabled(running || recentPackagePath.isEmpty)
+                }
                 if let package { Text(package.lastPathComponent) }
                 if !pairs.isEmpty {
                     Picker("Current firmware pair", selection: $source) {
@@ -151,26 +174,7 @@ struct HojaInstallerPlanView: View {
                 guard let url = try selection.get().first else {
                     throw HojaProtocolError.invalidState
                 }
-                let scoped = url.startAccessingSecurityScopedResource()
-                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                guard isDirectory(url),
-                      isRegularFile(url.appendingPathComponent("Installer.command")),
-                      isRegularFile(url.appendingPathComponent("compatibility.json")) else {
-                    throw HojaProtocolError.invalidState
-                }
-                let manifest = try Data(contentsOf: url.appendingPathComponent("compatibility.json"))
-                let names = try HojaInstallerPlan.availablePairs(in: manifest)
-                let versions = try HojaInstallerPlan.versionedPairs(in: manifest)
-                package = url
-                verifiedPackage = nil
-                verifiedPlan = nil
-                pairs = names
-                versionedPairs = versions
-                let installed = usbClient.snapshot?.firmware
-                source = installed.flatMap { pair in
-                    names.first(where: { versions[$0] == pair })
-                } ?? names[0]
-                target = names.count > 1 ? names[1] : names[0]
+                try selectPackage(url)
                 result = "Package selected. Run the read-only verification plan."
             } catch {
                 package = nil
@@ -204,6 +208,29 @@ struct HojaInstallerPlanView: View {
                 result = "Post-install USB verification did not complete: \(status)"
             }
         }
+    }
+
+    private func selectPackage(_ url: URL) throws {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard isDirectory(url),
+              isRegularFile(url.appendingPathComponent("Installer.command")),
+              isRegularFile(url.appendingPathComponent("compatibility.json")) else {
+            throw HojaProtocolError.invalidState
+        }
+        let manifest = try Data(contentsOf: url.appendingPathComponent("compatibility.json"))
+        let names = try HojaInstallerPlan.availablePairs(in: manifest)
+        let versions = try HojaInstallerPlan.versionedPairs(in: manifest)
+        package = url
+        verifiedPackage = nil
+        verifiedPlan = nil
+        pairs = names
+        versionedPairs = versions
+        let installed = usbClient.snapshot?.firmware
+        source = installed.flatMap { pair in
+            names.first(where: { versions[$0] == pair })
+        } ?? names[0]
+        target = names.count > 1 ? names[1] : names[0]
     }
 
     private func isDirectory(_ url: URL) -> Bool {
@@ -291,6 +318,9 @@ struct HojaInstallerPlanView: View {
                     if !check.timedOut && check.exitCode == 0 {
                         verifiedPlan = plan
                         verifiedPackage = package
+                        try? HojaInstallerPackageRecents().rememberVerified(package)
+                        recentPackagePaths = HojaInstallerPackageRecents().paths
+                        recentPackagePath = package.standardizedFileURL.path
                     }
                     result = check.timedOut ? "Package check timed out.\n\(check.output)" :
                         check.exitCode == 0 ? check.output :
