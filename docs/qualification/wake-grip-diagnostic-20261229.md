@@ -1,6 +1,7 @@
-# Combined wake and Change Grip diagnostic, source only
+# Combined wake and Change Grip diagnostic
 
-The installed `1798360006 / 0xB005` pair remains unchanged. The owner observed
+The original diagnostic source review preserved the installed
+`1798360006 / 0xB005` pair. The owner observed
 one successful yellow Switch 2 wake followed by a white-only failed wake on
 the next sleep/start cycle. Opening Change Grip/Order also made the GCU
 reclaim player 1 immediately. Those observations do not reveal the failed
@@ -90,13 +91,31 @@ the candidate manifest digest is
 The installed bootloader-to-new-app handoff remains an instruction-level
 result, not a physical boot qualification.
 
-This is not an integrated release or installation authorization. A later
-physical session requires separate owner approval for the app-only install.
-The installer must verify the same bootloader/private area before any write;
-an incomplete application update can resume from the installed HOJA updater,
-but a completed nonbooting app may need board BOOTSEL access. One session
-should capture a successful yellow wake, an immediately subsequent white-only
-start if reproducible, Change Grip/Order, console sleep and a transient RF
-loss under the same image. Keep the grip shutdown candidate **off** until the
-actual menu signal is identified, and verify firmware return plus all nine
-settings blocks after any diagnostic deployment.
+After separate owner authorization, the exact closed-case installer wrote only
+the diagnostic RP2040 application. Every written sector and complete
+application readback matched. The installed bootloader and private area were
+unchanged; normal USB then identified `1798534800 / 0xB005` and all nine
+configuration blocks matched the fresh private snapshot. ESP32 firmware was
+not written. The separate owner-local baseline rescue bundle preserves the
+checked `1798360006` application-only image and all three `0xB005` radio
+images; its `SHA256SUMS` digest is
+`a652029bd272883f47165bdeba8459c1b52d5e69e99849c8ee3b5bd0d1e8ecbb`.
+The exact private 64 KiB was double-read against the preserved capture before
+the diagnostic write. Historical hardware-button entry into RP2040 BOOTSEL
+and ESP32 ROM is independent of application firmware, but a restore of this
+exact pair after a completed nonbooting diagnostic has not been physically
+performed and may require opening the shell.
+
+The first live read-only `B8` trace attempt encountered an interleaved WebUSB
+input report (`0xFF`) before the requested page. The Python client now filters
+input and stale pages with a bounded read; seven client tests and one live
+three-page read pass. The first live trace recorded diagnostic boot and a
+`mode ineligible` wake stage because USB startup was used. This is expected
+on the Mac and says nothing about the battery-powered Switch wake defect.
+No firmware update was needed for this client correction.
+
+The diagnostic is installed, but it is not an integrated release or a wake
+fix. The coordinated physical session must capture a successful yellow wake,
+an immediately subsequent white-only start if reproducible, Change Grip/Order,
+console sleep and a transient RF loss under the same image. Keep the grip
+shutdown candidate **off** until the menu signal is identified.

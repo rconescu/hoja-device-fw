@@ -9,6 +9,12 @@ import argparse
 from pathlib import Path
 import struct
 import sys
+import time
+
+try:
+    from usb.core import USBTimeoutError
+except ImportError:  # Offline client tests do not require PyUSB.
+    USBTimeoutError = TimeoutError
 
 EVENTS = {
     1: "boot", 2: "HID control", 3: "HID disconnect",
@@ -47,7 +53,22 @@ def read_trace(usb):
         snapshots = []
         for page in range(3):
             usb.write(bytes((0xB8, page)))
-            snapshots.append(decode_page(usb.read(), page))
+            end = time.monotonic() + 4
+            for _ in range(192):
+                if time.monotonic() >= end:
+                    break
+                try:
+                    packet = bytes(usb.read())
+                except (TimeoutError, USBTimeoutError):
+                    continue
+                # WebUSB also streams input and may retain an earlier page.
+                if packet[:3] == bytes((0xB8, 1, page)):
+                    snapshots.append(decode_page(packet, page))
+                    break
+            else:
+                raise ValueError(f"Diagnostic page {page} did not answer")
+            if len(snapshots) != page + 1:
+                raise ValueError(f"Diagnostic page {page} did not answer")
         if len({sequence for sequence, _ in snapshots}) != 1:
             continue
         sequence = snapshots[0][0]

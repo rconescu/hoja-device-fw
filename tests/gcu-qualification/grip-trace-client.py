@@ -29,7 +29,10 @@ class FakeUSB:
         self.writes.append(data)
 
     def read(self):
-        return next(self.pages)
+        try:
+            return next(self.pages)
+        except StopIteration:
+            raise TimeoutError('no more replies') from None
 
 
 class GripClientTest(unittest.TestCase):
@@ -44,6 +47,20 @@ class GripClientTest(unittest.TestCase):
         pages = [packet(0, 1, rows), packet(1, 2, []), packet(2, 2, []),
                  packet(0, 1, rows), packet(1, 1, []), packet(2, 1, [])]
         self.assertEqual(client.read_trace(FakeUSB(pages)), (1, rows))
+
+    def test_live_input_and_stale_pages_do_not_hide_reply(self):
+        rows = [(11, 10, 15, 0)]
+        input_report = bytes((0xFF,)) + bytes(63)
+        usb = FakeUSB([input_report, packet(0, 1, rows),
+                       input_report, packet(0, 1, rows), packet(1, 1, []),
+                       input_report, packet(2, 1, [])])
+        self.assertEqual(client.read_trace(usb), (1, rows))
+
+    def test_matching_malformed_reply_is_rejected(self):
+        malformed = bytearray(packet(0, 1, [(11, 10, 15, 0)]))
+        malformed[3] = 8
+        with self.assertRaisesRegex(ValueError, 'Invalid diagnostic reply'):
+            client.read_trace(FakeUSB([bytes((0xFF,)) + bytes(63), bytes(malformed)]))
 
     def test_channel_close_event(self):
         row = (123, 9, 0, 0x42)

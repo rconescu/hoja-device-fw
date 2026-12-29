@@ -1087,7 +1087,10 @@ protected installed pair. The exact closed-case package passed checksum and
 manifest verification; its non-writing updater probe confirmed the installed
 bootloader/private area and returned to normal USB with all nine settings
 blocks unchanged. The fresh owner-only settings snapshot remains ignored.
-No diagnostic firmware was installed. The owner-observed second-cycle white-only
-wake failure and Change Grip/Order automatic player-1 reclaim remain open.
-An app-only diagnostic installation requires separate authorization and
-physical boot, wake and menu-event acceptance. See [diagnostic qualification](qualification/wake-grip-diagnostic-20261229.md).
+The owner then separately authorized and completed one app-only diagnostic
+installation. Normal USB verified `1798534800 / 0xB005`, preserved bootloader
+and private flash, and all nine settings blocks. The owner-observed
+second-cycle white-only wake failure and Change Grip/Order automatic player-1
+reclaim remain open pending coordinated physical evidence. The diagnostic
+WebUSB client was corrected for interleaved live input reports without another
+firmware installation. See [diagnostic qualification](qualification/wake-grip-diagnostic-20261229.md).

@@ -374,3 +374,13 @@ These modeled callbacks and build checks cannot identify the actual menu
 event or prove the shutdown behavior on hardware. Leave the candidate off
 until the separately authorized diagnostic or external link capture records
 menu, ordinary sleep and transient-loss sequences.
+
+### Installed diagnostic checkpoint
+
+After separate owner authorization, the combined wake/Grip diagnostic RP2040
+`1798534800` was installed app-only with ESP32 `0xB005` unchanged. The
+`GCU_GRIP_SHUTDOWN` candidate remains OFF. Normal USB, protected flash and
+all nine settings blocks verified. The read-only RAM trace client was fixed
+to filter interleaved WebUSB input reports; its first live read returned the
+expected USB boot events. The real Change Grip/Order event remains uncaptured.
+See [the diagnostic receipt](wake-grip-diagnostic-20261229.md).
