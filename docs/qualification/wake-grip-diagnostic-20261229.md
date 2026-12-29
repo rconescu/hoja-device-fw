@@ -397,3 +397,11 @@ An independent clean build at the same epoch and options produced identical
 UF2 and BIN hashes. The attached Mac still identifies a GCU 1 in normal USB
 mode; no mode switch or controller write was used for this source check.
 No `1798534804` image has been installed or authorized for installation.
+
+The exact `1798534804` image and a closed-case app-only installer are staged
+in the ignored, owner-local `GCU-R4K-Local` directory. The packager pins the
+UF2/BIN hashes above, the `1798534803 / 0xB005` source pair, and the unchanged
+ESP32 image. The installer defaults to a non-writing probe and retains the
+fresh-backup, version, protected-bootloader and private-area gates. Packaging
+and recovery integrity do not constitute authorization to install or a
+guarantee of recovery from a nonbooting application.

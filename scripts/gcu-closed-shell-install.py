@@ -47,11 +47,25 @@ def select_release(name):
         return
     if name not in ("wake-repair-1798360006", "wake-grip-diagnostic-1798534800",
                     "wake-grip-diagnostic-1798534801", "wake-grip-diagnostic-1798534802",
-                    "wake-grip-diagnostic-1798534803"):
+                    "wake-grip-diagnostic-1798534803", "wake-grip-diagnostic-1798534804"):
         raise ValueError("Unknown reviewed application transition")
     global SOURCE_PAIR, TARGET_PAIR, SOURCE_VERSION, TARGET_VERSION
     global PACKAGE_DIR, CANDIDATE_DIR, EXPECTED_UF2, EXPECTED_BIN, PRIVATE_BEFORE
     global CANDIDATE_UF2_NAME, CANDIDATE_BIN_NAME, EXPECTED_EMBEDDED_BOOT
+    if name == "wake-grip-diagnostic-1798534804":
+        SOURCE_PAIR = "wake-grip-diagnostic-1798534803-b005"
+        TARGET_PAIR = "wake-grip-diagnostic-1798534804-b005"
+        SOURCE_VERSION = 1798534803
+        TARGET_VERSION = 1798534804
+        PACKAGE_DIR = "GCU-R4K-Enhancement-Wake-Grip-Diagnostic-1798534804"
+        CANDIDATE_DIR = "GCU-R4K-Wake-Grip-Diagnostic-1798534804"
+        CANDIDATE_UF2_NAME = "gcu_1-diagnostic.uf2"
+        CANDIDATE_BIN_NAME = "gcu_1-diagnostic.bin"
+        EXPECTED_UF2 = "9ce9791a97ed9d029a32994502819582bd7c7409793df6384bcc82e1ed2fa3d3"
+        EXPECTED_BIN = "c086503763a016cf85ca41ec79ccdf1e6c5e96735fa66728ae715b8aa4cdbf9c"
+        EXPECTED_EMBEDDED_BOOT = "8a401d3c0d427f4e4da4a61cbf46ff6afa8999a06328a07ed39986daa1e82f3a"
+        PRIVATE_BEFORE = "Private Before 1798534804"
+        return
     if name == "wake-grip-diagnostic-1798534803":
         SOURCE_PAIR = "wake-grip-diagnostic-1798534802-b005"
         TARGET_PAIR = "wake-grip-diagnostic-1798534803-b005"
