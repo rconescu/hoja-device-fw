@@ -19,6 +19,10 @@ The earlier ZL-named instruction was ambiguous: on this board the firmware's
 `INPUT_CODE_LB`/`RB` are the physical **L/R shoulder** buttons, distinct from
 the digital and analog trigger inputs. The source probe instructions now name
 the physical buttons and allow 60 seconds for a full off/reconnect sequence.
+The owner later confirmed that the Power LED was dark before the ZL + Plus
+attempt and that both buttons remained held through startup. That attempt
+still did not produce a usable updater entry; the subsequent physical L +
+Plus route is the verified external-button path.
 The L-chord tool also requires a typed release confirmation before it reboots.
 The corrected source parse and the affected 4 updater and 7 radio focused
 tests passed. The corrected release gate also passed physically. Neither
