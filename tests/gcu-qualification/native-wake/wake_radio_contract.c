@@ -16,8 +16,20 @@ static uint64_t now_us;
 static uint64_t bridge_ready_us;
 static int last_ctrl = -1, last_hci = -1;
 static unsigned commands, wake_enables, wake_disables, power_checks;
+static unsigned yellow_calls;
 static uint16_t command_trace[16];
 static bool wrong_bridge, wrong_identity, lose_power, no_radio_ready, establish_le, le_sent;
+static bool reject_advertising_enable;
+
+#if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
+void gcu_poweron_wake_rgb_tick(void) {}
+void gcu_poweron_wake_advertising_started(void)
+{
+    assert(wake_enables == 1 && radio.wake_result &&
+           radio.wake_result->advertising_enable_status == HCI_STATUS_OK);
+    ++yellow_calls;
+}
+#endif
 
 uint32_t i2c_init(i2c_inst_t *instance, uint32_t hz)
 { assert(instance == &bus && (hz == 100000 || hz == 1000000)); return hz; }
@@ -90,6 +102,8 @@ void wake_radio_test_exchange(void)
     if (last_hci >= 0) {
         uint8_t event[12] = {HCI_EVENT_COMMAND_COMPLETE, 4, 1,
                              (uint8_t)last_hci, (uint8_t)(last_hci >> 8), 0};
+        if (reject_advertising_enable && last_hci == HCI_LE_SET_ADVERTISING_ENABLE)
+            event[5] = 0x12;
         uint16_t size = 6;
         if (last_hci == HCI_READ_BD_ADDR) {
             const uint8_t address[6] = {7, 6, 5, 4, 3, 2};
@@ -118,8 +132,9 @@ static void reset(void)
     now_us = 0;
     bridge_ready_us = 0;
     last_ctrl = last_hci = -1;
-    commands = wake_enables = wake_disables = power_checks = 0;
+    commands = wake_enables = wake_disables = power_checks = yellow_calls = 0;
     wrong_bridge = wrong_identity = lose_power = no_radio_ready = establish_le = le_sent = false;
+    reject_advertising_enable = false;
 }
 
 int main(void)
@@ -152,6 +167,9 @@ int main(void)
     assert(wake_enables == 1 && wake_disables == 1 &&
            result.radio_identity_matches && !result.power_interrupted &&
            now_us >= 5000000 && now_us < 5500000);
+#if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
+    assert(yellow_calls == 1);
+#endif
     reset(); establish_le = true;
     assert(radio_probe_ns2_wake(&bus, 0x76, power_source, own, host, &result) &&
            result.connected && result.connection_interval_units == 8 &&
@@ -162,9 +180,15 @@ int main(void)
     reset(); wrong_identity = true;
     assert(!radio_probe_ns2_wake(&bus, 0x76, power_source, own, host, &result) &&
            !result.radio_identity_matches && wake_enables == 0);
+    assert(yellow_calls == 0);
+    reset(); reject_advertising_enable = true;
+    assert(!radio_probe_ns2_wake(&bus, 0x76, power_source, own, host, &result) &&
+           result.advertising_enable_status == 0x12 && wake_enables == 1 &&
+           yellow_calls == 0);
     reset(); no_radio_ready = true;
     assert(!radio_probe_ns2_wake(&bus, 0x76, power_source, own, host, &result) &&
            result.radio_start_status == -1 && wake_enables == 0);
+    assert(yellow_calls == 0);
     reset(); lose_power = true;
     assert(radio_probe_ns2_wake(&bus, 0x76, power_source, own, host, &result) &&
            result.power_interrupted && now_us < 5000000);

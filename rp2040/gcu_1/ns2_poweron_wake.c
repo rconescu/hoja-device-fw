@@ -44,6 +44,15 @@ void gcu_poweron_wake_rgb_tick(void)
         rgb_task(now);
     }
 }
+
+// Yellow means the bridge accepted advertising enable. White remains the
+// ordinary Classic reconnect cue after this bounded wake attempt.
+void gcu_poweron_wake_advertising_started(void)
+{
+    rgb_set_pulsing(COLOR_YELLOW);
+    last_rgb_tick_us = time_us_32() - RGB_TASK_INTERVAL;
+    gcu_poweron_wake_rgb_tick();
+}
 #endif
 
 static int power_source(void)
@@ -86,11 +95,11 @@ static bool radio_release(void)
 void cb_hoja_poweron_wake(void)
 {
     const boot_info_s *boot = boot_get_info();
-    // An explicit Switch Bluetooth startup is the only path here. USB,
-    // pairing, Auto, recovery, and all other modes keep their normal boot.
+    // A saved Switch Bluetooth default is eligible even if the one-time A
+    // sample was missed. USB, pairing, recovery and other modes remain gated.
     if (!boot || boot->reportformat != CORE_REPORTFORMAT_SWPRO ||
         boot->transport != GAMEPAD_TRANSPORT_BLUETOOTH ||
-        !boot->mode_chosen || boot->pairing || boot->flags)
+        boot->pairing || boot->flags)
         return;
 
     battery_status_s power = {0};

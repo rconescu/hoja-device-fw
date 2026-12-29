@@ -1,6 +1,6 @@
 # Integrated source rehearsal, not a deployment image
 
-The current device source at `33567dd` and library at `0725693` were built
+The initial device source at `33567dd` and library at `0725693` were built
 twice in separate directories with Pico SDK 2.2.0 and
 `SOURCE_DATE_EPOCH=1798503718`. This combines the existing power-on Switch 2
 wake/reconnect route, USB enrollment, startup guard, automatic and manual host
@@ -65,3 +65,34 @@ This executes production configuration handlers in a host process, not the
 RP2040 target binary or a physical USB/Bluetooth link. It does not prove
 live HHL recognition, secure BLE coexistence, radio timing, or private host
 record restoration. Those gates remain open.
+
+## Installed wake behavior restored to the integrated source
+
+A comparison with the exact installed `1798360006` repair patch exposed two
+regressions in the canonical source: it still required the one-time
+`mode_chosen` boot sample, and it never changed the early white RGB cue to
+yellow after successful HCI advertising enable. A saved Switch wireless
+startup could therefore skip wake, and the owner would lose the distinction
+between native advertising and Classic reconnect. The canonical source now
+admits the same saved-default startup as the installed repair, while retaining
+the bond, matching-host, selected-host, battery and USB/recovery gates. It
+requests yellow only after the advertising-enable command succeeds. White
+remains the later reconnect cue. The radio source uses the already qualified
+1,500 ms bridge HELLO bound.
+
+The affected production hook and radio protocol tests passed with ASan/UBSan,
+with early RGB both enabled and disabled. They check a missed A sample,
+host/power exclusions, white-then-yellow order and no yellow on a rejected
+advertising attempt. The compiled RP2040 power-on hook passed its linked
+instruction test, including the saved-default case, with modeled external
+devices; the compiled reconnect callbacks passed 18 cases. Two independent
+all-option builds pinned `GCU_WAKE_WINDOW_MS=5000` to match the installed
+five-second behavior and produced the same UF2 SHA-256
+`dc4b8a47de5b86e868cc6786483bbbf62a8e9722e700e20cc319134966a4ef54`
+and BIN SHA-256
+`262218e3105a863ceb79b5af0bdab8a732acc49a351198dc053ebc71138fa70d`.
+The application used 475,780 / 978,944 flash and 137,356 / 262,144 RAM bytes.
+The earlier 9,000 ms rehearsal image is superseded. The corrected image is
+still an ignored **source-only test artifact**, not an approved installation
+package. Actual yellow LED timing, RF transmission, Switch wake and HHL
+coexistence require physical validation on a reviewed release image.

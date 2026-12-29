@@ -18,7 +18,8 @@ const symbols = Object.fromEntries(execFileSync('arm-none-eabi-nm', [elf], { enc
   }));
 const earlyRgb = symbols.gcu_poweron_wake_rgb_tick !== undefined;
 
-function exercise({ mode = 0, transport = 4, bonded = true, nativeBond = true,
+function exercise({ mode = 0, transport = 4, modeChosen = true,
+                    bonded = true, nativeBond = true,
                     classicHostMatches = true,
                     battery = true, batteryInit = true, batteryRetry = true,
                     plugged = false, pmic = 0, millivolts = 4200,
@@ -43,7 +44,7 @@ function exercise({ mode = 0, transport = 4, bonded = true, nativeBond = true,
   // mode_chosen. battery_status_s: connected at 0, plugged at 3.
   mcu.writeUint8(boot, mode);
   mcu.writeUint8(boot + 1, transport);
-  mcu.writeUint8(boot + 5, 1);
+  mcu.writeUint8(boot + 5, Number(modeChosen));
   // The current source guards native wake against a changed Classic host.
   const config = boot + 0x100;
   mcu.writeUint32(address('gamepad_config'), config);
@@ -117,6 +118,8 @@ function exercise({ mode = 0, transport = 4, bonded = true, nativeBond = true,
 const noRgb = { rgbInits: 0, rgbTicks: 0 };
 const yesRgb = { rgbInits: Number(earlyRgb), rgbTicks: Number(earlyRgb) };
 assert.deepEqual(exercise(), { samples: 1, wakes: 1, finalBusHz: 400000, ...yesRgb });
+assert.deepEqual(exercise({ modeChosen: false }),
+                 { samples: 1, wakes: 1, finalBusHz: 400000, ...yesRgb });
 assert.deepEqual(exercise({ bonded: false }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
 assert.deepEqual(exercise({ nativeBond: false }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
 assert.deepEqual(exercise({ classicHostMatches: false }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });

@@ -44,6 +44,7 @@ enum {
 
 #if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
 extern void gcu_poweron_wake_rgb_tick(void);
+extern void gcu_poweron_wake_advertising_started(void);
 #endif
 
 typedef struct {
@@ -332,6 +333,9 @@ bool radio_probe_ns2_wake(i2c_inst_t *bus, uint8_t address, bool (*power_source_
     result->advertising_enable_status = hci_command(&radio, HCI_LE_SET_ADVERTISING_ENABLE, &enable, 1);
     if (result->advertising_enable_status != HCI_STATUS_OK)
         goto done;
+#if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
+    gcu_poweron_wake_advertising_started();
+#endif
     deadline = make_timeout_time_ms(GCU_NS2_WAKE_ADVERTISE_MS);
     absolute_time_t power_check = make_timeout_time_ms(100);
     while (!time_reached(deadline)) {

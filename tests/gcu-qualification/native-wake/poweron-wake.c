@@ -32,12 +32,13 @@ bool console_hosts_legacy_wake_allowed(const console_hosts_s *hosts,
 }
 #if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
 static unsigned mapper_inits, rgb_inits, rgb_ticks, pulses, clears;
+static int pulse_colors[2];
 static uint32_t fake_time_us;
 uint32_t time_us_32(void) { return fake_time_us; }
 void mapper_init(void) { ++mapper_inits; }
 void rgb_init(int mode, int brightness) { assert(mode == -1 && brightness == -1); ++rgb_inits; }
 void rgb_task(uint64_t timestamp) { assert(timestamp == fake_time_us); ++rgb_ticks; }
-void rgb_set_pulsing(int color) { assert(color == COLOR_WHITE); ++pulses; }
+void rgb_set_pulsing(int color) { assert(pulses < 2); pulse_colors[pulses++] = color; }
 void rgb_clear_pulsing(void) { ++clears; }
 #endif
 
@@ -75,6 +76,8 @@ bool radio_probe_ns2_wake(i2c_inst_t *b, uint8_t addr, bool (*valid)(void),
 #if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
     fake_time_us += RGB_TASK_INTERVAL;
     gcu_poweron_wake_rgb_tick();
+    if (advertise_ok)
+        gcu_poweron_wake_advertising_started();
 #endif
     ++wake_calls;
     result->radio_identity_matches = advertise_ok;
@@ -104,6 +107,7 @@ static void reset_case(void)
     wake_calls = samples = holds = releases = bus_hz = 0;
 #if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
     mapper_inits = rgb_inits = rgb_ticks = pulses = clears = fake_time_us = 0;
+    memset(pulse_colors, 0, sizeof(pulse_colors));
 #endif
 }
 
@@ -112,9 +116,10 @@ int main(void)
     reset_case(); cb_hoja_poweron_wake();
     assert(wake_calls == 1 && samples == 1 && holds >= 2 && releases == 2 && bus_hz == 400000);
 #if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
-    assert(mapper_inits == 1 && rgb_inits == 1 && rgb_ticks == 2 && pulses == 1 && clears == 1);
+    assert(mapper_inits == 1 && rgb_inits == 1 && rgb_ticks == 3 && pulses == 2 && clears == 1);
+    assert(pulse_colors[0] == COLOR_WHITE && pulse_colors[1] == COLOR_YELLOW);
 #endif
-    reset_case(); boot.mode_chosen = false; cb_hoja_poweron_wake(); assert(wake_calls == 0);
+    reset_case(); boot.mode_chosen = false; cb_hoja_poweron_wake(); assert(wake_calls == 1);
     reset_case(); boot.reportformat = CORE_REPORTFORMAT_SLIPPI; cb_hoja_poweron_wake(); assert(wake_calls == 0);
     reset_case(); boot.pairing = true; cb_hoja_poweron_wake(); assert(wake_calls == 0);
     reset_case(); boot.flags = 1; cb_hoja_poweron_wake(); assert(wake_calls == 0);
@@ -148,6 +153,9 @@ int main(void)
     assert(wake_calls == 0 && bus_hz == 400000);
     reset_case(); advertise_ok = false; cb_hoja_poweron_wake();
     assert(wake_calls == 1 && bus_hz == 400000);
+#if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
+    assert(pulses == 1 && pulse_colors[0] == COLOR_WHITE && clears == 1);
+#endif
     puts("PASS power-on wake startup safety gates");
     return 0;
 }
