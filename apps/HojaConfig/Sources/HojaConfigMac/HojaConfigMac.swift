@@ -49,11 +49,12 @@ private struct HojaMacWorkspace: View {
                     .navigationTitle("Firmware")
             } else {
                 HojaConfigView(page: selectedPage ?? .overview,
-                               showGuidance: showGuidance)
+                               showGuidance: showGuidance,
+                               onNavigate: { selectedPage = $0 })
                     .navigationTitle((selectedPage ?? .overview).title)
             }
         }
-        .frame(minWidth: 850, minHeight: 570)
+        .frame(minWidth: 1080, minHeight: 640)
         .preferredColorScheme(colorScheme)
     }
 }

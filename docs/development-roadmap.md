@@ -1094,3 +1094,13 @@ second-cycle white-only wake failure and Change Grip/Order automatic player-1
 reclaim remain open pending coordinated physical evidence. The diagnostic
 WebUSB client was corrected for interleaved live input reports without another
 firmware installation. See [diagnostic qualification](qualification/wake-grip-diagnostic-20261229.md).
+
+**Mac controller studio continuation:** The current installed pair and
+firmware work status are tracked in the newer
+[firmware-completion roadmap](firmware-completion-roadmap.md). While physical
+wake/Grip testing is unavailable, the Mac app now includes an original,
+interactive front drawing based on the owner's private turquoise-shell photo,
+local appearance choices, six hardware-accurate LED groups and simulated
+rule/profile previews. Its source and offscreen visual evidence are in
+[controller studio qualification](qualification/mac-controller-studio.md).
+This is application-only work; `1798534804` remains uninstalled.

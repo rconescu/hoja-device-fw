@@ -30,7 +30,8 @@ final class BaseRGBEditTests: XCTestCase {
         XCTAssertEqual(try snapshot.targetArchive(snapshot.settings), current)
         let target = try snapshot.targetArchive(
             HojaBaseRGBSettings(mode: .rainbow, speedMs: 5000,
-                                brightness: 4096, idleGlow: false))
+                                brightness: 4096, idleGlow: false),
+            groupColors: snapshot.groupColors)
         let before = try HojaBoundConfigurationBackup.decode(current)
         let after = try HojaBoundConfigurationBackup.decode(target)
         XCTAssertEqual(before.firmware, after.firmware)
@@ -69,5 +70,33 @@ final class BaseRGBEditTests: XCTestCase {
                                                      brightness: 2048, idleGlow: true))
         XCTAssertThrowsError(try HojaBaseRGBSettings(mode: .idle, speedMs: 650,
                                                      brightness: 4097, idleGlow: true))
+    }
+
+    func testChangesOnePhysicalLEDGroupWithoutTouchingOtherSettings() throws {
+        var original = try archive()
+        var bound = try HojaBoundConfigurationBackup.decode(original)
+        var rgb = bound.blocks[.rgb]!
+        for index in 0..<6 {
+            let offset = 4 + index * 4
+            rgb.replaceSubrange(offset..<(offset + 4), with: [UInt8(index), 0, 0, 0])
+        }
+        var blocks = bound.blocks
+        blocks[.rgb] = rgb
+        original = try HojaBoundConfigurationBackup(firmware: bound.firmware,
+                                                     blocks: blocks).encode()
+        let snapshot = try HojaBaseRGBSnapshot(archive: original)
+        XCTAssertEqual(snapshot.groupColors, [0, 1, 2, 3, 4, 5])
+        var colors = snapshot.groupColors
+        colors[GCULEDGroup.a.rawValue] = 0x12ABEF
+        let changed = try snapshot.targetArchive(snapshot.settings, groupColors: colors)
+        bound = try HojaBoundConfigurationBackup.decode(changed)
+        var expected = rgb
+        expected.replaceSubrange(8..<12, with: [0xEF, 0xAB, 0x12, 0])
+        XCTAssertEqual(bound.blocks[.rgb], expected)
+        XCTAssertEqual(try snapshot.targetArchive(snapshot.settings,
+                       groupColors: snapshot.groupColors), original)
+        colors[0] = 0x1000000
+        XCTAssertThrowsError(try snapshot.targetArchive(snapshot.settings, groupColors: colors))
+        XCTAssertThrowsError(try snapshot.targetArchive(snapshot.settings, groupColors: [0]))
     }
 }

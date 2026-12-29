@@ -45,11 +45,15 @@ public struct HojaBaseRGBSnapshot: Sendable {
     private static let version: UInt8 = 0x12
     private static let modeOffset = 1
     private static let speedOffset = 2
+    private static let colorsOffset = 4
     private static let brightnessOffset = 132
     private static let idleGlowOffset = 134
 
     private let source: HojaBoundConfigurationBackup
     public let settings: HojaBaseRGBSettings
+    /// Six populated GCU-R4K groups in board order. The remaining 26 palette
+    /// entries and all reserved bytes are preserved during an edit.
+    public let groupColors: [UInt32]
 
     public init(archive: Data) throws {
         let source = try HojaBoundConfigurationBackup.decode(archive)
@@ -66,12 +70,30 @@ public struct HojaBaseRGBSnapshot: Sendable {
         settings = try HojaBaseRGBSettings(mode: mode, speedMs: speed,
                                            brightness: brightness,
                                            idleGlow: rgb[Self.idleGlowOffset] == 1)
+        groupColors = (0..<GCULEDGroup.allCases.count).map { index in
+            let offset = Self.colorsOffset + index * 4
+            return UInt32(rgb[offset]) | UInt32(rgb[offset + 1]) << 8 |
+                   UInt32(rgb[offset + 2]) << 16 | UInt32(rgb[offset + 3]) << 24
+        }
     }
 
-    public func targetArchive(_ desired: HojaBaseRGBSettings) throws -> Data {
+    public func targetArchive(_ desired: HojaBaseRGBSettings,
+                              groupColors: [UInt32]? = nil) throws -> Data {
         guard (300...5000).contains(desired.speedMs), desired.brightness <= 4096,
               var rgb = source.blocks[.rgb] else {
             throw HojaProtocolError.invalidState
+        }
+        if let groupColors {
+            guard groupColors.count == GCULEDGroup.allCases.count else {
+                throw HojaProtocolError.invalidState
+            }
+            for (index, color) in groupColors.enumerated() where color != self.groupColors[index] {
+                guard color <= 0xFFFFFF else { throw HojaProtocolError.invalidState }
+                let offset = Self.colorsOffset + index * 4
+                for byte in 0..<4 {
+                    rgb[offset + byte] = UInt8(truncatingIfNeeded: color >> (byte * 8))
+                }
+            }
         }
         if desired.mode != settings.mode {
             rgb[Self.modeOffset] = desired.mode.rawValue

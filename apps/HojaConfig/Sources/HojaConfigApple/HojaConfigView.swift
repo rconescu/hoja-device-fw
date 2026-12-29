@@ -103,6 +103,9 @@ private struct HojaFaceMapPreview: View {
 public struct HojaConfigView: View {
     private let page: HojaConfigPage?
     private let showGuidance: Bool
+    private let onNavigate: ((HojaConfigPage) -> Void)?
+    @State private var studioSelected: GCUVisualControl?
+    @State private var baseRGBColors = GCULEDGroup.allCases.map(\.defaultHex)
     @StateObject private var client = HojaBluetoothClient()
     @StateObject private var secureProbe = HojaSecureEnrollmentProbe()
     @State private var showSecureEditors = false
@@ -275,9 +278,11 @@ public struct HojaConfigView: View {
     @State private var sequenceSteps = [HojaSequenceDraftStep(faceMask: 1, durationMs: 100)]
     @State private var confirmingSequenceEdit = false
 
-    public init(page: HojaConfigPage? = nil, showGuidance: Bool = false) {
+    public init(page: HojaConfigPage? = nil, showGuidance: Bool = false,
+                onNavigate: ((HojaConfigPage) -> Void)? = nil) {
         self.page = page
         self.showGuidance = showGuidance
+        self.onNavigate = onNavigate
     }
 
     private let rgbConditions: [(String, UInt32)] = [
@@ -337,7 +342,30 @@ public struct HojaConfigView: View {
     }
 
     public var body: some View {
+        #if os(macOS)
+        if let page, [.overview, .controls, .sticks, .lighting, .automation].contains(page) {
+            HSplitView {
+                GCUControllerStudio(selected: $studioSelected,
+                                    ledColors: $baseRGBColors,
+                                    brightness: $baseRGBBrightness,
+                                    speedMs: $baseRGBSpeed,
+                                    loadedFromController: client.state == .ready &&
+                                        baseRGBSnapshot != nil &&
+                                        baseRGBSourceArchive == exportedBackup &&
+                                        exportedBackup == client.backupData,
+                                    verifiedRules: client.rgbRules.map(\.rule),
+                                    rulesLoaded: client.state == .ready &&
+                                        client.rgbBackupData != nil,
+                                    navigate: { onNavigate?($0) })
+                    .frame(minWidth: 430, idealWidth: 540)
+                content.frame(minWidth: 350, idealWidth: 410)
+            }
+        } else {
+            content
+        }
+        #else
         content
+        #endif
     }
 
     private var content: some View {
@@ -1212,6 +1240,7 @@ public struct HojaConfigView: View {
                         baseRGBSpeed = Int(snapshot.settings.speedMs)
                         baseRGBBrightness = Int(snapshot.settings.brightness)
                         baseRGBIdleGlow = snapshot.settings.idleGlow
+                        baseRGBColors = snapshot.groupColors
                         baseRGBError = nil
                     } catch {
                         baseRGBSnapshot = nil
@@ -1241,7 +1270,8 @@ public struct HojaConfigView: View {
                                   (baseRGBMode == baseRGBSnapshot.settings.mode &&
                                    baseRGBSpeed == Int(baseRGBSnapshot.settings.speedMs) &&
                                    baseRGBBrightness == Int(baseRGBSnapshot.settings.brightness) &&
-                                   baseRGBIdleGlow == baseRGBSnapshot.settings.idleGlow))
+                                   baseRGBIdleGlow == baseRGBSnapshot.settings.idleGlow &&
+                                   baseRGBColors == baseRGBSnapshot.groupColors))
                 }
                 if let baseRGBError { Text(baseRGBError).foregroundStyle(.red) }
                 guidance("Only the manufacturer's selected RGB fields change. The reserved Breathe mode is excluded. Optional advanced RGB rules are separate. The official HHL editor remains available.")
@@ -2151,7 +2181,8 @@ public struct HojaConfigView: View {
                                                            speedMs: speedMs,
                                                            brightness: brightness,
                                                            idleGlow: baseRGBIdleGlow)
-                    let target = try baseRGBSnapshot.targetArchive(desired)
+                    let target = try baseRGBSnapshot.targetArchive(desired,
+                                                                   groupColors: baseRGBColors)
                     try client.restoreActiveSettings(targetArchive: target,
                                                      exportedCurrentBackup: current)
                     self.baseRGBSnapshot = nil

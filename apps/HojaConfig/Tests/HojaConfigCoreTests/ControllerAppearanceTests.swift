@@ -1,0 +1,63 @@
+import XCTest
+@testable import HojaConfigCore
+
+final class ControllerAppearanceTests: XCTestCase {
+    func testOfficialShellsAndCustomAreDistinct() {
+        XCTAssertEqual(GCUHousing.allCases.filter(\.isOfficial).map(\.title), [
+            "Emerald Blue", "Fire Red", "Spice Orange", "Indigo", "Bone White",
+            "Symphonic Green", "Charcoal Black",
+        ])
+        XCTAssertFalse(GCUHousing.custom.isOfficial)
+        XCTAssertEqual(Set(GCUHousing.allCases.map(\.approximateHex)).count, 8)
+    }
+
+    func testRGBGroupsMatchBoardLayoutAndDoNotClaimOtherLights() {
+        XCTAssertEqual(GCULEDGroup.allCases.flatMap(\.physicalIndices).sorted(),
+                       Array(0...8))
+        XCTAssertEqual(GCUVisualControl.cStick.ledGroup, nil)
+        XCTAssertEqual(GCUVisualControl.dPad.ledGroup, nil)
+        XCTAssertEqual(GCUVisualControl.leftTrigger.ledGroup, nil)
+        XCTAssertEqual(GCUVisualControl.power.ledGroup, .power)
+        XCTAssertTrue(GCUVisualControl.a.canAutomate)
+        XCTAssertFalse(GCUVisualControl.home.canAutomate)
+    }
+
+    func testLocalColorsAndPreviewBounds() {
+        XCTAssertEqual(GCUAppearanceColor.parse("#06FE23"), 0x06FE23)
+        XCTAssertEqual(GCUAppearanceColor.hex(0x123456), "123456")
+        XCTAssertNil(GCUAppearanceColor.parse("transparent"))
+        XCTAssertNil(GCUAppearanceColor.parse("12345"))
+        XCTAssertEqual(GCULightingPreview.intensity(brightness: 4096,
+                       speedMs: 650, breathing: false, elapsedSeconds: 0), 1)
+        let dim = GCULightingPreview.intensity(brightness: 2048,
+                                              speedMs: 650, breathing: true, elapsedSeconds: 0)
+        let bright = GCULightingPreview.intensity(brightness: 2048,
+                                                 speedMs: 650, breathing: true, elapsedSeconds: 0.325)
+        XCTAssertGreaterThan(bright, dim)
+        XCTAssertLessThanOrEqual(bright, 0.5)
+    }
+
+    func testStatusPreviewMatchesFirmwarePriorityAndProfileRules() {
+        let base = GCULEDGroup.allCases.map(\.defaultHex)
+        let broad = HojaRGBRule(whenAll: 2, whenNone: 4, rgb: 0x123456,
+                                group: 0xFF, priority: 3, profileMask: 1)
+        let specific = HojaRGBRule(whenAll: 2, whenNone: 0, rgb: 0x445566,
+                                   group: UInt8(GCULEDGroup.a.rawValue), priority: 4,
+                                   profileMask: 1)
+        let samePriority = HojaRGBRule(whenAll: 2, whenNone: 0, rgb: 0x778899,
+                                       group: UInt8(GCULEDGroup.a.rawValue), priority: 4,
+                                       profileMask: 1)
+        let rules = [broad, specific, samePriority]
+        let wireless = GCULightingPreview.colors(base: base, rules: rules,
+                                                  profile: 0, context: 2)
+        XCTAssertEqual(wireless[GCULEDGroup.a.rawValue], 0x445566)
+        XCTAssertEqual(wireless[GCULEDGroup.b.rawValue], 0x123456)
+        XCTAssertEqual(GCULightingPreview.colors(base: base, rules: rules,
+                        profile: 0, context: 2 | 4)[GCULEDGroup.b.rawValue],
+                       base[GCULEDGroup.b.rawValue])
+        XCTAssertEqual(GCULightingPreview.colors(base: base, rules: rules,
+                                                 profile: 1, context: 2), base)
+        XCTAssertEqual(GCULightingPreview.colors(base: base, rules: rules,
+                                                 profile: 4, context: 2), base)
+    }
+}

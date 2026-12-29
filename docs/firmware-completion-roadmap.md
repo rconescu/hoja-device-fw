@@ -297,3 +297,12 @@ To resume from any checkpoint: inspect this ledger, both clean branch tips,
 `docs/enhancement/backlog.md`, the exact installed pair and private kit. Execute
 only the next incomplete package's unmet work; do not rerun unaffected suites
 or flash without a new explicit owner authorization.
+
+Mac app source continuation while physical firmware testing is unavailable:
+an original, selectable GCU-R4K front drawing now follows the owner's private
+turquoise-shell photo. Local appearance presets, six physical RGB groups,
+profile/condition lighting preview and guarded base-palette editing reuse the
+existing configuration code. The owner photo remains private. See
+[controller studio qualification](qualification/mac-controller-studio.md).
+The installed firmware and source-only wake/Grip diagnostic are unchanged;
+physical wake and Grip defects remain open.

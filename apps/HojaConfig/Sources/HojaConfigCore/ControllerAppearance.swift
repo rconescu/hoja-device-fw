@@ -1,0 +1,160 @@
+import Foundation
+
+/// Owner-local appearance choices. Color samples are screen approximations, not
+/// manufacturer pigment specifications and never change controller settings.
+public enum GCUHousing: String, CaseIterable, Identifiable, Sendable {
+    case emeraldBlue, fireRed, spiceOrange, indigo, boneWhite
+    case symphonicGreen, charcoalBlack, custom
+
+    public var id: Self { self }
+    public var isOfficial: Bool { self != .custom }
+    public var title: String {
+        switch self {
+        case .emeraldBlue: "Emerald Blue"
+        case .fireRed: "Fire Red"
+        case .spiceOrange: "Spice Orange"
+        case .indigo: "Indigo"
+        case .boneWhite: "Bone White"
+        case .symphonicGreen: "Symphonic Green"
+        case .charcoalBlack: "Charcoal Black"
+        case .custom: "Custom appearance"
+        }
+    }
+    public var approximateHex: UInt32 {
+        switch self {
+        case .emeraldBlue: 0x079FA5
+        case .fireRed: 0xAD343A
+        case .spiceOrange: 0xCF7134
+        case .indigo: 0x514F88
+        case .boneWhite: 0xD9D3C5
+        case .symphonicGreen: 0x62947E
+        case .charcoalBlack: 0x393E48
+        case .custom: 0x667386
+        }
+    }
+}
+
+/// Physical grouping from GCU-R4K main.c. There is no C-stick, D-pad, or
+/// trigger LED group; the Power LED is also the notification LED.
+public enum GCULEDGroup: Int, CaseIterable, Identifiable, Sendable {
+    case leftStick, a, b, x, y, power
+    public var id: Int { rawValue }
+    public var title: String {
+        switch self {
+        case .leftStick: "Left-stick ring"
+        case .a: "A"
+        case .b: "B"
+        case .x: "X"
+        case .y: "Y"
+        case .power: "Power indicator"
+        }
+    }
+    public var physicalIndices: [Int] {
+        switch self {
+        case .leftStick: [0, 1, 2, 3]
+        case .a: [7]
+        case .b: [5]
+        case .x: [8]
+        case .y: [6]
+        case .power: [4]
+        }
+    }
+    public var defaultHex: UInt32 {
+        switch self {
+        case .leftStick, .power: 0xB4B4B4
+        case .a: 0x06FE23
+        case .b: 0xF26050
+        case .x: 0x0E86E1
+        case .y: 0xE1FF00
+        }
+    }
+}
+
+public enum GCUVisualControl: String, CaseIterable, Identifiable, Sendable {
+    case leftStick, cStick, dPad, a, b, x, y, plus, minus
+    case home, capture, power, zl, zr, leftTrigger, rightTrigger
+
+    public var id: Self { self }
+    public var title: String {
+        switch self {
+        case .leftStick: "Left stick"
+        case .cStick: "C-stick"
+        case .dPad: "D-pad"
+        case .a: "A"
+        case .b: "B"
+        case .x: "X"
+        case .y: "Y"
+        case .plus: "Plus"
+        case .minus: "Minus"
+        case .home: "Home"
+        case .capture: "Capture"
+        case .power: "Power"
+        case .zl: "ZL"
+        case .zr: "ZR"
+        case .leftTrigger: "Left trigger"
+        case .rightTrigger: "Right trigger"
+        }
+    }
+    public var ledGroup: GCULEDGroup? {
+        switch self {
+        case .leftStick: .leftStick
+        case .a: .a
+        case .b: .b
+        case .x: .x
+        case .y: .y
+        case .power: .power
+        default: nil
+        }
+    }
+    public var canAutomate: Bool { [.a, .b, .x, .y].contains(self) }
+    public var isAnalog: Bool {
+        [.leftStick, .cStick, .leftTrigger, .rightTrigger].contains(self)
+    }
+}
+
+public enum GCUAppearanceColor {
+    public static func parse(_ text: String) -> UInt32? {
+        let value = text.hasPrefix("#") ? String(text.dropFirst()) : text
+        guard value.count == 6, value.allSatisfy({ $0.isHexDigit }) else { return nil }
+        return UInt32(value, radix: 16)
+    }
+    public static func hex(_ value: UInt32) -> String {
+        String(format: "%06X", value & 0xFFFFFF)
+    }
+}
+
+/// The controller uses a 12-bit brightness scalar and 300...5000 ms speed.
+/// This is a visual estimate of its fade, not a measured LED output curve.
+public enum GCULightingPreview {
+    /// Matches rgb_rules_pick_snapshot: the first highest-priority rule wins.
+    /// These are simulated context bits, never a claim about the live console.
+    public static func colors(base: [UInt32], rules: [HojaRGBRule],
+                              profile: Int, context: UInt32) -> [UInt32] {
+        guard base.count == GCULEDGroup.allCases.count, (0..<4).contains(profile) else {
+            return base
+        }
+        return GCULEDGroup.allCases.map { group in
+            var best: HojaRGBRule?
+            for rule in rules where rule.isValid &&
+                rule.profileMask & (1 << profile) != 0 &&
+                (rule.group == 0xFF || Int(rule.group) == group.rawValue) &&
+                context & rule.whenAll == rule.whenAll && context & rule.whenNone == 0 {
+                if let current = best {
+                    if rule.priority > current.priority { best = rule }
+                } else {
+                    best = rule
+                }
+            }
+            return best?.rgb ?? base[group.rawValue]
+        }
+    }
+
+    public static func intensity(brightness: Int, speedMs: Int,
+                                 breathing: Bool, elapsedSeconds: Double) -> Double {
+        let level = Double(min(max(brightness, 0), 4096)) / 4096
+        guard breathing else { return level }
+        let period = Double(min(max(speedMs, 300), 5000)) / 1000
+        let phase = elapsedSeconds / period * 2 * Double.pi
+        return level * (0.18 + 0.82 * (1 - cos(phase)) / 2)
+    }
+}
