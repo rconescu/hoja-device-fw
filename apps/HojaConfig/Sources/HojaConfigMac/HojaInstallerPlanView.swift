@@ -26,7 +26,7 @@ struct HojaInstallerPlanView: View {
     @State private var pendingBackup: Data?
     @State private var exportedCurrent: Data?
     @State private var backupStatus: String?
-    @State private var awaitingPostInstall: HojaFirmwarePair?
+    @State private var awaitingPostInstall: HojaPostInstallVerification?
     @State private var verifyingPostInstall = false
 
     var body: some View {
@@ -84,8 +84,8 @@ struct HojaInstallerPlanView: View {
                 if let backupStatus { Text(backupStatus).foregroundStyle(.secondary) }
                 if let awaitingPostInstall {
                     LabeledContent("Expected after update", value:
-                        "RP2040 \(awaitingPostInstall.rp2040) · ESP32 0x\(String(awaitingPostInstall.esp32, radix: 16, uppercase: true))")
-                    Button("Read USB and verify installed firmware") {
+                        "RP2040 \(awaitingPostInstall.target.rp2040) · ESP32 0x\(String(awaitingPostInstall.target.esp32, radix: 16, uppercase: true))")
+                    Button("Read USB and verify firmware and private settings") {
                         verifyingPostInstall = true
                         usbClient.capture()
                     }
@@ -189,11 +189,22 @@ struct HojaInstallerPlanView: View {
             exportedCurrent = nil
             backupStatus = nil
             if verifyingPostInstall, let expected = awaitingPostInstall,
-               let observed = snapshot?.firmware {
-                result = observed == expected ?
-                    "Post-install USB readback matches the requested RP2040 and ESP32 pair." :
-                    "Requested firmware pair is not installed. The update may have been canceled or failed; inspect Terminal's result before another attempt."
-                if observed == expected { awaitingPostInstall = nil }
+               let snapshot {
+                do {
+                    switch try expected.verify(postInstallBackup: snapshot.privateBackup) {
+                    case .verified:
+                        result = "Post-install USB readback matches both processors, this controller, and all nine private settings blocks."
+                        awaitingPostInstall = nil
+                    case .firmwareMismatch(let observed):
+                        result = "Requested firmware pair is not installed (found RP2040 \(observed.rp2040), ESP32 0x\(String(observed.esp32, radix: 16, uppercase: true))). Inspect Terminal before another attempt."
+                    case .differentController:
+                        result = "A different controller is connected. Reconnect the original GCU before verifying the update."
+                    case .settingsChanged(let blocks):
+                        result = "Firmware matches, but private settings changed in: \(blocks.map { String(describing: $0) }.joined(separator: ", ")). Preserve the pre-install backup and investigate before using restore."
+                    }
+                } catch {
+                    result = "Post-install readback could not be verified. Preserve the private backup and inspect the controller before another update."
+                }
                 verifyingPostInstall = false
             }
             guard let pair = snapshot?.firmware,
@@ -269,7 +280,10 @@ struct HojaInstallerPlanView: View {
         defer { if scoped { package.stopAccessingSecurityScopedResource() } }
         let launcher = package.appendingPathComponent("GuidedUpdate.command")
         if NSWorkspace.shared.open(launcher) {
-            awaitingPostInstall = versionedPairs[target]
+            if let snapshot = usbClient.snapshot, let pair = versionedPairs[target] {
+                awaitingPostInstall = try? HojaPostInstallVerification(
+                    sourceBackup: snapshot.privateBackup, target: pair)
+            }
             result = "Guided update opened in Terminal. Follow its checks there, then return for USB version readback."
         } else {
             result = "Terminal did not open the guided update; use the package's GuidedUpdate.command directly."

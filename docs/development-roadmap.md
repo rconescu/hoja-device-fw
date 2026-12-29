@@ -1310,3 +1310,4 @@ backup before the guided launcher can open. No package image, calibration or
 pairing data is copied into application preferences. A moved or changed
 package must be selected and verified again. This is a locator, not proof that
 the controller ever ran a listed firmware version.
+The macOS firmware page now compares post-update USB readback with the pre-install private backup: requested processor versions, original controller identity and all nine manufacturer settings blocks must match. Differences are reported by block name without revealing private contents. This is source and simulated-test qualified; the physical guided-install workflow remains untested and no controller write was made for this change.

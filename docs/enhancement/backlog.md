@@ -815,6 +815,14 @@ always invalidates its prior verification and requires a fresh package check,
 connected version match and private backup. Installed-version history and
 same-image reinstallation remain separate gaps.
 
+Mac post-install verification: after the guided Terminal handoff, the app can
+read USB again and compare the requested RP2040/ESP32 versions, device identity
+and all nine manufacturer settings blocks against its pre-install private
+backup. It reports changed block names without exposing private contents.
+Offline tests cover matching, wrong version/device, all changed blocks and
+corrupt archives. A controller that cannot enumerate still needs the
+independent recovery kit; physical GUI and install acceptance remain open.
+
 Native Mac app functional-parity audit: see the
 [capability matrix](../qualification/mac-app-capability-matrix.md). Current
 source has guarded fitted-trigger, snapback and optional axis inversion
