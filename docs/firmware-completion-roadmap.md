@@ -185,8 +185,9 @@ performed.
 FW-04 interface check: the installed `0xB005` bridge offers serial link
 statistics and standard HCI, but no live CSB descriptor, clock or controller
 function-table query. The prepared flash-resident state probe is uninstalled;
-the pure-RAM stock-BTDM probe does not link. Continue smaller RAM-bootstrap
-research or qualify an isolated diagnostic application after the recovery
+both dual-mode and BR/EDR-only pure-RAM stock-controller probes exceed IRAM
+(by 168,844 and 125,948 bytes respectively). Continue a different RAM-bootstrap
+architecture or qualify an isolated diagnostic application after the recovery
 gate and separate installation authorization. Neither result establishes a
 radio hardware limitation or Switch 1 wake.
 

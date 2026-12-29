@@ -124,6 +124,17 @@ controller bootstrap or a separately authorized, recoverable flash-resident
 diagnostic would be a different engineering path, not a proven hardware
 limitation on Switch 1 wake.
 
+The same minimal probe was then built with the pinned IDF's BR/EDR-only
+controller mode, removing BLE while retaining the Classic path needed for
+Switch 1. That pure-RAM link also failed: IRAM overflow was 125,948 bytes,
+42,896 fewer than BTDM but still far beyond a small logging trim. Its
+failed-link map attributes 85,657 bytes to the controller archive and 36,568
+to PHY inside the declared 250,530-byte IRAM text section. The tracked
+Classic-only configuration, ignored receipt, log and compressed map make the
+comparison reproducible. No ESP32 image was produced or installed. A custom
+ROM-assisted bootstrap or a separately authorized flash diagnostic remains
+unresolved; this result does not establish radio hardware incompatibility.
+
 The source-tree `gcu-closed-shell-radio.py fingerprint` action now combines
 the already checked software ALTFLASH entry with the read-only ROM code
 fingerprint tool. It verifies the owner package, requires an operator to be

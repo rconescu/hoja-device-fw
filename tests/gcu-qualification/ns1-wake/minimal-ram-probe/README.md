@@ -19,3 +19,17 @@ RAM-only diagnostic on the original ESP32. It does not rule out a custom
 smaller controller probe, an application-resident diagnostic in a future
 authorized ESP32 build, or Switch 1 wake on the radio hardware. Do not repeat
 the same build without a changed memory or controller architecture.
+
+The separate `sdkconfig.classic.defaults` configuration removes BLE and
+enables only BR/EDR. The same minimal source selects the matching controller
+mode at compile time. Against the same pinned IDF, the 2026-12-28
+Classic-only pure-RAM link still overflowed the 128 KiB IRAM region by
+125,948 bytes, 42,896 bytes less than the dual-mode attempt. The failed-link
+map declared 250,530 bytes in `.iram0.text`; 85,657 bytes were attributed
+to the stock controller archive and 36,568 to PHY within that section.
+These are failed-link map attributions, not final runtime memory use or proof
+that a custom bootstrap cannot fit. Removing `printf` alone cannot close the
+remaining gap in this stock ESP-IDF layout. The ignored receipt, build log
+and compressed link map are in
+`.git/qualification/ns1-classic-ram-20261228/`; temporary build objects were
+removed. No image was produced or run on the controller.
