@@ -1173,3 +1173,13 @@ checks fresh settings, validates sampled values, saves once and verifies all
 nine blocks twice. Tests simulate success, stale backup and insufficient
 travel. The installed GCU passed a read-only layout check, but actual
 calibration and persistence still need a supervised physical GUI session.
+
+**Mac firmware handoff increment:** The Firmware page now binds a fresh,
+integrity-checked private settings export to the exact current USB read before
+enabling its already verified standalone guided installer. After Terminal
+opens, a separate USB read can compare the reported RP2040/ESP32 versions
+against the selected target; cancellation or failure is explicitly possible.
+The page still does not execute firmware writes or guarantee nonbooting
+recovery. App tests, offscreen page rendering and the signed release build
+pass; the physical installer was not opened and the controller was not
+modified. Full installation progress and GUI/physical acceptance remain open.

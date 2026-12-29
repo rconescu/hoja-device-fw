@@ -59,9 +59,9 @@ The USB path also has a separate exact-command gate for guided stationary IMU ca
 | Arbitrary button macro / explicit cancellation policy | N | N | N | N | N | N | N | N | Missing firmware support; not advertised as working |
 | Private active nine-block backup / restore | Y | Y | Y | Y | P | Y | Y | P | Partial; native USB double-read passed on device, guarded restoration simulated, GUI export/write/power-cycle untested |
 | Factory reset / stock restoration | P | P | P | P | P | Y | Y | N | Partial; opens independent kit, not integrated Mac progress |
-| RP2040 package verification / guided install | P | P | P | P | P | Y | Y | N | Partial; exact connected source pair gate, verified plan and external Terminal launcher; no in-app progress |
-| ESP32 package verification / guided install | P | P | P | P | P | Y | Y | N | Partial; exact connected source pair gate, verified plan and external Terminal launcher; no in-app progress |
-| Downgrade / reinstall / previous version management | P | P | P | P | P | Y | P | N | Partial; manifest pairs, no app-maintained history or postinstall UI |
+| RP2040 package verification / guided install | P | P | P | P | P | Y | Y | N | Partial; exact connected source pair, fresh exported private backup, verified plan, external Terminal launcher and optional later USB pair readback; no in-app install progress |
+| ESP32 package verification / guided install | P | P | P | P | P | Y | Y | N | Partial; same gate and handoff as RP2040; no in-app install progress |
+| Downgrade / reinstall / previous version management | P | P | P | P | P | Y | P | N | Partial; manifest pairs and later USB pair readback, no app-maintained history or confirmed install workflow |
 | Independent ROM recovery for nonbooting app | P | — | — | — | — | Y | Y | N | Partial; standalone kit, may need physical buttons |
 | Interrupted update detection / resume | P | P | P | P | P | Y | Y | N | Partial; delegated to kit, absent from Mac progress view |
 | Configuration report-rate estimate | Y | Y | Y | — | — | Y | Y | N | Awaiting physical validation; config stream only |
@@ -78,5 +78,5 @@ The matrix is a coverage inventory, not a claim that `Y` rows are complete on th
 1. Qualify the USB page, private export, and the seven basic guarded editors/restore in the GUI and on a supervised controller; then connect the remaining typed editors to the same USB transaction. Until ordinary edits and persistence pass on the installed pair, HHL parity remains blocked.
 2. Close manufacturer parity gaps: all supported input modes, hover thresholds, snapback, axis inversion, HHL battery and wireless views, haptic test, and gamepad identity fields. Preserve guard checks and exact readback on every write.
 3. Finish opt-in feature UI and protocol gaps only where the firmware actually implements them. Fixed profile count, arbitrary macros, and toggle turbo are firmware dependencies, not hidden app features.
-4. Integrate firmware progress and postinstall verification with the existing standalone installer. Keep application-independent ROM recovery and explicit flash authorization.
+4. Integrate firmware progress with the existing standalone installer. The app now requests a fresh private backup before handoff and can compare later USB firmware versions with the requested pair; neither action establishes installation or recovery success. Keep application-independent ROM recovery and explicit flash authorization.
 5. Run stateful transaction tests, locked/offscreen visual reviews, then one coordinated physical Mac-app/HHL round trip on compatible firmware. No controller flash occurs as part of this audit.

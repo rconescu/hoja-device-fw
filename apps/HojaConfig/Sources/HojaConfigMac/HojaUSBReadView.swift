@@ -2,7 +2,7 @@ import HojaConfigCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-private struct HojaUSBBackupDocument: FileDocument {
+struct HojaUSBBackupDocument: FileDocument {
     static var readableContentTypes: [UTType] { [.data] }
     let contents: Data
 

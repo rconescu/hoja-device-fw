@@ -19,6 +19,13 @@ struct HojaInstallerPlanView: View {
     @State private var verifiedPlan: HojaInstallerPlan?
     @State private var verifiedPackage: URL?
     @State private var confirmingGuidedUpdate = false
+    @State private var backupDocument: HojaUSBBackupDocument?
+    @State private var exportingBackup = false
+    @State private var pendingBackup: Data?
+    @State private var exportedCurrent: Data?
+    @State private var backupStatus: String?
+    @State private var awaitingPostInstall: HojaFirmwarePair?
+    @State private var verifyingPostInstall = false
 
     var body: some View {
         Form {
@@ -38,8 +45,49 @@ struct HojaInstallerPlanView: View {
                             .foregroundStyle(matches.isEmpty ? .red : .secondary)
                     }
                 } else {
-                    Text("Connected firmware has not been checked in this session. Confirm the source pair manually if USB is unavailable.")
+                    Text("Connect the controller over USB to check the installed pair and export a private backup before a guided update.")
                         .foregroundStyle(.secondary)
+                }
+                Button("Export current private settings backup") {
+                    guard let snapshot = usbClient.snapshot else { return }
+                    do {
+                        backupDocument = try HojaUSBBackupDocument(
+                            contents: snapshot.privateBackup)
+                        pendingBackup = snapshot.privateBackup
+                        exportingBackup = true
+                        backupStatus = nil
+                    } catch {
+                        backupStatus = "The current settings backup did not pass integrity checks"
+                    }
+                }.disabled(usbClient.snapshot == nil || usbClient.busy || running)
+                .fileExporter(isPresented: $exportingBackup,
+                              document: backupDocument, contentType: .data,
+                              defaultFilename: "gcu-firmware-preinstall-settings.hjb2") { outcome in
+                    switch outcome {
+                    case .success:
+                        if let pendingBackup,
+                           pendingBackup == usbClient.snapshot?.privateBackup {
+                            exportedCurrent = pendingBackup
+                            backupStatus = "Private settings backup exported for this exact current state"
+                        } else {
+                            exportedCurrent = nil
+                            backupStatus = "Controller state changed; read and export a fresh backup"
+                        }
+                    case .failure:
+                        exportedCurrent = nil
+                        backupStatus = "Backup export failed; guided update remains unavailable"
+                    }
+                    pendingBackup = nil
+                }
+                if let backupStatus { Text(backupStatus).foregroundStyle(.secondary) }
+                if let awaitingPostInstall {
+                    LabeledContent("Expected after update", value:
+                        "RP2040 \(awaitingPostInstall.rp2040) · ESP32 0x\(String(awaitingPostInstall.esp32, radix: 16, uppercase: true))")
+                    Button("Read USB and verify installed firmware") {
+                        verifyingPostInstall = true
+                        usbClient.capture()
+                    }
+                        .disabled(usbClient.busy || running)
                 }
                 Button("Choose offline enhancement package") { choosingPackage = true }
                     .disabled(running)
@@ -60,7 +108,7 @@ struct HojaInstallerPlanView: View {
                     }.disabled(!guidedUpdateReady)
                 }
                 DisclosureGroup("How the guided update works") {
-                    Text("Verify the package first. The guided launcher repeats the pair and recovery checks and asks for separate typed confirmation before either processor is written. Keep the standalone recovery kit available.")
+                    Text("Read the connected pair and export its private settings backup. Verify the package, then use the standalone launcher. It repeats recovery checks and asks for separate typed confirmation before either processor is written. Afterward, return here for USB version readback. A nonbooting application may still require physical ROM access; the app cannot guarantee closed-case recovery.")
                         .foregroundStyle(.secondary)
                 }
             }
@@ -130,11 +178,27 @@ struct HojaInstallerPlanView: View {
             }
         }
         .onReceive(usbClient.$snapshot) { snapshot in
+            exportedCurrent = nil
+            backupStatus = nil
+            if verifyingPostInstall, let expected = awaitingPostInstall,
+               let observed = snapshot?.firmware {
+                result = observed == expected ?
+                    "Post-install USB readback matches the requested RP2040 and ESP32 pair." :
+                    "Requested firmware pair is not installed. The update may have been canceled or failed; inspect Terminal's result before another attempt."
+                if observed == expected { awaitingPostInstall = nil }
+                verifyingPostInstall = false
+            }
             guard let pair = snapshot?.firmware,
                   let match = pairs.first(where: { versionedPairs[$0] == pair }) else { return }
             source = match
             verifiedPlan = nil
             verifiedPackage = nil
+        }
+        .onReceive(usbClient.$status) { status in
+            if verifyingPostInstall && !usbClient.busy && usbClient.snapshot == nil {
+                verifyingPostInstall = false
+                result = "Post-install USB verification did not complete: \(status)"
+            }
         }
     }
 
@@ -159,6 +223,8 @@ struct HojaInstallerPlanView: View {
         guard HojaInstallerPlan.sourceMatchesConnected(
             source, versions: versionedPairs,
             connected: usbClient.snapshot?.firmware) else { return false }
+        guard let exportedCurrent, let snapshot = usbClient.snapshot,
+              exportedCurrent == snapshot.privateBackup else { return false }
         return HojaInstallerPlanRunner.isTrustedGuidedLauncher(package: package)
     }
 
@@ -170,9 +236,12 @@ struct HojaInstallerPlanView: View {
         let scoped = package.startAccessingSecurityScopedResource()
         defer { if scoped { package.stopAccessingSecurityScopedResource() } }
         let launcher = package.appendingPathComponent("GuidedUpdate.command")
-        result = NSWorkspace.shared.open(launcher) ?
-            "Guided update requested in Terminal. Follow its checks and confirmations there." :
-            "Terminal did not open the guided update; use the package's GuidedUpdate.command directly."
+        if NSWorkspace.shared.open(launcher) {
+            awaitingPostInstall = versionedPairs[target]
+            result = "Guided update opened in Terminal. Follow its checks there, then return for USB version readback."
+        } else {
+            result = "Terminal did not open the guided update; use the package's GuidedUpdate.command directly."
+        }
     }
 
     private func openRecoveryMenu() {
