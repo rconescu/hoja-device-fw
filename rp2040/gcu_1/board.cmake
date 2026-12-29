@@ -140,6 +140,10 @@ if(HOJA_GCU_R4K_POWERON_WAKE)
         ${CMAKE_CURRENT_LIST_DIR}/ns2_poweron_wake.c
         ${CMAKE_CURRENT_LIST_DIR}/wake_radio.c)
 endif()
+option(HOJA_GCU_R4K_STARTUP_GUARD "Experimental app-only fallback to HOJA updater on startup watchdog failure" OFF)
+if(HOJA_GCU_R4K_STARTUP_GUARD)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE HOJA_GCU_R4K_STARTUP_GUARD=1)
+endif()
 # The HOJA bootloader in front of the firmware (updates over the air, WinUSB update mode). No radio
 # region: the radio is the ESP32, with its own firmware.
 hoja_use_bootloader(${PROJECT_NAME} "GCU 1" 0x100000 0 RGB_PIN 27 RGB_LEDS 9)

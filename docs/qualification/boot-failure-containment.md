@@ -38,16 +38,32 @@ of installed boot behavior. Physical entry to its updater demonstrates that
 the software update request works, but does not demonstrate a bounded
 startup-failure fallback.
 
-An app-only startup guard is a possible next offline experiment: arm a
-one-shot updater request and watchdog early, then clear the request only
-after essential startup and a usable USB/update path. It must preserve normal
-shipping, low-battery, wake, wireless and power-off behavior. It cannot
-handle a failure before its own first instruction, a corrupt bootloader, or
-an installed loader that does not honor the request after a fault reset.
-Do not place such a guard in the primary image until isolated target-build,
-boot-loop, power-loss, warm-reset and source/installed-loader compatibility
-tests pass. A bootloader replacement is a separate high-risk operation and
-is not part of the routine app-only path.
+An **experimental, default-off app-only startup guard** is now in the source.
+`GCU_STARTUP_GUARD=ON` arms the existing HOJA updater request before the
+application initializes peripherals and starts its existing five-second
+watchdog. The first successful initial `core_init` followed by a completed
+task pass clears the request. While it is armed, the scheduler does not feed
+the watchdog. A hang or failed initial core setup should therefore reset into
+the installed USB updater rather than relaunch the same app indefinitely.
+The ordinary reboot path and deliberate ship-mode shutdown clear the pending
+request; explicit updater entry and the distinct configuration-beacon request
+retain their intended semantics. No bootloader or flash layout is modified.
+
+The source-level request model passes a host C test under AddressSanitizer and
+UndefinedBehaviorSanitizer. Both flag-on and flag-off RP2040 target builds
+compile with the pinned SDK and existing wake prerequisites. The guarded
+build used 440,124 bytes of application FLASH and 132,944 bytes of RAM;
+the flag-off build used 439,916 and 132,940 bytes. This is **not target-binary
+execution or physical failover evidence**. The guard does not cover faults
+before `sys_hal_init`, failure after its first acknowledged pass, a later
+transport or mode-switch failure, a corrupt bootloader, or a reset path that
+deliberately clears the request. It cannot guarantee USB availability if the
+installed loader itself fails. Brownout, low-battery shutdown, warm reset,
+watchdog expiry, and installed-loader behavior still need a safe physical or
+faithful target-emulated qualification before this flag is enabled in a
+deployable image. The installed controller remains on its original, unguarded
+`1798360006 / 0xB005` pair. A bootloader replacement is a separate high-risk
+operation and is not part of the routine app-only path.
 
 ## Release gate
 
