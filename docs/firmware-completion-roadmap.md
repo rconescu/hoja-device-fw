@@ -7,6 +7,13 @@ firmware-completion Goal. The detailed historical evidence remains in
 ledgers, not additional work queues. Package IDs `FW-01` through `FW-05` are
 stable. Complete a package's acceptance gate before marking it complete.
 
+The owner subsequently requested macOS app visual improvement as a secondary
+workstream whenever firmware progress needs physical participation. That
+request supersedes the earlier limit on companion-app visual work, while
+firmware remains the priority and iPhone development remains deferred. The
+running-app visual increment and its remaining live Bluetooth gate are in
+[macOS app visual qualification](qualification/mac-app-visual-qa-20261229.md).
+
 The physically installed reference is RP2040 `1798360006` with ESP32 `0xB005`,
 rechecked over normal USB on 2026-12-28. Its working Switch compatibility,
 battery display, manufacturer settings, private calibration and recovery
@@ -24,9 +31,10 @@ owner authorization.
   deployment and qualification are deferred to a separate assignment. Do not
   count them in completion or release acceptance.
 - Keep the official HHL app usable for ordinary configuration. Retain the
-  existing functional Mac backup/diagnostic/update path; add only release-
-  blocking Mac behavior. No companion-app redesign or wireless firmware
-  updater is required by this release.
+  existing functional Mac backup/diagnostic/update path. The later owner
+  request permits focused macOS visual work while firmware needs physical
+  evidence; no framework migration or wireless firmware updater is required
+  by this release.
 - **Closed-case rule:** while the controller boots and communicates, use its
   USB software commands for RP2040 ROM entry, the HOJA updater and ESP32
   ALTFLASH, and use software reboot or the external Power button to return.

@@ -31,14 +31,18 @@ struct HojaInstallerPlanView: View {
                     Picker("Requested firmware pair", selection: $target) {
                         ForEach(pairs, id: \.self) { Text($0).tag($0) }
                     }
-                    Text("Pair names come from this package, not from the connected controller. Read the actual firmware versions before choosing Current firmware pair. The standalone updater rejects a mismatched source pair before any write.")
+                    Text("Confirm the current firmware pair before continuing.")
+                        .foregroundStyle(.secondary)
                     Button("Verify package and show read-only plan") { runPlan() }
                         .disabled(running)
                     Button("Open guided firmware update in Terminal") {
                         confirmingGuidedUpdate = true
                     }.disabled(!guidedUpdateReady)
                 }
-                Text("First verify the package and plan. The guided update then asks you to select the pair again, checks both ROM recovery routes, and requires separate typed authorization before writing each processor. Keep the standalone recovery kit available.")
+                DisclosureGroup("How the guided update works") {
+                    Text("Verify the package first. The guided launcher repeats the pair and recovery checks and asks for separate typed confirmation before either processor is written. Keep the standalone recovery kit available.")
+                        .foregroundStyle(.secondary)
+                }
             }
             Section("Plan result") {
                 if running { ProgressView("Checking offline package") }
@@ -57,9 +61,11 @@ struct HojaInstallerPlanView: View {
                 }.disabled(package == nil || running)
                 Button("Open recovery menu in Terminal") { openRecoveryMenu() }
                     .disabled(package == nil || running)
-                Text("Use the kit's owner guide and launcher for recovery. The Mac app is never required to restore the original firmware.")
+                Text("The recovery kit works without this app.")
+                    .foregroundStyle(.secondary)
             }
         }
+        .formStyle(.grouped)
         .frame(minWidth: 640, minHeight: 460)
         .alert("Open guided firmware update?", isPresented: $confirmingGuidedUpdate) {
             Button("Open Terminal") { openGuidedUpdate() }

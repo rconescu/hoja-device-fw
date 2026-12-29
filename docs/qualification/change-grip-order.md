@@ -46,6 +46,15 @@ cases, production callback emulation and visual classification tests pass.
 The physical Switch 2 menu's exact close origin remains unknown. No shutdown
 policy was enabled or installed from this source result.
 
+The optional Grip shutdown branch now requires the explicit remote L2CAP
+channel-close status before arming the peer-close rule. An ACL-loss callback
+that carries a timeout status cannot arm it, even if the eventual GAP reason
+looks like a normal host termination. The compiled opt-in target passed 28
+reconnect/shutdown cases, including this new negative control. The default-off
+target passed its 19 existing cases; the FLOSS host sweep passed 9/9. The
+opt-in build is source-only. These checks narrow a false shutdown risk but do
+not prove that the Switch 2 Change Grip/Order menu sends the required event.
+
 ## Isolated virtual-cable-unplug candidate
 
 The pinned FLOSS HID implementation also accepts a host-originated HID

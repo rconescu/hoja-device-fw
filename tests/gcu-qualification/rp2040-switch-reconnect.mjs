@@ -34,6 +34,8 @@ const cases = [
       channelClose: true, staleHandle: true, reason: 0x16, page: true },
     { name: 'peer channel close followed by ACL timeout retains reconnect grace',
       channelClose: true, reason: 0x08, page: true },
+    { name: 'ACL loss masquerading as peer close cannot arm Grip shutdown',
+      channelClose: true, closeStatus: 0x08, reason: 0x16, page: true },
     { name: 'host virtual-cable unplug shuts down before local link close',
       virtualUnplug: true, reason: 0x16, noGrace: true },
     { name: 'other-mode virtual-cable unplug retains its existing shutdown',
@@ -212,7 +214,8 @@ for (const scenario of cases) {
     invoke('_bt_hal_on_channel_close', 0, Number(Boolean(scenario.localClose)),
       scenario.staleHandle ? 0x41 : 0x40, scenario.closeStatus ?? 0xff02);
     if (gripShutdown) {
-      const expected = scenario.localClose || scenario.staleHandle ? 0xffff : 0x40;
+      const expected = scenario.localClose || scenario.staleHandle ||
+        (scenario.closeStatus !== undefined && scenario.closeStatus !== 0xff02) ? 0xffff : 0x40;
       assert.equal(mcu.readUint16(address('_grip_peer_channel_handle')), expected, scenario.name);
     }
     if (scenario.traceClose)

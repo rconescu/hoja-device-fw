@@ -8,9 +8,101 @@ private struct HojaSequenceDraftStep: Identifiable {
     var durationMs: Int
 }
 
+public enum HojaConfigPage: String, CaseIterable, Identifiable {
+    case overview, controls, sticks, lighting, consoles, profiles, automation, data, diagnostics, firmware
+
+    public var id: Self { self }
+    public var title: String { rawValue.capitalized }
+    public var symbol: String {
+        switch self {
+        case .overview: "gamecontroller"
+        case .controls: "button.programmable"
+        case .sticks: "circle.grid.2x2"
+        case .lighting: "lightbulb"
+        case .consoles: "tv"
+        case .profiles: "square.stack"
+        case .automation: "bolt.circle"
+        case .data: "externaldrive"
+        case .diagnostics: "waveform.path.ecg"
+        case .firmware: "square.and.arrow.down"
+        }
+    }
+}
+
+private struct HojaCurvePreview: View {
+    let left: Int
+    let right: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Response preview")
+                .font(.headline)
+            Canvas { context, size in
+                let inset = 12.0
+                let width = max(1, size.width - inset * 2)
+                let height = max(1, size.height - inset * 2)
+                var guide = Path()
+                guide.move(to: CGPoint(x: inset, y: inset + height))
+                guide.addLine(to: CGPoint(x: inset + width, y: inset))
+                context.stroke(guide, with: .color(.secondary.opacity(0.5)),
+                               style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                for (index, exponent, color) in [(0, left, Color.blue), (1, right, Color.orange)] {
+                    var curve = Path()
+                    for step in 0...40 {
+                        let input = Double(step) / 40
+                        let output = pow(input, Double(exponent) / 100)
+                        let point = CGPoint(x: inset + width * input,
+                                            y: inset + height * (1 - output))
+                        if step == 0 { curve.move(to: point) }
+                        else { curve.addLine(to: point) }
+                    }
+                    context.stroke(curve, with: .color(color),
+                                   style: StrokeStyle(lineWidth: 2,
+                                                      dash: index == 1 ? [6, 4] : []))
+                }
+            }
+            .frame(height: 140)
+            .accessibilityLabel("Stick response curves. Left exponent \(Double(left) / 100, specifier: "%.2f"); right exponent \(Double(right) / 100, specifier: "%.2f").")
+            HStack(spacing: 16) {
+                Label("Left", systemImage: "circle.fill").foregroundStyle(.blue)
+                Label("Right", systemImage: "circle.fill").foregroundStyle(.orange)
+            }
+            .font(.caption)
+        }
+        .padding(.vertical, 8)
+    }
+}
+
+private struct HojaFaceMapPreview: View {
+    let assignments: [(String, HojaSwitchFaceOutput)]
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ForEach(assignments, id: \.0) { assignment in
+                let physical = assignment.0
+                let output = assignment.1
+                VStack(spacing: 5) {
+                    Text(physical)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text(output.title)
+                        .font(.headline)
+                        .frame(width: 40, height: 40)
+                        .background(.quaternary, in: Circle())
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Physical \(physical) sends \(output.title)")
+            }
+        }
+        .padding(.vertical, 6)
+    }
+}
+
 // Shared interface. Optional turbo editing requires an exported private backup,
 // explicit confirmation and two controller readbacks. No firmware write path.
 public struct HojaConfigView: View {
+    private let page: HojaConfigPage?
+    private let showGuidance: Bool
     @StateObject private var client = HojaBluetoothClient()
     @StateObject private var secureProbe = HojaSecureEnrollmentProbe()
     @State private var showSecureEditors = false
@@ -183,7 +275,10 @@ public struct HojaConfigView: View {
     @State private var sequenceSteps = [HojaSequenceDraftStep(faceMask: 1, durationMs: 100)]
     @State private var confirmingSequenceEdit = false
 
-    public init() {}
+    public init(page: HojaConfigPage? = nil, showGuidance: Bool = false) {
+        self.page = page
+        self.showGuidance = showGuidance
+    }
 
     private let rgbConditions: [(String, UInt32)] = [
         ("Always", 0), ("Connected", 1), ("Wireless", 2),
@@ -217,10 +312,45 @@ public struct HojaConfigView: View {
         secureHostChoice == -1 ? UInt8.max : UInt8(exactly: secureHostChoice)
     }
 
+    private func visible(_ panel: HojaConfigPage) -> Bool {
+        #if os(macOS)
+        page == nil || page == panel
+        #else
+        true
+        #endif
+    }
+
+    private var guidanceVisible: Bool {
+        #if os(macOS)
+        page == .diagnostics || showGuidance
+        #else
+        true
+        #endif
+    }
+
+    @ViewBuilder private func guidance(_ message: String) -> some View {
+        if guidanceVisible {
+            Text(message)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        }
+    }
+
     public var body: some View {
+        content
+    }
+
+    private var content: some View {
         Form {
+            if visible(.overview) {
             Section("Connection") {
-                Text("On the controller, press Plus and Minus to open configuration mode.")
+                if client.state == .unavailable {
+                    Text("Bluetooth is unavailable. Check Bluetooth and this app's permission in macOS settings.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("Press Plus + Minus on the controller, then select Find controller.")
+                        .foregroundStyle(.secondary)
+                }
                 Text("Status: \(client.state.rawValue)")
                 if let error = client.lastError { Text(error).foregroundStyle(.red) }
                 HStack {
@@ -233,16 +363,19 @@ public struct HojaConfigView: View {
                                   client.state == .disconnecting)
                 }
                 ForEach(client.discovered) { item in
-                    Button("Connect \(item.name) (\(item.id.uuidString.prefix(8)), RSSI \(item.rssi))") {
+                    Button("Connect to \(item.name)") {
                         client.connect(to: item.id)
                     }.disabled((client.state != .idle && client.state != .scanning) ||
                                secureProbeBusy)
+                    .help("Bluetooth signal \(item.rssi) dBm · \(item.id.uuidString.prefix(8))")
                 }
             }
+            }
+            if visible(.diagnostics) {
             Section("Experimental secure BLE check") {
-                Text("Only for an authorized opt-in firmware candidate. Hold HOME, Plus and Minus for two seconds, then scan. Ordinary checks are read-only; separately confirmed optional edits change settings.")
-                Text("For a six-digit Bluetooth code, enter 0=A, 1=B, 2=X, 3=Y, 4=Up, 5=Down, 6=Left, 7=Right, 8=L, 9=R. Release each button before the next digit. HOME cancels; entry expires after 25 seconds.")
-                Text("Connecting may create a persistent Bluetooth bond. The protected installed firmware has no secure service.")
+                guidance("Only for an authorized opt-in firmware candidate. Hold HOME, Plus and Minus for two seconds, then scan. Ordinary checks are read-only; separately confirmed optional edits change settings.")
+                guidance("For a six-digit Bluetooth code, enter 0=A, 1=B, 2=X, 3=Y, 4=Up, 5=Down, 6=Left, 7=Right, 8=L, 9=R. Release each button before the next digit. HOME cancels; entry expires after 25 seconds.")
+                guidance("Connecting may create a persistent Bluetooth bond. The protected installed firmware has no secure service.")
                 Text("Status: \(secureProbe.state.rawValue)")
                 if let error = secureProbe.closingError { Text(error).foregroundStyle(.red) }
                 if let message = secureProbe.message { Text(message) }
@@ -626,12 +759,14 @@ public struct HojaConfigView: View {
                     }.disabled(secureProbe.state != .scanning)
                 }
             }
+            }
             if let code = client.pairingCode {
                 Section("Confirm on controller") {
                     Text("Press the displayed six-button code on the controller: \(code)")
                     if let progress = client.pairingProgress { Text(progress) }
                 }
             }
+            if visible(.data) {
             Section("Read settings") {
                 Picker("Block", selection: $selectedBlock) {
                     ForEach(HojaConfigBlock.allCases, id: \.rawValue) { block in
@@ -645,6 +780,8 @@ public struct HojaConfigView: View {
                 if let readError { Text(readError).foregroundStyle(.red) }
                 if let lastRead = client.lastRead { Text(lastRead) }
             }
+            }
+            if visible(.overview) {
             Section("Firmware identity") {
                 Button("Read both firmware versions") {
                     do { try client.readFirmwarePair(); readError = nil }
@@ -655,8 +792,10 @@ public struct HojaConfigView: View {
                     Text("RP2040: \(pair.rp2040), ESP32: 0x\(String(format: "%04X", pair.esp32))")
                 }
             }
+            }
+            if visible(.data) {
             Section("Private backup") {
-                Text("Read both firmware versions first. The app reads the nine active HHL blocks twice and binds the private backup to this controller's MAC and firmware pair. Saved profiles and recovery records need separate backups.")
+                guidance("Read both firmware versions first. The app reads the nine active HHL blocks twice and binds the private backup to this controller's MAC and firmware pair. Saved profiles and recovery records need separate backups.")
                 Button("Read active HHL blocks") {
                     do { try client.readBackup(); readError = nil }
                     catch { readError = "Backup read could not start" }
@@ -678,10 +817,12 @@ public struct HojaConfigView: View {
                     .disabled(client.state != .ready || importedRestore == nil ||
                               exportedBackup == nil || exportedBackup != client.backupData)
                 if let status = client.restoreStatus { Text(status) }
-                Text("A restore writes only changed HHL blocks, checks them before saving, then reads all nine blocks twice. Keep the exported current backup. A failed or interrupted restore needs current-settings inspection before another write.")
+                guidance("A restore writes only changed HHL blocks, checks them before saving, then reads all nine blocks twice. Keep the exported current backup. A failed or interrupted restore needs current-settings inspection before another write.")
             }
+            }
+            if visible(.sticks) {
             Section("Joystick deadzones") {
-                Text("Export a current private active-settings backup first. Values are percentages of full stick travel, with 0.1% steps and the manufacturer range of 0–48% per field.")
+                guidance("Export a current private active-settings backup first. Values are percentages of full stick travel, with 0.1% steps and the manufacturer range of 0–48% per field.")
                 Button("Load deadzones from verified backup") {
                     guard let data = exportedBackup, data == client.backupData else { return }
                     do {
@@ -712,10 +853,13 @@ public struct HojaConfigView: View {
                                   deadzoneSourceArchive != exportedBackup)
                 }
                 if let deadzoneError { Text(deadzoneError).foregroundStyle(.red) }
-                Text("Only fields you change are rewritten; calibration and the other analog settings keep their exact bytes. The existing guarded restore checks the analog block before save and all nine blocks after save.")
+                guidance("Only fields you change are rewritten; calibration and the other analog settings keep their exact bytes. The existing guarded restore checks the analog block before save and all nine blocks after save.")
             }
+            }
+            if visible(.sticks) {
             Section("Joystick response curves") {
-                Text("Export a current private active-settings backup first. 1.00 is linear; the manufacturer range is 0.50–3.00 per stick.")
+                guidance("Export a current private active-settings backup first. 1.00 is linear; the manufacturer range is 0.50–3.00 per stick.")
+                HojaCurvePreview(left: curveLeft, right: curveRight)
                 Button("Load curves from verified backup") {
                     guard let data = exportedBackup, data == client.backupData else { return }
                     do {
@@ -742,10 +886,12 @@ public struct HojaConfigView: View {
                                   curveSourceArchive != exportedBackup)
                 }
                 if let curveError { Text(curveError).foregroundStyle(.red) }
-                Text("Only the changed curve bytes are written. The existing guarded restore verifies the analog block before save and all nine settings blocks after save.")
+                guidance("Only the changed curve bytes are written. The existing guarded restore verifies the analog block before save and all nine settings blocks after save.")
             }
+            }
+            if visible(.sticks) {
             Section("Joystick notch tuning") {
-                Text("Set one enabled notch's output angle, output distance and angular snap zone. Its physical calibration point stays unchanged. Export a current private settings backup first.")
+                guidance("Set one enabled notch's output angle, output distance and angular snap zone. Its physical calibration point stays unchanged. Export a current private settings backup first.")
                 Picker("Stick", selection: $notchRightStick) {
                     Text("Left").tag(false)
                     Text("Right").tag(true)
@@ -790,10 +936,12 @@ public struct HojaConfigView: View {
                                   notchSourceArchive != exportedBackup)
                 }
                 if let notchError { Text(notchError).foregroundStyle(.red) }
-                Text("The app refuses disabled or reordered notch maps. The existing guarded restore checks the analog block before save and all nine settings blocks after save.")
+                guidance("The app refuses disabled or reordered notch maps. The existing guarded restore checks the analog block before save and all nine settings blocks after save.")
             }
+            }
+            if visible(.controls) {
             Section("Default operating modes") {
-                Text("Export a current private active-settings backup first. These are the manufacturer's separate wired and battery defaults.")
+                guidance("Export a current private active-settings backup first. These are the manufacturer's separate wired and battery defaults.")
                 Button("Load defaults from verified backup") {
                     guard let data = exportedBackup, data == client.backupData else { return }
                     do {
@@ -830,10 +978,12 @@ public struct HojaConfigView: View {
                                    defaultModeWireless == defaultModeSnapshot.settings.wireless))
                 }
                 if let defaultModeError { Text(defaultModeError).foregroundStyle(.red) }
-                Text("Changing the battery default can change Switch 2 wake behavior. New defaults apply at the next controller startup; the official HHL app remains available.")
+                guidance("Changing the battery default can change Switch 2 wake behavior. New defaults apply at the next controller startup; the official HHL app remains available.")
             }
+            }
+            if visible(.controls) {
             Section("Switch face buttons") {
-                Text("Export a current private active-settings backup first. This editor changes only A, X, B and Y outputs in the manufacturer's Switch profile. Other mappings remain available in HHL Gamepad Config.")
+                guidance("Export a current private active-settings backup first. This editor changes only A, X, B and Y outputs in the manufacturer's Switch profile. Other mappings remain available in HHL Gamepad Config.")
                 Button("Load Switch mapping from verified backup") {
                     guard let data = exportedBackup, data == client.backupData else { return }
                     do {
@@ -854,6 +1004,9 @@ public struct HojaConfigView: View {
                            exportedBackup != client.backupData)
                 if let faceRemapSnapshot, faceRemapSourceArchive == exportedBackup,
                    exportedBackup == client.backupData {
+                    HojaFaceMapPreview(assignments: [
+                        ("A", faceA), ("X", faceX), ("B", faceB), ("Y", faceY),
+                    ])
                     Picker("Physical A", selection: $faceA) {
                         ForEach(HojaSwitchFaceOutput.allCases) { output in
                             Text(output.title).tag(output)
@@ -884,10 +1037,12 @@ public struct HojaConfigView: View {
                                    faceY == faceRemapSnapshot.assignments.physicalY))
                 }
                 if let faceRemapError { Text(faceRemapError).foregroundStyle(.red) }
-                Text("Only changed output-code bytes are written. The guarded restore checks the input block before save and all nine settings blocks after save. Recheck A + Power startup and HOME wake after a physical mapping change.")
+                guidance("Only changed output-code bytes are written. The guarded restore checks the input block before save and all nine settings blocks after save. Recheck A + Power startup and HOME wake after a physical mapping change.")
             }
+            }
+            if visible(.controls) {
             Section("Other Switch buttons") {
-                Text("Choose one D-pad, shoulder or menu button. Export a current private settings backup first. The HOME and trigger input slots are not edited here.")
+                guidance("Choose one D-pad, shoulder or menu button. Export a current private settings backup first. The HOME and trigger input slots are not edited here.")
                 Picker("Physical button", selection: $digitalRemapInput) {
                     ForEach(HojaSwitchDigitalInput.allCases) { input in
                         Text(input.title).tag(input)
@@ -923,10 +1078,12 @@ public struct HojaConfigView: View {
                     }.disabled(client.state != .ready || digitalRemapOutput == snapshot.output)
                 }
                 if let digitalRemapError { Text(digitalRemapError).foregroundStyle(.red) }
-                Text("The app changes one output code, checks the manufacturer save acknowledgement, then reads all settings twice. The official HHL remapper remains available for other inputs.")
+                guidance("The app changes one output code, checks the manufacturer save acknowledgement, then reads all settings twice. The official HHL remapper remains available for other inputs.")
             }
+            }
+            if visible(.controls) {
             Section("Haptics") {
-                Text("Export a current private active-settings backup first. The manufacturer stores motor strength as 0–255 and trigger rumble as on or off.")
+                guidance("Export a current private active-settings backup first. The manufacturer stores motor strength as 0–255 and trigger rumble as on or off.")
                 Button("Load haptics from verified backup") {
                     guard let data = exportedBackup, data == client.backupData else { return }
                     do {
@@ -953,10 +1110,12 @@ public struct HojaConfigView: View {
                                   hapticSourceArchive != exportedBackup)
                 }
                 if let hapticError { Text(hapticError).foregroundStyle(.red) }
-                Text("Only the changed haptic bytes are written. Motor strength is initialized at controller startup, so restart after a verified save to apply it. The official HHL app remains available.")
+                guidance("Only the changed haptic bytes are written. Motor strength is initialized at controller startup, so restart after a verified save to apply it. The official HHL app remains available.")
             }
+            }
+            if visible(.sticks) {
             Section("Motion sensitivity") {
-                Text("Export a current private active-settings backup first. These are the manufacturer's 50–200% per-axis gyro and accelerometer values.")
+                guidance("Export a current private active-settings backup first. These are the manufacturer's 50–200% per-axis gyro and accelerometer values.")
                 Button("Load motion sensitivity from verified backup") {
                     guard let data = exportedBackup, data == client.backupData else { return }
                     do {
@@ -991,18 +1150,22 @@ public struct HojaConfigView: View {
                                 imuAccelerometer == imuSensitivitySnapshot.settings.accelerometer))
                 }
                 if let imuSensitivityError { Text(imuSensitivityError).foregroundStyle(.red) }
-                Text("Only changed sensitivity bytes are written. Calibration and the motion-disable mask keep their exact bytes. The official HHL editor remains available.")
+                guidance("Only changed sensitivity bytes are written. Calibration and the motion-disable mask keep their exact bytes. The official HHL editor remains available.")
             }
+            }
+            if visible(.sticks) {
             Section("IMU calibration") {
-                Text("Place the controller still on a table. Export a current private active-settings backup first. Calibration takes about six seconds and may wait up to 100 seconds for confirmation.")
+                guidance("Place the controller still on a table. Export a current private active-settings backup first. Calibration takes about six seconds and may wait up to 100 seconds for confirmation.")
                 Button("Calibrate and verify IMU") { confirmingIMUCalibration = true }
                     .disabled(client.state != .ready || exportedBackup == nil ||
                               exportedBackup != client.backupData)
                 if let status = client.imuCalibrationStatus { Text(status) }
-                Text("The app checks all nine settings blocks before calibration, reads the IMU offsets twice, saves with the manufacturer command and verifies all blocks twice. If interrupted, reconnect and compare settings with your private backup. Re-export the new backup after success.")
+                guidance("The app checks all nine settings blocks before calibration, reads the IMU offsets twice, saves with the manufacturer command and verifies all blocks twice. If interrupted, reconnect and compare settings with your private backup. Re-export the new backup after success.")
             }
+            }
+            if visible(.sticks) {
             Section("Trigger calibration") {
-                Text("Export a current private active-settings backup first. Start sampling, press each trigger to the membrane and release 3–4 times without clicking the digital stage, then select Finish. Keep the controller connected throughout.")
+                guidance("Export a current private active-settings backup first. Start sampling, press each trigger to the membrane and release 3–4 times without clicking the digital stage, then select Finish. Keep the controller connected throughout.")
                 Button("Start trigger calibration") { confirmingTriggerCalibration = true }
                     .disabled(client.state != .ready || exportedBackup == nil ||
                               exportedBackup != client.backupData)
@@ -1015,10 +1178,12 @@ public struct HojaConfigView: View {
                     }
                 }.disabled(!client.triggerCalibrationCanFinish)
                 if let status = client.triggerCalibrationStatus { Text(status) }
-                Text("The app checks all nine settings blocks before sampling, checks both trigger ranges twice, then saves and verifies all blocks twice. If interrupted, power cycle before gameplay and compare settings with your private backup. Re-export after success.")
+                guidance("The app checks all nine settings blocks before sampling, checks both trigger ranges twice, then saves and verifies all blocks twice. If interrupted, power cycle before gameplay and compare settings with your private backup. Re-export after success.")
             }
+            }
+            if visible(.sticks) {
             Section("Stick calibration") {
-                Text("Export a current private active-settings backup first. Rest both sticks at center, start calibration, then roll each stick slowly around its outer edge about three times. Select Finish afterward.")
+                guidance("Export a current private active-settings backup first. Rest both sticks at center, start calibration, then roll each stick slowly around its outer edge about three times. Select Finish afterward.")
                 Button("Start stick calibration") { confirmingStickCalibration = true }
                     .disabled(client.state != .ready || exportedBackup == nil ||
                               exportedBackup != client.backupData)
@@ -1031,10 +1196,12 @@ public struct HojaConfigView: View {
                     }
                 }.disabled(!client.stickCalibrationCanFinish)
                 if let status = client.stickCalibrationStatus { Text(status) }
-                Text("The app checks both sticks' travel and restores your previous response curves before saving. If interrupted, power cycle before gameplay and compare with your backup. Re-export after success.")
+                guidance("The app checks both sticks' travel and restores your previous response curves before saving. If interrupted, power cycle before gameplay and compare with your backup. Re-export after success.")
             }
+            }
+            if visible(.lighting) {
             Section("Manufacturer RGB") {
-                Text("Export a current private active-settings backup first. These are the existing HHL animation, speed, brightness and idle-glow settings.")
+                guidance("Export a current private active-settings backup first. These are the existing HHL animation, speed, brightness and idle-glow settings.")
                 Button("Load RGB settings from verified backup") {
                     guard let data = exportedBackup, data == client.backupData else { return }
                     do {
@@ -1077,8 +1244,10 @@ public struct HojaConfigView: View {
                                    baseRGBIdleGlow == baseRGBSnapshot.settings.idleGlow))
                 }
                 if let baseRGBError { Text(baseRGBError).foregroundStyle(.red) }
-                Text("Only the manufacturer's selected RGB fields change. The reserved Breathe mode is excluded. Optional advanced RGB rules are separate. The official HHL editor remains available.")
+                guidance("Only the manufacturer's selected RGB fields change. The reserved Breathe mode is excluded. Optional advanced RGB rules are separate. The official HHL editor remains available.")
             }
+            }
+            if visible(.consoles) {
             Section("Saved consoles") {
                 Button("Read host metadata") {
                     do { try client.readHosts(); readError = nil }
@@ -1096,7 +1265,7 @@ public struct HojaConfigView: View {
                 ForEach(client.hosts, id: \.index) { host in
                     Text("Slot \(host.index + 1): \(host.consoleType == 2 ? "Switch 2" : host.consoleType == 1 ? "Switch 1" : "Unconfirmed"), profile \((host.profile ?? 0) + 1), priority \(host.priority ?? 0), wake \(host.wake == 2 ? "Switch 2" : host.wake == 1 ? "Switch 1 setting (unavailable)" : "off")")
                 }
-                Text("Selection applies on the next connection. It does not classify a console or enable a wake protocol.")
+                guidance("Selection applies on the next connection. It does not classify a console or enable a wake protocol.")
                 Picker("Next connection", selection: $selectedHostChoice) {
                     Text("Automatic").tag(-1)
                     ForEach(client.hosts, id: \.index) { host in
@@ -1132,7 +1301,7 @@ public struct HojaConfigView: View {
                     .disabled(client.state != .ready || client.firmwarePair == nil ||
                               client.hostSelected == nil ||
                               !client.hosts.contains(where: { Int($0.index) == classificationSlot }))
-                Text("Identify the saved console yourself. Switch 2 wake requires this controller's matching native enrollment and current HHL host. Switch 1 wake is not yet implemented. The address and saved record are checked before the change is accepted. To correct a conflicting USB or protocol classification, clear it to Unconfirmed first, then assign the new type.")
+                guidance("Identify the saved console yourself. Switch 2 wake requires this controller's matching native enrollment and current HHL host. Switch 1 wake is not yet implemented. The address and saved record are checked before the change is accepted. To correct a conflicting USB or protocol classification, clear it to Unconfirmed first, then assign the new type.")
                 Picker("Console profile slot", selection: $hostProfileSlot) {
                     ForEach(client.hosts, id: \.index) { host in
                         Text("Slot \(host.index + 1)").tag(Int(host.index))
@@ -1148,7 +1317,7 @@ public struct HojaConfigView: View {
                               client.profiles.count != HojaProfiles.count ||
                               !client.hosts.contains(where: { Int($0.index) == hostProfileSlot &&
                                                                $0.profile != UInt8(hostProfileChoice) }))
-                Text("Read both the saved host list and HHL profiles first. Association changes which existing profile is selected after a confirmed host connects; it does not switch the current profile. The firmware checks the saved host address before writing.")
+                guidance("Read both the saved host list and HHL profiles first. Association changes which existing profile is selected after a confirmed host connects; it does not switch the current profile. The firmware checks the saved host address before writing.")
                 Picker("Automatic-order slot", selection: $hostPrioritySlot) {
                     ForEach(client.hosts, id: \.index) { host in
                         Text("Slot \(host.index + 1)").tag(Int(host.index))
@@ -1164,8 +1333,10 @@ public struct HojaConfigView: View {
                               client.hostSelected == nil ||
                               !client.hosts.contains(where: { Int($0.index) == hostPrioritySlot &&
                                                                $0.priority != UInt8(hostPriorityChoice) }))
-                Text("Automatic selection still tries the HHL legacy host first. These priorities order the other saved hosts; equal values use slot order. The choice applies on the next connection.")
+                guidance("Automatic selection still tries the HHL legacy host first. These priorities order the other saved hosts; equal values use slot order. The choice applies on the next connection.")
             }
+            }
+            if visible(.overview) {
             Section("Live diagnostics") {
                 Button("Read battery and updater status") {
                     do { try client.readDiagnostics(); readError = nil }
@@ -1186,6 +1357,8 @@ public struct HojaConfigView: View {
                     Text("Configuration BLE latency: \(link.latency), MTU: \(link.mtu)")
                 }
             }
+            }
+            if visible(.profiles) {
             Section("Profiles") {
                 Button("Read profiles") {
                     do { try client.readProfiles(); readError = nil }
@@ -1204,7 +1377,8 @@ public struct HojaConfigView: View {
                     .disabled(client.state != .ready || client.profiles.count != HojaProfiles.count ||
                               !client.profiles.contains(where: { Int($0.index) == selectedProfile &&
                                                                $0.activeIndex != $0.index }))
-                Text("Uses the manufacturer's profile command. The app verifies the active profile with two complete reads after the controller saves the change.")
+                guidance("Uses the manufacturer's profile command. The app verifies the active profile with two complete reads after the controller saves the change.")
+                DisclosureGroup("Saved profile tools") {
                 Button("Read four saved profile records") {
                     profileComparison = nil
                     do { try client.readSavedProfileBackup(); readError = nil }
@@ -1233,7 +1407,7 @@ public struct HojaConfigView: View {
                               profileNewName != profileNewName.trimmingCharacters(in: .whitespacesAndNewlines) ||
                               !client.profiles.contains(where: { Int($0.index) == profileRenameChoice &&
                                                                  $0.name != profileNewName }))
-                Text("Renaming requires exported active-settings and saved-profile backups. The app reads the complete profile list twice before writing, then requires the manufacturer's acknowledgement and two matching reads. It keeps the active profile unchanged. The installed firmware lacks saved-profile backup support.")
+                guidance("Renaming requires exported active-settings and saved-profile backups. The app reads the complete profile list twice before writing, then requires the manufacturer's acknowledgement and two matching reads. It keeps the active profile unchanged. The installed firmware lacks saved-profile backup support.")
                 Picker("Copy settings from", selection: $profileCopySource) {
                     ForEach(client.profiles, id: \.index) { profile in
                         Text(profile.name).tag(Int(profile.index))
@@ -1257,7 +1431,7 @@ public struct HojaConfigView: View {
                                   Int($0.index) == profileCopyTarget && $0.index != $0.activeIndex
                               }))
                 if let status = client.profileCopyStatus { Text(status) }
-                Text("Copies the source's saved settings into another inactive profile, retaining the destination name. Requires exported private backups and exact record readback. The active profile cannot be a source or destination. This source-only editor is unavailable on the installed firmware.")
+                guidance("Copies the source's saved settings into another inactive profile, retaining the destination name. Requires exported private backups and exact record readback. The active profile cannot be a source or destination. This source-only editor is unavailable on the installed firmware.")
                 Button("Compare or import saved profile backup") { importingProfileCompare = true }
                     .disabled(client.profileSnapshotData == nil)
                 if client.profileSnapshotData != nil, let profileComparison {
@@ -1276,10 +1450,13 @@ public struct HojaConfigView: View {
                               !client.profiles.contains(where: { Int($0.index) == profileRestoreChoice &&
                                                                $0.activeIndex != $0.index }))
                 if let status = client.profileRestoreStatus { Text(status) }
-                Text("Requires an active-settings backup and the optional profile snapshot and restore commands. Save a current private profile backup before importing a matching archive. The installed firmware does not expose these extensions. Restore changes one inactive profile only; keep the independent recovery kit.")
+                guidance("Requires an active-settings backup and the optional profile snapshot and restore commands. Save a current private profile backup before importing a matching archive. The installed firmware does not expose these extensions. Restore changes one inactive profile only; keep the independent recovery kit.")
+                }
             }
+            }
+            if visible(.automation) {
             Section("Optional automation") {
-                Text("Read both firmware versions first. The app verifies turbo settings twice before offering a private backup.")
+                guidance("Read both firmware versions first. The app verifies turbo settings twice before offering a private backup.")
                 Button("Read turbo settings") {
                     do { try client.readTurboSettings(); readError = nil }
                     catch { readError = "Turbo settings request could not be sent" }
@@ -1308,7 +1485,7 @@ public struct HojaConfigView: View {
                     turboDuty = value.faceMask == 0 ? 50 : Int(value.dutyPercent)
                     turboPeriod = value.faceMask == 0 ? 100 : Int(value.periodMs)
                 }.disabled(client.turboSettings.count != 4)
-                Text("Turbo acts on mapped face positions: south, east, west and north. Profile 1 always disables automation.")
+                guidance("Turbo acts on mapped face positions: south, east, west and north. Profile 1 always disables automation.")
                 ForEach(0..<4, id: \.self) { bit in
                     Toggle(["South", "East", "West", "North"][bit],
                            isOn: Binding(get: { turboMask & (1 << bit) != 0 },
@@ -1327,8 +1504,10 @@ public struct HojaConfigView: View {
                            exportedTurboBackup == nil ||
                            exportedTurboBackup != client.turboBackupData)
             }
+            }
+            if visible(.automation) {
             Section("Optional face sequences") {
-                Text("Read both firmware versions first. The app reads every profile twice. Profile 1 always disables sequences.")
+                guidance("Read both firmware versions first. The app reads every profile twice. Profile 1 always disables sequences.")
                 Button("Read face sequences") {
                     do { try client.readFaceSequences(); readError = nil }
                     catch { readError = "Face sequence request could not be sent" }
@@ -1397,10 +1576,12 @@ public struct HojaConfigView: View {
                            (sequenceEnabled && (sequenceSteps.isEmpty ||
                             sequenceSteps.count > HojaFaceSequence.maximumSteps ||
                             sequenceSteps.reduce(0) { $0 + $1.durationMs } > 2000)))
-                Text("Profile 1 remains free of automation. A saved edit requires an exported private backup, acknowledgement and two matching readbacks.")
+                guidance("Profile 1 remains free of automation. A saved edit requires an exported private backup, acknowledgement and two matching readbacks.")
             }
+            }
+            if visible(.lighting) {
             Section("Custom RGB") {
-                Text("Read both firmware versions first. The app verifies the rules twice before offering a private backup.")
+                guidance("Read both firmware versions first. The app verifies the rules twice before offering a private backup.")
                 Button("Read RGB rules") {
                     do { try client.readRGBRules(); readError = nil }
                     catch { readError = "RGB rule request could not be sent" }
@@ -1426,7 +1607,7 @@ public struct HojaConfigView: View {
                         exportingRGBBackup = true
                     } catch { readError = "RGB backup integrity check failed" }
                 }.disabled(client.rgbBackupData == nil)
-                Text("Player and notification LEDs keep manufacturer priority. Export a fresh private backup before each change.")
+                guidance("Player and notification LEDs keep manufacturer priority. Export a fresh private backup before each change.")
                 Text("Draft condition and profile for a new rule or selected-rule change")
                 Picker("Profile", selection: $rgbProfile) {
                     ForEach(0..<4, id: \.self) { index in
@@ -1439,6 +1620,19 @@ public struct HojaConfigView: View {
                     }
                 }
                 TextField("RGB color (six hex digits)", text: $rgbHex)
+                if let value = UInt32(rgbHex, radix: 16), rgbHex.count == 6 {
+                    HStack(spacing: 10) {
+                        Circle()
+                            .fill(Color(red: Double((value >> 16) & 0xff) / 255,
+                                        green: Double((value >> 8) & 0xff) / 255,
+                                        blue: Double(value & 0xff) / 255))
+                            .frame(width: 28, height: 28)
+                            .overlay(Circle().strokeBorder(.secondary, lineWidth: 1))
+                        Text("Color preview")
+                            .foregroundStyle(.secondary)
+                    }
+                    .accessibilityLabel("RGB color preview, \(rgbHex)")
+                }
                 Button("Add background rule") { confirmingRGBEdit = true }
                     .disabled(client.state != .ready || client.rgbRules.count >= HojaRGBRules.maximum ||
                               rgbHex.count != 6 || UInt32(rgbHex, radix: 16) == nil ||
@@ -1472,7 +1666,10 @@ public struct HojaConfigView: View {
                                   exportedRGBBackup == nil || exportedRGBBackup != client.rgbBackupData)
                 }
             }
+            }
         }
+        .id(page)
+        .formStyle(.grouped)
         .frame(minWidth: 360, minHeight: 280)
         .fileExporter(isPresented: $exportingBackup, document: backupDocument,
                       contentType: .data, defaultFilename: "gcu-private-settings.hjb2") { result in
