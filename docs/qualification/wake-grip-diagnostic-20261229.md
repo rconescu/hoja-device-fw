@@ -261,3 +261,16 @@ the BIN SHA-256 is
 This build is a source rehearsal, not an authorized installation or a wake
 fix. A second clean build at the same epoch and flags produced a byte-identical
 UF2. The installed pair remains `1798534801 / 0xB005`.
+
+The uninstalled image and closed-case installer are preserved in the ignored
+owner-local `GCU-R4K-Wake-Grip-Diagnostic-1798534802` and
+`GCU-R4K-Enhancement-Wake-Grip-Diagnostic-1798534802` directories. Their
+`SHA256SUMS` SHA-256 values are respectively
+`516c974d76f17edaa5345e237cfa7cf823f1d05ccf16a7f73c962431457d0f55`
+and `3893ee89775c964409c5146b600eb96f0b735e6194f6da16b023839c53fcc47d`.
+The exact package verified its source/target pair, recovery references and
+application-only layout. Its non-writing updater probe entered and exited
+successfully, preserving the installed `1798534801 / 0xB005` pair and all
+nine settings blocks. A fresh read-only private snapshot is stored in
+`GCU-R4K-Local/Private Before 1798534802` and is excluded from Git.
+Installation of this revised diagnostic requires separate owner authorization.
