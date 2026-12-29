@@ -314,6 +314,30 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
 }
 
 final class USBReadWorkflowTests: XCTestCase {
+    func testGCU1RGBPaletteRequiresExactHardwareGroupOrder() throws {
+        let usb = SimulatedUSB()
+        let input = usb.statics[.input]!
+        let haptic = usb.statics[.haptic]!
+        let imu = usb.statics[.imu]!
+        let battery = usb.statics[.battery]!
+        let bluetooth = usb.statics[.bluetooth]!
+        var rgb = Data(repeating: 0, count: 258)
+        rgb[0] = 6
+        for (index, name) in ["L Stick", "A", "B", "X", "Y", "Power"].enumerated() {
+            rgb.replaceSubrange((1 + index * 8)..<(1 + index * 8 + name.utf8.count),
+                                with: name.utf8)
+        }
+        func details(_ rgb: Data) throws -> HojaUSBHardwareDetails {
+            try HojaUSBHardwareDetails(input: input, haptic: haptic, imu: imu,
+                                       battery: battery, bluetooth: bluetooth, rgb: rgb)
+        }
+        XCTAssertTrue(try details(rgb).hasGCU1PaletteOrder)
+        var extra = rgb
+        extra[0] = 7
+        XCTAssertFalse(try details(extra).hasGCU1PaletteOrder)
+        rgb[17] = UInt8(ascii: "Z")
+        XCTAssertFalse(try details(rgb).hasGCU1PaletteOrder)
+    }
     func testPerModeDefaultResetChecksScopeSaveAndReadback() throws {
         for mode in HojaRemapMode.allCases {
             let usb = SimulatedUSB()

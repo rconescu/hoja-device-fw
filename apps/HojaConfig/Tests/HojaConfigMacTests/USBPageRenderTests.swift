@@ -96,8 +96,8 @@ final class USBPageRenderTests: XCTestCase {
         bluetoothStatic[55] = 1
         var rgbStatic = Data(repeating: 0, count: 258)
         rgbStatic[0] = 6
-        for (index, group) in GCULEDGroup.allCases.enumerated() {
-            let bytes = Array(group.title.utf8.prefix(7))
+        for (index, name) in ["L Stick", "A", "B", "X", "Y", "Power"].enumerated() {
+            let bytes = Array(name.utf8)
             rgbStatic.replaceSubrange((1 + index * 8)..<(1 + index * 8 + bytes.count),
                                       with: bytes)
         }

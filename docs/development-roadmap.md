@@ -2,7 +2,8 @@
 
 **Mac USB RGB group colors (2026-12-29):** The hardware-qualified USB
 settings page now exposes the existing six-group palette with native color
-pickers. It reuses the shared RGB block editor and the fresh-backup guarded
+pickers only when the hardware reports the GCU-R4K group names in their expected
+order. It reuses the shared RGB block editor and the fresh-backup guarded
 restore transaction, preserving the other 26 palette entries and reserved
 bytes. The [offscreen preview](qualification/screenshots/mac-usb-rgb-groups-simulated.png)
 shows a synthetic fitted GCU; it is not live optical feedback. Core palette

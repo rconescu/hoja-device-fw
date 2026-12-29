@@ -42,6 +42,12 @@ public struct HojaUSBHardwareDetails: Sendable {
     public let rgbGroups: [String]
     public let playerLEDGroup: Int8
 
+    /// The six palette indices in the GCU-R4K board definition. The native
+    /// editor must not label another board's palette with these controls.
+    public var hasGCU1PaletteOrder: Bool {
+        rgbGroups == ["L Stick", "A", "B", "X", "Y", "Power"]
+    }
+
     public var playerLEDGroupName: String {
         let index = Int(playerLEDGroup)
         return rgbGroups.indices.contains(index) ? rgbGroups[index] : "None"

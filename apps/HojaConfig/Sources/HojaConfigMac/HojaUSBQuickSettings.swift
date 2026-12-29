@@ -208,7 +208,7 @@ struct HojaUSBQuickSettings: View {
                 Stepper("Animation speed: \(rgbSpeed) ms", value: $rgbSpeed,
                         in: 300...5000, step: 100)
                 Toggle("Idle glow", isOn: $rgbIdle)
-                if let hardware, hardware.rgbGroups.count >= GCULEDGroup.allCases.count {
+                if hardware?.hasGCU1PaletteOrder == true {
                     HStack(spacing: 12) {
                         ForEach(GCULEDGroup.allCases) { group in
                             VStack(spacing: 4) {
@@ -224,7 +224,7 @@ struct HojaUSBQuickSettings: View {
                     }
                     .padding(.vertical, 6)
                 } else {
-                    Text("Read the fitted RGB groups before editing their colors.")
+                    Text("Read the fitted hardware to edit colors on the GC Ultimate V1 six-group layout.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Button("Prepare lighting change") {
