@@ -114,8 +114,57 @@ three-page read pass. The first live trace recorded diagnostic boot and a
 on the Mac and says nothing about the battery-powered Switch wake defect.
 No firmware update was needed for this client correction.
 
-The diagnostic is installed, but it is not an integrated release or a wake
-fix. The coordinated physical session must capture a successful yellow wake,
-an immediately subsequent white-only start if reproducible, Change Grip/Order,
-console sleep and a transient RF loss under the same image. Keep the grip
-shutdown candidate **off** until the menu signal is identified.
+The first coordinated physical session reproduced both defects on the installed
+diagnostic. From sleep, startup showed one brief blue Power LED blink followed
+by white, with no yellow advertisement cue and no console wake. When the
+console was already awake, gameplay connected in about five seconds. Opening
+Change Grip/Order produced one purple blink, followed by white and immediate
+reconnection. Purple identifies a peer-first HID channel closure; it does not
+identify the later GAP reason. The owner reported these observations; they
+have not been promoted to an automated hardware measurement.
+
+Plugging the still-running wireless controller into the Mac did not expose
+`GCU 1` WebUSB. The current transport initializes USB only for USB mode, so
+the Mac could not read the wireless RAM ring. An external Power-button cycle
+while USB remained attached immediately lit the Power LED again; unplugging
+made it go dark. The owner then reconnected while holding A. The Mac read
+`1798534800 / 0xB005` and a two-event RAM ring: USB boot followed by
+`mode ineligible`, which is expected on cable power. The prior wireless
+events were erased by that restart. This trace cannot establish which wake
+guard failed or the Change Grip GAP reason. It would be incorrect to label
+the blue blink a specific wake failure from these data.
+
+Source review found one possible white-only path: the saved wired and wireless
+defaults in the private pre-install snapshot are both Auto. Boot mode is
+resolved from a one-time input capture. If A is not captured, battery Auto
+starts as N64 before transitioning to Bluetooth, and the power-on wake hook
+has already run while the mode is ineligible. The owner held A through startup
+in earlier failures, so this is a testable hypothesis, not a diagnosis.
+Battery, PMIC, host-record, bridge and advertising gates remain alternatives.
+
+The installed image remains a diagnostic, not an integrated release or wake
+fix. The grip shutdown candidate remains **off** until the menu's final GAP
+reason and negative controls are identified. Any revised diagnostic image
+requires separate installation authorization.
+
+## Source-only diagnostic refinement
+
+The optional visual classifier now reserves pink for a boot mode that was
+ineligible for wake. It also correlates a peer-first HID channel close with a
+later local `0x16` GAP close on the **same ACL handle**, within eight seconds.
+That combination yields a distinct green-cyan cue. If purple was already
+displayed before GAP arrived, the combination produces a second cue. A
+different handle does not qualify. These cues are diagnostic only: they do
+not change wake admission, radio commands, reconnect policy or shutdown.
+They do not prove what the physical Switch sends until the revised image is
+separately authorized and tested against sleep and transient-loss controls.
+
+Focused ASan/UBSan trace and visual tests pass, including same-handle,
+late-GAP, different-handle, and delayed mode-cue cases. The concurrent
+writer/reader stress test passes. An RP2040 target build at source epoch
+`1798534801`, with the installed diagnostic flags and Grip shutdown OFF,
+linked successfully at 442,276 B FLASH and 135,016 B RAM. Its UF2 SHA-256 is
+`f83ce5c379a944726801dfc046b1b162e09f164cb98b7621ab246e70029b6597`;
+its BIN SHA-256 is
+`eded603aee2a45e1347f923ed20c3cbc20afd1908b92fbef6a1df3794faeddf1`.
+This is an offline build, not an installed or physically qualified repair.

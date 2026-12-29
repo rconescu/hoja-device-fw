@@ -38,7 +38,7 @@ int main(void)
     gcu_grip_trace_note(GCU_GRIP_TRACE_HID_CHANNEL_CLOSE, 0, 2);
     gcu_grip_trace_note(GCU_GRIP_TRACE_GAP_DISCONNECT, 0x16, 2);
     gcu_grip_trace_visual_task(now_us + 750000);
-    assert(emissions == 2 && last_code == 6); // Peer-first channel close.
+    assert(emissions == 2 && last_code == 12); // Peer-first close and matching local ACL close.
 
     now_us += 8000001;
     gcu_grip_trace_note(GCU_GRIP_TRACE_HID_CONTROL, 5, 3);
@@ -74,5 +74,32 @@ int main(void)
     gcu_grip_trace_note(GCU_GRIP_TRACE_WAKE_STAGE, GCU_WAKE_TRACE_ADV_ENABLE, 7);
     gcu_grip_trace_visual_task(now_us + 12000000);
     assert(emissions == 6 && last_code == 10);
+
+    // A missed boot-mode selection gets a distinct cue even if Bluetooth
+    // does not start until after the original eight-second display window.
+    gcu_grip_trace_init();
+    now_us = 400;
+    gcu_grip_trace_note(GCU_GRIP_TRACE_WAKE_STAGE, GCU_WAKE_TRACE_MODE, 0);
+    gcu_grip_trace_visual_task(now_us + 12000000);
+    assert(emissions == 7 && last_code == 11);
+
+    // A later GAP close is shown separately if purple was already displayed.
+    gcu_grip_trace_init();
+    now_us = 500;
+    gcu_grip_trace_note(GCU_GRIP_TRACE_HID_CHANNEL_CLOSE, 0, 9);
+    gcu_grip_trace_visual_task(now_us + 750000);
+    assert(emissions == 8 && last_code == 6);
+    now_us += 900000;
+    gcu_grip_trace_note(GCU_GRIP_TRACE_GAP_DISCONNECT, 0x16, 9);
+    gcu_grip_trace_visual_task(now_us + 750000);
+    assert(emissions == 9 && last_code == 12);
+
+    // A different ACL handle must not be described as the same closure.
+    gcu_grip_trace_init();
+    now_us = 600;
+    gcu_grip_trace_note(GCU_GRIP_TRACE_HID_CHANNEL_CLOSE, 0, 9);
+    gcu_grip_trace_note(GCU_GRIP_TRACE_GAP_DISCONNECT, 0x16, 10);
+    gcu_grip_trace_visual_task(now_us + 750000);
+    assert(emissions == 10 && last_code == 6);
     return 0;
 }

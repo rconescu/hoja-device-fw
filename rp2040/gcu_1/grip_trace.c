@@ -20,6 +20,8 @@ static void gcu_grip_trace_visual_emit(uint8_t code)
         case 8: color = COLOR_RED; break;    // startup power gate
         case 9: color = COLOR_PURPLE; break; // startup bond/host gate
         case 10: color = COLOR_CYAN; break;  // startup radio/advertising gate
+        case 11: color = COLOR_PINK; break;  // startup mode was ineligible
+        case 12: color = (rgb_s){.r = 0x00, .g = 0xff, .b = 0x80}; break; // peer close, then local ACL close
         default: break;                     // other reason
     }
     rgb_send_notification(color);
@@ -30,12 +32,16 @@ static void gcu_grip_trace_visual_emit(uint8_t code)
 static uint32_t _visual_started_us;
 static uint8_t _visual_code;
 static bool _visual_shown;
+static uint16_t _peer_close_handle;
+static uint32_t _peer_close_us;
 
-static uint8_t _visual_candidate(uint8_t event, uint8_t detail)
+static uint8_t _visual_candidate(uint8_t event, uint8_t detail, uint16_t aux, uint32_t now_us)
 {
     if (event == GCU_GRIP_TRACE_WAKE_STAGE) {
-        if (detail == GCU_WAKE_TRACE_ADV_STARTED || detail == GCU_WAKE_TRACE_MODE)
-            return 0; // Preserve yellow advertising and ordinary mode cues.
+        if (detail == GCU_WAKE_TRACE_ADV_STARTED)
+            return 0; // Yellow already marks enabled advertising.
+        if (detail == GCU_WAKE_TRACE_MODE)
+            return 11;
         if (detail == GCU_WAKE_TRACE_CLASSIC_BOND ||
             detail == GCU_WAKE_TRACE_NATIVE_BOND ||
             detail == GCU_WAKE_TRACE_HOST_CHOICE)
@@ -49,7 +55,18 @@ static uint8_t _visual_candidate(uint8_t event, uint8_t detail)
         return 10;
     }
     if (event == GCU_GRIP_TRACE_HID_CONTROL && detail == 5u) return 7;
-    if (event == GCU_GRIP_TRACE_HID_CHANNEL_CLOSE && !(detail & 2u)) return 6;
+    if (event == GCU_GRIP_TRACE_HID_CHANNEL_CLOSE && !(detail & 2u)) {
+        _peer_close_handle = aux;
+        _peer_close_us = now_us;
+        return 6;
+    }
+    if (event == GCU_GRIP_TRACE_GAP_DISCONNECT && aux != 0xffffu &&
+        aux == _peer_close_handle) {
+        const bool matching_local_close = detail == 0x16u &&
+            (uint32_t)(now_us - _peer_close_us) < VISUAL_HOLD_US;
+        _peer_close_handle = 0xffffu;
+        if (matching_local_close) return 12;
+    }
     if (event != GCU_GRIP_TRACE_HID_DISCONNECT &&
         event != GCU_GRIP_TRACE_GAP_DISCONNECT) return 0;
     if (detail == 0x13u) return 5;
@@ -111,6 +128,8 @@ void gcu_grip_trace_init(void)
 #if defined(HOJA_GCU_R4K_GRIP_VISUAL) && HOJA_GCU_R4K_GRIP_VISUAL
     _visual_code = 0;
     _visual_shown = false;
+    _peer_close_handle = 0xffffu;
+    _peer_close_us = 0;
 #endif
     gcu_grip_trace_note(GCU_GRIP_TRACE_BOOT, 0, 0);
 }
@@ -126,9 +145,10 @@ void gcu_grip_trace_note(uint8_t event, uint8_t detail, uint16_t aux)
     slot->detail = detail;
     ++_keep.next;
 #if defined(HOJA_GCU_R4K_GRIP_VISUAL) && HOJA_GCU_R4K_GRIP_VISUAL
-    const uint8_t candidate = _visual_candidate(event, detail);
+    const uint8_t candidate = _visual_candidate(event, detail, aux, slot->time_us);
     if (candidate) {
-        if (!_visual_code || (uint32_t)(slot->time_us - _visual_started_us) >= VISUAL_HOLD_US) {
+        if (!_visual_code || (uint32_t)(slot->time_us - _visual_started_us) >= VISUAL_HOLD_US ||
+            (candidate == 12 && _visual_code == 6 && _visual_shown)) {
             _visual_started_us = slot->time_us;
             _visual_code = candidate;
             _visual_shown = false;

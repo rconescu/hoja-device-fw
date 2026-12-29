@@ -1,10 +1,14 @@
 # Change Grip/Order disconnect regression (E14)
 
-The owner reproduced the player-1 reclaim on the protected installed pair on
-2026-12-29. An [isolated combined diagnostic](wake-grip-diagnostic-20261229.md)
-now adds wake-stage events to the existing RAM trace and visual build, but no
-diagnostic image has been installed and the menu's actual HID/GAP signal
-remains unknown. The shutdown policy stays default-off.
+The owner reproduced the player-1 reclaim on the protected baseline on
+2026-12-29 and again on installed combined diagnostic RP2040 `1798534800` /
+ESP32 `0xB005`. On that diagnostic, opening Change Grip/Order produced a
+purple blink, then white and immediate reconnection. Purple confirms a
+peer-first HID channel closure, but the final GAP reason was not captured:
+the USB cable did not expose WebUSB while wireless gameplay remained active,
+and returning to USB mode erased the volatile ring. See the
+[physical diagnostic record](wake-grip-diagnostic-20261229.md). The shutdown
+policy stays default-off.
 
 ## Isolated virtual-cable-unplug candidate
 
