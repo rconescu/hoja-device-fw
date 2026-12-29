@@ -9,6 +9,11 @@ running-app visual increment was qualified; live Bluetooth
 configuration remains unverified. No controller firmware or settings were
 written for this work.
 
+A full-window [simulated live diagnostics render](screenshots/workspace-diagnostics-live-simulated.png)
+shows a pressed face button, D-pad direction, trigger travel, displaced stick
+and a requested LED frame while preserving the three-region layout. The
+render is a simulated input state, not physical GUI qualification.
+
 At the time of this capture, the existing SwiftUI app and its shared configuration codecs remained in place.
 The macOS window now has one native sidebar: Overview, Controls, Sticks,
 Lighting, Consoles, Profiles, Automation, Data, Diagnostics and Firmware.

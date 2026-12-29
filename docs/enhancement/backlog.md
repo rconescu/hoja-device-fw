@@ -1,5 +1,13 @@
 # Persistent enhancement backlog and blocker ledger
 
+E07 matrix audit correction: configurable inactivity and powered standby were
+missing from the 58-row app inventory. They are now tracked explicitly as a
+firmware/software gap. The present source has fixed idle and standby timings;
+the battery shutdown protection is a separate fixed safety mechanism.
+Future optional policy work requires a bounded on-device protocol, migration
+and power-consumption qualification. The Mac app does not show a fake control
+for a setting that current firmware cannot persist.
+
 E07 package source identity: the Mac firmware center now leaves its source
 selection unmatched when an attached controller's exact RP2040/ESP32 pair is
 absent from the chosen package. It disables planning in that state and asks

@@ -1,5 +1,19 @@
 # GC Ultimate V1 sequential development roadmap
 
+**Power-policy inventory correction (2026-12-29):** The Mac matrix now has 59
+rows. Configurable inactivity and powered-standby policy were omitted even
+though requested. Source inspection found a fixed five-minute idle lighting
+timer and board-specific standby timing, with no persisted optional policy
+or Mac read/write interface. This remains unimplemented firmware/software
+work, not a hardware limitation. Any eventual settings must leave battery
+shutdown and ship mode independent and need physical current measurement.
+
+**Mac connected-state visual QA (2026-12-29):** A full 1180×760 offscreen
+Diagnostics workspace now renders simulated A/D-pad presses, trigger travel,
+stick motion and a controller-requested LED frame. It differs from an idle
+render, retains the centered controller and horizontal navigation, and was
+visually reviewed. This is not an actual device GUI test.
+
 **Mac firmware source matching (2026-12-29):** The package chooser no longer
 preselects a false current pair when USB readback finds a version combination
 missing from the chosen package. It shows an unmatched state and disables the
