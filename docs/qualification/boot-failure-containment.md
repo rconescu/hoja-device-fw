@@ -65,6 +65,14 @@ deployable image. The installed controller remains on its original, unguarded
 `1798360006 / 0xB005` pair. A bootloader replacement is a separate high-risk
 operation and is not part of the routine app-only path.
 
+For the isolated builds with `SOURCE_DATE_EPOCH=1798503718`, Switch wake,
+reconnect grace and USB enrollment enabled, the guard-on RP2040 BIN SHA-256
+was `24e081a70d89165d4928b17cd5aa8190db2ed47098d7842658640962aa7c9edd`;
+the guard-off BIN SHA-256 was
+`38744a0b73971414c784f54e21293cd82f6987b954de57d2477435fee5648a2f`.
+These are development build receipts, **not installation images**. Temporary
+build outputs were removed after recording their results.
+
 ## Release gate
 
 For every future flash, verify the exact source pair and local backup,
