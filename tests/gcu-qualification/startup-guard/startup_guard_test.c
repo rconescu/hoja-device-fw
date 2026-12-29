@@ -20,7 +20,7 @@ static void reset_state(rp2040_startup_guard_s *guard)
 {
     for (unsigned i = 0; i < 8; i++)
         registers.scratch[i] = 0;
-    guard->armed = false;
+    __atomic_store_n(&guard->armed, 0u, __ATOMIC_RELEASE);
 }
 
 int main(void)
