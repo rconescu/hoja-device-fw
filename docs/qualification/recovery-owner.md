@@ -45,15 +45,20 @@ in HHL Gamepad Config. The separate recovery-only package continues to offer the
 
 | What happened | What to do |
 | --- | --- |
-| Firmware boots and the problem is confined to the RP2040. You know the radio is still original. | Enter RPI-RP2, choose **5**, reconnect normally, then choose **6** and **7**. |
-| RP2040 application does not boot and the radio is known to be original. | Use SW15 and SW14 even with a blank application. Choose **5**, reconnect normally, then **6** and **7**. |
-| ESP32 application does not boot, neither application boots, or the radio version is uncertain. | Complete steps **1**, **2**, and **3** above. Choose **4** and wait for three verified digests. Enter RPI-RP2 again and choose **5**. Reconnect normally and run **6**, then **7**. |
-| Cable came out during an update. | Recover the interrupted processor using its ROM. For interrupted radio migration, restore the original radio first, then the original RP2040. Run **6** and **7**. |
-| Both original versions are confirmed, and configuration or calibration is missing. | Choose **7** to compare sticks, triggers and IMU. If needed choose **8**, reconnect normally and choose **7** again. Restore other settings from an HHL configuration export if available. Pair again normally if needed. |
+| Firmware boots, but its behavior is wrong. | Keep the case closed. Use the current closed-case update/recovery package and its software updater or ROM entry only after checking the exact firmware pair, private backup and USB connection. Do not use this hardware-button menu on a booting controller. |
+| Neither RP2040 application nor its USB updater boots, and the radio is known to be original. | Use SW15 and SW14 even with a blank application. Choose **5**, reconnect normally, then **6** and **7**. |
+| ESP32 application fails, but the RP2040 application or updater still boots. | Keep the case closed. Use the reviewed software ALTFLASH/CH340 route to diagnose the radio; do not use this hardware-button menu. |
+| Neither RP2040 application nor updater boots. | Complete steps **1**, **2**, and **3** above. Choose **4** if radio restoration is required and wait for its verified digests. Enter RPI-RP2 again and choose **5**. Reconnect normally and run **6**, then **7**. |
+| Cable came out during an update. | If `GCU 1` or `GCU 1 Update` still appears, keep the case closed and use the reviewed same-port software resume plan. If neither application nor updater boots, use the last-resort hardware ROM procedure. For interrupted radio migration, restore the original radio before the original RP2040, then verify both versions and private data. |
+| Firmware boots and configuration or calibration is missing. | Keep the case closed. Compare the private backup, use the current closed-case restore or official HHL configuration workflow as appropriate, and verify the data afterward. This last-resort hardware menu is unnecessary. |
 
 The radio restore writes the original bootloader, partition table and app and checks each written region. It leaves flash outside those image regions alone. The private calibration backup covers original firmware **1752900969**. For the newer candidate, use HHL’s calibration screens.
 
 ## Troubleshooting
+
+The checks below apply only after the controller fails to boot. If it boots
+but USB does not respond, leave the shell closed and diagnose the cable,
+Mac port, USB mode and application state using the current closed-case guide.
 
 - **No RPI-RP2 drive.** Try a direct port and a USB data cable. Confirm you are holding SW15 during SW14 reset. If Finder and option **1** still see nothing, stop for board service. SWD needs verified contact points and a 3.3 V probe.
 - **RPI-RP2 disappeared after a copy.** This is expected. After the RAM helper, choose **3**. After the stock application, reconnect normally and choose **6**.

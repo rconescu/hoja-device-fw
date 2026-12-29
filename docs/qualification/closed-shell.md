@@ -1,5 +1,12 @@
 # GC Ultimate V1 closed-shell testing and updates
 
+**Historical investigation.** The installed reference is now
+`1798360006 / 0xB005`; follow the current
+[firmware completion roadmap](../firmware-completion-roadmap.md) and
+[closed-case owner guide](closed-case-owner.md). A booting controller must
+remain closed even when a software probe fails. The older pending-test notes
+below describe the `1798035900` checkpoint, not current release acceptance.
+
 This checklist applies to the physically installed GCU-R4K pair, RP2040 **1798035900** and ESP32 **0xB005**. The owner verified play and a battery indicator on Switch 2 using Switch compatibility mode. Keep that pairing, the installed firmware and the current calibration while running the non-writing checks below.
 
 ## Check the BLE radio
@@ -31,6 +38,6 @@ These closed-shell entry checks are pending on the installed pair. Earlier quali
 1. Default to USB and keep the installed HOJA bootloader and B005 radio firmware in place for RP2040-only changes. Use a pinned, board-checked local payload with an offline hash and application-range check. Verify the exact write set and preserve the settings and calibration ranges. Keep the previous application and private calibration backup accessible from the Mac. Qualify successful re-entry, readback, restart, version checks and pairing persistence on the exact packaged release.
 2. Qualify the sealed-case radio route separately before shipping a release that needs a radio change. Add a separately labeled auto-reset, ROM-only flash-ID preflight to the offline kit using the official CH340 signal sequence. Validate that the existing manual recovery transport retains its behavior. Exercise missing serial, incorrect USB device, failed sync, interrupted transfer, version mismatch and return to normal mode. Allow writes only after explicit authorization and use the same probed device for a verified write.
 3. Verify the existing HOJA bootloader under an interrupted application write. The current update path preserves the loader and writes the application's first sector last. Its boot-time structural check handles a missing header. A structurally valid image can still crash before reading the front buttons. For stronger recovery, evaluate a bootloader-level **ZL + Start** check and an application startup acknowledgement with bounded watchdog retries. Confirm that the board's input and power initialization can run in the loader before choosing the implementation. Measure image and flash capacity before proposing a dual-image rollback layout on the 1 MiB device.
-4. Treat a loader replacement as a separate, higher-risk change. Test invalid application, boot loops, power interruption during updates, loss of either application and restoration from the sealed case on an equivalent board before considering it for this controller. A bootloader in flash still depends on its own flash sector. If the closed case must also allow rescue after that sector fails, plan a single service visit to qualify a durable external way to assert the original ROM entry controls. Electrically and mechanically qualify the access on the actual PCB and shell before committing to a modification.
+4. Treat a loader replacement as a separate, higher-risk change. Test invalid application, boot loops, power interruption during updates, loss of either application and restoration from the sealed case on an equivalent board before considering it for this controller. A bootloader in flash still depends on its own flash sector. Keep a booting controller closed even if a closed-case recovery route fails; stop and diagnose the route. Hardware-button recovery is a last resort only if the controller cannot boot.
 
 Routine updates can use the existing external-button paths once physically verified. The sealed-case recovery boundary for failed application and bootloader cases is a separate acceptance requirement. Preserve the known-good ROM recovery kit and original backups.

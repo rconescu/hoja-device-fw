@@ -38,6 +38,16 @@ owner authorization.
   state while keeping the case closed. A software entry route depends on the
   running application and must never be described as an independent recovery path. Each future
   installer must keep the software route available and test it before writes.
+- **Nonbooting exception only:** do not recommend opening the shell for a
+  failed USB probe, wrong mode, radio failure, updater failure or other
+  malfunction while the controller still boots. A flash plan must first
+  prove exact image identity, application-slot boundaries, protected-region
+  preservation, private-data backup and a closed-case return/resume path.
+  Stop before a write if any of these checks fail. Even those precautions
+  cannot guarantee recovery from an application that never reaches USB;
+  reserve hardware ROM access for that nonbooting exception.
+  See [boot-failure containment](qualification/boot-failure-containment.md)
+  for the installed-loader evidence and the remaining valid-image risk.
 - Reuse previously passing source tests when the relevant code and dependencies
   are unchanged. Run affected tests after each change, then one final combined
   target/HHL/package regression. Use a coordinated physical session for ROM
