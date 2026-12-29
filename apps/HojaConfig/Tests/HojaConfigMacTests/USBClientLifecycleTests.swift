@@ -165,6 +165,10 @@ final class USBClientLifecycleTests: XCTestCase {
         client.readGripTrace()
         try await waitUntilIdle(client)
         XCTAssertEqual(client.gripTrace?.events.map(\.label), ["Boot"])
+        let document = try HojaGripTraceDocument(trace: XCTUnwrap(client.gripTrace))
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: document.contents)
+            as? [String: Any])
+        XCTAssertEqual(json["kind"] as? String, "volatile-gcu-grip-trace")
         XCTAssertTrue(device.writes.isEmpty)
     }
 }

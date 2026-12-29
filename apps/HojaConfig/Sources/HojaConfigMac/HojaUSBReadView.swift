@@ -78,6 +78,7 @@ struct HojaUSBReadView: View {
     @State private var confirmingProfileCopy = false
     @State private var traceDocument: HojaGripTraceDocument?
     @State private var exportingTrace = false
+    @State private var traceExportStatus: String?
 
     private var canStartStickCalibration: Bool {
         guard let current = exportedCurrent,
@@ -243,18 +244,21 @@ struct HojaUSBReadView: View {
                         do {
                             traceDocument = try HojaGripTraceDocument(trace: trace)
                             exportingTrace = true
+                            traceExportStatus = nil
                         } catch {
-                            exportStatus = "Trace export could not be prepared"
+                            traceExportStatus = "Trace export could not be prepared"
                         }
                     }
                     .fileExporter(isPresented: $exportingTrace, document: traceDocument,
                                   contentType: .json,
                                   defaultFilename: "gcu-volatile-wake-trace.json") { outcome in
-                        if case .failure = outcome {
-                            exportStatus = "Trace export failed"
+                        switch outcome {
+                        case .success: traceExportStatus = "Trace exported"
+                        case .failure: traceExportStatus = "Trace export failed"
                         }
                     }
                 }
+                if let traceExportStatus { Text(traceExportStatus) }
                 Text("Available only on diagnostic firmware. This short RAM history can survive a software reset but is cleared by a full battery shutdown. It is not a persistent reset log.")
                     .foregroundStyle(.secondary)
             }
