@@ -17,6 +17,10 @@ int gcu_usb_write(GCUUSBHandle *handle, const uint8_t *data, int length);
 // pairing commands, bootloader entry or arbitrary vendor messages.
 int gcu_usb_settings_request_allowed(const uint8_t *data, int length);
 int gcu_usb_write_settings(GCUUSBHandle *handle, const uint8_t *data, int length);
+// A separate, exact-command gate for guided IMU calibration. This command
+// alters volatile calibration state; SAVE_ALL remains in the settings path.
+int gcu_usb_imu_calibration_allowed(const uint8_t *data, int length);
+int gcu_usb_write_imu_calibration(GCUUSBHandle *handle, const uint8_t *data, int length);
 int gcu_usb_read(GCUUSBHandle *handle, uint8_t *data, int capacity, int timeout_ms);
 
 #endif

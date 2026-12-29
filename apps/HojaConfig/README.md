@@ -31,6 +31,12 @@ filtered by the controller's capability flags; analog, stick and special
 gesture mappings remain in HHL's editor. Stick-axis inversion appears only
 where the manufacturer reports support. It stops on uncertain outcomes
 without retrying.
+Stationary IMU calibration uses a third, exact-command USB gate. It requires
+the detected gyro, a freshly exported private backup and explicit owner
+confirmation. The existing calibration state machine checks the changed
+offset bytes, saves once, then verifies every settings block twice. This
+workflow has only been exercised on a stateful simulated device; it has not
+calibrated the connected controller.
 The C bridge has no bootloader or firmware-write API.
 Do not commit the exported backup: it contains device-specific configuration,
 calibration and pairing data. The USB transport and double-read workflow passed

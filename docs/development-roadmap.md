@@ -1149,3 +1149,12 @@ pass source tests; Switch, XInput, GameCube and Steam profile reads passed on
 the installed GCU without a write. Analog/stick mappings and newer gesture
 outputs still need the manufacturer's full editor; ordinary USB save and
 restart persistence remain physically unqualified.
+
+**Mac IMU calibration increment:** The existing guarded IMU state machine now
+has an exact-command native USB transport and a separate confirmation in the
+USB page. A fresh private backup and public gyro detection gate the action;
+the workflow checks the expected changed offset bytes, a single SAVE_ALL and
+two complete final settings passes. Stateful success and failure cases pass
+offline. The physical controller was neither calibrated nor written. Guided
+stick/trigger USB calibration and a complete GUI physical acceptance round
+trip are still pending.

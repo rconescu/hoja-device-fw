@@ -6,6 +6,8 @@ Audit date: 2026-12-29. Sources: the current [HHL Gamepad Config](https://github
 
 Columns: **UI** functional control; **Tx** real firmware command path; **Rd** device readback; **Ed** validated edit; **Sv** persistent save and final read; **Err** explicit failure handling; **QA** relevant automated qualification; **Hw** physical Mac application test. State is Complete, Partial, Missing, Unsupported hardware, or Awaiting physical validation. The matrix includes user-requested features beyond the manufacturer's pages; it does not count HHL's optional games as controller configuration.
 
+The USB path also has a separate exact-command gate for guided stationary IMU calibration. It is source and simulated-transaction qualified only; no physical calibration command or save was sent from the Mac app.
+
 | Capability | UI | Tx | Rd | Ed | Sv | Err | QA | Hw | State / exact gap |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
 | Controller drawing, teal housing, selectable appearance | Y | — | — | Y | Y | Y | Y | N | Awaiting physical validation; app-local appearance |
@@ -27,7 +29,7 @@ Columns: **UI** functional control; **Tx** real firmware command path; **Rd** de
 | Stick snapback filtering | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; guarded modes and cutoffs |
 | Guided stick calibration | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation |
 | Gyro / accelerometer sensitivity | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation |
-| Stationary IMU calibration | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation |
+| Stationary IMU calibration | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; native USB command and save transaction simulated, physical operation untouched |
 | Live gyro / accelerometer raw view | Y | Y | Y | — | — | Y | Y | P | Partial physical; USB report decoded, GUI visualization unverified |
 | Live buttons / trigger travel | Y | Y | Y | — | — | Y | Y | P | Partial physical; USB report decoded, GUI visualization unverified |
 | Live sticks before / after deadzone | Y | Y | Y | — | — | Y | Y | N | Awaiting physical validation; new report parser |

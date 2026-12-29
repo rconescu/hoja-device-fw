@@ -35,4 +35,18 @@ final class USBBridgeGateTests: XCTestCase {
             XCTAssertFalse(allowedSettings(packet))
         }
     }
+
+    func testIMUCalibrationHasItsOwnExactCommandGate() {
+        func allowed(_ bytes: [UInt8]) -> Bool {
+            bytes.withUnsafeBufferPointer {
+                gcu_usb_imu_calibration_allowed($0.baseAddress, Int32($0.count)) != 0
+            }
+        }
+        XCTAssertTrue(allowed([4, 5, 1, 255]))
+        for packet: [UInt8] in [[4, 5, 2, 255], [4, 2, 1, 255],
+                                [4, 5, 1, 0], [4, 5, 1], [4, 5, 1, 255, 0],
+                                [4, 0, 255, 255], [2, 5, 1, 255, 0]] {
+            XCTAssertFalse(allowed(packet))
+        }
+    }
 }

@@ -19,7 +19,7 @@ private enum HojaUSBError: LocalizedError {
     }
 }
 
-final class HojaUSBConnection: HojaUSBSettingsTransport {
+final class HojaUSBConnection: HojaUSBIMUCalibrationTransport {
     private let handle: OpaquePointer
 
     init() throws {
@@ -63,6 +63,14 @@ final class HojaUSBConnection: HojaUSBSettingsTransport {
         }
         guard result == 0 else { throw HojaUSBError.settings }
     }
+
+    func sendIMUCalibrationRequest(_ request: Data) throws {
+        let result = request.withUnsafeBytes { raw in
+            gcu_usb_write_imu_calibration(handle,
+                raw.bindMemory(to: UInt8.self).baseAddress, Int32(request.count))
+        }
+        guard result == 0 else { throw HojaUSBError.settings }
+    }
 }
 
 @MainActor
@@ -74,11 +82,12 @@ final class HojaUSBReadClient: ObservableObject {
     @Published private(set) var readingHardware = false
     @Published private(set) var monitoring = false
     @Published private(set) var restoring = false
+    @Published private(set) var calibratingIMU = false
     @Published private(set) var liveInput: HojaLiveInputReport?
     @Published private(set) var reportRate: Int?
 
     func capture() {
-        guard !busy && !monitoring && !restoring && !readingHardware else { return }
+        guard !busy && !monitoring && !restoring && !calibratingIMU && !readingHardware else { return }
         busy = true
         snapshot = nil
         hardwareDetails = nil
@@ -102,7 +111,7 @@ final class HojaUSBReadClient: ObservableObject {
     }
 
     func readHardwareDetails() {
-        guard !busy && !monitoring && !restoring && !readingHardware else { return }
+        guard !busy && !monitoring && !restoring && !calibratingIMU && !readingHardware else { return }
         readingHardware = true
         hardwareDetails = nil
         status = "Reading manufacturer hardware capabilities…"
@@ -124,7 +133,7 @@ final class HojaUSBReadClient: ObservableObject {
     }
 
     func monitorForTwentySeconds() {
-        guard !busy && !monitoring && !restoring && !readingHardware else { return }
+        guard !busy && !monitoring && !restoring && !calibratingIMU && !readingHardware else { return }
         monitoring = true
         liveInput = nil
         reportRate = nil
@@ -171,7 +180,7 @@ final class HojaUSBReadClient: ObservableObject {
     }
 
     func restore(targetArchive: Data, exportedCurrentArchive: Data) {
-        guard !busy && !monitoring && !restoring && !readingHardware,
+        guard !busy && !monitoring && !restoring && !calibratingIMU && !readingHardware,
               snapshot?.privateBackup == exportedCurrentArchive else { return }
         restoring = true
         snapshot = nil // The read is stale as soon as staging begins.
@@ -192,6 +201,32 @@ final class HojaUSBReadClient: ObservableObject {
                     self.status = "Settings restored and verified twice. Reconnect the controller to check persistence after a power cycle."
                 case .failure:
                     self.status = "Settings outcome uncertain or preflight failed. Do not retry blindly; reconnect and read current settings first."
+                }
+            }
+        }
+    }
+
+    func calibrateIMU(exportedCurrentArchive: Data) {
+        guard !busy && !monitoring && !restoring && !calibratingIMU && !readingHardware,
+              snapshot?.privateBackup == exportedCurrentArchive else { return }
+        calibratingIMU = true
+        snapshot = nil
+        status = "Calibrating stationary motion sensors and verifying the saved result…"
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let outcome: Result<HojaUSBReadSnapshot, Error> = Result {
+                try HojaUSBIMUCalibrationWorkflow.calibrate(
+                    exportedCurrentArchive: exportedCurrentArchive,
+                    using: HojaUSBConnection())
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.calibratingIMU = false
+                switch outcome {
+                case .success(let verified):
+                    self.snapshot = verified
+                    self.status = "Motion calibration saved and verified twice. Export a fresh private backup."
+                case .failure:
+                    self.status = "Motion calibration outcome uncertain. Reconnect, read all settings and compare with the exported backup before retrying."
                 }
             }
         }

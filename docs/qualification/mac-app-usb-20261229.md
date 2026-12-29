@@ -81,6 +81,19 @@ settings were compared in process memory and were not logged or published.
   failed because the test retained its first USB connection while opening a
   second for hardware details; the harness now reuses that connection, and
   the targeted physical read passed. This did not require a controller reset.
+- Guided stationary IMU calibration now has a native USB route gated to the
+  exact manufacturer command. The read-only USB entry and the ordinary
+  settings entry reject that command. A fresh private export, exact current
+  readback and detected gyro are required before the GUI offers calibration.
+  The workflow validates that only firmware-defined offset bytes changed,
+  reads the IMU block twice, sends SAVE_ALL once, and verifies all nine blocks
+  twice. Simulated success, stale-backup, rejected reply, save failure and
+  unsupported-layout cases pass. **No calibration command or save was sent to
+  the physical controller.**
+- Final suite after this calibration increment: 153 core, 8 Mac and 4 Apple
+  tests passed with four expected opt-in skips in the ordinary run. The
+  signed macOS release build also passed. No physical calibration or
+  configuration write was run.
 - The signed release Mac bundle builds with a SHA-256-pinned libusb 1.0.30
   source archive. The bundle includes the libusb license and macOS 14
   deployment target. Offscreen screenshots cover Hardware, Sticks,

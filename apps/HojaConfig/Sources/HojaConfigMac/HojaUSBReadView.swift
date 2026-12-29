@@ -37,6 +37,7 @@ struct HojaUSBReadView: View {
     @State private var pendingEditTarget: Data?
     @State private var pendingEditName = ""
     @State private var confirmingSettingsEdit = false
+    @State private var confirmingIMUCalibration = false
 
     var body: some View {
         Form {
@@ -44,7 +45,7 @@ struct HojaUSBReadView: View {
                 Text("Read the controller through its manufacturer USB configuration interface. Reading and live monitoring do not change persistent settings. A separate, confirmed restore action is available below.")
                     .foregroundStyle(.secondary)
                 Button("Read GCU 1 over USB") { client.capture() }
-                    .disabled(client.busy || client.monitoring || client.restoring || client.readingHardware)
+                    .disabled(client.busy || client.monitoring || client.restoring || client.calibratingIMU || client.readingHardware)
                 if client.busy { ProgressView("Reading two complete settings passes") }
                 Text(client.status)
                 if let snapshot = client.snapshot {
@@ -57,7 +58,7 @@ struct HojaUSBReadView: View {
             Section("Hardware inventory") {
                 Button("Read installed hardware capabilities") {
                     client.readHardwareDetails()
-                }.disabled(client.busy || client.monitoring || client.restoring || client.readingHardware)
+                }.disabled(client.busy || client.monitoring || client.restoring || client.calibratingIMU || client.readingHardware)
                 if client.readingHardware { ProgressView("Reading hardware blocks") }
                 if let details = client.hardwareDetails {
                     LabeledContent("Battery pack", value:
@@ -90,7 +91,7 @@ struct HojaUSBReadView: View {
                 Button("Monitor USB inputs for 20 seconds") {
                     client.monitorForTwentySeconds()
                 }
-                .disabled(client.busy || client.monitoring || client.restoring || client.readingHardware)
+                .disabled(client.busy || client.monitoring || client.restoring || client.calibratingIMU || client.readingHardware)
                 if client.monitoring { ProgressView("Listening to controller inputs") }
                 if let report = client.liveInput {
                     LabeledContent("Pressed controls", value:
@@ -122,7 +123,7 @@ struct HojaUSBReadView: View {
                         exportStatus = "Backup failed integrity validation"
                     }
                 }
-                .disabled(client.snapshot == nil || client.busy || client.restoring)
+                .disabled(client.snapshot == nil || client.busy || client.restoring || client.calibratingIMU)
                 .fileExporter(isPresented: $exporting,
                               document: document, contentType: .data,
                               defaultFilename: "gcu-usb-private-settings.hjb2") { result in
@@ -137,15 +138,28 @@ struct HojaUSBReadView: View {
                 }
                 if let exportStatus { Text(exportStatus) }
             }
+            Section("Motion calibration") {
+                Text("Place the controller still on a table. Export the current private backup first. The firmware measures gyro offsets; the app checks the changed bytes and saves once.")
+                    .foregroundStyle(.secondary)
+                Button("Calibrate stationary motion sensors") {
+                    confirmingIMUCalibration = true
+                }
+                .disabled(exportedCurrent == nil ||
+                          exportedCurrent != client.snapshot?.privateBackup ||
+                          client.hardwareDetails?.gyro != true ||
+                          client.busy || client.monitoring || client.restoring ||
+                          client.calibratingIMU || client.readingHardware)
+                if client.calibratingIMU { ProgressView("Calibrating and checking motion offsets") }
+            }
             Section("Restore saved settings") {
                 Text("Choose a prior backup from this same controller and firmware pair. The app rechecks every current settings block, stages only changed manufacturer blocks, saves once, then reads everything twice. A disconnect during the write has an uncertain outcome; read current settings before any retry.")
                     .foregroundStyle(.secondary)
                 Button("Choose previous private backup") { importing = true }
-                    .disabled(exportedCurrent == nil || client.restoring || client.busy)
+                    .disabled(exportedCurrent == nil || client.restoring || client.calibratingIMU || client.busy)
                 if !changedBlocks.isEmpty {
                     Text("Changed blocks: \(changedBlocks.map { String(describing: $0) }.joined(separator: ", "))")
                     Button("Restore selected settings backup") { confirmingRestore = true }
-                        .disabled(client.restoring || client.busy ||
+                        .disabled(client.restoring || client.calibratingIMU || client.busy ||
                                   exportedCurrent != client.snapshot?.privateBackup ||
                                   importedTarget == nil)
                 }
@@ -196,7 +210,7 @@ struct HojaUSBReadView: View {
                     snapshot: snapshot,
                     hardware: client.hardwareDetails,
                     canPrepare: exportedCurrent == snapshot.privateBackup &&
-                                !client.restoring && !client.busy,
+                                !client.restoring && !client.calibratingIMU && !client.busy,
                     onTarget: { name, target in
                         pendingEditName = name
                         pendingEditTarget = target
@@ -206,7 +220,7 @@ struct HojaUSBReadView: View {
                 HojaUSBSwitchMappingView(
                     snapshot: snapshot,
                     canPrepare: exportedCurrent == snapshot.privateBackup &&
-                                !client.restoring && !client.busy,
+                                !client.restoring && !client.calibratingIMU && !client.busy,
                     onTarget: { name, target in
                         pendingEditName = name
                         pendingEditTarget = target
@@ -216,7 +230,7 @@ struct HojaUSBReadView: View {
                 HojaUSBMotionSettingsView(
                     snapshot: snapshot,
                     canPrepare: exportedCurrent == snapshot.privateBackup &&
-                                !client.restoring && !client.busy,
+                                !client.restoring && !client.calibratingIMU && !client.busy,
                     onTarget: { name, target in
                         pendingEditName = name
                         pendingEditTarget = target
@@ -227,7 +241,7 @@ struct HojaUSBReadView: View {
                     HojaUSBPerModeMappingView(
                         snapshot: snapshot, hardware: hardware,
                         canPrepare: exportedCurrent == snapshot.privateBackup &&
-                                    !client.restoring && !client.busy,
+                                    !client.restoring && !client.calibratingIMU && !client.busy,
                         onTarget: { name, target in
                             pendingEditName = name
                             pendingEditTarget = target
@@ -293,6 +307,16 @@ struct HojaUSBReadView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("The app rechecks the private backup, writes only the changed manufacturer block, saves once, then reads every settings block twice. A failed save needs a new read before retrying.")
+        }
+        .confirmationDialog("Calibrate stationary motion sensors?",
+                            isPresented: $confirmingIMUCalibration) {
+            Button("Calibrate, save once and verify") {
+                guard let current = exportedCurrent,
+                      current == client.snapshot?.privateBackup else { return }
+                client.calibrateIMU(exportedCurrentArchive: current)
+            }
+        } message: {
+            Text("Keep the GCU still and connected for up to 100 seconds. A disconnect or uncertain save needs a fresh settings read before any retry.")
         }
     }
 }

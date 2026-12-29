@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import HojaConfigCore
 
-private final class SimulatedUSB: HojaUSBSettingsTransport {
+private final class SimulatedUSB: HojaUSBIMUCalibrationTransport {
     var requests: [Data] = []
     var replies: [Data] = []
     var corruptSecondPass = false
@@ -11,6 +11,9 @@ private final class SimulatedUSB: HojaUSBSettingsTransport {
     var rejectSettingsAfter: Int?
     var corruptStagedHapticRead = false
     var wrongSaveReply = false
+    var rejectIMUCalibration = false
+    var wrongIMUCalibrationReply = false
+    var imuCalibrationWrites: [Data] = []
     var settingsWrites: [Data] = []
     var padToUSBReport = false
     var blocks: [HojaConfigBlock: Data]
@@ -23,6 +26,7 @@ private final class SimulatedUSB: HojaUSBSettingsTransport {
         })
         blocks[.gamepad]!.replaceSubrange(2..<8, with: Data([2, 3, 4, 5, 6, 7]))
         blocks[.haptic] = Data([0x11, 128, 1, 0, 0, 0, 0, 0])
+        blocks[.imu]![0] = 0x14
         self.blocks = blocks
         var device = Data(repeating: 0, count: 802)
         device.replaceSubrange(0..<5, with: Data("GCU 1".utf8))
@@ -103,6 +107,17 @@ private final class SimulatedUSB: HojaUSBSettingsTransport {
             bytes.replaceSubrange(offset..<(offset + length), with: request.dropFirst(4))
             blocks[block] = bytes
         }
+    }
+
+    func sendIMUCalibrationRequest(_ request: Data) throws {
+        guard !rejectIMUCalibration, request == Data([4, 5, 1, 255]) else {
+            throw HojaProtocolError.invalidState
+        }
+        imuCalibrationWrites.append(request)
+        blocks[.imu]![1] = 31
+        blocks[.imu]![7] = 42
+        let ack = Data([4, 5, 1, wrongIMUCalibrationReply ? 0 : 1])
+        replies.append(padToUSBReport ? ack + Data(repeating: 0, count: 60) : ack)
     }
 }
 
@@ -203,5 +218,50 @@ final class USBReadWorkflowTests: XCTestCase {
         XCTAssertThrowsError(try HojaUSBSettingsWorkflow.restore(
             targetArchive: target, exportedCurrentArchive: before, using: badAck))
         XCTAssertEqual(badAck.settingsWrites.filter { $0 == HojaBlockWriter.saveAll }.count, 1)
+    }
+
+    func testGuardedIMUCalibrationChecksSaveAndAllFinalBlocks() throws {
+        let usb = SimulatedUSB()
+        usb.padToUSBReport = true
+        let before = try HojaUSBReadWorkflow.capture(from: usb).privateBackup
+        let result = try HojaUSBIMUCalibrationWorkflow.calibrate(
+            exportedCurrentArchive: before, using: usb)
+        let old = try HojaBoundConfigurationBackup.decode(before)
+        let updated = try HojaBoundConfigurationBackup.decode(result.privateBackup)
+        XCTAssertEqual(usb.imuCalibrationWrites, [Data([4, 5, 1, 255])])
+        XCTAssertEqual(usb.settingsWrites, [HojaBlockWriter.saveAll])
+        for block in HojaConfigBlock.allCases where block != .imu {
+            XCTAssertEqual(old.blocks[block], updated.blocks[block])
+        }
+        XCTAssertEqual(updated.blocks[.imu]?[1], 31)
+        XCTAssertEqual(updated.blocks[.imu]?[7], 42)
+
+        let stale = SimulatedUSB()
+        let staleArchive = try HojaUSBReadWorkflow.capture(from: stale).privateBackup
+        stale.blocks[.haptic]![1] = 77
+        XCTAssertThrowsError(try HojaUSBIMUCalibrationWorkflow.calibrate(
+            exportedCurrentArchive: staleArchive, using: stale))
+        XCTAssertTrue(stale.imuCalibrationWrites.isEmpty)
+
+        let badReply = SimulatedUSB()
+        badReply.wrongIMUCalibrationReply = true
+        let backup = try HojaUSBReadWorkflow.capture(from: badReply).privateBackup
+        XCTAssertThrowsError(try HojaUSBIMUCalibrationWorkflow.calibrate(
+            exportedCurrentArchive: backup, using: badReply))
+        XCTAssertTrue(badReply.settingsWrites.isEmpty)
+
+        let failedSave = SimulatedUSB()
+        failedSave.rejectSave = true
+        let saveBackup = try HojaUSBReadWorkflow.capture(from: failedSave).privateBackup
+        XCTAssertThrowsError(try HojaUSBIMUCalibrationWorkflow.calibrate(
+            exportedCurrentArchive: saveBackup, using: failedSave))
+        XCTAssertEqual(failedSave.settingsWrites, [HojaBlockWriter.saveAll])
+
+        let oldLayout = SimulatedUSB()
+        oldLayout.blocks[.imu]![0] = 0x13
+        let oldBackup = try HojaUSBReadWorkflow.capture(from: oldLayout).privateBackup
+        XCTAssertThrowsError(try HojaUSBIMUCalibrationWorkflow.calibrate(
+            exportedCurrentArchive: oldBackup, using: oldLayout))
+        XCTAssertTrue(oldLayout.imuCalibrationWrites.isEmpty)
     }
 }
