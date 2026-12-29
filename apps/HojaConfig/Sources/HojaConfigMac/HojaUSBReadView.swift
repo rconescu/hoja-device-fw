@@ -239,6 +239,38 @@ struct HojaUSBReadView: View {
             .id(snapshot.privateBackup)
     }
 
+    private var guidedCalibrationSection: some View {
+        Section("Stick and trigger calibration") {
+            if client.guidingCalibration {
+                Text(client.guidedKind == .sticks ?
+                     "Roll both sticks around their outer edges three times." :
+                     "Fully squeeze and release both analog triggers three times.")
+                Button("Finish, check and save calibration") {
+                    client.finishGuidedCalibration()
+                }.disabled(!client.canFinishGuidedCalibration)
+                Button("Abandon without saving") {
+                    client.abandonGuidedCalibration()
+                }.disabled(!client.canFinishGuidedCalibration)
+                if client.finishingGuidedCalibration {
+                    ProgressView("Checking calibration and persistent settings")
+                }
+                Text("Keep the USB cable attached. If you abandon or disconnect, power cycle the controller before another attempt.")
+                    .foregroundStyle(.secondary)
+            } else {
+                Button("Start both-stick calibration") {
+                    confirmingStickCalibration = true
+                }.disabled(!canStartStickCalibration || client.busy || client.monitoring ||
+                           client.restoring || client.calibratingIMU || client.testingHaptic)
+                Button("Start both-trigger calibration") {
+                    confirmingTriggerCalibration = true
+                }.disabled(!canStartTriggerCalibration || client.busy || client.monitoring ||
+                           client.restoring || client.calibratingIMU || client.testingHaptic)
+                Text("Export the current private backup first. The app keeps one USB connection open from Start through Finish and verifies the saved result before displaying it.")
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
     var body: some View {
         Form {
             Section("Connected controller") {
@@ -269,6 +301,7 @@ struct HojaUSBReadView: View {
                         }
                     }
                 } else if controllerAction == .sticks {
+                    guidedCalibrationSection
                     HojaUSBQuickSettings(
                         snapshot: snapshot, hardware: client.hardwareDetails,
                         canPrepare: canPrepareEdit(snapshot),
@@ -806,34 +839,8 @@ struct HojaUSBReadView: View {
                           client.calibratingIMU || client.testingHaptic || client.guidingCalibration || client.readingHardware)
                 if client.calibratingIMU { ProgressView("Calibrating and checking motion offsets") }
             }
-            Section("Stick and trigger calibration") {
-                if client.guidingCalibration {
-                    Text(client.guidedKind == .sticks ?
-                         "Roll both sticks around their outer edges three times." :
-                         "Fully squeeze and release both analog triggers three times.")
-                    Button("Finish, check and save calibration") {
-                        client.finishGuidedCalibration()
-                    }.disabled(!client.canFinishGuidedCalibration)
-                    Button("Abandon without saving") {
-                        client.abandonGuidedCalibration()
-                    }.disabled(!client.canFinishGuidedCalibration)
-                    if client.finishingGuidedCalibration {
-                        ProgressView("Checking calibration and persistent settings")
-                    }
-                    Text("Keep the USB cable attached. If you abandon or disconnect, power cycle the controller before another attempt.")
-                        .foregroundStyle(.secondary)
-                } else {
-                    Button("Start both-stick calibration") {
-                        confirmingStickCalibration = true
-                    }.disabled(!canStartStickCalibration || client.busy || client.monitoring ||
-                               client.restoring || client.calibratingIMU || client.testingHaptic)
-                    Button("Start both-trigger calibration") {
-                        confirmingTriggerCalibration = true
-                    }.disabled(!canStartTriggerCalibration || client.busy || client.monitoring ||
-                               client.restoring || client.calibratingIMU || client.testingHaptic)
-                    Text("Export the current private backup first. The app keeps one USB connection open from Start through Finish and verifies the saved result before displaying it.")
-                        .foregroundStyle(.secondary)
-                }
+            if controllerAction != .sticks || studioSelection == nil {
+                guidedCalibrationSection
             }
             Section("Restore saved settings") {
                 Text("Choose a prior backup from this same controller and firmware pair. The app rechecks every current settings block, stages only changed manufacturer blocks, saves once, then reads everything twice. A disconnect during the write has an uncertain outcome; read current settings before any retry.")

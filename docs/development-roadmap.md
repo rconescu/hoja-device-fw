@@ -1566,6 +1566,11 @@ offscreen light-appearance rendering at
 selected A input and its current Switch mapping; it is simulated, not physical
 GUI acceptance. Targeted Mac lifecycle, layout and navigation tests passed.
 The exact app signed build passed. No controller settings or firmware changed.
+The follow-up guided-calibration route places the existing Start/Finish/Abandon
+controls near the top when Calibrate is chosen on an analog control. It still
+requires the current private export and follows the existing one-connection
+transaction; the no-write simulated view is
+`docs/qualification/screenshots/usb-selected-calibration-simulated.png`.
 
 **Mac inactive profile duplication (2026-12-29):** The profile page can select
 the freshly exported current four-slot private archive as a source for an

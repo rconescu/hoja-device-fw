@@ -137,12 +137,16 @@ final class WorkspaceLayoutRenderTests: XCTestCase {
         }
         let selected = try image(.controls)
         XCTAssertNotEqual(selected, try image(nil))
+        let calibration = try image(.sticks)
+        XCTAssertNotEqual(selected, calibration)
         XCTAssertTrue(device.writes.isEmpty)
         if let directory = ProcessInfo.processInfo.environment["GCU_APP_SCREENSHOT_DIR"] {
             try FileManager.default.createDirectory(atPath: directory,
                                                     withIntermediateDirectories: true)
             try selected.write(to: URL(fileURLWithPath: directory)
                 .appendingPathComponent("usb-selected-control-simulated.png"))
+            try calibration.write(to: URL(fileURLWithPath: directory)
+                .appendingPathComponent("usb-selected-calibration-simulated.png"))
         }
     }
 
