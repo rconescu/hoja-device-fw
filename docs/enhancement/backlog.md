@@ -785,6 +785,14 @@ manufacturer enum gate cover this source path. Physical save/readback/restart
 still require an authorized acceptance session. Digital-to-analog and advanced
 mapping remain HHL-app workflows.
 
+Mac button-to-analog continuation: the USB mapping page now prepares a fixed
+analog output when a digital button is pressed, using the same backed-up
+settings gate. Offline byte-diff tests cover supported profiles and reject
+invalid hardware/layout/value combinations. Physical save and persistence
+are still pending. This closes the four ordinary source/destination mapping
+directions in the Mac editor; advanced manufacturer mapping workflows remain
+to be audited separately.
+
 Native Mac app functional-parity audit: see the
 [capability matrix](../qualification/mac-app-capability-matrix.md). Current
 source has guarded fitted-trigger, snapback and optional axis inversion

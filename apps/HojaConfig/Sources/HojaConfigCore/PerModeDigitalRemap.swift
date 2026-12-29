@@ -92,9 +92,6 @@ public struct HojaPerModeDigitalRemapSnapshot: Sendable {
             throw HojaProtocolError.invalidState
         }
         let current = Int(Int8(bitPattern: block[outputOffset]))
-        guard current == -1 || mode.outputChoices.contains(where: { $0.code == current }) else {
-            throw HojaProtocolError.invalidState
-        }
         self.source = source
         self.mode = mode
         physicalInput = physical

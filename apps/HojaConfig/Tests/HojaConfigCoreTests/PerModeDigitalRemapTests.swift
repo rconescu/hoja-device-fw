@@ -74,6 +74,23 @@ final class PerModeDigitalRemapTests: XCTestCase {
             mode: .switchPro, physicalCode: 0))
     }
 
+    func testAnalogDestinationCanReturnToDigitalWithoutChangingStaticOutput() throws {
+        let (archive, device, hardware) = try fixture()
+        let original = try HojaPerModeDigitalAnalogRemapSnapshot(
+            archive: archive, device: device, hardware: hardware,
+            mode: .switchPro, physicalCode: 0)
+        let analog = try original.targetArchive(output: 18, staticOutput: 3000)
+        let snapshot = try HojaPerModeDigitalRemapSnapshot(
+            archive: analog, device: device, hardware: hardware,
+            mode: .switchPro, physicalCode: 0)
+        XCTAssertEqual(snapshot.currentOutput, 18)
+        let restored = try snapshot.targetArchive(output: 0)
+        var expected = try HojaBoundConfigurationBackup.decode(analog).blocks[.input]!
+        expected[5] = 0
+        XCTAssertEqual(try HojaBoundConfigurationBackup.decode(restored).blocks[.input],
+                       expected)
+    }
+
     func testCatalogHasUniqueInRangeCodesForEveryMode() {
         let maxCodes = [30, 25, 12, 18, 29, 38, 54, 54, 54]
         for mode in HojaRemapMode.allCases {

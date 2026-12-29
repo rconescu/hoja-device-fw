@@ -33,6 +33,9 @@ final class USBPageRenderTests: XCTestCase {
         blocks[.input]![analogSlot + 2] = 0
         blocks[.input]![analogSlot + 3] = 8
         blocks[.input]![analogSlot + 4] = 18
+        blocks[.input]![1] = 0 // Digital South drives full analog output
+        blocks[.input]![2] = 128
+        blocks[.input]![5] = 18
         blocks[.analog]![0] = 0x13
         blocks[.analog]![692] = 88
         blocks[.analog]![693] = 2
@@ -72,6 +75,8 @@ final class USBPageRenderTests: XCTestCase {
         var inputStatic = Data(repeating: 0, count: 360)
         inputStatic[0] = 1
         inputStatic.replaceSubrange(1..<6, with: Data("South".utf8))
+        inputStatic[10] = 1
+        inputStatic.replaceSubrange(11..<15, with: Data("East".utf8))
         inputStatic[110] = 2
         inputStatic.replaceSubrange(111..<119, with: Data("L travel".utf8))
         inputStatic[270] = 3
@@ -85,7 +90,12 @@ final class USBPageRenderTests: XCTestCase {
         try render(Form {
             HojaUSBPerModeMappingView(snapshot: snapshot, hardware: hardware,
                                       canPrepare: true, onTarget: { _, _ in })
-        }.formStyle(.grouped), name: "usb-per-mode-mapping-simulated", height: 1060)
+        }.formStyle(.grouped), name: "usb-per-mode-mapping-simulated", height: 1260)
+        try render(Form {
+            HojaUSBPerModeDigitalAnalogView(snapshot: snapshot, hardware: hardware,
+                                            mode: .switchPro, canPrepare: true,
+                                            onTarget: { _, _ in })
+        }.formStyle(.grouped), name: "usb-button-analog-simulated")
         try render(Form {
             HojaUSBPerModeAnalogOutputView(snapshot: snapshot, hardware: hardware,
                                            mode: .switchPro, canPrepare: true,

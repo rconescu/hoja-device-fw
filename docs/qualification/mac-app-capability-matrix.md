@@ -21,8 +21,8 @@ The manufacturer's four-slot PROFILE SWITCH now has a separate exact-command USB
 | Digital ZL / ZR shoulders | Y | — | — | — | — | — | Y | N | Complete representation; these controls have no analog hardware |
 | Dual-stage L/R trigger calibration | Y | Y | Y | Y | Y | Y | Y | P | Awaiting physical validation; native USB layout read passed, guided Start/Finish/save simulated only |
 | L/R analog threshold / rapid-trigger mapping | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; USB editor is gated by detected analog trigger hardware and fitted mode |
-| Per-mode input remap: Switch | P | Y | Y | P | Y | Y | Y | N | Partial; guarded USB digital-to-button, analog-to-button and analog-to-analog editors include firmware flick outputs. Digital-to-analog and advanced mapping remain HHL-only; no GUI save |
-| Per-mode input remap: XInput, SNES, N64, GameCube, SInput, Wii | P | Y | Y | P | Y | Y | Y | P | Partial; guarded USB digital-to-button/D-pad, analog-to-button and fitted analog-to-analog editors cover supported profiles. SNES has no analog destinations; digital-to-analog and advanced outputs remain HHL-only. Four modes decoded on installed GCU, no GUI save |
+| Per-mode input remap: Switch | P | Y | Y | P | Y | Y | Y | N | Partial; guarded USB digital-to-button, digital-to-analog, analog-to-button and analog-to-analog editors include firmware flick outputs. Advanced mapping remains HHL-only; no GUI save |
+| Per-mode input remap: XInput, SNES, N64, GameCube, SInput, Wii | P | Y | Y | P | Y | Y | Y | P | Partial; guarded USB digital/analog source-to-button/analog destination editors cover fitted profiles. SNES has no analog destinations; advanced outputs remain HHL-only. Four modes decoded on installed GCU, no GUI save |
 | Default wired / battery output mode | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; guarded gamepad edit |
 | Stick center / edge deadzones | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation |
 | Stick response curves | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation |

@@ -1254,3 +1254,14 @@ intended five-byte input slot, survives archive decode, and rejects unsupported
 hardware, firmware layout and unsafe values. The visual editor has a simulated
 render. Physical GUI save and power-cycle persistence remain outstanding; no
 controller setting or firmware has been written for this increment.
+
+**Mac per-mode button-to-analog increment (2026-12-29):** The guarded USB
+settings path also prepares a digital button for a fixed-value analog
+trigger/stick-direction output. The editor keeps output mode zero and leaves
+threshold bytes unchanged; it enforces the GameCube analog-trigger resting
+minimum. Byte-diff tests cover every analog-capable mode and reject mismatched
+hardware, unsupported layouts and values. A simulated screen render is saved.
+Physical GUI save, readback and restart persistence remain unqualified; the
+installed controller has not been changed for this work. The existing digital
+editor now accepts a current analog destination so that a button can be mapped
+back to a button without discarding its preserved analog output value.

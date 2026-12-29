@@ -23,6 +23,10 @@ struct HojaUSBPerModeMappingView: View {
                                     mode: mode, canPrepare: canPrepare,
                                     onTarget: onTarget)
                 .id(mode)
+            HojaUSBPerModeDigitalAnalogView(snapshot: snapshot, hardware: hardware,
+                                            mode: mode, canPrepare: canPrepare,
+                                            onTarget: onTarget)
+                .id(mode)
             HojaUSBPerModeAnalogInputView(snapshot: snapshot, hardware: hardware,
                                           mode: mode, canPrepare: canPrepare,
                                           onTarget: onTarget)
@@ -49,10 +53,22 @@ private struct HojaUSBPerModeInputView: View {
 
     private let available: [HojaPhysicalInput]
 
+    private static func editableOutput(_ output: Int, mode: HojaRemapMode) -> Int {
+        output == -1 || mode.outputChoices.contains(where: { $0.code == output })
+            ? output : -2
+    }
+
     private var current: HojaPerModeDigitalRemapSnapshot? {
         try? HojaPerModeDigitalRemapSnapshot(
             archive: snapshot.privateBackup, device: snapshot.device,
             hardware: hardware, mode: mode, physicalCode: physicalCode)
+    }
+
+    private var currentTitle: String {
+        guard let current else { return "Unavailable" }
+        if current.currentOutput == -1 { return "Disabled" }
+        return mode.outputChoices.first(where: { $0.code == current.currentOutput })?.title ??
+            "Analog or advanced output"
     }
 
     init(snapshot: HojaUSBReadSnapshot, hardware: HojaUSBHardwareDetails,
@@ -71,7 +87,8 @@ private struct HojaUSBPerModeInputView: View {
         available = eligible.map(\.physicalInput)
         let first = eligible.first
         _physicalCode = State(initialValue: first?.physicalInput.code ?? -1)
-        _outputCode = State(initialValue: first?.currentOutput ?? -1)
+        _outputCode = State(initialValue: Self.editableOutput(
+            first?.currentOutput ?? -2, mode: mode))
     }
 
     var body: some View {
@@ -83,12 +100,16 @@ private struct HojaUSBPerModeInputView: View {
                 }
             }
             .onChange(of: physicalCode) { _, newCode in
-                outputCode = (try? HojaPerModeDigitalRemapSnapshot(
+                let selected = try? HojaPerModeDigitalRemapSnapshot(
                     archive: snapshot.privateBackup, device: snapshot.device,
                     hardware: hardware, mode: mode,
-                    physicalCode: newCode))?.currentOutput ?? -1
+                    physicalCode: newCode)
+                outputCode = Self.editableOutput(selected?.currentOutput ?? -2, mode: mode)
             }
+            Text("Current: \(currentTitle)")
+                .font(.caption).foregroundStyle(.secondary)
             Picker("Sends", selection: $outputCode) {
+                Text("Choose button").tag(-2)
                 Text("Disabled").tag(-1)
                 ForEach(mode.outputChoices) { output in
                     Text(output.title).tag(output.code)
@@ -106,7 +127,7 @@ private struct HojaUSBPerModeInputView: View {
                 } catch {
                     self.error = "This output is unavailable for this mode"
                 }
-            }.disabled(!canPrepare)
+            }.disabled(!canPrepare || outputCode == -2)
         } else {
             Text("No compatible digital controls in this mode")
                 .foregroundStyle(.secondary)
