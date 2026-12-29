@@ -5,9 +5,12 @@ against the [Bluetooth Core HCI supported-command table](https://www.bluetooth.c
 and the [Core 5.1 extended feature page-2 table](https://e2e.ti.com/cfs-file/__key/communityserver-discussions-components-files/538/Core_5F00_v5.1.pdf).
 One-hot tests now check each of the six command bits and four page-2 feature
 bits independently, so swapped labels cannot pass via an all-bits fixture.
-The probe still has no physical result; advertised standard HCI features
-cannot establish the private packet timing and controller handoff needed for
-Switch 1 wake.
+The current-source SRAM probe later ran on the installed `0xB005` bridge and
+reported the listed standard Classic commands and features; see the
+[2026-12-28 physical receipt](../qualification/closed-case-physical-20261228.md).
+Those bits cannot establish the private packet timing and controller handoff
+needed for Switch 1 wake. Earlier preparation notes below describe the
+sequence before that physical result.
 
 The [public protocol analysis](https://github.com/608/NS1-Wakeup-Demo/blob/main/docs/wakeup-protocol.en.md) describes a three-stage BR/EDR exchange before normal paging. The controller sends a target-address-derived wake access code, receives the console's address, logical transport address and clock, sends its own address, then initiates an ACL link with the response timing. The current `0xB005` GCU bridge exposes HCI command/ACL/event packets over HLINK, initializes the stock ESP32 BTDM controller and relays them through VHCI. It exposes no control operation for the required raw access code, unwhitened packets or subslot receive timestamp. A new ESP32-side implementation and bounded HLINK command would be required; an RP2040 HCI-only change is insufficient.
 
@@ -105,9 +108,10 @@ present, binds the CH340 device to the original Mac USB port, queries the ROM
 without a flash write, and guides a Power-button return to normal USB. Only
 four SHA-256 digests leave the fingerprint helper. The affected radio,
 fingerprint and packager tests pass; the owner-local package has not been
-rebuilt from this source yet. The ROM fingerprint has **not** been taken from
-this unit. A matching digest would narrow the revision-specific code question
-but would not prove shared-memory layout, RF timing or Switch 1 wake.
+rebuilt from this source yet. The ROM fingerprint was subsequently taken from
+this unit and matched the corresponding words in both pinned Espressif ROM
+ELFs. This narrows the revision-specific code question but does not prove
+shared-memory layout, RF timing or Switch 1 wake.
 
 The owner-local `GCU-R4K-Enhancement-Installed-Hotfix-1798360005` installer
 was refreshed from committed source after adding the fingerprint action and
@@ -115,6 +119,6 @@ external ZR + Plus read-only entry option. Its 54-file SHA-256 manifest passed,
 and both packaged `plan` paths verified the exact B005 image and recovery kit
 without contacting the controller. The original ALTFLASH path can enter the
 ESP32 ROM through a booting application's USB command; the button chord is a
-separate application-dependent path. Neither has yet yielded this unit's ROM
-code fingerprints. The next physical probe requires the owner present to
-power-cycle the controller back to normal mode, and it must remain non-writing.
+separate application-dependent path. Neither had yielded this unit's ROM
+code fingerprints at the time of packaging. The later closed-case physical
+probe obtained them and returned to normal mode without writing flash.
