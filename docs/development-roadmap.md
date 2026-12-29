@@ -1472,3 +1472,14 @@ post-dead-zone value moves its marker; the rendered image was reviewed at
 `docs/qualification/screenshots/mac-stick-before-after-simulated.png` (synthetic
 report). Physical GUI motion and calibration readback remain unverified. No
 controller state was changed.
+
+**Mac controller-to-USB mapping selection (2026-12-29):** Selecting a fitted
+control on the photographed upper controller now preselects the corresponding
+physical input in the native USB mapping editor. Selecting an analog trigger
+or stick also preselects its bounded 12-bit input focus when hardware inventory
+is available. The mapping is tied to the GCU-R4K input-code table; HOME and
+Power remain excluded from editing. A synthetic offscreen rendering compares
+two selected face controls and the core test checks the physical code map. See
+`docs/qualification/screenshots/mac-usb-per-mode-east-selected-simulated.png`.
+The actual GUI selection, save and restart lifecycle still require physical
+acceptance; no controller settings were written.

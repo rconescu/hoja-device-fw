@@ -83,4 +83,17 @@ final class ControllerAppearanceTests: XCTestCase {
             XCTAssertFalse(control.isPressed(in: report))
         }
     }
+
+    func testPhotographicSelectionUsesGCUPhysicalSlotsAndProtectsSystemControls() {
+        XCTAssertEqual(GCUVisualControl.a.gcuConfigurationInputCode, 0)
+        XCTAssertEqual(GCUVisualControl.x.gcuConfigurationInputCode, 1)
+        XCTAssertEqual(GCUVisualControl.b.gcuConfigurationInputCode, 2)
+        XCTAssertEqual(GCUVisualControl.y.gcuConfigurationInputCode, 3)
+        XCTAssertEqual(GCUVisualControl.leftTrigger.gcuConfigurationInputCode, 11)
+        XCTAssertEqual(GCUVisualControl.rightTrigger.gcuConfigurationInputCode, 13)
+        XCTAssertEqual(GCUVisualControl.leftStick.gcuConfigurationInputCode, 27)
+        XCTAssertEqual(GCUVisualControl.cStick.gcuConfigurationInputCode, 32)
+        XCTAssertNil(GCUVisualControl.home.gcuConfigurationInputCode)
+        XCTAssertNil(GCUVisualControl.power.gcuConfigurationInputCode)
+    }
 }

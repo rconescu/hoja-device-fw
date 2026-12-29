@@ -71,11 +71,15 @@ struct HojaGripTraceDocument: FileDocument {
 
 struct HojaUSBReadView: View {
     @StateObject private var client: HojaUSBReadClient
-    init(client: HojaUSBReadClient) {
+    @Binding private var studioSelection: GCUVisualControl?
+    init(client: HojaUSBReadClient,
+         studioSelection: Binding<GCUVisualControl?> = .constant(nil)) {
         _client = StateObject(wrappedValue: client)
+        _studioSelection = studioSelection
     }
     init() {
         _client = StateObject(wrappedValue: HojaUSBReadClient())
+        _studioSelection = .constant(nil)
     }
     @State private var document: HojaUSBBackupDocument?
     @State private var exporting = false
@@ -616,6 +620,7 @@ struct HojaUSBReadView: View {
                 if let hardware = client.hardwareDetails {
                     HojaUSBPerModeMappingView(
                         snapshot: snapshot, hardware: hardware,
+                        preferredPhysicalCode: studioSelection?.gcuConfigurationInputCode,
                         canPrepare: exportedCurrent == snapshot.privateBackup &&
                                     !client.restoring && !client.calibratingIMU && !client.testingHaptic && !client.guidingCalibration && !client.busy,
                         onTarget: { name, target in
@@ -639,6 +644,26 @@ struct HojaUSBReadView: View {
             exportedCurrentProfiles = nil
             importedProfiles = nil
             preparedProfileTarget = nil
+        }
+        .onChange(of: studioSelection) { _, control in
+            guard let code = control?.gcuConfigurationInputCode,
+                  client.hardwareDetails?.inputs.contains(where: {
+                      $0.code == code && ($0.type == 2 || $0.type == 3)
+                  }) == true else {
+                selectedFocusedInput = -1
+                return
+            }
+            selectedFocusedInput = code
+        }
+        .onReceive(client.$hardwareDetails) { hardware in
+            guard let code = studioSelection?.gcuConfigurationInputCode,
+                  hardware?.inputs.contains(where: {
+                      $0.code == code && ($0.type == 2 || $0.type == 3)
+                  }) == true else {
+                selectedFocusedInput = -1
+                return
+            }
+            selectedFocusedInput = code
         }
         .onReceive(client.$savedProfilesArchive) { _ in
             exportedCurrentProfiles = nil

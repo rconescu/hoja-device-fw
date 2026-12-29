@@ -126,6 +126,30 @@ public enum GCUVisualControl: String, CaseIterable, Identifiable, Sendable {
         }
     }
     public var canMapInApp: Bool { isFaceButton || digitalInput != nil }
+    /// GCU-R4K physical input slot. Stick selection targets the positive axis;
+    /// trigger selection targets analog travel. HOME and Power are protected.
+    public var gcuConfigurationInputCode: Int? {
+        switch self {
+        case .a: 0
+        case .x: 1
+        case .b: 2
+        case .y: 3
+        case .dPadUp: 4
+        case .dPadDown: 5
+        case .dPadLeft: 6
+        case .dPadRight: 7
+        case .zl: 8
+        case .zr: 9
+        case .leftTrigger: 11
+        case .rightTrigger: 13
+        case .plus: 18
+        case .minus: 19
+        case .capture: 21
+        case .leftStick: 27
+        case .cStick: 32
+        case .home, .power: nil
+        }
+    }
     public var isAnalog: Bool {
         [.leftStick, .cStick, .leftTrigger, .rightTrigger].contains(self)
     }

@@ -7,6 +7,7 @@ struct HojaUSBPerModeAnalogInputView: View {
     let mode: HojaRemapMode
     let canPrepare: Bool
     let onTarget: (String, Data) -> Void
+    let preferredPhysicalCode: Int?
     @Binding var copiedSettings: HojaAnalogSettingsPreset?
     @State private var physicalCode: Int
     @State private var outputCode: Int
@@ -31,12 +32,14 @@ struct HojaUSBPerModeAnalogInputView: View {
     init(snapshot: HojaUSBReadSnapshot, hardware: HojaUSBHardwareDetails,
          mode: HojaRemapMode, canPrepare: Bool,
          onTarget: @escaping (String, Data) -> Void,
-         copiedSettings: Binding<HojaAnalogSettingsPreset?> = .constant(nil)) {
+         copiedSettings: Binding<HojaAnalogSettingsPreset?> = .constant(nil),
+         preferredPhysicalCode: Int? = nil) {
         self.snapshot = snapshot
         self.hardware = hardware
         self.mode = mode
         self.canPrepare = canPrepare
         self.onTarget = onTarget
+        self.preferredPhysicalCode = preferredPhysicalCode
         _copiedSettings = copiedSettings
         let eligible = hardware.inputs.compactMap { input in
             try? HojaPerModeAnalogButtonRemapSnapshot(
@@ -44,7 +47,7 @@ struct HojaUSBPerModeAnalogInputView: View {
                 hardware: hardware, mode: mode, physicalCode: input.code)
         }
         available = eligible.map(\.physicalInput)
-        let first = eligible.first
+        let first = eligible.first(where: { $0.physicalInput.code == preferredPhysicalCode }) ?? eligible.first
         _physicalCode = State(initialValue: first?.physicalInput.code ?? -1)
         _outputCode = State(initialValue: Self.editableOutput(first))
         _behavior = State(initialValue: first?.currentBehavior ?? .threshold)

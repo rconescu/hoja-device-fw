@@ -7,6 +7,7 @@ struct HojaUSBPerModeDigitalAnalogView: View {
     let mode: HojaRemapMode
     let canPrepare: Bool
     let onTarget: (String, Data) -> Void
+    let preferredPhysicalCode: Int?
     @State private var physicalCode: Int
     @State private var outputCode: Int
     @State private var outputLevel: Int
@@ -21,19 +22,21 @@ struct HojaUSBPerModeDigitalAnalogView: View {
 
     init(snapshot: HojaUSBReadSnapshot, hardware: HojaUSBHardwareDetails,
          mode: HojaRemapMode, canPrepare: Bool,
-         onTarget: @escaping (String, Data) -> Void) {
+         onTarget: @escaping (String, Data) -> Void,
+         preferredPhysicalCode: Int? = nil) {
         self.snapshot = snapshot
         self.hardware = hardware
         self.mode = mode
         self.canPrepare = canPrepare
         self.onTarget = onTarget
+        self.preferredPhysicalCode = preferredPhysicalCode
         let eligible = hardware.inputs.compactMap { input in
             try? HojaPerModeDigitalAnalogRemapSnapshot(
                 archive: snapshot.privateBackup, device: snapshot.device,
                 hardware: hardware, mode: mode, physicalCode: input.code)
         }
         available = eligible.map(\.physicalInput)
-        let first = eligible.first
+        let first = eligible.first(where: { $0.physicalInput.code == preferredPhysicalCode }) ?? eligible.first
         _physicalCode = State(initialValue: first?.physicalInput.code ?? -1)
         _outputCode = State(initialValue: Self.editableOutput(first))
         _outputLevel = State(initialValue: Self.safeLevel(first?.currentStaticOutput))

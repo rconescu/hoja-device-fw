@@ -4,11 +4,24 @@ import SwiftUI
 struct HojaUSBPerModeMappingView: View {
     let snapshot: HojaUSBReadSnapshot
     let hardware: HojaUSBHardwareDetails
+    let preferredPhysicalCode: Int?
     let canPrepare: Bool
     let onTarget: (String, Data) -> Void
     let onReset: (HojaRemapMode) -> Void
     @State private var mode: HojaRemapMode = .switchPro
     @State private var copiedAnalogSettings: HojaAnalogSettingsPreset?
+
+    init(snapshot: HojaUSBReadSnapshot, hardware: HojaUSBHardwareDetails,
+         preferredPhysicalCode: Int? = nil, canPrepare: Bool,
+         onTarget: @escaping (String, Data) -> Void,
+         onReset: @escaping (HojaRemapMode) -> Void) {
+        self.snapshot = snapshot
+        self.hardware = hardware
+        self.preferredPhysicalCode = preferredPhysicalCode
+        self.canPrepare = canPrepare
+        self.onTarget = onTarget
+        self.onReset = onReset
+    }
 
     private var modes: [HojaRemapMode] {
         HojaRemapMode.allCases.filter {
@@ -26,22 +39,26 @@ struct HojaUSBPerModeMappingView: View {
             }.disabled(!canPrepare)
             HojaUSBPerModeInputView(snapshot: snapshot, hardware: hardware,
                                     mode: mode, canPrepare: canPrepare,
-                                    onTarget: onTarget)
-                .id(mode)
+                                    onTarget: onTarget,
+                                    preferredPhysicalCode: preferredPhysicalCode)
+                .id("\(mode.id)-\(preferredPhysicalCode ?? -1)")
             HojaUSBPerModeDigitalAnalogView(snapshot: snapshot, hardware: hardware,
                                             mode: mode, canPrepare: canPrepare,
-                                            onTarget: onTarget)
-                .id(mode)
+                                            onTarget: onTarget,
+                                            preferredPhysicalCode: preferredPhysicalCode)
+                .id("\(mode.id)-\(preferredPhysicalCode ?? -1)")
             HojaUSBPerModeAnalogInputView(snapshot: snapshot, hardware: hardware,
                                           mode: mode, canPrepare: canPrepare,
                                           onTarget: onTarget,
-                                          copiedSettings: $copiedAnalogSettings)
-                .id(mode)
+                                          copiedSettings: $copiedAnalogSettings,
+                                          preferredPhysicalCode: preferredPhysicalCode)
+                .id("\(mode.id)-\(preferredPhysicalCode ?? -1)")
             HojaUSBPerModeAnalogOutputView(snapshot: snapshot, hardware: hardware,
                                            mode: mode, canPrepare: canPrepare,
                                            onTarget: onTarget,
-                                           copiedSettings: $copiedAnalogSettings)
-                .id(mode)
+                                           copiedSettings: $copiedAnalogSettings,
+                                           preferredPhysicalCode: preferredPhysicalCode)
+                .id("\(mode.id)-\(preferredPhysicalCode ?? -1)")
             Text("Activation is limited to 3–97% travel. HOME and Power remain outside this editor. Other mappings use the manufacturer settings already on the device.")
                 .font(.caption).foregroundStyle(.secondary)
         }
@@ -54,6 +71,7 @@ private struct HojaUSBPerModeInputView: View {
     let mode: HojaRemapMode
     let canPrepare: Bool
     let onTarget: (String, Data) -> Void
+    let preferredPhysicalCode: Int?
     @State private var physicalCode: Int
     @State private var outputCode: Int
     @State private var error: String?
@@ -81,19 +99,21 @@ private struct HojaUSBPerModeInputView: View {
 
     init(snapshot: HojaUSBReadSnapshot, hardware: HojaUSBHardwareDetails,
          mode: HojaRemapMode, canPrepare: Bool,
-         onTarget: @escaping (String, Data) -> Void) {
+         onTarget: @escaping (String, Data) -> Void,
+         preferredPhysicalCode: Int? = nil) {
         self.snapshot = snapshot
         self.hardware = hardware
         self.mode = mode
         self.canPrepare = canPrepare
         self.onTarget = onTarget
+        self.preferredPhysicalCode = preferredPhysicalCode
         let eligible = hardware.inputs.compactMap { input in
             try? HojaPerModeDigitalRemapSnapshot(
                 archive: snapshot.privateBackup, device: snapshot.device,
                 hardware: hardware, mode: mode, physicalCode: input.code)
         }
         available = eligible.map(\.physicalInput)
-        let first = eligible.first
+        let first = eligible.first(where: { $0.physicalInput.code == preferredPhysicalCode }) ?? eligible.first
         _physicalCode = State(initialValue: first?.physicalInput.code ?? -1)
         _outputCode = State(initialValue: Self.editableOutput(
             first?.currentOutput ?? -2, choices: first?.availableOutputs ?? []))

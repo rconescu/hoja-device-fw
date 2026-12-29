@@ -109,11 +109,20 @@ final class USBPageRenderTests: XCTestCase {
             HojaUSBQuickSettings(snapshot: snapshot, hardware: hardware,
                                  canPrepare: true, onTarget: { _, _ in })
         }.formStyle(.grouped), name: "usb-rgb-groups-simulated", height: 1800)
-        try render(Form {
+        let southSelected = try render(Form {
             HojaUSBPerModeMappingView(snapshot: snapshot, hardware: hardware,
+                                      preferredPhysicalCode: 0,
                                       canPrepare: true, onTarget: { _, _ in },
                                       onReset: { _ in })
         }.formStyle(.grouped), name: "usb-per-mode-mapping-simulated", height: 1260)
+        let eastSelected = try render(Form {
+            HojaUSBPerModeMappingView(snapshot: snapshot, hardware: hardware,
+                                      preferredPhysicalCode: 1,
+                                      canPrepare: true, onTarget: { _, _ in },
+                                      onReset: { _ in })
+        }.formStyle(.grouped), name: "usb-per-mode-east-selected-simulated", height: 1260)
+        XCTAssertNotEqual(southSelected, eastSelected,
+                          "Selecting a photographed control must change the USB editor")
         try render(Form {
             HojaUSBPerModeDigitalAnalogView(snapshot: snapshot, hardware: hardware,
                                             mode: .switchPro, canPrepare: true,
@@ -126,7 +135,9 @@ final class USBPageRenderTests: XCTestCase {
         }.formStyle(.grouped), name: "usb-analog-routing-simulated")
     }
 
-    private func render<V: View>(_ content: V, name: String, height: CGFloat = 660) throws {
+    @discardableResult
+    private func render<V: View>(_ content: V, name: String,
+                                 height: CGFloat = 660) throws -> Data {
         let view = content.frame(width: 940, height: height)
             .background(Color(nsColor: .windowBackgroundColor))
         let host = NSHostingView(rootView: view)
@@ -142,6 +153,7 @@ final class USBPageRenderTests: XCTestCase {
             try png.write(to: URL(fileURLWithPath: directory)
                 .appendingPathComponent("mac-\(name).png"))
         }
+        return png
     }
 }
 #endif
