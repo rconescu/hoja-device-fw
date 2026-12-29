@@ -1071,3 +1071,23 @@ tests (one owner-local skip), two Apple tests and both release app bundles
 pass. The protected installed pair lacks this opt-in service, so actual Apple
 pairing, bonding and radio coexistence require a separately authorized
 candidate and physical test. See [secure service boundary](enhancement/secure-ble-service.md).
+
+**Closed-case recovery and wake/Grip diagnostic checkpoint:** With the
+installed `1798360006 / 0xB005` pair, the owner-authorized private-sector
+trial changed one unused byte in an older 4 KiB record sector, verified it,
+restored the exact sector, and confirmed the entire private 64 KiB, nine
+settings blocks and both firmware versions unchanged on normal USB return.
+This qualifies bounded private restoration from a booting application's
+software ROM path; it does not prove recovery from a nonbooting RP2040.
+See [physical binding and trial](qualification/closed-case-binding-20261229.md).
+
+The optional `1798534800` wake/Grip diagnostic, including bounded charger
+ship-command short-write retries, is built and packaged separately from the
+protected installed pair. The exact closed-case package passed checksum and
+manifest verification; its non-writing updater probe confirmed the installed
+bootloader/private area and returned to normal USB with all nine settings
+blocks unchanged. The fresh owner-only settings snapshot remains ignored.
+No diagnostic firmware was installed. The owner-observed second-cycle white-only
+wake failure and Change Grip/Order automatic player-1 reclaim remain open.
+An app-only diagnostic installation requires separate authorization and
+physical boot, wake and menu-event acceptance. See [diagnostic qualification](qualification/wake-grip-diagnostic-20261229.md).

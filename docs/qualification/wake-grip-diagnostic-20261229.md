@@ -73,9 +73,28 @@ failure as well as low voltage; the recorded millivolts help distinguish them.
   check and the loader emulator do not authorize installation.
 
 The diagnostic image is isolated in the ignored owner-local
-`GCU-R4K-Local/GCU-R4K-Wake-Grip-Diagnostic-1798534800` directory. It is not
-an integrated release or installation authorization. A later physical session
-requires a separate, reviewed closed-case installation decision. One session
+`GCU-R4K-Local/GCU-R4K-Wake-Grip-Diagnostic-1798534800` directory. The separate
+`GCU-R4K-Enhancement-Wake-Grip-Diagnostic-1798534800` folder now contains a
+reviewed, hash-pinned closed-case **application-only** installer. Its exact
+manifest verified five pair references, 2,480 recovery files, the diagnostic
+UF2/BIN and the different embedded bootloader hash. A fresh private nine-block
+backup was captured with the packaged code, and the attached controller read
+back as `1798360006 / 0xB005`. The exact package's `probe` entered the existing
+HOJA USB updater, checked the installed bootloader, protected private area and
+target application binding, then returned to normal `GCU 1` with the original
+pair and all nine blocks unchanged. It made no controller flash write. The
+package `SHA256SUMS` digest is
+`74be8f6bcb05f071150f79a0d5e1dd2d38971d21c2321e4ab1a8ca0d2d29b366`;
+the candidate manifest digest is
+`35c3476ba72702551b49fed133ea2198fb14c5b51df39e09aee933e616706a36`.
+The installed bootloader-to-new-app handoff remains an instruction-level
+result, not a physical boot qualification.
+
+This is not an integrated release or installation authorization. A later
+physical session requires separate owner approval for the app-only install.
+The installer must verify the same bootloader/private area before any write;
+an incomplete application update can resume from the installed HOJA updater,
+but a completed nonbooting app may need board BOOTSEL access. One session
 should capture a successful yellow wake, an immediately subsequent white-only
 start if reproducible, Change Grip/Order, console sleep and a transient RF
 loss under the same image. Keep the grip shutdown candidate **off** until the
