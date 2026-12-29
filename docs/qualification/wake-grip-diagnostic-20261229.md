@@ -20,7 +20,8 @@ supporting evidence, not a guaranteed capture.
 With `GCU_GRIP_VISUAL=ON`, a failed wake admission queues one diagnostic
 notification when the Bluetooth task starts: red for a power or battery gate,
 purple for a missing or mismatched bond/host choice, cyan for bridge, HCI or
-advertising setup. It does not queue a failure notification after advertising
+advertising setup, and pink for an ineligible startup mode on `1798534801`
+and later. It does not queue a failure notification after advertising
 is enabled. The existing yellow advertising and white reconnect cues remain
 the primary indications. The manufacturer's notification group must be enabled
 for the extra blink to appear; an absent blink is inconclusive. This optional
