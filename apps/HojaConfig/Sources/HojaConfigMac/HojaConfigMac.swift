@@ -14,6 +14,7 @@ struct HojaConfigMac: App {
 struct HojaMacWorkspace: View {
     @State private var selectedPage: HojaConfigPage
     @State private var selectedControl: GCUVisualControl?
+    @State private var selectedControlAction: HojaConfigPage?
     @State private var pickingControl = false
     @State private var controlPicker = HojaLiveControlPicker()
     @StateObject private var usbClient: HojaUSBReadClient
@@ -35,10 +36,15 @@ struct HojaMacWorkspace: View {
 
     var body: some View {
         HojaConfigView(page: selectedPage,
-                       onNavigate: { selectedPage = $0 },
+                       onNavigate: {
+                           selectedPage = $0
+                           selectedControlAction = nil
+                       },
                        studioSelection: $selectedControl,
+                       onControllerAction: { selectedControlAction = $0 },
                        usbPanel: AnyView(HojaUSBReadView(client: usbClient,
-                                                         studioSelection: $selectedControl)),
+                                                         studioSelection: $selectedControl,
+                                                         controllerAction: selectedControlAction)),
                        firmwarePanel: AnyView(HojaInstallerPlanView(client: usbClient)),
                        usbRawInput: usbClient.monitoring ? usbClient.liveRawInput : nil,
                        usbStickInput: usbClient.monitoring ? usbClient.liveStickInput : nil,

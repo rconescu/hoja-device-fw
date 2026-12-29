@@ -104,6 +104,48 @@ final class WorkspaceLayoutRenderTests: XCTestCase {
         }
     }
 
+    func testSelectedControlOpensNativeUSBEditorWithVirtualHardware() async throws {
+        let device = StatefulUSBDevice()
+        var fittedInput = Data(repeating: 0, count: try XCTUnwrap(device.blocks[.input]).count)
+        fittedInput[0] = 0x14
+        device.blocks[.input] = fittedInput
+        let client = HojaUSBReadClient(makeSettingsTransport: { device.connection() })
+        client.capture()
+        let deadline = Date().addingTimeInterval(5)
+        while client.busy {
+            guard Date() < deadline else { throw HojaProtocolError.invalidState }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertNotNil(client.snapshot)
+        client.readHardwareDetails()
+        while client.readingHardware {
+            guard Date() < deadline else { throw HojaProtocolError.invalidState }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertTrue(try XCTUnwrap(client.hardwareDetails).hasGCU1PaletteOrder)
+        func image(_ action: HojaConfigPage?) throws -> Data {
+            let view = HojaUSBReadView(client: client, studioSelection: .constant(.a),
+                                       controllerAction: action)
+                .frame(width: 1000, height: 900)
+                .environment(\.colorScheme, .light)
+            let host = NSHostingView(rootView: view)
+            host.frame = NSRect(x: 0, y: 0, width: 1000, height: 900)
+            host.layoutSubtreeIfNeeded()
+            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            return try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+        }
+        let selected = try image(.controls)
+        XCTAssertNotEqual(selected, try image(nil))
+        XCTAssertTrue(device.writes.isEmpty)
+        if let directory = ProcessInfo.processInfo.environment["GCU_APP_SCREENSHOT_DIR"] {
+            try FileManager.default.createDirectory(atPath: directory,
+                                                    withIntermediateDirectories: true)
+            try selected.write(to: URL(fileURLWithPath: directory)
+                .appendingPathComponent("usb-selected-control-simulated.png"))
+        }
+    }
+
     private func render(page: HojaConfigPage, width: CGFloat, height: CGFloat,
                         scheme: ColorScheme, name: String) throws {
         let view = HojaMacWorkspace(initialPage: page)

@@ -100,14 +100,18 @@ private struct HojaUSBFaceDraftStep: Identifiable {
 struct HojaUSBReadView: View {
     @StateObject private var client: HojaUSBReadClient
     @Binding private var studioSelection: GCUVisualControl?
+    private let controllerAction: HojaConfigPage?
     init(client: HojaUSBReadClient,
-         studioSelection: Binding<GCUVisualControl?> = .constant(nil)) {
+         studioSelection: Binding<GCUVisualControl?> = .constant(nil),
+         controllerAction: HojaConfigPage? = nil) {
         _client = StateObject(wrappedValue: client)
         _studioSelection = studioSelection
+        self.controllerAction = controllerAction
     }
     init() {
         _client = StateObject(wrappedValue: HojaUSBReadClient())
         _studioSelection = .constant(nil)
+        controllerAction = nil
     }
     @State private var document: HojaUSBBackupDocument?
     @State private var exporting = false
@@ -211,6 +215,30 @@ struct HojaUSBReadView: View {
         }.joined(separator: " + ")
     }
 
+    private func canPrepareEdit(_ snapshot: HojaUSBReadSnapshot) -> Bool {
+        exportedCurrent == snapshot.privateBackup &&
+        !client.restoring && !client.monitoring && !client.calibratingIMU &&
+        !client.testingHaptic && !client.guidingCalibration && !client.busy
+    }
+
+    @ViewBuilder
+    private func perModeMapping(_ snapshot: HojaUSBReadSnapshot,
+                                hardware: HojaUSBHardwareDetails) -> some View {
+        HojaUSBPerModeMappingView(
+            snapshot: snapshot, hardware: hardware,
+            preferredPhysicalCode: studioSelection?.gcuConfigurationInputCode,
+            canPrepare: canPrepareEdit(snapshot),
+            onTarget: { name, target in
+                pendingEditName = name
+                pendingEditTarget = target
+                confirmingSettingsEdit = true
+            }, onReset: { mode in
+                mapperResetMode = mode
+                confirmingMapperReset = true
+            })
+            .id(snapshot.privateBackup)
+    }
+
     var body: some View {
         Form {
             Section("Connected controller") {
@@ -225,6 +253,31 @@ struct HojaUSBReadView: View {
                     LabeledContent("ESP32", value: "0x\(String(snapshot.firmware.esp32, radix: 16, uppercase: true))")
                     LabeledContent("Fitted trigger choices", value: snapshot.device.mechanicalTriggers ? "Supported" : "Unavailable")
                     LabeledContent("Stick axis inversion", value: snapshot.analog.invertAllowed ? "Supported" : "Unavailable")
+                }
+            }
+            if let snapshot = client.snapshot, studioSelection != nil {
+                if controllerAction == .controls {
+                    if let hardware = client.hardwareDetails {
+                        perModeMapping(snapshot, hardware: hardware)
+                    } else {
+                        Section("Selected control mapping") {
+                            Text("Read installed hardware capabilities to edit this control's per-mode mapping.")
+                            Button("Read installed hardware capabilities") {
+                                client.readHardwareDetails()
+                            }.disabled(client.busy || client.monitoring || client.restoring ||
+                                       client.readingHardware)
+                        }
+                    }
+                } else if controllerAction == .sticks {
+                    HojaUSBQuickSettings(
+                        snapshot: snapshot, hardware: client.hardwareDetails,
+                        canPrepare: canPrepareEdit(snapshot),
+                        onTarget: { name, target in
+                            pendingEditName = name
+                            pendingEditTarget = target
+                            confirmingSettingsEdit = true
+                        })
+                        .id(snapshot.privateBackup)
                 }
             }
             Section("Hardware inventory") {
@@ -837,17 +890,17 @@ struct HojaUSBReadView: View {
                     Text("Values read from the controller. Use Vibration below to prepare a guarded change, then confirm and verify it before saving.")
                         .foregroundStyle(.secondary)
                 }
-                HojaUSBQuickSettings(
-                    snapshot: snapshot,
-                    hardware: client.hardwareDetails,
-                    canPrepare: exportedCurrent == snapshot.privateBackup &&
-                                !client.restoring && !client.monitoring && !client.calibratingIMU && !client.testingHaptic && !client.guidingCalibration && !client.busy,
-                    onTarget: { name, target in
-                        pendingEditName = name
-                        pendingEditTarget = target
-                        confirmingSettingsEdit = true
-                    })
-                    .id(snapshot.privateBackup)
+                if controllerAction != .sticks || studioSelection == nil {
+                    HojaUSBQuickSettings(
+                        snapshot: snapshot, hardware: client.hardwareDetails,
+                        canPrepare: canPrepareEdit(snapshot),
+                        onTarget: { name, target in
+                            pendingEditName = name
+                            pendingEditTarget = target
+                            confirmingSettingsEdit = true
+                        })
+                        .id(snapshot.privateBackup)
+                }
                 HojaUSBSwitchMappingView(
                     snapshot: snapshot,
                     canPrepare: exportedCurrent == snapshot.privateBackup &&
@@ -868,21 +921,9 @@ struct HojaUSBReadView: View {
                         confirmingSettingsEdit = true
                     })
                     .id(snapshot.privateBackup)
-                if let hardware = client.hardwareDetails {
-                    HojaUSBPerModeMappingView(
-                        snapshot: snapshot, hardware: hardware,
-                        preferredPhysicalCode: studioSelection?.gcuConfigurationInputCode,
-                        canPrepare: exportedCurrent == snapshot.privateBackup &&
-                                    !client.restoring && !client.monitoring && !client.calibratingIMU && !client.testingHaptic && !client.guidingCalibration && !client.busy,
-                        onTarget: { name, target in
-                            pendingEditName = name
-                            pendingEditTarget = target
-                            confirmingSettingsEdit = true
-                        }, onReset: { mode in
-                            mapperResetMode = mode
-                            confirmingMapperReset = true
-                        })
-                        .id(snapshot.privateBackup)
+                if let hardware = client.hardwareDetails,
+                   (controllerAction != .controls || studioSelection == nil) {
+                    perModeMapping(snapshot, hardware: hardware)
                 }
             }
         }

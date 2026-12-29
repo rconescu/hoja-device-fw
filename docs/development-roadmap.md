@@ -1555,6 +1555,18 @@ two selected face controls and the core test checks the physical code map. See
 The actual GUI selection, save and restart lifecycle still require physical
 acceptance; no controller settings were written.
 
+**Mac photographed-control editor route (2026-12-29):** When a verified USB
+settings snapshot is available, Map and Calibrate on the upper controller open
+the native USB page and place the selected mapping or analog settings near the
+top. The same guarded backup, confirmation, save and readback path remains in
+force. Hardware inventory reads now use the injectable production transport,
+allowing a stateful virtual GCU to exercise the actual connected view. The
+offscreen light-appearance rendering at
+`docs/qualification/screenshots/usb-selected-control-simulated.png` shows a
+selected A input and its current Switch mapping; it is simulated, not physical
+GUI acceptance. Targeted Mac lifecycle, layout and navigation tests passed.
+The exact app signed build passed. No controller settings or firmware changed.
+
 **Mac inactive profile duplication (2026-12-29):** The profile page can select
 the freshly exported current four-slot private archive as a source for an
 inactive-slot copy. It uses the existing bounded B7 SRAM staging, address and

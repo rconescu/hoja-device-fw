@@ -992,6 +992,14 @@ tests pass; no physical Mac mapping save, reset or restart persistence has been
 qualified. Full advanced HHL mapping controls and a supervised GUI lifecycle
 remain outstanding.
 
+Mac controller-centric continuation (2026-12-29): selecting a pictured control
+and choosing Map or Calibrate now opens the verified USB editor directly when a
+snapshot exists. The selected mapping or analog controls are placed near the
+top, while the ordinary USB page retains all editors. The hardware inventory
+path is exercised through a stateful virtual controller; a simulated full-page
+render and targeted navigation/lifecycle tests pass. This does not qualify a
+physical GUI edit or persistence, and it does not change the installed GCU.
+
 Mac RGB parity continuation (2026-12-29): the USB settings page now offers
 native color swatches for the six fitted GC Ultimate V1 LED groups. It reuses
 the existing HHL RGB block editor and guarded backup/save/readback workflow;

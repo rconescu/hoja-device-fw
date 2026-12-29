@@ -183,8 +183,8 @@ private final class HojaMonitorCancellation: @unchecked Sendable {
 @MainActor
 final class HojaUSBReadClient: ObservableObject {
     // A test may provide a stateful USB transport; production always opens
-    // the same guarded libusb connection as before. Only capture and ordinary
-    // nine-block restore use this seam.
+    // the same guarded libusb connection as before. Capture, hardware inventory
+    // and ordinary nine-block restore use this seam.
     private let makeSettingsTransport: @Sendable () throws -> any HojaUSBSettingsTransport
     private let makeMapperResetTransport: @Sendable () throws -> any HojaUSBMapperResetTransport
 
@@ -295,9 +295,10 @@ final class HojaUSBReadClient: ObservableObject {
         readingHardware = true
         hardwareDetails = nil
         status = "Reading manufacturer hardware capabilities…"
+        let makeTransport = makeSettingsTransport
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let outcome: Result<HojaUSBHardwareDetails, Error> = Result {
-                try HojaUSBHardwareWorkflow.capture(from: HojaUSBConnection())
+                try HojaUSBHardwareWorkflow.capture(from: makeTransport())
             }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }

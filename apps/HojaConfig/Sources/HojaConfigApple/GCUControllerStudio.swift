@@ -21,6 +21,12 @@ struct GCUControllerStudio: View {
     var liveSticks: HojaLiveInputReport? = nil
     var liveLEDFrame: HojaLEDFrame? = nil
     var usbFirmware: HojaFirmwarePair? = nil
+    var usbSettingsAvailable = false
+
+    private var canMapSelection: Bool {
+        selected?.canMapInApp == true ||
+        (usbSettingsAvailable && selected?.gcuConfigurationInputCode != nil)
+    }
 
     @AppStorage("gcu.appearance.housing") private var housingName = GCUHousing.emeraldBlue.rawValue
     @AppStorage("gcu.appearance.customShell") private var customShell = "667386"
@@ -89,7 +95,7 @@ struct GCUControllerStudio: View {
             HStack(spacing: 12) {
                 if let selected {
                     Text(selected.title).font(.subheadline.weight(.medium))
-                    if selected.canMapInApp { Button("Map") { navigate(.controls) } }
+                    if canMapSelection { Button("Map") { navigate(.controls) } }
                     if selected.isAnalog { Button("Calibrate") { navigate(.sticks) } }
                     if selected.ledGroup != nil { Button("Lighting") { navigate(.lighting) } }
                 } else {
@@ -141,8 +147,8 @@ struct GCUControllerStudio: View {
                     }
                     Spacer()
                     Button("Map") { navigate(.controls) }
-                        .disabled(!selected.canMapInApp)
-                        .help(selected.canMapInApp ? "Open the selected Switch control" :
+                        .disabled(!canMapSelection)
+                        .help(canMapSelection ? "Open the selected control mapping" :
                               "Use HHL Gamepad Config for this control's mapping")
                     if selected.isAnalog { Button("Calibrate") { navigate(.sticks) } }
                     if selected.ledGroup != nil { Button("Lighting") { navigate(.lighting) } }

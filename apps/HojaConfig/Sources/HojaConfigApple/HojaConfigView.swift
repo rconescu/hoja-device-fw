@@ -56,6 +56,10 @@ public enum HojaConfigPage: String, CaseIterable, Identifiable {
     case overview, usb, controls, sticks, lighting, vibration, automation
     case profiles, hardware, consoles, data, firmware, diagnostics
 
+    func forSelectedControllerControl(hasUSBSettings: Bool) -> Self {
+        hasUSBSettings && (self == .controls || self == .sticks) ? .usb : self
+    }
+
     public var id: Self { self }
     public var title: String {
         switch self {
@@ -197,6 +201,7 @@ public struct HojaConfigView: View {
     private let page: HojaConfigPage?
     private let showGuidance: Bool
     private let onNavigate: ((HojaConfigPage) -> Void)?
+    private let onControllerAction: ((HojaConfigPage) -> Void)?
     private let usbPanel: AnyView?
     private let firmwarePanel: AnyView?
     private let usbRawInput: HojaLiveInputReport?
@@ -439,6 +444,7 @@ public struct HojaConfigView: View {
     public init(page: HojaConfigPage? = nil, showGuidance: Bool = false,
                 onNavigate: ((HojaConfigPage) -> Void)? = nil,
                 studioSelection: Binding<GCUVisualControl?> = .constant(nil),
+                onControllerAction: ((HojaConfigPage) -> Void)? = nil,
                 usbPanel: AnyView? = nil, firmwarePanel: AnyView? = nil,
                 usbRawInput: HojaLiveInputReport? = nil,
                 usbStickInput: HojaLiveInputReport? = nil,
@@ -454,6 +460,7 @@ public struct HojaConfigView: View {
         self.showGuidance = showGuidance
         self.onNavigate = onNavigate
         self._studioSelected = studioSelection
+        self.onControllerAction = onControllerAction
         self.usbPanel = usbPanel
         self.firmwarePanel = firmwarePanel
         self.usbRawInput = usbRawInput
@@ -491,7 +498,9 @@ public struct HojaConfigView: View {
         if destination == .sticks {
             notchRightStick = studioSelected == .cStick
         }
-        onNavigate?(destination)
+        onNavigate?(destination.forSelectedControllerControl(
+            hasUSBSettings: usbBackup != nil))
+        onControllerAction?(destination)
     }
 
     private let rgbConditions: [(String, UInt32)] = [
@@ -583,7 +592,8 @@ public struct HojaConfigView: View {
                                     liveRaw: usbRawInput ?? (client.liveInput?.mode == .raw ? client.liveInput : nil),
                                     liveSticks: usbStickInput ?? (client.liveInput?.mode == .joysticks ? client.liveInput : nil),
                                     liveLEDFrame: usbLEDFrame,
-                                    usbFirmware: usbFirmware)
+                                    usbFirmware: usbFirmware,
+                                    usbSettingsAvailable: usbBackup != nil)
                     .frame(height: max(270, geometry.size.height * 0.46))
                 HStack(spacing: 12) {
                     if let readUSB {

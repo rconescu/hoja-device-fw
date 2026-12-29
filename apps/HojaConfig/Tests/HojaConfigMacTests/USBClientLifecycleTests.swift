@@ -130,6 +130,25 @@ private final class StatefulUSBConnection: HojaUSBSettingsTransport,
             radio[25] = 5
             radio[26] = 0xB0
             bytes = radio
+        case (3, 1):
+            var input = Data(repeating: 0, count: 360)
+            input[0] = 1
+            input.replaceSubrange(1..<6, with: Data("South".utf8))
+            input[110] = 2
+            input.replaceSubrange(111..<119, with: Data("L travel".utf8))
+            bytes = input
+        case (3, 3): bytes = Data([3])
+        case (3, 4): bytes = Data([15])
+        case (3, 5): bytes = Data(repeating: 0, count: 76)
+        case (3, 7):
+            var rgb = Data(repeating: 0, count: 258)
+            rgb[0] = 6
+            for (index, name) in ["L Stick", "A", "B", "X", "Y", "Power"].enumerated() {
+                let letters = Data(name.utf8)
+                rgb.replaceSubrange((1 + index * 8)..<(1 + index * 8 + letters.count),
+                                    with: letters)
+            }
+            bytes = rgb
         default: throw HojaProtocolError.invalidState
         }
         for offset in stride(from: 0, to: bytes.count, by: 32) {
