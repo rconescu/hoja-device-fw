@@ -111,6 +111,8 @@ struct HojaUSBReadView: View {
     @State private var profileSourceChoice = 0
     @State private var profileRestoreChoice = 1
     @State private var confirmingProfileRestore = false
+    @State private var selectedHostChoice = -1
+    @State private var confirmingHostSelection = false
 
     private var canStartStickCalibration: Bool {
         guard let current = exportedCurrent,
@@ -329,7 +331,23 @@ struct HojaUSBReadView: View {
                         LabeledContent("Slot \(Int(host.index) + 1)", value:
                             "\(host.consoleType == 2 ? "Switch 2" : host.consoleType == 1 ? "Switch 1" : "Unconfirmed") · wake \(host.wake == 2 ? "Switch 2" : host.wake == 1 ? "Switch 1 setting" : "off") · profile \(Int(host.profile ?? 0) + 1) · priority \(host.priority ?? 0)")
                     }
-                    Text("Read-only metadata; console addresses and pairing keys are hidden. Host edits require compatible authenticated configuration firmware.")
+                    if !hosts.isEmpty {
+                        Picker("Next wireless connection", selection: $selectedHostChoice) {
+                            Text("Automatic").tag(-1)
+                            ForEach(hosts, id: \.index) { host in
+                                Text("Saved slot \(Int(host.index) + 1)").tag(Int(host.index))
+                            }
+                        }
+                        Button("Save next-connection choice") {
+                            confirmingHostSelection = true
+                        }
+                        .disabled(client.busy || exportedCurrent != client.snapshot?.privateBackup ||
+                                  selectedHostChoice == Int(hosts[0].selected) ||
+                                  (selectedHostChoice < 0 && hosts[0].selected == 0xFF))
+                        Text("Only the next-connection choice changes. The pairing bond, console identity and wake strategy stay as read.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Text("Console addresses and pairing keys are hidden. Console classification, wake and profile edits require compatible authenticated configuration firmware.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -603,6 +621,24 @@ struct HojaUSBReadView: View {
                 profileCopySource = (info.active + 1) % info.names.count
                 profileRestoreChoice = (info.active + 1) % info.names.count
             }
+        }
+        .onReceive(client.$savedHosts) { hosts in
+            if let current = hosts?.first?.selected {
+                selectedHostChoice = current == 0xFF ? -1 : Int(current)
+            }
+        }
+        .confirmationDialog("Change next wireless connection?",
+                            isPresented: $confirmingHostSelection) {
+            Button("Recheck, save once and verify") {
+                guard let settings = exportedCurrent,
+                      settings == client.snapshot?.privateBackup,
+                      selectedHostChoice >= -1,
+                      selectedHostChoice < 4 else { return }
+                client.selectSavedHost(selectedHostChoice < 0 ? 0xFF :
+                    UInt8(selectedHostChoice), exportedSettings: settings)
+            }
+        } message: {
+            Text("The app rechecks the exact firmware, private settings backup and saved-host list before writing one selection preference. A lost acknowledgement has an uncertain outcome; read the host list again before any retry.")
         }
         .confirmationDialog("Activate profile \(profileSwitchTarget + 1)?",
                             isPresented: $confirmingProfileSwitch) {

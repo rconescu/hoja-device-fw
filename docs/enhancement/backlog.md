@@ -1,10 +1,12 @@
 # Persistent enhancement backlog and blocker ledger
 
-E07 Mac USB saved-console view: the optional B1 host metadata route now has
+E07 Mac USB saved-console view and selection: the optional B1 host metadata route now has
 an exact read-only USB gate and a two-pass native Mac reader. The USB page
 shows console type, wake choice, associated profile and priority, hiding
-addresses and pairing keys. Tests cover a stable list, changed host, corrupt
-USB padding and unsupported firmware; the signed Mac bundle builds. The
+addresses and pairing keys. A separate B2 gate permits only guarded manual
+or automatic host selection, with fresh backup/host preflight and ACK/readback.
+Tests cover a stable list, changed host, corrupt USB padding, stale selection,
+lost ACK and unsupported firmware; the signed Mac bundle builds. The
 installed controller does not expose B1, so live GUI qualification remains.
 See [qualification](../qualification/mac-usb-host-read.md). No device write ran.
 

@@ -1,8 +1,11 @@
 # GC Ultimate V1 sequential development roadmap
 
-**Mac USB saved-console diagnostics (2026-12-29):** The native USB page now
+**Mac USB saved-console diagnostics and selection (2026-12-29):** The native USB page now
 reads optional B1 saved-host metadata twice and shows console type, wake
-policy, profile and priority without exposing addresses or keys. The same
+policy, profile and priority without exposing addresses or keys. It can also
+change only the next-connection preference through an exact B2 USB gate,
+rechecking the firmware, settings and host list before the write and requiring
+the durable ACK and two subsequent host readbacks. The same
 strict reader used by authenticated configuration rejects a host list that
 changes during the read. The installed diagnostic lacks B1, so physical GUI
 qualification awaits a compatible firmware. See

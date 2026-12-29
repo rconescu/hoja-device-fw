@@ -128,6 +128,24 @@ final class USBBridgeGateTests: XCTestCase {
         }
     }
 
+    func testSavedHostSelectionGateCannotEditPairingOrWakePolicy() {
+        func hostAllowed(_ bytes: [UInt8]) -> Bool {
+            bytes.withUnsafeBufferPointer {
+                gcu_usb_host_selection_allowed($0.baseAddress, Int32($0.count)) != 0
+            }
+        }
+        XCTAssertTrue(hostAllowed([0xB2, 1, 1, 0xFF]))
+        XCTAssertTrue(hostAllowed([0xB2, 1, 1, 2, 1, 2, 3, 4, 5, 6]))
+        for packet: [UInt8] in [[0xB2, 1, 1], [0xB2, 1, 1, 4],
+                                [0xB2, 1, 1, 2], [0xB2, 1, 1, 0xFF, 0],
+                                [0xB2, 1, 2, 2, 2, 2, 1, 2, 3, 4, 5, 6],
+                                [0xB2, 1, 3, 2, 1, 1, 2, 3, 4, 5, 6],
+                                [0xB2, 1, 4, 2, 1, 2, 3, 4, 5, 6]] {
+            XCTAssertFalse(hostAllowed(packet))
+            XCTAssertFalse(allowed(packet))
+        }
+    }
+
     func testIMUCalibrationHasItsOwnExactCommandGate() {
         func allowed(_ bytes: [UInt8]) -> Bool {
             bytes.withUnsafeBufferPointer {

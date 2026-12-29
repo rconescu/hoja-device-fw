@@ -42,6 +42,9 @@ int gcu_usb_write_profile_copy(GCUUSBHandle *handle, const uint8_t *data, int le
 // device-bound backup, active-slot, stale-record and readback checks.
 int gcu_usb_profile_restore_allowed(const uint8_t *data, int length);
 int gcu_usb_write_profile_restore(GCUUSBHandle *handle, const uint8_t *data, int length);
+// Guarded optional saved-host selection only; no bond or wake-policy changes.
+int gcu_usb_host_selection_allowed(const uint8_t *data, int length);
+int gcu_usb_write_host_selection(GCUUSBHandle *handle, const uint8_t *data, int length);
 int gcu_usb_read(GCUUSBHandle *handle, uint8_t *data, int capacity, int timeout_ms);
 
 #endif

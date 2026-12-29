@@ -223,6 +223,21 @@ int gcu_usb_write_profile_restore(GCUUSBHandle *handle, const uint8_t *data, int
     return result == 0 && written == length ? 0 : -1;
 }
 
+int gcu_usb_host_selection_allowed(const uint8_t *data, int length) {
+    if (!data || length < 4 || data[0] != 0xB2 || data[1] != 1 || data[2] != 1)
+        return 0;
+    if (length == 4 && data[3] == 0xFF) return 1; // Automatic selection.
+    return length == 10 && data[3] < 4; // Exact saved address guard.
+}
+
+int gcu_usb_write_host_selection(GCUUSBHandle *handle, const uint8_t *data, int length) {
+    if (!handle || !gcu_usb_host_selection_allowed(data, length)) return -1;
+    int written = 0;
+    int result = libusb_bulk_transfer(handle->device, 0x02, (unsigned char *)data,
+                                      length, &written, 750);
+    return result == 0 && written == length ? 0 : -1;
+}
+
 int gcu_usb_write(GCUUSBHandle *handle, const uint8_t *data, int length) {
     // Hard read-only gate: no settings, mode, bootloader or flash command.
     if (!handle || !gcu_usb_request_allowed(data, length)) return -1;
