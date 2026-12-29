@@ -796,6 +796,7 @@ final class HojaUSBReadClient: ObservableObject {
                        previewMode: HojaRemapMode? = nil) {
         guard canStartInputMonitor else { return }
         guard duration > 0 && duration <= 120 else { return }
+        guard previewMode == nil || focusedInputCode == nil else { return }
         if let previewMode {
             guard let snapshot, let hardwareDetails,
                   previewMode.isSupported(device: snapshot.device,

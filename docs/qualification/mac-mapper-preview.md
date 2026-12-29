@@ -17,6 +17,11 @@ the owner to disconnect USB before gameplay. The installed 1798534803 build
 rejects command 20; the app then never sends a mode preview command and its
 ordinary physical input monitor remains available.
 
+During preview the raw report slots represent mapped outputs. The Mac page
+labels them as output codes and pauses physical button highlights on the
+controller image. Its analog-stick plot remains a physical before/after
+deadzone view. This avoids presenting a remapped output as a physical press.
+
 Offline evidence, 2026-12-29:
 
 - Core protocol tests: all nine modes bracketed by END, old firmware rejects

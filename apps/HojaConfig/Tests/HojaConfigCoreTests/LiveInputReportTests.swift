@@ -24,6 +24,7 @@ final class LiveInputReportTests: XCTestCase {
         XCTAssertTrue(report.charging)
         XCTAssertEqual(report.acceleration[0], -2)
         XCTAssertEqual(report.pressedInputs, ["South", "L travel", "HOME"])
+        XCTAssertEqual(report.activeCodes, [0, 11, 20])
         XCTAssertEqual(report.triggerTravel, [63, 0])
         XCTAssertEqual(report.focusedValue, 2048)
         XCTAssertEqual(report.focusedPressed, true)
@@ -41,6 +42,7 @@ final class LiveInputReportTests: XCTestCase {
         XCTAssertEqual(report.sticksAfterDeadzone, [2048, 2048, 2048, 2048])
         XCTAssertNil(report.focusedValue)
         XCTAssertNil(report.focusedPressed)
+        XCTAssertTrue(report.activeCodes.isEmpty)
         XCTAssertEqual(HojaLiveInputReport.Mode.joysticks.request, Data([5, 0, 254]))
         bytes[15] = 0x10
         XCTAssertThrowsError(try HojaLiveInputReport(bytes))

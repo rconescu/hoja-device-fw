@@ -46,7 +46,8 @@ struct HojaMacWorkspace: View {
                                                          studioSelection: $selectedControl,
                                                          controllerAction: selectedControlAction)),
                        firmwarePanel: AnyView(HojaInstallerPlanView(client: usbClient)),
-                       usbRawInput: usbClient.monitoring ? usbClient.liveRawInput : nil,
+                       usbRawInput: usbClient.monitoring && usbClient.monitoredPreviewMode == nil ?
+                           usbClient.liveRawInput : nil,
                        usbStickInput: usbClient.monitoring ? usbClient.liveStickInput : nil,
                        usbLEDFrame: usbClient.monitoring ? usbClient.liveLEDFrame : nil,
                        usbBackup: usbClient.snapshot?.privateBackup,

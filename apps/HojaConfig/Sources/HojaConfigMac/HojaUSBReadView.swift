@@ -780,18 +780,19 @@ struct HojaUSBReadView: View {
                                 Text(input.name.isEmpty ? "Input \(input.code)" : input.name)
                                     .tag(input.code)
                             }
-                        }.disabled(client.monitoring)
+                        }.disabled(client.monitoring || previewModeChoice >= 0)
                     }
                 }
                 Button("Start USB input test") {
                     let fitted = client.hardwareDetails?.inputs.contains {
                         $0.code == selectedFocusedInput && ($0.type == 2 || $0.type == 3)
                     } ?? false
+                    let preview = HojaRemapMode.allCases.first {
+                        $0.rawValue == previewModeChoice
+                    }
                     client.monitorInputs(
-                        focusedInputCode: fitted ? selectedFocusedInput : nil,
-                        previewMode: HojaRemapMode.allCases.first {
-                            $0.rawValue == previewModeChoice
-                        })
+                        focusedInputCode: preview == nil && fitted ? selectedFocusedInput : nil,
+                        previewMode: preview)
                 }
                 .disabled(client.busy || client.monitoring || client.restoring || client.calibratingIMU || client.testingHaptic || client.guidingCalibration || client.readingHardware)
                 if client.monitoring {
@@ -799,13 +800,19 @@ struct HojaUSBReadView: View {
                     Button("Stop input test") { client.stopInputMonitor() }
                 }
                 if let mode = client.monitoredPreviewMode {
-                    Text("Temporary \(mode.title) report preview; stopping restores physical input reporting.")
+                    Text("Temporary \(mode.title) output preview. Physical button highlights are paused; stopping restores physical input reporting.")
                         .font(.caption).foregroundStyle(.orange)
                 }
                 if let report = client.liveInput {
-                    let pressed = client.liveRawInput?.pressedInputs ?? []
-                    LabeledContent("Pressed controls", value:
+                    let pressed = client.monitoredPreviewMode.map { mode in
+                        (client.liveRawInput?.activeCodes ?? []).map { code in
+                            mode.outputChoices.first(where: { $0.code == code })?.title ??
+                                "Output \(code)"
+                        }
+                    } ?? client.liveRawInput?.pressedInputs ?? []
+                    LabeledContent(client.monitoredPreviewMode == nil ? "Pressed controls" : "Mapped outputs", value:
                         pressed.isEmpty ? "None" : pressed.joined(separator: ", "))
+                    if client.monitoredPreviewMode == nil {
                     LabeledContent("L / R travel", value:
                         client.liveRawInput?.triggerTravel.map(String.init).joined(separator: " / ") ?? "Unavailable")
                     if let focusedCode = client.monitoredFocusCode,
@@ -813,6 +820,7 @@ struct HojaUSBReadView: View {
                        let input = client.hardwareDetails?.inputs.first(where: { $0.code == focusedCode }) {
                         LabeledContent("\(input.name) precise travel", value:
                             "\(focused) / 4095\(client.liveRawInput?.focusedPressed == true ? " · pressed" : "")")
+                    }
                     }
                     LabeledContent("Battery", value:
                         report.batteryPercent.map { "\($0)%" } ?? "Unavailable")
