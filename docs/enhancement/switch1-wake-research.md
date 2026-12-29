@@ -50,6 +50,10 @@ settings blocks. Exact results are in the [physical receipt](../qualification/cl
 This removes the standard HCI feature-query uncertainty, but the raw access
 code, subslot receive timestamp, private controller layout and ACL handoff
 remain unimplemented and unverified. It is not Switch 1 wake qualification.
+The exact physically tested UF2 is also preserved outside Git metadata at
+`GCU-R4K-Local/GCU-R4K-NS1-Classic-Caps/gcu-r4k-classic-caps-sram.uf2`, with
+an owner-local SHA-256 manifest and plain-language README. Its copied hash
+and SRAM address span were checked against the original diagnostic artifact.
 
 The original, read-only [`gcu-ns1-rom-fingerprint.py`](../../scripts/gcu-ns1-rom-fingerprint.py) is a second prepared experiment. [Espressif's ESP32 ROM map](https://github.com/espressif/esp-idf/blob/v5.5.7/components/esp_rom/esp32/ld/esp32.rom.ld) publishes CSB receive and transmit entry points; [Espressif's serial protocol](https://docs.espressif.com/projects/esptool/en/latest/esp32/advanced-topics/serial-protocol.html) permits `READ_REG` through the ROM bootloader with the RAM stub disabled. The tool pins and verifies the owner-local recovery kit, checks flash identity, reads four words at each of four published ROM code addresses, and prints only SHA-256 digests. It never calls those entry points or reads pairing memory. Five offline parser/command/preflight tests pass and the exact 2,480-file owner recovery kit verified locally. The same four code fingerprints were read on the GCU on 2026-12-28 through the closed-case physical R shoulder + Plus route, then matched both pinned Espressif ESP32 rev0 and rev300 ROM ELFs; see the [physical receipt](../qualification/closed-case-physical-20261228.md). This establishes only the code words at those addresses, not controller shared-memory layout, correct scheduling, Switch wake or gameplay handoff. The entry route remains application-dependent.
 
