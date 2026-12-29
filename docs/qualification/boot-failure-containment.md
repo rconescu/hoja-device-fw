@@ -78,6 +78,19 @@ build outputs were removed after recording their results.
 For every future flash, verify the exact source pair and local backup,
 validated app-only image bounds, preserved bootloader/private sectors,
 software updater and ROM entry/return, and a reviewed same-port resume plan.
+The GCU-R4K build now fails if its linked ELF omits `hoja_init`, `boot_init`,
+the HOJA updater and RP2040 ROM entry functions, the software reboot,
+the USB configuration-command handler, or USB transport initialization.
+The check requires those functions to remain in application flash; a real
+diagnostic ELF passed and copies with an omitted entry symbol or all symbols
+stripped were rejected. A focused ARM-link test also rejects a missing ROM
+entry function and functions linked before the application slot. The exact
+diagnostic build reran with this gate and reproduced the earlier UF2 SHA-256
+`5b70fd3ff00d9312f642b022b0c26404fc3a97510d9b3e58055ca145c6c105fb`;
+its temporary build files were removed after verification. This is a
+source/link retention gate only. It cannot
+show that a button chord, WebUSB command, ROM transition or return actually
+works, and it cannot protect a crash before any entry point runs.
 Reject a write when any precondition fails. Test startup failure and
 interrupted transfer on an equivalent board or sufficiently faithful target
 emulator before claiming recovery from a valid-looking nonbooting image.

@@ -230,5 +230,7 @@ cmake -S "$stage/rp2040" -B "$work/ninja" -G Ninja \
     -DPICOTOOL_GIT_BRANCH=a7eb3988f0645239185fadb4e25d8279478c2dbb \
     -DCMAKE_POLICY_VERSION_MINIMUM=3.5
 cmake --build "$work/ninja" --target gcu_1 --parallel "${GCU_BUILD_JOBS:-4}"
+python3 "$root/scripts/gcu-check-recovery-symbols.py" \
+    "$stage/rp2040/gcu_1/build/gcu_1.elf"
 
 printf '\nGCU 1 outputs are in %s\n' "$stage/builds/gcu_1"
