@@ -46,11 +46,25 @@ def select_release(name):
     if name == "installed-hotfix-1798360005":
         return
     if name not in ("wake-repair-1798360006", "wake-grip-diagnostic-1798534800",
-                    "wake-grip-diagnostic-1798534801"):
+                    "wake-grip-diagnostic-1798534801", "wake-grip-diagnostic-1798534802"):
         raise ValueError("Unknown reviewed application transition")
     global SOURCE_PAIR, TARGET_PAIR, SOURCE_VERSION, TARGET_VERSION
     global PACKAGE_DIR, CANDIDATE_DIR, EXPECTED_UF2, EXPECTED_BIN, PRIVATE_BEFORE
     global CANDIDATE_UF2_NAME, CANDIDATE_BIN_NAME, EXPECTED_EMBEDDED_BOOT
+    if name == "wake-grip-diagnostic-1798534802":
+        SOURCE_PAIR = "wake-grip-diagnostic-1798534801-b005"
+        TARGET_PAIR = "wake-grip-diagnostic-1798534802-b005"
+        SOURCE_VERSION = 1798534801
+        TARGET_VERSION = 1798534802
+        PACKAGE_DIR = "GCU-R4K-Enhancement-Wake-Grip-Diagnostic-1798534802"
+        CANDIDATE_DIR = "GCU-R4K-Wake-Grip-Diagnostic-1798534802"
+        CANDIDATE_UF2_NAME = "gcu_1-diagnostic.uf2"
+        CANDIDATE_BIN_NAME = "gcu_1-diagnostic.bin"
+        EXPECTED_UF2 = "e05ba3c7bffbb133f37ba55c517cd584fe37074e786e8f547af1c31842d77430"
+        EXPECTED_BIN = "16f6a0513454ea4c2f00e177056e926b30ae1165efd7d2928d684a2e224a1d60"
+        EXPECTED_EMBEDDED_BOOT = "8a401d3c0d427f4e4da4a61cbf46ff6afa8999a06328a07ed39986daa1e82f3a"
+        PRIVATE_BEFORE = "Private Before 1798534802"
+        return
     if name == "wake-grip-diagnostic-1798534801":
         SOURCE_PAIR = "wake-grip-diagnostic-1798534800-b005"
         TARGET_PAIR = "wake-grip-diagnostic-1798534801-b005"
@@ -306,7 +320,8 @@ def main():
     parser.add_argument('--release', default='installed-hotfix-1798360005',
                         choices=('installed-hotfix-1798360005', 'wake-repair-1798360006',
                                  'wake-grip-diagnostic-1798534800',
-                                 'wake-grip-diagnostic-1798534801'))
+                                 'wake-grip-diagnostic-1798534801',
+                                 'wake-grip-diagnostic-1798534802'))
     parser.add_argument('--root', required=True, type=Path,
                         help='Owner-local folder containing candidate, recovery kit and installer')
     args = parser.parse_args()
