@@ -202,6 +202,18 @@ existing 20-attempt bound. Its production-code sanitizer test and both target
 builds pass; the link to the intermittent wake failure remains unproven.
 See [ship-mode qualification](qualification/ship-mode-short-write-20261229.md).
 
+FW-02 physical follow-up: the owner reproduced a white-only no-wake startup
+and purple Change Grip/Order channel close on installed `1798534800`; wireless
+USB cable attach did not enumerate WebUSB, so the volatile trace was lost on
+return to USB mode. A refined source-only `1798534801` diagnostic now marks
+mode-ineligible startup pink and a same-handle peer HID close followed by
+local GAP `0x16` green-cyan. Focused sanitizer/stress tests, exact target
+build and the packaged non-writing updater probe pass. Its private nine-block
+snapshot and installer are owner-local. No additional image was installed.
+FW-02 remains open pending separate authorization for that follow-up trial or
+another discriminating non-writing method; the current physical evidence does
+not justify enabling the Grip shutdown rule.
+
 FW-01 write gate: both the closed-case `--restore` path and the isolated
 private restore entry now require the device-bound flash-ID receipt before
 any private-flash write. The closed-case launcher rejects an unbound capture

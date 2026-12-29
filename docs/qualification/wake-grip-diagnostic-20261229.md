@@ -168,4 +168,33 @@ linked at 442,172 B FLASH and 135,020 B RAM. Its UF2 SHA-256 is
 `0193b1597d06a5d49452551fe837f63f70da9608ea378d73635b93cd9d6b4abe`;
 its BIN SHA-256 is
 `e1d2d4731e1829f898095ff9520bdd82a104233239a39f27def7508bda957241`.
+An independent clean build with the same pinned source, dependencies, flags
+and epoch produced byte-identical UF2 and BIN. The two temporary build trees
+were removed after their checked images were copied into the local package.
 This is source-only work, not an installed or physically qualified repair.
+
+The revised image is preserved under the ignored owner-local
+`GCU-R4K-Local/GCU-R4K-Wake-Grip-Diagnostic-1798534801` folder. Its checked
+application-only installer is in the sibling
+`GCU-R4K-Enhancement-Wake-Grip-Diagnostic-1798534801` folder. Candidate and
+installer `SHA256SUMS` files hash to
+`cc8972f6c909b82a2edb11ce570a317d17af95562a628fff226d9b9821465d76`
+and
+`5b8d67b38268d64777aef9f79aee7dcec377a4836b4686556d43ab27ecbbe5e5`,
+respectively. The source image is device commit
+`c576d5f1fac94ce779ba347bc902a1bf31774a89` and HOJA library
+`4b3a9e09e6ab1b99e030d69d0046c9f1cf5e318f`. A fresh owner-only
+nine-block snapshot was read from the running `1798534800 / 0xB005` pair
+into `Private Before 1798534801`. The exact packaged `probe` entered the
+installed updater, read its layout, bootloader and protected private area,
+then returned to normal with the original pair and all nine blocks unchanged.
+Neither processor was flashed by this probe.
+
+A separately authorized follow-up trial should compare at least three
+consecutive sleep/start cycles under the same image, noting whether pink
+appears in a white-only startup and whether yellow advertising occurs. It
+should then compare Change Grip/Order with ordinary console sleep and a
+temporary radio interruption, noting purple, a possible second green-cyan
+cue, whether player 1 is reclaimed, and whether gameplay reconnects when it
+should. These cues still do not replace full packet evidence if the outcomes
+overlap. The new image is **not installed** and is **not a fix**.
