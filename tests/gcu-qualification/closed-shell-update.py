@@ -119,6 +119,27 @@ class ClosedShellTests(unittest.TestCase):
             for name, value in original.items():
                 setattr(installer, name, value)
 
+    def test_reviewed_followup_transition_and_application(self):
+        fields = ('SOURCE_PAIR', 'TARGET_PAIR', 'SOURCE_VERSION', 'TARGET_VERSION',
+                  'EXPECTED_UF2', 'EXPECTED_BIN', 'PACKAGE_DIR', 'CANDIDATE_DIR',
+                  'PRIVATE_BEFORE', 'CANDIDATE_UF2_NAME', 'CANDIDATE_BIN_NAME',
+                  'EXPECTED_EMBEDDED_BOOT')
+        original = {name: getattr(installer, name) for name in fields}
+        try:
+            installer.select_release('wake-grip-diagnostic-1798534801')
+            self.assertEqual(installer.SOURCE_PAIR, 'wake-grip-diagnostic-1798534800-b005')
+            self.assertEqual(installer.TARGET_PAIR, 'wake-grip-diagnostic-1798534801-b005')
+            self.assertEqual((installer.SOURCE_VERSION, installer.TARGET_VERSION),
+                             (1798534800, 1798534801))
+            local = path.parents[1] / 'GCU-R4K-Local'
+            if (local / installer.CANDIDATE_DIR / 'candidate.json').is_file():
+                app = installer.candidate_image(local)
+                self.assertEqual(hashlib.sha256(app).hexdigest(),
+                                 '9ca67a8b0c91baf8119ccfb2c8ba3cb1d556b09a3dbc0f7b538f3f752d5e3467')
+        finally:
+            for name, value in original.items():
+                setattr(installer, name, value)
+
     def test_reviewed_repair_transition_is_pinned(self):
         original = (installer.SOURCE_PAIR, installer.TARGET_PAIR, installer.SOURCE_VERSION,
                     installer.TARGET_VERSION, installer.EXPECTED_UF2, installer.EXPECTED_BIN,
