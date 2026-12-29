@@ -1591,6 +1591,9 @@ validation and offscreen render tests pass; simulated previews at
 `docs/qualification/screenshots/mac-usb-c-stick-notch-simulated.png` are not
 physical acceptance. Full-map creation/reordering remains outside this
 bounded editor, and no controller settings were changed.
+The signed Mac app build passed. The complete Swift package suite after this
+integration passed: 39 Mac tests (5 opt-in physical skips), 223 Core tests
+(1 owner-package skip), and 10 Apple tests, with zero failures.
 
 **Mac inactive profile duplication (2026-12-29):** The profile page can select
 the freshly exported current four-slot private archive as a source for an
