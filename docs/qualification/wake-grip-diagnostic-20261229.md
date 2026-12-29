@@ -309,4 +309,5 @@ linked at 442,924 B FLASH and 135,020 B RAM. Its UF2 SHA-256 is
 and BIN SHA-256 is
 `c460002453444a1e802d264427c33b4eec197332516dba86fa24a15032379da0`.
 Focused visual tests, including the late-display timeout case, and concurrent
-ring stress pass. This build has not been installed or physically qualified.
+ring stress pass. A second clean build at the same epoch and flags produced a
+byte-identical UF2. This build has not been installed or physically qualified.

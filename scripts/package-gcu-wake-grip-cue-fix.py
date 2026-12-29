@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Package the source-qualified 1798534802 diagnostic; never access USB."""
+"""Package the source-qualified 1798534803 diagnostic; never access USB.
+
+The earlier exact 1798534802 packager is preserved in Git commit 5dac58d.
+"""
 
 import hashlib
 import importlib.util
@@ -11,16 +14,16 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parent.parent
 LOCAL = ROOT / "GCU-R4K-Local"
-VERSION = 1798534802
-PREVIOUS = 1798534801
+VERSION = 1798534803
+PREVIOUS = 1798534802
 NAME = f"wake-grip-diagnostic-{VERSION}-b005"
 IMAGE = LOCAL / f"GCU-R4K-Wake-Grip-Diagnostic-{VERSION}"
 PACKAGE = LOCAL / f"GCU-R4K-Enhancement-Wake-Grip-Diagnostic-{VERSION}"
 OLD_PACKAGE = LOCAL / f"GCU-R4K-Enhancement-Wake-Grip-Diagnostic-{PREVIOUS}"
-BUILD = Path("/tmp/gcu-wake-grip-1798534802-final/grip-channel-events/source/builds/gcu_1")
-UF2_SHA = "e05ba3c7bffbb133f37ba55c517cd584fe37074e786e8f547af1c31842d77430"
-BIN_SHA = "16f6a0513454ea4c2f00e177056e926b30ae1165efd7d2928d684a2e224a1d60"
-IMAGE_COMMIT = "65286e85f1a7408844f2c48e6dbec9869af8bb35"
+BUILD = Path("/tmp/gcu-wake-grip-1798534803/grip-channel-events/source/builds/gcu_1")
+UF2_SHA = "4b3aea284c20a4f4bdd3c340f4842b7b342c8fcea63053398192cfb2e125f12a"
+BIN_SHA = "c460002453444a1e802d264427c33b4eec197332516dba86fa24a15032379da0"
+IMAGE_COMMIT = "68262f7694e21d9044b875d560bf1d3acf798588"
 
 
 def digest(path):
@@ -75,8 +78,9 @@ def main():
     (IMAGE / "README.md").write_text(
         "# Source-only wake and Grip diagnostic cue correction\n\n"
         "This is an uninstalled RP2040 diagnostic, not a wake or Grip fix. "
-        "It preserves a pending failed-start cue over a later Classic timeout "
-        "and permits a second Grip cue after a new peer-first channel close. "
+        "It holds a pending failed-start cue through a late Classic timeout "
+        "and for eight seconds after submission to RGB. It also permits a "
+        "second Grip cue after a new peer-first channel close. "
         "Yellow still means native advertising started; white still means "
         "Classic reconnect. No automatic Grip shutdown is enabled. "
         "Installation requires separate explicit authorization.\n")
