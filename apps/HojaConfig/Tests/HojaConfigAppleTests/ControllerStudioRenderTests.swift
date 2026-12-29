@@ -7,6 +7,38 @@ import XCTest
 
 @MainActor
 final class ControllerStudioRenderTests: XCTestCase {
+    func testRequestedLEDFrameChangesRenderedLightWithoutChangingDraft() throws {
+        var bytes = [UInt8](repeating: 0, count: HojaLEDFrame.payloadLength)
+        bytes[0...3] = [0xB9, 1, 1, 12]
+        bytes[6 + 7 * 3] = 255 // A button's physical LED, red
+        let liveFrame = try XCTUnwrap(HojaLEDFrame(Data(bytes)))
+        let draft = GCULEDGroup.allCases.map(\.defaultHex)
+        func render(_ frame: HojaLEDFrame?) throws -> Data {
+            let studio = GCUControllerStudio(
+                selected: .constant(nil), ledColors: .constant(draft),
+                brightness: .constant(4096), speedMs: .constant(650),
+                loadedFromController: false, navigate: { _ in },
+                snapshotView: .front, liveLEDFrame: frame)
+                .background(Color.white)
+            let renderer = ImageRenderer(content: studio)
+            renderer.proposedSize = ProposedViewSize(width: 640, height: 420)
+            renderer.scale = 2
+            let image = try XCTUnwrap(renderer.nsImage)
+            let bitmap = try XCTUnwrap(NSBitmapImageRep(data: XCTUnwrap(image.tiffRepresentation)))
+            return try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+        }
+        let preview = try render(nil)
+        let deviceFrame = try render(liveFrame)
+        XCTAssertNotEqual(preview, deviceFrame)
+        XCTAssertEqual(draft, GCULEDGroup.allCases.map(\.defaultHex))
+        if let directory = ProcessInfo.processInfo.environment["GCU_STUDIO_SCREENSHOT_DIR"] {
+            try FileManager.default.createDirectory(atPath: directory,
+                                                    withIntermediateDirectories: true)
+            try deviceFrame.write(to: URL(fileURLWithPath: directory)
+                .appendingPathComponent("controller-emeraldBlue-requested-led-frame.png"))
+        }
+    }
+
     func testLiveInputOverlayRendersSeparatelyFromLighting() throws {
         var rawBytes = [UInt8](repeating: 0, count: 64)
         rawBytes[0] = HojaLiveInputReport.Mode.raw.rawValue

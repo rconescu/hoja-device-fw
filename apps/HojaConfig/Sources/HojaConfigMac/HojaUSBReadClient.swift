@@ -113,6 +113,7 @@ final class HojaUSBReadClient: ObservableObject {
     @Published private(set) var liveInput: HojaLiveInputReport?
     @Published private(set) var liveRawInput: HojaLiveInputReport?
     @Published private(set) var liveStickInput: HojaLiveInputReport?
+    @Published private(set) var liveLEDFrame: HojaLEDFrame?
     @Published private(set) var reportRate: Int?
 
     func capture() {
@@ -191,6 +192,7 @@ final class HojaUSBReadClient: ObservableObject {
         liveInput = nil
         liveRawInput = nil
         liveStickInput = nil
+        liveLEDFrame = nil
         reportRate = nil
         status = "Listening to live USB input for 20 seconds…"
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -203,17 +205,26 @@ final class HojaUSBReadClient: ObservableObject {
                 let stop = Date().addingTimeInterval(20)
                 var lastPublish = Date()
                 var lastModeChange = Date()
+                var lastLEDRequest = Date.distantPast
                 var mode = HojaLiveInputReport.Mode.raw
                 var reportCount = 0
                 var validCount = 0
                 while Date() < stop {
+                    if Date().timeIntervalSince(lastLEDRequest) >= 0.5 {
+                        try connection.sendReadRequest(HojaLEDFrame.request)
+                        lastLEDRequest = Date()
+                    }
                     if Date().timeIntervalSince(lastModeChange) >= 0.65 {
                         mode = mode == .raw ? .joysticks : .raw
                         try connection.sendReadRequest(mode.request)
                         lastModeChange = Date()
                     }
-                    guard let packet = try connection.receivePacket(timeoutMs: 250),
-                          packet.count == 64,
+                    guard let packet = try connection.receivePacket(timeoutMs: 250) else { continue }
+                    if let frame = HojaLEDFrame(packet) {
+                        DispatchQueue.main.async { [weak self] in self?.liveLEDFrame = frame }
+                        continue
+                    }
+                    guard packet.count == 64,
                           let report = try? HojaLiveInputReport(packet) else { continue }
                     validCount += 1
                     reportCount += 1
@@ -235,6 +246,7 @@ final class HojaUSBReadClient: ObservableObject {
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.monitoring = false
+                self.liveLEDFrame = nil
                 switch outcome {
                 case .success:
                     self.status = "Live USB input capture finished. The displayed rate is the configuration stream, not gameplay latency."

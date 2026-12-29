@@ -19,6 +19,7 @@ struct GCUControllerStudio: View {
     var appearanceOnly = false
     var liveRaw: HojaLiveInputReport? = nil
     var liveSticks: HojaLiveInputReport? = nil
+    var liveLEDFrame: HojaLEDFrame? = nil
 
     @AppStorage("gcu.appearance.housing") private var housingName = GCUHousing.emeraldBlue.rawValue
     @AppStorage("gcu.appearance.customShell") private var customShell = "667386"
@@ -64,7 +65,8 @@ struct GCUControllerStudio: View {
             HStack {
                 Text("GC Ultimate V1").font(.headline)
                 Spacer()
-                Text(liveRaw == nil ? "Lighting preview" : "Live inputs · lighting preview")
+                Text(liveLEDFrame != nil ? "Live inputs · requested LED frame" :
+                     liveRaw == nil ? "Lighting preview" : "Live inputs · lighting preview")
                     .font(.caption).foregroundStyle(.secondary)
                 Text("Front view").font(.caption).foregroundStyle(.secondary)
             }
@@ -235,8 +237,9 @@ struct GCUControllerStudio: View {
     private func photographicFront(elapsed: Double) -> some View {
         GeometryReader { geometry in
             let scale = min(geometry.size.width / 640, geometry.size.height / 420)
-            let intensity = GCULightingPreview.intensity(brightness: brightness,
-                speedMs: speedMs, breathing: breathing, elapsedSeconds: elapsed)
+            let intensity = liveLEDFrame == nil ?
+                GCULightingPreview.intensity(brightness: brightness,
+                    speedMs: speedMs, breathing: breathing, elapsedSeconds: elapsed) : 1.0
             ZStack {
                 photo(housing == .custom ? GCUHousing.emeraldBlue.rawValue : housing.rawValue)
                     .resizable().interpolation(.high).frame(width: 640, height: 420)
@@ -381,8 +384,8 @@ struct GCUControllerStudio: View {
     }
 
     private func light(_ group: GCULEDGroup, intensity: Double) -> Color {
-        let base = previewColors.indices.contains(group.rawValue) ?
-            previewColors[group.rawValue] : group.defaultHex
+        let base = liveLEDFrame?.color(for: group) ?? (previewColors.indices.contains(group.rawValue) ?
+            previewColors[group.rawValue] : group.defaultHex)
         return color(base).opacity(intensity)
     }
 

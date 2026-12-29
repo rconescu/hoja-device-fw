@@ -37,6 +37,7 @@ struct HojaMacWorkspace: View {
                        firmwarePanel: AnyView(HojaInstallerPlanView()),
                        usbRawInput: usbClient.monitoring ? usbClient.liveRawInput : nil,
                        usbStickInput: usbClient.monitoring ? usbClient.liveStickInput : nil,
+                       usbLEDFrame: usbClient.monitoring ? usbClient.liveLEDFrame : nil,
                        usbBackup: usbClient.snapshot?.privateBackup,
                        usbTesting: usbClient.monitoring,
                        startUSBTest: { usbClient.monitorForTwentySeconds() })

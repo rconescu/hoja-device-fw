@@ -15,11 +15,14 @@ final class USBBridgeGateTests: XCTestCase {
         for profile in UInt8(0)...3 { XCTAssertTrue(allowed([7, 0, profile])) }
         XCTAssertTrue(allowed([5, 0, 254]))
         XCTAssertTrue(allowed([5, 0, 255]))
+        XCTAssertTrue(allowed([0xB9, 1, 0]))
         let forbidden: [[UInt8]] = [[2, 0], [4, 0], [5, 0], [15, 0],
                                     [3, 8], [1, 9], [1], [1, 0, 0],
                                     [7, 1, 0], [7, 2, 0], [7, 3, 0],
                                     [7, 0, 4], [7, 0, 0, 0],
-                                    [5, 1, 254], [5, 0, 0], [5, 0, 253]]
+                                    [5, 1, 254], [5, 0, 0], [5, 0, 253],
+                                    [0xB9, 0, 0], [0xB9, 1, 1], [0xB9, 1],
+                                    [0xB9, 1, 0, 0]]
         for packet in forbidden {
             XCTAssertFalse(allowed(packet))
         }

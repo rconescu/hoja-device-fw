@@ -26,3 +26,12 @@ compile -DHOJA_WEBUSB_TEST=1 -Dsettings_config_command_session=fixture_config_co
 compile -c "$lib/src/utilities/settings.c" -o "$build/settings.o"
 compile tests/gcu-qualification/webusb.c "$build/webusb.o" "$build/settings.o" -Wl,-dead_strip -o "$build/run"
 "$build/run"
+compile -DHOJA_WEBUSB_TEST=1 -DHOJA_GCU_R4K_RGB_TELEMETRY=1 \
+  -Dsettings_config_command_session=fixture_config_command_session \
+  -c "$lib/src/usb/webusb.c" -o "$build/webusb-led.o"
+compile -DHOJA_GCU_R4K_RGB_TELEMETRY=1 \
+  -c rp2040/gcu_1/rgb_telemetry.c -o "$build/rgb-telemetry.o"
+compile -DHOJA_GCU_R4K_RGB_TELEMETRY=1 tests/gcu-qualification/webusb.c \
+  "$build/webusb-led.o" "$build/settings.o" "$build/rgb-telemetry.o" \
+  -Wl,-dead_strip -o "$build/run-led"
+"$build/run-led"

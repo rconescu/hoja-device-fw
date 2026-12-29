@@ -12,6 +12,9 @@
 #include "devices/battery.h"
 #include "devices/fuelgauge.h"
 #include "usb/webusb.h"
+#if defined(HOJA_GCU_R4K_RGB_TELEMETRY) && HOJA_GCU_R4K_RGB_TELEMETRY
+#include "rgb_telemetry.h"
+#endif
 #include "utilities/settings.h"
 #include "utilities/interval.h"
 
@@ -315,6 +318,7 @@ int main(void)
     webusb_command_handler(command, sizeof(command));
     webusb_command_handler(info, sizeof(info));
     assert(config_commands == 1 && static_reads == 1);
+
 
     uint8_t *bytes;
     uint32_t length;
@@ -656,5 +660,22 @@ int main(void)
     settings_return_config_block(CFG_BLOCK_ANALOG, webusb_send_bulk);
     assert(sends == previous_sends + 33u && reply_size == 4u);
     assert(last_reply[0] == WEBUSB_ID_READ_CONFIG_BLOCK && last_reply[3] == 255u);
+#if defined(HOJA_GCU_R4K_RGB_TELEMETRY) && HOJA_GCU_R4K_RGB_TELEMETRY
+    webusb_set_sink(&foreign_sink);
+    uint8_t led_request[] = {0xB9, 1, 0};
+    unsigned led_sends = sends;
+    assert(webusb_command_handler_session(webusb_session_capture(), led_request, sizeof led_request));
+    assert(sends == led_sends + 1u && reply_size == 42u && last_reply[2] == 0u);
+    rgb_s led_frame[12] = {0};
+    led_frame[7] = (rgb_s){.r = 10, .g = 20, .b = 30};
+    gcu_rgb_telemetry_publish(led_frame);
+    assert(webusb_command_handler_session(webusb_session_capture(), led_request, sizeof led_request));
+    assert(reply_size == 42u && last_reply[2] == 1u);
+    assert(last_reply[27] == 10u && last_reply[28] == 20u && last_reply[29] == 30u);
+    led_request[2] = 1;
+    led_sends = sends;
+    assert(!webusb_command_handler_session(webusb_session_capture(), led_request, sizeof led_request));
+    assert(sends == led_sends);
+#endif
     puts("PASS compiled WebUSB dispatch, session replies and cross-core deferred queue");
 }

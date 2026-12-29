@@ -1207,3 +1207,14 @@ matching and rear/shoulder references remain open. See
 [studio evidence](qualification/mac-controller-studio.md) and the
 [capability matrix](qualification/mac-app-capability-matrix.md). No firmware or
 controller configuration write is authorized by this increment.
+
+**Mac requested RGB frame increment (2026-12-29):** The application can now
+display a versioned, read-only snapshot of the 12 physical LED-driver values
+during its bounded USB input test. The RP2040 WebUSB handler and cross-core RGB
+snapshot are opt-in and default OFF; the installed controller therefore still
+shows an explicit simulation. Host-sanitized firmware dispatch and RGB tests,
+the opt-in target build, Swift protocol and render tests, and the signed app
+build passed. See [telemetry protocol and limitations](qualification/mac-led-frame-telemetry.md).
+Physical USB/LED matching and gameplay timing remain unqualified. No firmware
+or settings were written to the controller. Continue the full application
+capability matrix; this increment does not close manufacturer parity.

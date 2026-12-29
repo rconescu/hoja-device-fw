@@ -754,6 +754,14 @@ live LED state and full-window visual QA remain unverified; this is app source
 only and does not close the firmware wake or Change Grip defects. See
 [qualification](../qualification/mac-controller-studio.md).
 
+Mac RGB telemetry continuation: a default-off GCU V1 firmware option now
+publishes a bounded, read-only post-brightness driver frame over versioned
+WebUSB. The Mac studio recognizes it during the live USB test and otherwise
+labels its lighting as a preview. Source, protocol and rendering tests pass;
+the protected installed firmware lacks the extension. Physical USB and LED
+matching require separate flash authorization. See
+[telemetry evidence](../qualification/mac-led-frame-telemetry.md).
+
 Native Mac app functional-parity audit: see the
 [capability matrix](../qualification/mac-app-capability-matrix.md). Current
 source has guarded fitted-trigger, snapback and optional axis inversion

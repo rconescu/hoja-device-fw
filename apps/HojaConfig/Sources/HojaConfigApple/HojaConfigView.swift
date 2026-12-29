@@ -201,6 +201,7 @@ public struct HojaConfigView: View {
     private let firmwarePanel: AnyView?
     private let usbRawInput: HojaLiveInputReport?
     private let usbStickInput: HojaLiveInputReport?
+    private let usbLEDFrame: HojaLEDFrame?
     private let usbBackup: Data?
     private let startUSBTest: (() -> Void)?
     private let usbTesting: Bool
@@ -406,6 +407,7 @@ public struct HojaConfigView: View {
                 usbPanel: AnyView? = nil, firmwarePanel: AnyView? = nil,
                 usbRawInput: HojaLiveInputReport? = nil,
                 usbStickInput: HojaLiveInputReport? = nil,
+                usbLEDFrame: HojaLEDFrame? = nil,
                 usbBackup: Data? = nil, usbTesting: Bool = false,
                 startUSBTest: (() -> Void)? = nil) {
         self.page = page
@@ -416,6 +418,7 @@ public struct HojaConfigView: View {
         self.firmwarePanel = firmwarePanel
         self.usbRawInput = usbRawInput
         self.usbStickInput = usbStickInput
+        self.usbLEDFrame = usbLEDFrame
         self.usbBackup = usbBackup
         self.usbTesting = usbTesting
         self.startUSBTest = startUSBTest
@@ -531,7 +534,8 @@ public struct HojaConfigView: View {
                                     navigate: onStudioNavigate,
                                     compactHeader: true,
                                     liveRaw: usbRawInput ?? (client.liveInput?.mode == .raw ? client.liveInput : nil),
-                                    liveSticks: usbStickInput ?? (client.liveInput?.mode == .joysticks ? client.liveInput : nil))
+                                    liveSticks: usbStickInput ?? (client.liveInput?.mode == .joysticks ? client.liveInput : nil),
+                                    liveLEDFrame: usbLEDFrame)
                     .frame(height: max(270, geometry.size.height * 0.46))
                 HStack(spacing: 12) {
                     Text(usbTesting ? "USB input test running" :
