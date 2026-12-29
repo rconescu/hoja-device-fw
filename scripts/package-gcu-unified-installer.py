@@ -43,6 +43,7 @@ SOURCES = (
     "gcu-top-backup-identity.py",
     "gcu-picotool-top-backend.py",
     "gcu-top-restore-sequence.py",
+    "gcu-private-sector-trial.py",
 )
 PICOTOOL_SOURCE = LOCAL / "Picotool-Qualification-2.3.1"
 PICOTOOL_MANIFEST_SHA256 = "46fa937622e97e26b6b817ca612d5a3b00ff436f72372bf0d653a5b1106c9487"

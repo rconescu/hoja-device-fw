@@ -141,6 +141,56 @@ class ClosedCaseTopRestoreTests(unittest.TestCase):
         self.pad.write.assert_not_called()
         self.rom.wait_rom.assert_not_called()
 
+    def test_trial_requires_private_flash_identity_before_rom_entry(self):
+        identity = SimpleNamespace(read_receipt=Mock(return_value=None))
+        with patch.object(WRAPPER, "prepare", return_value=(
+                self.checked, (self.top, (1, (2,)), self.blocks))), \
+             patch.object(WRAPPER, "load", return_value=identity):
+            with self.assertRaisesRegex(ValueError, "Bind the private capture"):
+                WRAPPER.restore_from_normal(self.root, self.snapshot, trial=True)
+        self.pad.write.assert_not_called()
+
+    def test_closed_case_trial_returns_to_normal_and_verifies_settings(self):
+        identity = SimpleNamespace(read_receipt=Mock(return_value="1020304050607080"))
+        planner = SimpleNamespace(plan_stale_sector_trial=Mock())
+        self.restore.stale_trial = Mock(return_value={
+            "sector_restored": 0, "verified_sha256": hashlib.sha256(self.top).hexdigest()})
+        self.preflight.read_device_snapshot.side_effect = None
+        self.preflight.read_device_snapshot.return_value = (
+            WRAPPER.VERSION, WRAPPER.RADIO, self.blocks)
+
+        def selected_module(filename, _):
+            return {"gcu-top-backup-identity.py": identity,
+                    "gcu-private-sector-trial.py": planner}.get(filename, self.capture)
+
+        with patch.object(WRAPPER, "prepare", return_value=(
+                self.checked, (self.top, (1, (2,)), self.blocks))), \
+             patch.object(WRAPPER, "load", side_effect=selected_module), \
+             patch.object(WRAPPER.subprocess, "run") as reboot, \
+             patch.dict(sys.modules, self.modules):
+            result = WRAPPER.restore_from_normal(self.root, self.snapshot, trial=True)
+        self.assertEqual(result["sector_restored"], 0)
+        self.pad.write.assert_called_once()
+        self.restore.stale_trial.assert_called_once()
+        self.assertTrue(self.restore.stale_trial.call_args.args[0].execute_stale_trial)
+        reboot.assert_called_once()
+        self.capture.read_after_reboot.assert_called_once()
+
+    def test_trial_rejects_changed_settings_before_rom_entry(self):
+        identity = SimpleNamespace(read_receipt=Mock(return_value="1020304050607080"))
+        planner = SimpleNamespace(plan_stale_sector_trial=Mock())
+
+        def selected_module(filename, _):
+            return {"gcu-top-backup-identity.py": identity,
+                    "gcu-private-sector-trial.py": planner}.get(filename, self.capture)
+
+        with patch.object(WRAPPER, "prepare", return_value=(
+                self.checked, (self.top, (1, (2,)), self.blocks))), \
+             patch.object(WRAPPER, "load", side_effect=selected_module):
+            with self.assertRaisesRegex(ValueError, "configuration differs"):
+                WRAPPER.restore_from_normal(self.root, self.snapshot, trial=True)
+        self.pad.write.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

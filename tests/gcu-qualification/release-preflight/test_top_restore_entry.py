@@ -7,6 +7,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+import zlib
 
 
 SOURCE = Path(__file__).resolve().parents[3] / "scripts/gcu-top-restore-experimental.py"
@@ -14,6 +15,8 @@ SPEC = importlib.util.spec_from_file_location("gcu_top_restore_entry", SOURCE)
 ENTRY = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = ENTRY
 SPEC.loader.exec_module(ENTRY)
+IDENTITY = ENTRY._sibling("gcu-top-backup-identity.py", "gcu_top_trial_test_identity")
+TRIAL = ENTRY._sibling("gcu-private-sector-trial.py", "gcu_top_trial_test_sequence")
 
 
 class FakeBackend:
@@ -44,6 +47,12 @@ class FakeBackend:
             raise ValueError("Private backup belongs to a different flash device")
         self.calls.append(("consent", changed))
         phrase = "RESTORE GCU-R4K PRIVATE TOP"
+        if self.ask("Type " + phrase + ": ") != phrase:
+            raise ValueError("Owner canceled")
+
+    def confirm_stale_trial_pair(self, sector, trial, original):
+        self.calls.append(("trial-consent", sector))
+        phrase = "TRIAL AND RESTORE GCU-R4K PRIVATE SECTOR"
         if self.ask("Type " + phrase + ": ") != phrase:
             raise ValueError("Owner canceled")
 
@@ -180,6 +189,49 @@ class RestoreEntryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "receipt differs"):
             ENTRY.restore(self.args, backend_factory=lambda *_, **__: self.fail("ROM opened"),
                           prompt=lambda _: "GCU-R4K")
+
+    def test_stale_trial_requires_bound_receipt_and_restores_exact_top(self):
+        top = bytearray([0xFF] * TRIAL.TOP_SIZE)
+        for sector, record_id in enumerate([0] * 4 + [1] * 4 + [2, 3, 4, 6]):
+            payload = bytes((record_id, sector))
+            at = sector * TRIAL.SECTOR_SIZE
+            top[at:at + TRIAL.HEADER.size] = TRIAL.HEADER.pack(
+                TRIAL.MAGIC, record_id, 0, sector + 1, len(payload), zlib.crc32(payload))
+            top[at + TRIAL.HEADER.size:at + TRIAL.HEADER.size + len(payload)] = payload
+        self.backup = bytes(top)
+        self.path.write_bytes(self.backup)
+        self.digest = hashlib.sha256(self.backup).hexdigest()
+        self.args.backup_sha256 = self.digest
+        self.args.execute_stale_trial = True
+        with self.assertRaisesRegex(ValueError, "device-bound"):
+            ENTRY.stale_trial(self.args, backend_factory=lambda *_, **__: self.fail("ROM opened"),
+                              prompt=lambda _: "GCU-R4K")
+        IDENTITY.create_receipt(self.path, self.digest, "1020304050607080")
+        prompts = []
+
+        def ask(message):
+            prompts.append(message)
+            return ("GCU-R4K" if len(prompts) == 1 else
+                    "TRIAL AND RESTORE GCU-R4K PRIVATE SECTOR")
+
+        backend = FakeBackend(self.backup, ask)
+        result = ENTRY.stale_trial(self.args,
+                                   backend_factory=lambda *_, **__: backend, prompt=ask)
+        self.assertEqual(result["verified_sha256"], self.digest)
+        self.assertEqual(backend.current, self.backup)
+        self.assertEqual(len([call for call in backend.calls if isinstance(call, tuple)
+                              and call[0] == "write"]), 2)
+        self.assertEqual(len(prompts), 2)
+
+    def test_stale_trial_rejects_wrong_flash_id_before_consent(self):
+        IDENTITY.create_receipt(self.path, self.digest, "1020304050607080")
+        self.args.execute_stale_trial = True
+        wrong = FakeBackend(self.backup, lambda _: self.fail("Write consent requested"),
+                            flash_id="1020304050607081")
+        with self.assertRaisesRegex(ValueError, "different flash device"):
+            ENTRY.stale_trial(self.args, backend_factory=lambda *_, **__: wrong,
+                              prompt=lambda _: "GCU-R4K")
+        self.assertEqual(wrong.calls, ["rom", "id"])
 
 
 if __name__ == "__main__":

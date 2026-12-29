@@ -7,6 +7,27 @@ operation or flash write**. The `--restore` mode has not yet been physically
 qualified on the controller. Do not use it for routine configuration changes.
 Any physical restoration needs separate owner authorization.
 
+The same launcher also has an isolated `--trial` path to qualify one real
+sector restore. It requires a private flash-ID receipt bound to the exact
+capture. The currently preserved 2026-12-28 capture has no such receipt, so
+the trial stops before USB entry until a separately supervised, non-writing
+binding is completed. **Do not run `--trial` without separate explicit
+authorization for its two private-flash writes.**
+
+The trial first requires two matching ROM reads identical to the verified
+owner backup. It accepts only a pool layout where an older record has at
+least two other historical copies and an unused `0xFF` tail byte. One typed
+consent authorizes two exact images of that same 4 KiB sector: tail byte
+`0xFF` to `0xFE`, then the original sector. It verifies the trial sector and
+whole top area before restoring, and verifies both again afterward. A write
+or readback failure leaves ROM available with the private backup; it does not
+retry or reboot automatically. Successful restoration returns to normal USB
+and compares versions and all nine settings blocks. This is an offline-tested
+qualification route, **not** a physically verified recovery path yet.
+After the private receipt is bound and separate owner write authorization is
+given, its command shape is
+`./PrivateClosedCaseRestore.command --trial --snapshot "/absolute/path/to/private-capture"`.
+
 The route begins with the GCU booted in normal USB mode on the same Mac port
 recorded by the private capture. It verifies the installed version, the
 complete private backup and checksum, and all nine saved configuration blocks.

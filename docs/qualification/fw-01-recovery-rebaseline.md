@@ -207,6 +207,16 @@ current, or no other valid fallback remains. The trial must end with the
 existing bounded restore, full ROM readback, normal boot and nine-block and
 pairing comparison. No private record payload is published here.
 
+The isolated [stale-sector planner](../../scripts/gcu-private-sector-trial.py)
+and bounded ROM adapter now model that trial without a hardware write. Eight
+planner/sequence tests and the extended backend/entry tests cover exact-byte
+mutation/restoration, denied consent, wrong flash ID, changed live data,
+interrupted first and second writes, and no implicit retry. The verified
+owner capture satisfies the planner without exposing record bytes. The
+closed-case launcher defaults to a non-writing package plan and refuses
+`--trial` before ROM entry when the private flash-ID receipt is absent. That
+receipt is absent from the current capture, and no trial was run physically.
+
 **FW-01 status: physical restoration gate open.** The current application-
 dependent USB backup and radio ROM probe passed. Historical board-button
 BOOTSEL and ESP32 ROM entry evidence still needs a current independent

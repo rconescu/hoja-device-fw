@@ -7,6 +7,7 @@ import subprocess
 from types import SimpleNamespace
 import tempfile
 import unittest
+import zlib
 
 
 SCRIPTS = Path(__file__).resolve().parents[3] / "scripts"
@@ -23,6 +24,7 @@ def load(name, filename):
 
 BACKEND = load("gcu_picotool_backend", "gcu-picotool-top-backend.py")
 SEQUENCE = load("gcu_restore_sequence", "gcu-top-restore-sequence.py")
+TRIAL = load("gcu_private_sector_trial_backend", "gcu-private-sector-trial.py")
 
 
 class PicotoolBackendTests(unittest.TestCase):
@@ -118,6 +120,55 @@ class PicotoolBackendTests(unittest.TestCase):
             backend.write_sector(BACKEND.TOP_OFFSET + BACKEND.SECTOR_SIZE,
                                  bytes(BACKEND.SECTOR_SIZE))
         self.assertEqual(self.commands, [])
+
+    def test_stale_trial_allows_only_two_exact_sector_images(self):
+        original = bytes([0xFF]) * BACKEND.SECTOR_SIZE
+        trial = original[:-1] + b"\xfe"
+        backend = self.backend(ask=lambda _: "TRIAL AND RESTORE GCU-R4K PRIVATE SECTOR")
+        backend.verify_rom()
+        backend.confirm_stale_trial_pair(0, trial, original)
+        backend.write_sector(BACKEND.TOP_OFFSET, trial)
+        self.assertEqual(backend.read_sector(BACKEND.TOP_OFFSET), trial)
+        backend.write_sector(BACKEND.TOP_OFFSET, original)
+        self.assertEqual(backend.read_sector(BACKEND.TOP_OFFSET), original)
+        with self.assertRaisesRegex(ValueError, "authorize"):
+            backend.write_sector(BACKEND.TOP_OFFSET, original)
+        self.assertEqual(len([command for command in self.commands if command[1] == "load"]), 2)
+
+    def test_stale_trial_rejects_wrong_image_and_revokes_remaining_write(self):
+        original = bytes([0xFF]) * BACKEND.SECTOR_SIZE
+        trial = original[:-1] + b"\xfe"
+        backend = self.backend(ask=lambda _: "TRIAL AND RESTORE GCU-R4K PRIVATE SECTOR")
+        backend.verify_rom()
+        with self.assertRaisesRegex(ValueError, "Invalid bounded"):
+            backend.confirm_stale_trial_pair(12, trial, original)
+        self.assertEqual(self.unmounts, 0)
+        backend.confirm_stale_trial_pair(0, trial, original)
+        with self.assertRaisesRegex(ValueError, "consented image"):
+            backend.write_sector(BACKEND.TOP_OFFSET, original)
+        with self.assertRaisesRegex(ValueError, "authorize"):
+            backend.write_sector(BACKEND.TOP_OFFSET, trial)
+        self.assertFalse(any(command[1] == "load" for command in self.commands))
+
+    def test_complete_trial_uses_rom_backend_and_restores_exact_top(self):
+        self.flash = bytearray([0xFF] * BACKEND.TOP_SIZE)
+        for sector, record_id in enumerate([0] * 4 + [1] * 4 + [2, 3, 4, 6]):
+            payload = bytes((record_id, sector))
+            start = sector * BACKEND.SECTOR_SIZE
+            self.flash[start:start + TRIAL.HEADER.size] = TRIAL.HEADER.pack(
+                TRIAL.MAGIC, record_id, 0, sector + 1, len(payload), zlib.crc32(payload))
+            self.flash[start + TRIAL.HEADER.size:start + TRIAL.HEADER.size + len(payload)] = payload
+        backup = bytes(self.flash)
+        backend = self.backend(ask=lambda _: "TRIAL AND RESTORE GCU-R4K PRIVATE SECTOR")
+        result = TRIAL.exercise_stale_sector_trial(
+            backup, hashlib.sha256(backup).hexdigest(), backend)
+        self.assertEqual(result["sector_restored"], 0)
+        self.assertEqual(self.flash, backup)
+        writes = [command for command in self.commands if command[1] == "load"]
+        self.assertEqual(len(writes), 2)
+        self.assertEqual([command[command.index("-o") + 1] for command in writes],
+                         ["0x100f0000"] * 2)
+        self.assertEqual(self.unmounts, 1)
 
     def test_failed_write_revokes_rest_of_transaction(self):
         def failed_write(command, **kwargs):

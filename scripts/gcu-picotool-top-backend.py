@@ -74,12 +74,14 @@ class PicotoolTopBackend:
         self._write_authorized = False
         self._msc_unmounted = False
         self._allowed_sectors = set()
+        self._trial_expected = ()
         self.expected_flash_id = None
 
     def verify_rom(self):
         self._write_authorized = False
         self._msc_unmounted = False
         self._allowed_sectors.clear()
+        self._trial_expected = ()
         if not self.volume_check(self.volume):
             raise ValueError("RPI-RP2 ROM drive is absent or unexpected")
         devices = self.enumerate_rom(self.libusb)
@@ -115,6 +117,7 @@ class PicotoolTopBackend:
         except BaseException:
             self._write_authorized = False
             self._allowed_sectors.clear()
+            self._trial_expected = ()
             raise
 
     def read_flash_id(self):
@@ -155,6 +158,7 @@ class PicotoolTopBackend:
         if len(data) != length:
             self._write_authorized = False
             self._allowed_sectors.clear()
+            self._trial_expected = ()
             raise ValueError("ROM read returned the wrong number of bytes")
         return data
 
@@ -164,9 +168,10 @@ class PicotoolTopBackend:
     def read_sector(self, offset):
         return self._save(FLASH_BASE + offset, SECTOR_SIZE)
 
-    def confirm_top_write(self, changed):
+    def _confirm_write(self, changed, phrase, action="Restore"):
         self._write_authorized = False
         self._allowed_sectors.clear()
+        self._trial_expected = ()
         if self.address is None or self._msc_unmounted:
             raise ValueError("A fresh mounted BOOTSEL ROM verification is required")
         if not changed or len(changed) > 16 or changed != sorted(set(changed)) or \
@@ -175,8 +180,7 @@ class PicotoolTopBackend:
         if self.expected_flash_id is not None and \
                 self.read_flash_id() != self.expected_flash_id:
             raise ValueError("Private backup belongs to a different flash device")
-        phrase = "RESTORE GCU-R4K PRIVATE TOP"
-        if self.ask(f"Restore {len(changed)} private top-flash sector(s)? Type {phrase}: ").strip() != phrase:
+        if self.ask(f"{action} {len(changed)} private top-flash sector(s)? Type {phrase}: ").strip() != phrase:
             raise ValueError("Owner did not authorize private top-flash restoration")
         if not self.unmount_volume(self.volume) or self.volume_check(self.volume):
             raise ValueError("Could not unmount the BOOTSEL mass-storage volume")
@@ -189,6 +193,26 @@ class PicotoolTopBackend:
         self._write_authorized = True
         self._allowed_sectors = set(changed)
 
+    def confirm_top_write(self, changed):
+        self._confirm_write(changed, "RESTORE GCU-R4K PRIVATE TOP")
+
+    def cancel_write(self):
+        self._write_authorized = False
+        self._allowed_sectors.clear()
+        self._trial_expected = ()
+
+    def confirm_stale_trial_pair(self, index, trial_sector, original_sector):
+        """Authorize exactly one tail-byte trial and its original-byte restore."""
+        if type(index) is not int or not 0 <= index < 12 or \
+                len(trial_sector) != SECTOR_SIZE or len(original_sector) != SECTOR_SIZE or \
+                trial_sector[:-1] != original_sector[:-1] or \
+                original_sector[-1] != 0xFF or trial_sector[-1] != 0xFE:
+            raise ValueError("Invalid bounded stale-sector trial images")
+        self._confirm_write([index], "TRIAL AND RESTORE GCU-R4K PRIVATE SECTOR",
+                            action="Exercise and restore")
+        self._trial_expected = (hashlib.sha256(trial_sector).digest(),
+                                hashlib.sha256(original_sector).digest())
+
     def write_sector(self, offset, data):
         if not (TOP_OFFSET <= offset < TOP_OFFSET + TOP_SIZE) or \
                 (offset - TOP_OFFSET) % SECTOR_SIZE or len(data) != SECTOR_SIZE:
@@ -196,10 +220,26 @@ class PicotoolTopBackend:
         index = (offset - TOP_OFFSET) // SECTOR_SIZE
         if not self._write_authorized or index not in self._allowed_sectors:
             raise ValueError("Owner did not authorize private top-flash restoration")
-        self._allowed_sectors.remove(index)  # No implicit retry after a partial write.
-        with tempfile.TemporaryDirectory(prefix="gcu-rom-write-") as directory:
-            image = Path(directory) / "sector.bin"
-            image.write_bytes(data)
-            os.chmod(image, 0o600)
-            self._run("load", "-u", "-v", str(image), "-t", "bin",
-                      "-o", hex(FLASH_BASE + offset))
+        if self._trial_expected:
+            if hashlib.sha256(data).digest() != self._trial_expected[0]:
+                self._write_authorized = False
+                self._allowed_sectors.clear()
+                self._trial_expected = ()
+                raise ValueError("Trial sector write differs from the consented image")
+            self._trial_expected = self._trial_expected[1:]
+            if not self._trial_expected:
+                self._allowed_sectors.remove(index)
+        else:
+            self._allowed_sectors.remove(index)  # No implicit retry after a partial write.
+        try:
+            with tempfile.TemporaryDirectory(prefix="gcu-rom-write-") as directory:
+                image = Path(directory) / "sector.bin"
+                image.write_bytes(data)
+                os.chmod(image, 0o600)
+                self._run("load", "-u", "-v", str(image), "-t", "bin",
+                          "-o", hex(FLASH_BASE + offset))
+        except BaseException:
+            self._write_authorized = False
+            self._allowed_sectors.clear()
+            self._trial_expected = ()
+            raise

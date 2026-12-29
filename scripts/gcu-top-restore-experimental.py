@@ -89,6 +89,33 @@ def restore(args, *, backend_factory=None, prompt=input):
     return sequence.restore_top(backup, expected_sha256, backend)
 
 
+def stale_trial(args, *, backend_factory=None, prompt=input):
+    """Exercise one non-current record sector, then restore its exact bytes."""
+    if not args.execute_stale_trial:
+        raise ValueError("Explicit --execute-stale-trial is required")
+    expected_sha256 = _backup_digest(args.backup, args.backup_sha256)
+    backup = _private_backup(args.backup, expected_sha256)
+    identity = _sibling("gcu-top-backup-identity.py", "gcu_top_trial_identity")
+    flash_id = identity.read_receipt(args.backup, expected_sha256)
+    if flash_id is None:
+        raise ValueError("A device-bound private flash-ID receipt is required for the trial")
+    if args.bus < 0 or not args.ports or any(port < 0 for port in args.ports):
+        raise ValueError("Use the recorded nonnegative USB bus and port path")
+    if prompt("Confirm this board is your GCU-R4K. Type GCU-R4K: ").strip() != "GCU-R4K":
+        raise ValueError("Owner did not confirm the board identity")
+    if backend_factory is None:
+        backend_factory = _sibling("gcu-picotool-top-backend.py", "gcu_picotool_trial").PicotoolTopBackend
+    backend = backend_factory(args.picotool, args.picotool_sha256, args.libusb,
+                              args.libusb_sha256, args.bus, args.ports, volume=args.volume,
+                              ask=prompt)
+    backend.verify_rom()
+    if backend.read_flash_id() != flash_id:
+        raise ValueError("Private backup belongs to a different flash device")
+    backend.require_flash_id(flash_id)
+    trial = _sibling("gcu-private-sector-trial.py", "gcu_private_sector_trial_entry")
+    return trial.exercise_stale_sector_trial(backup, expected_sha256, backend)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--backup", type=Path, required=True)
@@ -101,9 +128,12 @@ def main():
     parser.add_argument("--bus", type=int, required=True)
     parser.add_argument("--ports", type=int, nargs="+", required=True)
     parser.add_argument("--volume", type=Path, default=Path("/Volumes/RPI-RP2"))
-    parser.add_argument("--execute-private-restore", action="store_true")
+    execution = parser.add_mutually_exclusive_group(required=True)
+    execution.add_argument("--execute-private-restore", action="store_true")
+    execution.add_argument("--execute-stale-trial", action="store_true")
     args = parser.parse_args()
-    print(json.dumps(restore(args), sort_keys=True))
+    result = stale_trial(args) if args.execute_stale_trial else restore(args)
+    print(json.dumps(result, sort_keys=True))
     print("Leave BOOTSEL and verify both firmware versions and calibration before normal use.")
 
 

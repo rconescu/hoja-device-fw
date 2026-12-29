@@ -164,6 +164,15 @@ payload with an unwritten sector tail. See the
 [recovery evidence](qualification/fw-01-recovery-rebaseline.md). The physical
 changed-sector restore gate and `hosts-v1` install block remain open.
 
+FW-01 trial preparation: a source-only, fail-closed stale-sector trial now
+selects one older record with two other fallback copies, changes only its
+unused tail byte, and restores the exact original sector through the checked
+ROM backend. Synthetic interruption and exact-byte tests pass. The owner
+capture currently lacks the required device-bound flash-ID receipt; the
+packaged `--trial` route will refuse USB entry until a non-writing binding
+check is completed. A physical trial needs separate flash authorization and
+does not yet close the recovery gate.
+
 To resume from any checkpoint: inspect this ledger, both clean branch tips,
 `docs/enhancement/backlog.md`, the exact installed pair and private kit. Execute
 only the next incomplete package's unmet work; do not rerun unaffected suites

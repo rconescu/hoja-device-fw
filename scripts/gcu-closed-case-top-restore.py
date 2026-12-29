@@ -3,6 +3,8 @@
 
 The no-flag path checks packages only. --restore can write private flash after
 two separate typed confirmations in the existing bounded restore backend.
+--trial is a separate, owner-authorized one-sector mutation and restoration
+that requires a device-bound private flash-ID receipt.
 Never use hidden board switches while the controller boots. Physical sector
 restoration on this controller is still awaiting qualification.
 """
@@ -72,16 +74,25 @@ def prepare(root, snapshot_dir):
     return checked, saved
 
 
-def restore_from_normal(root, snapshot_dir, *, prompt=input):
+def restore_from_normal(root, snapshot_dir, *, trial=False, prompt=input):
     checked, saved = prepare(root, snapshot_dir)
     (root, package, manifest, preflight, snapshot, rom, restore,
      picotool, picotool_sha, libusb, libusb_sha) = checked
     if saved is None:
         raise ValueError("A verified private capture is required")
     expected_top, topology, expected_blocks = saved
+    if trial:
+        digest = hashlib.sha256(expected_top).hexdigest()
+        identity = load("gcu-top-backup-identity.py", "gcu_closed_trial_identity")
+        if identity.read_receipt(Path(snapshot_dir) / "rp2040-top-64k.bin", digest) is None:
+            raise ValueError("Bind the private capture to this flash ID before a trial")
+        planner = load("gcu-private-sector-trial.py", "gcu_closed_trial_plan")
+        planner.plan_stale_sector_trial(expected_top)
     before = preflight.read_device_snapshot(root, manifest, PAIR)
     if before[:2] != (VERSION, RADIO):
         raise ValueError("Running firmware pair differs from the private capture")
+    if trial and tuple(before[2]) != expected_blocks:
+        raise ValueError("Running configuration differs from the private capture")
 
     kit = preflight.safe_path(root, manifest["recovery"]["directory"])
     sys.path.insert(0, str(kit / "tools"))
@@ -111,9 +122,10 @@ def restore_from_normal(root, snapshot_dir, *, prompt=input):
             picotool=picotool, picotool_sha256=picotool_sha,
             libusb=libusb, libusb_sha256=libusb_sha,
             bus=topology[0], ports=list(topology[1]), volume=Path("/Volumes/RPI-RP2"),
-            execute_private_restore=True)
+            execute_private_restore=not trial, execute_stale_trial=trial)
         try:
-            result = restore.restore(arguments, prompt=prompt)
+            result = (restore.stale_trial(arguments, prompt=prompt) if trial else
+                      restore.restore(arguments, prompt=prompt))
         except BaseException as error:
             leave_rom = bool(getattr(error, "writes_started", False))
             raise
@@ -147,8 +159,12 @@ def restore_from_normal(root, snapshot_dir, *, prompt=input):
         raise ValueError("Firmware pair or configuration differs after private restoration")
     if result["verified_sha256"] != hashlib.sha256(expected_top).hexdigest():
         raise ValueError("Private top readback did not match the verified capture")
-    print(f"Private top verified; {result['sectors_restored']} changed sector(s). "
-          "Normal USB and nine configuration blocks match the private capture.")
+    if trial:
+        print("Stale-sector trial restored its exact original bytes. "
+              "Normal USB and nine configuration blocks match the private capture.")
+    else:
+        print(f"Private top verified; {result['sectors_restored']} changed sector(s). "
+              "Normal USB and nine configuration blocks match the private capture.")
     return result
 
 
@@ -156,16 +172,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--snapshot", type=Path)
-    parser.add_argument("--restore", action="store_true")
+    operation = parser.add_mutually_exclusive_group()
+    operation.add_argument("--restore", action="store_true")
+    operation.add_argument("--trial", action="store_true")
     args = parser.parse_args()
-    if not args.restore:
+    if not args.restore and not args.trial:
         prepare(args.root, None)
         print("Plan only. No USB or flash operation requested. A prior private "
               "capture and separate owner authorization are required for --restore.")
         return
     if args.snapshot is None:
-        raise ValueError("--snapshot is required for a closed-case private restore")
-    restore_from_normal(args.root, args.snapshot)
+        raise ValueError("--snapshot is required for a closed-case private operation")
+    restore_from_normal(args.root, args.snapshot, trial=args.trial)
 
 
 if __name__ == "__main__":
