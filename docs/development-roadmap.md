@@ -1275,3 +1275,13 @@ Ambiguous results never retry automatically. Stateful tests cover success,
 stale data, malformed acknowledgement and invalid UTF-8-length names. This
 source path has not renamed a profile on the physical controller; copy still
 uses the compatible BLE service or HHL Gamepad Config.
+
+**Mac native USB bounded profile copy increment (2026-12-29):** The app can
+prepare a manufacturer PROFILE COPY only from an inactive source into the
+current active slot, whose private settings it requires the owner to export
+first. An exact four-byte USB gate, one-command execution, acknowledgement,
+double profile readback and double settings readback are simulated and tested.
+Uncertain results are not retried. Copy into an inactive slot remains delegated
+to HHL or the compatible opt-in service because the installed USB interface
+cannot independently back up that destination. This source workflow has not
+changed physical profile records.

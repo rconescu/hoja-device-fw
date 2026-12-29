@@ -798,6 +798,11 @@ separate gate and backup-bound app workflow with double profile and settings
 readback. Offline stateful and gate tests pass. Physical GUI rename and
 persistence remain unqualified; USB copy of an inactive slot is still absent.
 
+Mac bounded USB profile copy: source now supports copying an inactive profile
+into the currently active, exported-backup-bound slot. It does not overwrite
+an inactive destination over USB without an independent backup. Physical GUI
+copy, settings readback and restart persistence remain unqualified.
+
 Native Mac app functional-parity audit: see the
 [capability matrix](../qualification/mac-app-capability-matrix.md). Current
 source has guarded fitted-trigger, snapback and optional axis inversion

@@ -34,6 +34,10 @@ int gcu_usb_write_profile_switch(GCUUSBHandle *handle, const uint8_t *data, int 
 // Exact manufacturer PROFILE RENAME, kept separate from INFO and SWITCH.
 int gcu_usb_profile_rename_allowed(const uint8_t *data, int length);
 int gcu_usb_write_profile_rename(GCUUSBHandle *handle, const uint8_t *data, int length);
+// Exact manufacturer PROFILE COPY. Higher layers require a backed-up active
+// destination; this transport gate only constrains packet shape.
+int gcu_usb_profile_copy_allowed(const uint8_t *data, int length);
+int gcu_usb_write_profile_copy(GCUUSBHandle *handle, const uint8_t *data, int length);
 int gcu_usb_read(GCUUSBHandle *handle, uint8_t *data, int capacity, int timeout_ms);
 
 #endif

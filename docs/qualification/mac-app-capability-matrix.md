@@ -49,7 +49,7 @@ The manufacturer's four-slot PROFILE SWITCH now has a separate exact-command USB
 | Pairing key display/export | — | — | — | — | — | — | — | — | Intentionally unavailable; private records stay private |
 | Saved host metadata / preferred host / console generation | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; opt-in extension |
 | Wake strategy / reconnection preference editor | P | P | P | P | P | P | P | N | Partial; host priority/profile controls, no complete policy editor |
-| Four on-controller profiles: read / switch / rename / copy | Y | Y | Y | Y | Y | Y | Y | P | Partial physical; native USB INFO read reported four slots on installed GCU. USB switch and rename have separate backup-bound source paths, but no physical write test; copy still relies on opt-in BLE |
+| Four on-controller profiles: read / switch / rename / copy | Y | Y | Y | Y | Y | Y | Y | P | Partial physical; native USB INFO read reported four slots on installed GCU. USB switch, rename and copy-into-backed-up-active-slot have separate source paths, but no physical write test. Copy into an inactive slot still relies on opt-in BLE or HHL |
 | Saved profile private backup / inactive restore | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; opt-in firmware required |
 | Arbitrary create / delete profile slots | — | — | — | — | — | — | — | — | Unsupported by fixed four-slot firmware schema |
 | Profile import / export | P | Y | Y | P | P | Y | Y | N | Partial; bounded archive and inactive restore, no flexible profile interchange |

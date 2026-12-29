@@ -80,6 +80,21 @@ final class USBBridgeGateTests: XCTestCase {
         }
     }
 
+    func testProfileCopyHasItsOwnExactMutationGate() {
+        func allowedCopy(_ bytes: [UInt8]) -> Bool {
+            bytes.withUnsafeBufferPointer {
+                gcu_usb_profile_copy_allowed($0.baseAddress, Int32($0.count)) != 0
+            }
+        }
+        XCTAssertTrue(allowedCopy([7, 3, 0, 1]))
+        XCTAssertFalse(allowed([7, 3, 0, 1]))
+        for packet: [UInt8] in [[7, 3, 0, 0], [7, 3, 4, 1],
+                                [7, 3, 0, 4], [7, 3, 0],
+                                [7, 3, 0, 1, 0], [7, 2, 0, 1]] {
+            XCTAssertFalse(allowedCopy(packet))
+        }
+    }
+
     func testIMUCalibrationHasItsOwnExactCommandGate() {
         func allowed(_ bytes: [UInt8]) -> Bool {
             bytes.withUnsafeBufferPointer {

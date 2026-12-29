@@ -52,6 +52,8 @@ struct HojaUSBReadView: View {
     @State private var profileRenameTarget = 0
     @State private var profileRenameName = ""
     @State private var confirmingProfileRename = false
+    @State private var profileCopySource = 1
+    @State private var confirmingProfileCopy = false
 
     private var canStartStickCalibration: Bool {
         guard let current = exportedCurrent,
@@ -158,8 +160,18 @@ struct HojaUSBReadView: View {
                                     target: profileRenameTarget,
                                     name: profileRenameName)) == nil ||
                                   profiles.names[profileRenameTarget] == profileRenameName)
+                    Picker("Copy from", selection: $profileCopySource) {
+                        ForEach(0..<profiles.names.count, id: \.self) { index in
+                            Text("\(index + 1) · \(profiles.names[index])").tag(index)
+                        }
+                    }
+                    Button("Copy into active profile") { confirmingProfileCopy = true }
+                        .disabled(exportedCurrent != client.snapshot?.privateBackup ||
+                                  profileCopySource == profiles.active || client.busy ||
+                                  client.monitoring || client.restoring ||
+                                  client.guidingCalibration)
                 }
-                Text("Export the current private backup before switching or renaming. Copy still uses the compatible configuration service or HHL Gamepad Config.")
+                Text("Export the current private backup before switching, renaming or copying. USB copy can replace only the active, backed-up slot. The compatible configuration service or HHL app supports copying into an inactive slot.")
                     .foregroundStyle(.secondary)
             }
             Section("Live input") {
@@ -385,6 +397,7 @@ struct HojaUSBReadView: View {
                 profileSwitchTarget = info.active
                 profileRenameTarget = info.active
                 profileRenameName = info.names[info.active]
+                profileCopySource = (info.active + 1) % info.names.count
             }
         }
         .confirmationDialog("Activate profile \(profileSwitchTarget + 1)?",
@@ -408,6 +421,17 @@ struct HojaUSBReadView: View {
             }
         } message: {
             Text("The name is stored in the controller profile record. A lost acknowledgement has an uncertain result; the app will not retry automatically. Keep your exported private backup.")
+        }
+        .confirmationDialog("Replace active profile from slot \(profileCopySource + 1)?",
+                            isPresented: $confirmingProfileCopy) {
+            Button("Recheck, copy once and verify") {
+                guard let exportedCurrent,
+                      exportedCurrent == client.snapshot?.privateBackup else { return }
+                client.copyProfile(from: profileCopySource,
+                                   intoActiveWith: exportedCurrent)
+            }
+        } message: {
+            Text("This overwrites the active profile settings with the source profile while keeping the active name. Preserve the exported private backup. A lost acknowledgement has an uncertain result and will not be retried automatically.")
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.data],
                       allowsMultipleSelection: false) { result in
