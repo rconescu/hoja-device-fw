@@ -35,3 +35,33 @@ callback behavior. It does **not** satisfy FW-01 private restoration, FW-02
 Change Grip/Order event capture, FW-03 live host/profile/configuration
 acceptance, FW-04 Switch 1 wake, or FW-05 physical release qualification.
 The protected installed `1798360006 / 0xB005` pair is unchanged.
+
+## Manufacturer application and optional-record coexistence
+
+The pinned official HHL Gamepad Config source at `811c6e0` completed 27
+browser-to-virtual-controller operations against the production WebUSB,
+settings, calibration and flash-record handlers. This virtual build enabled
+turbo, face sequences, RGB rules, host/profile handoff, saved-profile
+snapshot/restore and the real mapper together. Before the HHL session, the
+fixture wrote non-default RGB and turbo records and verified their readback.
+The app then calibrated sticks, triggers and both IMUs, changed mappings and
+profiles, restored a backup, rejected a torn save, and completed 64 saves
+across record-pool wrap and process restart. Both optional records read back
+byte-for-byte unchanged afterward. The command is:
+
+```sh
+GCU_VIRTUAL_TURBO=1 GCU_VIRTUAL_FACE_SEQUENCE=1 GCU_VIRTUAL_RGB=1 \
+GCU_VIRTUAL_HOST_PROFILE=1 GCU_VIRTUAL_PROFILE_SNAPSHOT=1 \
+GCU_VIRTUAL_PROFILE_RESTORE=1 GCU_VIRTUAL_MAPPER=1 \
+sh tests/gcu-qualification/build-virtual.sh .git/qualification/integrated-virtual
+node tests/gcu-qualification/official-virtual.mjs \
+  .git/qualification/hhl-811c6e0 \
+  .git/qualification/playwright/node_modules/playwright-core/index.mjs \
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' \
+  .git/qualification/integrated-virtual --extension-retention
+```
+
+This executes production configuration handlers in a host process, not the
+RP2040 target binary or a physical USB/Bluetooth link. It does not prove
+live HHL recognition, secure BLE coexistence, radio timing, or private host
+record restoration. Those gates remain open.

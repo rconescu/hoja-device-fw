@@ -7,7 +7,10 @@ import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 
-const [checkout, playwright, chrome, board] = process.argv.slice(2);
+const [checkout, playwright, chrome, board, extensionCheck] = process.argv.slice(2);
+if (extensionCheck && extensionCheck !== '--extension-retention') {
+  throw new Error('Unknown virtual-controller option: ' + extensionCheck);
+}
 const { chromium } = await import(pathToFileURL(resolve(playwright)));
 const temporary = await mkdtemp(join(tmpdir(), 'gcu-config-'));
 const flash = join(temporary, 'flash.bin');
@@ -38,10 +41,31 @@ function restart() {
 }
 
 let transport = restart();
+async function readExtension(command, tick) {
+  const immediate = await transport(command);
+  return [...immediate, ...(tick ? await transport('T') : [])];
+}
 try {
   await Promise.race([once(server.stdout, 'data'), once(server, 'exit').then(() => {
     throw new Error('Vendor server exited');
   })]);
+  let extensionSnapshot;
+  if (extensionCheck) {
+    const rgbSet = await readExtension('R b4010623', true);
+    const turboSet = await readExtension('R b301010101326400', true);
+    if (Buffer.from(rgbSet[0] ?? []).toString('hex') !== 'b401060023' ||
+        Buffer.from(turboSet[0] ?? []).toString('hex') !== 'b301010001') {
+      throw new Error('Could not initialize optional RGB and turbo records');
+    }
+    extensionSnapshot = {
+      rgb: await readExtension('R b40105', true),
+      turbo: await readExtension('R b30100', false),
+    };
+    if (Buffer.from(extensionSnapshot.rgb[0] ?? []).toString('hex') !== 'b401050023' ||
+        Buffer.from(extensionSnapshot.turbo[0] ?? []).toString('hex').slice(16, 22) !== '013264') {
+      throw new Error('Optional records were not readable before the HHL session');
+    }
+  }
   browser = await chromium.launch({ executablePath: chrome, headless: true });
   const page = await browser.newPage({ serviceWorkers: 'block' });
   await page.route('**/*', route => new URL(route.request().url()).origin === origin
@@ -214,6 +238,16 @@ try {
     return checks;
   });
   for (const check of results) console.log('PASS ' + check);
+  if (extensionSnapshot) {
+    const after = {
+      rgb: await readExtension('R b40105', true),
+      turbo: await readExtension('R b30100', false),
+    };
+    if (JSON.stringify(after) !== JSON.stringify(extensionSnapshot)) {
+      throw new Error('HHL settings saves changed optional RGB or turbo records');
+    }
+    console.log('PASS HHL settings, calibration and 64 saves preserve optional RGB and turbo records');
+  }
 } finally {
   if (browser) await browser.close();
   child.stdin.end();
