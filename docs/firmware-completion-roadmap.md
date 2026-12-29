@@ -194,6 +194,10 @@ visual cue groups failed startup stages while preserving yellow advertising
 and white reconnection meanings. Enabled and disabled RP2040 targets, focused
 sanitizer tests, trace client tests and linked-hook emulation pass. It is
 uninstalled; see [combined diagnostic](qualification/wake-grip-diagnostic-20261229.md).
+The BQ25180 ship-mode driver also now retries short I2C writes within its
+existing 20-attempt bound. Its production-code sanitizer test and both target
+builds pass; the link to the intermittent wake failure remains unproven.
+See [ship-mode qualification](qualification/ship-mode-short-write-20261229.md).
 
 FW-01 write gate: both the closed-case `--restore` path and the isolated
 private restore entry now require the device-bound flash-ID receipt before

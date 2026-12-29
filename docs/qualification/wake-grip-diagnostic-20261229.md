@@ -46,15 +46,31 @@ failure as well as low voltage; the recorded millivolts help distinguish them.
   advertising, and a radio failure.
 - The exact RP2040 target built with the installed wake flags plus opt-in grip
   trace/visual at `SOURCE_DATE_EPOCH=1798534800`: UF2 SHA-256
-  `c14c3448cc13fb9767243c521a87b1d544e116a2b3cac0de5e5fff3fab34b9ff`.
+  `de64396309d7128d81a064587e28f68a280cbc7d62d79d7ddfd1a0cf5feeacfb`.
   Application FLASH/RAM: 441,892 / 135,008 bytes. A flag-off control target
   built at the same epoch: UF2 SHA-256
-  `4adf4e6e76bdf323ca793c86ff027ee18a57beda26f20faebb695f1b0e034f19`,
-  440,108 / 132,944 bytes. The flag-off ELF has no grip trace symbol.
+  `3b23e78e1f4fee9c33f38157691905d78bdb06a83e17d80b6c263ebdd1d434cb`,
+  440,116 / 132,944 bytes. Both builds use HOJA library
+  `4b3a9e09e6ab1b99e030d69d0046c9f1cf5e318f`, which corrects bounded
+  ship-mode short-write retries. The flag-off ELF has no grip trace symbol.
+  A second clean, isolated build at the same epoch produced a byte-identical
+  diagnostic UF2.
 - The compiled target wake hook passed RP2040 instruction-level modeled cases
   in both images. That emulator does not model the PMIC, ESP32 radio, Switch 2,
   USB mode switch, or physical LED output; it reported unsupported peripheral
   writes while running the modeled hook. These are not physical results.
+- The exact diagnostic UF2 and BIN match byte for byte in the validated app
+  range. The diagnostic UF2 embeds bootloader SHA-256
+  `8a401d3c0d427f4e4da4a61cbf46ff6afa8999a06328a07ed39986daa1e82f3a`,
+  different from the physically installed bootloader
+  `ce38fd7b51d65dbb7cdcc287925514b7924ef41d38e3ff4ab9c460903bf08c48`.
+  A future update must therefore use the app-only route and preserve the
+  installed loader. The exact captured installed loader accepted this
+  diagnostic BIN in instruction emulation and reached its reset vector.
+  The emulator did not execute that new application from reset, so physical
+  boot success and closed-case recoverability remain deployment risks.
+  The tested application-only extraction is 409,124 bytes. This structural
+  check and the loader emulator do not authorize installation.
 
 The diagnostic image is isolated in the ignored owner-local
 `GCU-R4K-Local/GCU-R4K-Wake-Grip-Diagnostic-1798534800` directory. It is not
