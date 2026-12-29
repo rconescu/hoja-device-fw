@@ -311,3 +311,13 @@ and BIN SHA-256 is
 Focused visual tests, including the late-display timeout case, and concurrent
 ring stress pass. A second clean build at the same epoch and flags produced a
 byte-identical UF2. This build has not been installed or physically qualified.
+
+The exact source-qualified image and closed-case installer are prepared in
+ignored owner-local directories with suffix `1798534803`. Their `SHA256SUMS`
+SHA-256 values are
+`39d4c9b8f1ffdd8c78c07d0d733b3faa2b3bfd849ac0f3f666cd726553fe019d`
+and `afa55145f0222c626dfa9278a0b46610fb8bb10bab1f66e5002c529ad2e4a498`.
+The packager verified the source/target firmware pair and recovery references.
+Installation remains separately authorized only after a fresh private backup
+and the exact package's non-writing device probe. The current installed pair
+is still `1798534802 / 0xB005`.
