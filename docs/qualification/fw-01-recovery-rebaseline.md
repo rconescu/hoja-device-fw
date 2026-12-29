@@ -213,8 +213,8 @@ planner/sequence tests and the extended backend/entry tests cover exact-byte
 mutation/restoration, denied consent, wrong flash ID, changed live data,
 interrupted first and second writes, and no implicit retry. The verified
 owner capture satisfies the planner without exposing record bytes. The
-closed-case launcher defaults to a non-writing package plan and refuses
-`--trial` before ROM entry when the private flash-ID receipt is absent. That
+closed-case launcher defaults to a non-writing package plan and refuses both
+`--trial` and `--restore` before ROM entry when the private flash-ID receipt is absent. That
 receipt is absent from the current capture. A separate `--bind` route now
 performs the required ROM double-read and RAM-only flash-ID check, writes the
 receipt only to the owner-local backup directory, then verifies normal USB.

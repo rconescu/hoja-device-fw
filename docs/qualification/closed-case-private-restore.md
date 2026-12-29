@@ -8,10 +8,12 @@ qualified on the controller. Do not use it for routine configuration changes.
 Any physical restoration needs separate owner authorization.
 
 The same launcher also has an isolated `--trial` path to qualify one real
-sector restore. It requires a private flash-ID receipt bound to the exact
-capture. The currently preserved 2026-12-28 capture has no such receipt, so
-the trial stops before USB entry until a separately supervised, non-writing
-binding is completed. The launcher now offers `--bind --snapshot
+sector restore. Both `--trial` and `--restore` require a private flash-ID
+receipt bound to the exact capture. The currently preserved 2026-12-28
+capture has no such receipt, so both routes stop before USB entry until a
+separately supervised, non-writing binding is completed. This also prevents
+an unbound backup from being restored onto another GCU-R4K with the same USB
+port. The launcher now offers `--bind --snapshot
 "/absolute/path/to/private-capture"`: it checks the running pair and nine
 blocks, enters RP2040 BOOTSEL through the working application's USB command,
 double-reads the private top, reads flash ID through a RAM-only picotool
@@ -19,8 +21,8 @@ helper, saves an owner-only receipt, and returns to normal USB. It performs
 no controller flash write. The owner must be present in case normal return
 needs an external Power-button cycle.
 
-**Do not run `--trial` without separate explicit authorization for its two
-private-flash writes.**
+**Do not run `--trial` or `--restore` without separate explicit authorization
+for their private-flash writes.**
 
 The trial first requires two matching ROM reads identical to the verified
 owner backup. It accepts only a pool layout where an older record has at

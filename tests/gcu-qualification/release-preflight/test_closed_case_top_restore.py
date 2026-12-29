@@ -50,6 +50,7 @@ class ClosedCaseTopRestoreTests(unittest.TestCase):
             "sectors_restored": 1, "verified_sha256": hashlib.sha256(self.top).hexdigest()}))
         self.capture = SimpleNamespace(read_after_reboot=Mock(return_value=(
             WRAPPER.VERSION, WRAPPER.RADIO, self.blocks)))
+        self.identity = SimpleNamespace(read_receipt=Mock(return_value="1020304050607080"))
         self.checked = (self.root, self.root / WRAPPER.PACKAGE, {"recovery": {"directory": "kit"}},
                         self.preflight, object(), self.rom, self.restore,
                         Path("/picotool"), "a" * 64, Path("/libusb"), "b" * 64)
@@ -61,10 +62,13 @@ class ClosedCaseTopRestoreTests(unittest.TestCase):
             "usb.core": SimpleNamespace(find=lambda **_: [], USBError=OSError),
         }
 
+    def load_module(self, filename, _):
+        return self.identity if filename == "gcu-top-backup-identity.py" else self.capture
+
     def run_restore(self, module=WRAPPER):
         with patch.object(module, "prepare", return_value=(
                 self.checked, (self.top, (1, (2,)), self.blocks))), \
-             patch.object(module, "load", return_value=self.capture), \
+             patch.object(module, "load", side_effect=self.load_module), \
              patch.object(module.subprocess, "run") as reboot, \
              patch.dict(sys.modules, self.modules):
             result = module.restore_from_normal(self.root, self.snapshot)
@@ -109,7 +113,7 @@ class ClosedCaseTopRestoreTests(unittest.TestCase):
             WRAPPER.VERSION, WRAPPER.RADIO, tuple(b"old" for _ in range(9)))
         with patch.object(WRAPPER, "prepare", return_value=(
                 self.checked, (self.top, (1, (2,)), self.blocks))), \
-             patch.object(WRAPPER, "load", return_value=self.capture), \
+             patch.object(WRAPPER, "load", side_effect=self.load_module), \
              patch.object(WRAPPER.subprocess, "run") as reboot, \
              patch.dict(sys.modules, self.modules):
             with self.assertRaisesRegex(Failed, "canceled"):
@@ -123,7 +127,7 @@ class ClosedCaseTopRestoreTests(unittest.TestCase):
         self.restore.restore.side_effect = Failed("synthetic power loss")
         with patch.object(WRAPPER, "prepare", return_value=(
                 self.checked, (self.top, (1, (2,)), self.blocks))), \
-             patch.object(WRAPPER, "load", return_value=self.capture), \
+             patch.object(WRAPPER, "load", side_effect=self.load_module), \
              patch.object(WRAPPER.subprocess, "run") as reboot, \
              patch.dict(sys.modules, self.modules):
             with self.assertRaisesRegex(Failed, "power loss"):
@@ -135,6 +139,7 @@ class ClosedCaseTopRestoreTests(unittest.TestCase):
         self.pad.device = SimpleNamespace(bus=1, port_numbers=(3,))
         with patch.object(WRAPPER, "prepare", return_value=(
                 self.checked, (self.top, (1, (2,)), self.blocks))), \
+             patch.object(WRAPPER, "load", side_effect=self.load_module), \
              patch.dict(sys.modules, self.modules):
             with self.assertRaisesRegex(ValueError, "moved"):
                 WRAPPER.restore_from_normal(self.root, self.snapshot)
@@ -148,6 +153,15 @@ class ClosedCaseTopRestoreTests(unittest.TestCase):
              patch.object(WRAPPER, "load", return_value=identity):
             with self.assertRaisesRegex(ValueError, "Bind the private capture"):
                 WRAPPER.restore_from_normal(self.root, self.snapshot, trial=True)
+        self.pad.write.assert_not_called()
+
+    def test_restore_requires_private_flash_identity_before_rom_entry(self):
+        self.identity.read_receipt.return_value = None
+        with patch.object(WRAPPER, "prepare", return_value=(
+                self.checked, (self.top, (1, (2,)), self.blocks))), \
+             patch.object(WRAPPER, "load", side_effect=self.load_module):
+            with self.assertRaisesRegex(ValueError, "Bind the private capture"):
+                WRAPPER.restore_from_normal(self.root, self.snapshot)
         self.pad.write.assert_not_called()
 
     def test_closed_case_trial_returns_to_normal_and_verifies_settings(self):

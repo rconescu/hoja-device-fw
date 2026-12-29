@@ -175,6 +175,13 @@ owner-supervised ROM reads, RAM-only flash ID and normal USB return. A physical
 trial needs separate flash authorization and
 does not yet close the recovery gate.
 
+FW-01 write gate: both the closed-case `--restore` path and the isolated
+private restore entry now require the device-bound flash-ID receipt before
+any private-flash write. The closed-case launcher rejects an unbound capture
+before USB ROM entry; the entry rechecks the flash ID in ROM. Focused source
+tests pass. The existing capture remains unbound and no controller write was
+performed.
+
 To resume from any checkpoint: inspect this ledger, both clean branch tips,
 `docs/enhancement/backlog.md`, the exact installed pair and private kit. Execute
 only the next incomplete package's unmet work; do not rerun unaffected suites

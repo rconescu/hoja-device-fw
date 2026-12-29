@@ -81,7 +81,11 @@ class RestoreEntryTests(unittest.TestCase):
             picotool_sha256="a" * 64, libusb="libusb", libusb_sha256="b" * 64,
             bus=1, ports=[2, 3], volume="/Volumes/RPI-RP2", execute_private_restore=True)
 
+    def bind_receipt(self):
+        return IDENTITY.create_receipt(self.path, self.digest, "1020304050607080")
+
     def test_two_sector_restore_with_owner_identity_and_write_consent(self):
+        self.bind_receipt()
         current = bytearray(self.backup)
         current[0] ^= 1
         current[-1] ^= 1
@@ -121,10 +125,15 @@ class RestoreEntryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "chmod 600"):
             ENTRY.restore(self.args, backend_factory=forbidden, prompt=forbidden)
         self.path.chmod(0o600)
+        receipt = self.bind_receipt()
         self.args.ports = [-1]
         with self.assertRaisesRegex(ValueError, "USB bus"):
             ENTRY.restore(self.args, backend_factory=forbidden, prompt=forbidden)
         self.args.ports = [2, 3]
+        receipt.unlink()
+        with self.assertRaisesRegex(ValueError, "device-bound"):
+            ENTRY.restore(self.args, backend_factory=forbidden, prompt=forbidden)
+        self.bind_receipt()
         with self.assertRaisesRegex(ValueError, "board identity"):
             ENTRY.restore(self.args, backend_factory=forbidden, prompt=lambda _: "no")
 
@@ -133,6 +142,7 @@ class RestoreEntryTests(unittest.TestCase):
         sidecar.write_text(self.digest + "\n")
         sidecar.chmod(0o600)
         self.args.backup_sha256 = None
+        self.bind_receipt()
         backend = FakeBackend(self.backup, lambda _: self.fail("No write consent for no-op"))
         result = ENTRY.restore(self.args, backend_factory=lambda *_, **__: backend,
                                prompt=lambda _: "GCU-R4K")
@@ -160,8 +170,7 @@ class RestoreEntryTests(unittest.TestCase):
             ENTRY.restore(self.args, backend_factory=None, prompt=lambda _: "GCU-R4K")
 
     def test_private_receipt_checks_flash_id_before_any_write(self):
-        identity = ENTRY._sibling("gcu-top-backup-identity.py", "gcu_entry_identity_test")
-        identity.create_receipt(self.path, self.digest, "1020304050607080")
+        self.bind_receipt()
         current = bytearray(self.backup)
         current[0] ^= 1
         wrong = FakeBackend(current, lambda _: self.fail("Write consent requested"),

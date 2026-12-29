@@ -22,9 +22,18 @@ class FakeRom:
         self.interrupt = interrupt
         self.ask = ask
         self.calls = []
+        self.flash_id = "1020304050607080"
+        self.expected_flash_id = None
 
     def verify_rom(self):
         self.calls.append("rom")
+
+    def read_flash_id(self):
+        self.calls.append("id")
+        return self.flash_id
+
+    def require_flash_id(self, expected):
+        self.expected_flash_id = expected
 
     def read_top(self):
         self.calls.append("top")
@@ -117,6 +126,7 @@ class PackagedTopRestoreTests(unittest.TestCase):
             self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), digest)
         tools = package / "tools"
         entry = load("gcu_packaged_top_restore", tools / "gcu-top-restore-experimental.py")
+        identity = load("gcu_packaged_top_identity", tools / "gcu-top-backup-identity.py")
         inspect = load("gcu_packaged_host_inspect", tools / "gcu-host-record-inspect.py")
 
         # Fabricated addresses and keys; no owner data enters the test.
@@ -141,6 +151,7 @@ class PackagedTopRestoreTests(unittest.TestCase):
             sidecar = Path(str(backup) + ".sha256")
             sidecar.write_text(digest + "\n", encoding="ascii")
             sidecar.chmod(0o600)
+            identity.create_receipt(backup, digest, "1020304050607080")
             args = argparse.Namespace(backup=backup, backup_sha256=None,
                                       picotool="unused", picotool_sha256="a" * 64,
                                       libusb="unused", libusb_sha256="b" * 64,

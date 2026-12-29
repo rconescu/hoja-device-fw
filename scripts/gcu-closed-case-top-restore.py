@@ -85,11 +85,12 @@ def restore_from_normal(root, snapshot_dir, *, trial=False, bind=False, prompt=i
     if saved is None:
         raise ValueError("A verified private capture is required")
     expected_top, topology, expected_blocks = saved
-    if trial:
+    if not bind:
         digest = hashlib.sha256(expected_top).hexdigest()
         identity = load("gcu-top-backup-identity.py", "gcu_closed_trial_identity")
         if identity.read_receipt(Path(snapshot_dir) / "rp2040-top-64k.bin", digest) is None:
-            raise ValueError("Bind the private capture to this flash ID before a trial")
+            raise ValueError("Bind the private capture to this flash ID before restoration")
+    if trial:
         planner = load("gcu-private-sector-trial.py", "gcu_closed_trial_plan")
         planner.plan_stale_sector_trial(expected_top)
     if bind:
