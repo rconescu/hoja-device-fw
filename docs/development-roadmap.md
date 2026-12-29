@@ -1190,3 +1190,20 @@ renaming and copying. The Mac USB page displays active slot and names from two
 matching passes. Production parsing, malformed/torn reply and C gate tests
 pass. The installed GCU physically answered all four INFO requests in a
 read-only test. Profile mutation and GUI switching remain unqualified.
+
+**Mac photographic studio and vertical workspace increment (2026-12-29):**
+The Mac app now uses a controller-first vertical window and a centered
+horizontal category strip. Original generated front renders cover all seven
+official housing names, using the owner's private teal photo and HHL's
+assembled gallery as references without publishing either photograph. Face
+buttons and D-pad remain translucent white at rest; the six supported RGB
+sources illuminate their actual surfaces, with a separate orange live-input
+layer. The old schematic artwork and unverified shoulder/rear UI views were
+removed. A bounded production USB input test read raw and stick modes from the
+installed GCU without changing settings. Offscreen light/dark and size renders,
+all-housing render tests, the full Swift suite and signed standalone app build
+passed on 2026-12-29; exact live GUI behavior, physical RGB
+matching and rear/shoulder references remain open. See
+[studio evidence](qualification/mac-controller-studio.md) and the
+[capability matrix](qualification/mac-app-capability-matrix.md). No firmware or
+controller configuration write is authorized by this increment.

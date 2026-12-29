@@ -31,6 +31,7 @@ rm -rf "$app_dir"
 mkdir -p "$app_dir/Contents/MacOS" "$app_dir/Contents/Frameworks" "$app_dir/Contents/Resources"
 cp "$package_dir/Info-macOS.plist" "$app_dir/Contents/Info.plist"
 cp "$binary_dir/HojaConfigMac" "$app_dir/Contents/MacOS/HojaConfigMac"
+cp -R "$binary_dir/HojaConfig_HojaConfigApple.bundle" "$app_dir/Contents/Resources/"
 cp "$dependency/install/lib/libusb-1.0.0.dylib" "$app_dir/Contents/Frameworks/"
 cp "$dependency/source/libusb-1.0.30/COPYING" "$app_dir/Contents/Resources/libusb-LICENSE.txt"
 linked_libusb=$(otool -L "$app_dir/Contents/MacOS/HojaConfigMac" | awk '/libusb-1.0.0.dylib/ {print $1; exit}')

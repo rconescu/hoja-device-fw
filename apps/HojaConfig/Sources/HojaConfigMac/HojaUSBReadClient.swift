@@ -111,6 +111,8 @@ final class HojaUSBReadClient: ObservableObject {
         guidingCalibration && !finishingGuidedCalibration && guidedSession != nil
     }
     @Published private(set) var liveInput: HojaLiveInputReport?
+    @Published private(set) var liveRawInput: HojaLiveInputReport?
+    @Published private(set) var liveStickInput: HojaLiveInputReport?
     @Published private(set) var reportRate: Int?
 
     func capture() {
@@ -187,6 +189,8 @@ final class HojaUSBReadClient: ObservableObject {
         guard !busy && !monitoring && !restoring && !calibratingIMU && !testingHaptic && !guidingCalibration && !readingHardware else { return }
         monitoring = true
         liveInput = nil
+        liveRawInput = nil
+        liveStickInput = nil
         reportRate = nil
         status = "Listening to live USB input for 20 seconds…"
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -195,11 +199,19 @@ final class HojaUSBReadClient: ObservableObject {
                 // An ordinary static read starts the manufacturer's USB stream.
                 // This call uses the bridge's read-only entry point.
                 try connection.sendReadRequest(HojaStaticBlock.device.readRequest)
+                try connection.sendReadRequest(HojaLiveInputReport.Mode.raw.request)
                 let stop = Date().addingTimeInterval(20)
                 var lastPublish = Date()
+                var lastModeChange = Date()
+                var mode = HojaLiveInputReport.Mode.raw
                 var reportCount = 0
                 var validCount = 0
                 while Date() < stop {
+                    if Date().timeIntervalSince(lastModeChange) >= 0.65 {
+                        mode = mode == .raw ? .joysticks : .raw
+                        try connection.sendReadRequest(mode.request)
+                        lastModeChange = Date()
+                    }
                     guard let packet = try connection.receivePacket(timeoutMs: 250),
                           packet.count == 64,
                           let report = try? HojaLiveInputReport(packet) else { continue }
@@ -210,6 +222,8 @@ final class HojaUSBReadClient: ObservableObject {
                         let rate = Int((Double(reportCount) / elapsed).rounded())
                         DispatchQueue.main.async { [weak self] in
                             self?.liveInput = report
+                            if report.mode == .raw { self?.liveRawInput = report }
+                            else { self?.liveStickInput = report }
                             self?.reportRate = rate
                         }
                         lastPublish = Date()

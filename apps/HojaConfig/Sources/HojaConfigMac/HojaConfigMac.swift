@@ -11,11 +11,15 @@ struct HojaConfigMac: App {
     }
 }
 
-private struct HojaMacWorkspace: View {
-    @State private var selectedPage: HojaConfigPage? = .overview
+struct HojaMacWorkspace: View {
+    @State private var selectedPage: HojaConfigPage
     @State private var selectedControl: GCUVisualControl?
-    @State private var showGuidance = false
+    @StateObject private var usbClient = HojaUSBReadClient()
     @AppStorage("appearance") private var appearance = "system"
+
+    init(initialPage: HojaConfigPage = .overview) {
+        _selectedPage = State(initialValue: initialPage)
+    }
 
     private var colorScheme: ColorScheme? {
         switch appearance {
@@ -26,41 +30,25 @@ private struct HojaMacWorkspace: View {
     }
 
     var body: some View {
-        NavigationSplitView {
-            List(HojaConfigPage.allCases, selection: $selectedPage) { page in
-                Label(page.title, systemImage: page.symbol).tag(page)
+        HojaConfigView(page: selectedPage,
+                       onNavigate: { selectedPage = $0 },
+                       studioSelection: $selectedControl,
+                       usbPanel: AnyView(HojaUSBReadView(client: usbClient)),
+                       firmwarePanel: AnyView(HojaInstallerPlanView()),
+                       usbRawInput: usbClient.monitoring ? usbClient.liveRawInput : nil,
+                       usbStickInput: usbClient.monitoring ? usbClient.liveStickInput : nil,
+                       usbBackup: usbClient.snapshot?.privateBackup,
+                       usbTesting: usbClient.monitoring,
+                       startUSBTest: { usbClient.monitorForTwentySeconds() })
+        .toolbar {
+            Picker("Appearance", selection: $appearance) {
+                Text("System").tag("system")
+                Text("Light").tag("light")
+                Text("Dark").tag("dark")
             }
-            .navigationTitle("GC Ultimate")
-            .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 230)
-            .safeAreaInset(edge: .bottom) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Toggle("Show guidance", isOn: $showGuidance)
-                    Picker("Appearance", selection: $appearance) {
-                        Text("System").tag("system")
-                        Text("Light").tag("light")
-                        Text("Dark").tag("dark")
-                    }
-                    .pickerStyle(.menu)
-                }
-                .font(.caption)
-                .padding(12)
-            }
-        } detail: {
-            if selectedPage == .usb {
-                HojaUSBReadView()
-                    .navigationTitle("USB device")
-            } else if selectedPage == .firmware {
-                HojaInstallerPlanView()
-                    .navigationTitle("Firmware")
-            } else {
-                HojaConfigView(page: selectedPage ?? .overview,
-                               showGuidance: showGuidance,
-                               onNavigate: { selectedPage = $0 },
-                               studioSelection: $selectedControl)
-                    .navigationTitle((selectedPage ?? .overview).title)
-            }
+            .pickerStyle(.menu)
         }
-        .frame(minWidth: 1080, minHeight: 640)
+        .frame(minWidth: 1000, minHeight: 680)
         .preferredColorScheme(colorScheme)
     }
 }

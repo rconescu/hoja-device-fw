@@ -10,7 +10,7 @@ The USB path also has a separate exact-command gate for guided stationary IMU ca
 
 | Capability | UI | Tx | Rd | Ed | Sv | Err | QA | Hw | State / exact gap |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
-| Controller drawing, teal housing, selectable appearance | Y | — | — | Y | Y | Y | Y | N | Awaiting physical validation; app-local appearance |
+| Photographic front, seven housing renders, selectable appearance | Y | — | — | Y | Y | Y | Y | N | Awaiting physical visual validation; original app-local assets, front only |
 | Controller discovery / selection | Y | Y | Y | — | — | Y | P | P | Partial; one identified GCU passed USB transport test, no multi-device selection or GUI acceptance |
 | Authentication / private pairing token | Y | Y | Y | — | Y | Y | Y | N | Awaiting physical validation on opt-in firmware |
 | RP2040 / ESP32 version | Y | Y | Y | — | — | Y | Y | P | Partial physical; USB workflow read installed 1798534803 / 0xB005, GUI display unverified |

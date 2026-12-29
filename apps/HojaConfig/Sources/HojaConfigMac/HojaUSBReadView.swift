@@ -25,7 +25,13 @@ struct HojaUSBBackupDocument: FileDocument {
 }
 
 struct HojaUSBReadView: View {
-    @StateObject private var client = HojaUSBReadClient()
+    @StateObject private var client: HojaUSBReadClient
+    init(client: HojaUSBReadClient) {
+        _client = StateObject(wrappedValue: client)
+    }
+    init() {
+        _client = StateObject(wrappedValue: HojaUSBReadClient())
+    }
     @State private var document: HojaUSBBackupDocument?
     @State private var exporting = false
     @State private var pendingBackup: Data?

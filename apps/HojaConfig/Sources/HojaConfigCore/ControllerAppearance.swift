@@ -129,6 +129,34 @@ public enum GCUVisualControl: String, CaseIterable, Identifiable, Sendable {
     public var isAnalog: Bool {
         [.leftStick, .cStick, .leftTrigger, .rightTrigger].contains(self)
     }
+
+    /// Manufacturer raw input names, kept separate from configured RGB colors.
+    public func isPressed(in report: HojaLiveInputReport?) -> Bool {
+        guard let report, report.mode == .raw else { return false }
+        let name: String
+        switch self {
+        case .a: name = "South"
+        case .b: name = "West" // GCU board wiring, not face-button geometry.
+        case .x: name = "East"
+        case .y: name = "North"
+        case .dPadUp: name = "Up"
+        case .dPadDown: name = "Down"
+        case .dPadLeft: name = "Left"
+        case .dPadRight: name = "Right"
+        case .zl: name = "ZL"
+        case .zr: name = "ZR"
+        case .leftTrigger: name = "L click"
+        case .rightTrigger: name = "R click"
+        case .leftStick: name = "Left stick click"
+        case .cStick: name = "C-stick click"
+        case .plus: name = "Start"
+        case .minus: name = "Select"
+        case .home: name = "HOME"
+        case .capture: name = "Share"
+        case .power: name = "Misc 3"
+        }
+        return report.pressedInputs.contains(name)
+    }
 }
 
 public enum GCUAppearanceColor {

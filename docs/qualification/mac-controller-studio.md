@@ -1,70 +1,55 @@
-# Mac controller studio: source and visual qualification
+# Mac controller studio: artwork and visual qualification
 
-This is a macOS application change. It does not alter the installed
-`1798534803 / 0xB005` firmware pair, controller settings, calibration, pairing,
-or the staged source-only `1798534804` diagnostic.
+This is an application-only source increment. It does not alter the installed
+`1798534803 / 0xB005` firmware pair or controller settings.
 
-## Hardware and artwork
+## Source and scope
 
-The front drawing is original SwiftUI vector artwork based on the owner's
-privately supplied turquoise GC Ultimate V1 front photo. The source photo is
-not in this repository. The default appearance approximates its teal shell,
-white stick caps, gray D-pad and face buttons, four center buttons, Power
-button, and Power indicator. The owner can select a locally stored shell,
-stick, face-button, D-pad, center-button, and shoulder-button appearance.
-Shoulder and rear views are explicitly marked schematic until independent
-references are available.
+The front is original generated product artwork guided by the owner's private
+front photograph and HHL's public [assembled-controller gallery](https://handheldlegend.com/products/assembled-gc-ultimate-controller?variant=42603824840838).
+The owner's photograph and HHL photographs are **not** in this repository.
+Seven separate high-resolution shell renders, plus a thumb-cap layer, are
+packaged as application resources. Their hues and shading are visual
+approximations, not manufacturer color specifications. Custom appearance is a
+local hue preview. It never changes controller hardware settings.
 
-The seven official shell names come from HHL's
-[GC Ultimate V1 shell kit](https://handheldlegend.com/products/gc-ultimate-shell-kit).
-Colors are display approximations, not manufacturer pigment values. Custom
-color and translucent previews are labeled user appearances, never official
-variants. Appearance preferences stay in macOS user defaults and do not
-write controller configuration.
+The front render has white translucent face buttons, white translucent D-pad,
+white center controls, textured sticks, recessed gates, seams, screws and
+visible white shoulder profiles. Color is composited **inside** the four face
+button surfaces and the small Power-indicator window below the Power button.
+The left-stick underlight is represented separately. The D-pad, C-stick and
+triggers have no independent RGB group in `rp2040/gcu_1/main.c`, so the app
+never invents one. RGB is a configured-lighting simulation, not live LED
+telemetry. Orange input highlights remain separate from the RGB preview.
 
-The six editable light groups match `rp2040/gcu_1/main.c`: left-stick ring,
-A, B, X, Y and Power indicator. The C-stick, D-pad and triggers have no
-independent LED group. The front view allows direct selection of controls and
-links to the existing mapping, calibration, lighting or automation editor.
-The D-pad has four separate hit targets. A selection stays active across Mac
-navigation; supported face and digital selections narrow the existing Switch
-mapping form, and digital selections preselect their exact input slot. The
-board maps its physical L/R shoulder buttons to firmware ZL/ZR inputs, so the
-studio's ZL/ZR selection opens the matching manufacturer input slots. The
-analog triggers, HOME, Capture and Power are not offered as native remaps;
-their other applicable editors remain accessible.
-The saved manufacturer RGB palette can be edited group by group after a
-current private settings backup. The existing guarded save and two-readback
-verification flow is reused. Other palette entries, all reserved RGB bytes,
-and the other eight configuration blocks are preserved.
+Transparent hit targets select individual controls without replacing the
+photographic layer. The D-pad has four independent directions. While the
+bounded USB input test is running, production raw-input and joystick reports
+drive button presses, trigger clicks and stick movement. The installed device
+returned both report modes in a non-writing physical transport check. The
+window has not yet been tested with a person operating every control live.
 
-The lighting scenes simulate context using the production rule selector's
-profile, condition, group, priority and first-tie behavior. They use verified
-optional rules only after those rules are read. The preview does not claim
-to show the live hardware state. Manufacturer player and notification LEDs
-can override a background rule. Breathing is a visual estimate. There is no
-live input overlay because the installed firmware exposes no verified native
-app input stream.
+The upper controller region remains centered above a horizontal, centered
+navigation strip. The lower region retains the existing configuration pages,
+USB reader and firmware handoff. The seven housing names match HHL's assembled
+product listing. Owner-local appearance selections use macOS user defaults.
 
-## Qualification and limits
+## Visual evidence and limits
 
-The offscreen render test generates front, shoulder, rear and unlit front
-appearance screenshots in `docs/qualification/screenshots/`, including a
-light-background view for comparison with the owner's photo. Source tests
-check official-versus-custom shells, the exact physical LED groups, preview
-bounds, firmware rule precedence/profile matching, and one-group-only RGB
-palette edits with all unrelated settings unchanged.
+Offscreen screenshots in `screenshots/` include
+`controller-{emeraldBlue,fireRed,spiceOrange,indigo,boneWhite,symphonicGreen,charcoalBlack}-lit.png`,
+`controller-emeraldBlue-unlit.png`, `workspace-live-input-simulated.png`, all
+13 configuration categories in light appearance, selected dark pages, and
+1000-, 1180- and 1440-point windows. The same resource bundle is copied into
+the standalone Mac app. Render tests check that all seven housing outputs are
+distinct and that synthetic live input renders. These are visual and simulated
+tests, not confirmation of exact pigment or live RGB color.
 
-The full Swift suite passed 132 core tests (one optional owner-local skip)
-and three Apple tests. After a palette-preservation adjustment, the seven
-affected core tests and the artwork render test passed again. The controller
-selection, digital/face mapping and artwork tests also passed after the
-controller-centric handoff change. The signed release Mac app build passed
-its signature and plist checks. The Mac was
-locked during development, so
-offscreen artwork rendering is **not** a full interactive window review.
-When a user session is available, inspect both light/dark window layouts,
-smallest supported window size, selection hit targets, VoiceOver labels,
-connected and disconnected states, actual controller RGB values, saved
-palette persistence, and coexistence with the official HHL application.
-No controller firmware or settings write was performed for this change.
+Only the **front** view is offered. The former schematic shoulder/rear views
+were removed because they cannot meet the requested realism or be verified
+from the available reference. Rear geometry and trigger travel visualization
+need trustworthy photographs or a supervised physical reference session.
+Black-stick and user-selected component tint need a live visual acceptance
+check. The translucent-shell toggle is not presented as a faithful physical
+material simulation. Full interactive GUI, accessibility and device RGB
+comparisons remain physical acceptance work. No controller write was made.

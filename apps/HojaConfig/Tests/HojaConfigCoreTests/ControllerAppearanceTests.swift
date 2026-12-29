@@ -65,4 +65,22 @@ final class ControllerAppearanceTests: XCTestCase {
         XCTAssertEqual(GCULightingPreview.colors(base: base, rules: rules,
                                                  profile: 4, context: 2), base)
     }
+
+    func testRawInputHighlightsUsePhysicalChannelsNotRGB() throws {
+        var bytes = [UInt8](repeating: 0, count: 64)
+        bytes[0] = HojaLiveInputReport.Mode.raw.rawValue
+        bytes[2] = 80
+        bytes[17] = 0x80 // South / A
+        bytes[17 + 1] = 0x80 // East / physical X on this board
+        bytes[17 + 4] = 0x80 // D-pad Up
+        bytes[17 + 8] = 0x80 // ZL
+        bytes[17 + 18] = 0x80 // Plus
+        let report = try HojaLiveInputReport(Data(bytes))
+        for control in [GCUVisualControl.a, .x, .dPadUp, .zl, .plus] {
+            XCTAssertTrue(control.isPressed(in: report))
+        }
+        for control in [GCUVisualControl.b, .dPadDown, .power, .leftTrigger] {
+            XCTAssertFalse(control.isPressed(in: report))
+        }
+    }
 }

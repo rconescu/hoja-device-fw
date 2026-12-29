@@ -1,6 +1,50 @@
 import HojaConfigCore
 import SwiftUI
 import UniformTypeIdentifiers
+#if os(macOS)
+import AppKit
+#endif
+
+#if os(macOS)
+private enum HojaUIRGB {
+    static func color(_ hex: UInt32) -> Color {
+        Color(red: Double((hex >> 16) & 0xff) / 255,
+              green: Double((hex >> 8) & 0xff) / 255,
+              blue: Double(hex & 0xff) / 255)
+    }
+
+    static func hex(_ color: Color) -> UInt32 {
+        guard let value = NSColor(color).usingColorSpace(.deviceRGB) else { return 0 }
+        func byte(_ component: CGFloat) -> UInt32 {
+            UInt32((min(max(component, 0), 1) * 255).rounded())
+        }
+        return byte(value.redComponent) << 16 | byte(value.greenComponent) << 8 |
+            byte(value.blueComponent)
+    }
+}
+
+struct HojaRGBPalette: View {
+    @Binding var colors: [UInt32]
+
+    var body: some View {
+        HStack(spacing: 14) {
+            ForEach(GCULEDGroup.allCases) { group in
+                VStack(spacing: 5) {
+                    ColorPicker(group.title, selection: Binding(
+                        get: { HojaUIRGB.color(colors[group.rawValue]) },
+                        set: { colors[group.rawValue] = HojaUIRGB.hex($0) }))
+                        .labelsHidden()
+                        .accessibilityLabel("\(group.title) RGB color")
+                    Text(group.title).font(.caption2)
+                        .lineLimit(2).multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(.vertical, 8)
+    }
+}
+#endif
 
 private struct HojaSequenceDraftStep: Identifiable {
     let id = UUID()
@@ -9,10 +53,21 @@ private struct HojaSequenceDraftStep: Identifiable {
 }
 
 public enum HojaConfigPage: String, CaseIterable, Identifiable {
-    case overview, usb, controls, hardware, sticks, lighting, consoles, profiles, automation, data, diagnostics, firmware
+    case overview, usb, controls, sticks, lighting, vibration, automation
+    case profiles, hardware, consoles, data, firmware, diagnostics
 
     public var id: Self { self }
-    public var title: String { rawValue.capitalized }
+    public var title: String {
+        switch self {
+        case .controls: "Mapping"
+        case .sticks: "Calibration"
+        case .lighting: "RGB"
+        case .vibration: "Vibration"
+        case .automation: "Macros"
+        case .data: "Backups"
+        default: rawValue.capitalized
+        }
+    }
     public var symbol: String {
         switch self {
         case .overview: "gamecontroller"
@@ -21,6 +76,7 @@ public enum HojaConfigPage: String, CaseIterable, Identifiable {
         case .hardware: "cpu"
         case .sticks: "circle.grid.2x2"
         case .lighting: "lightbulb"
+        case .vibration: "waveform"
         case .consoles: "tv"
         case .profiles: "square.stack"
         case .automation: "bolt.circle"
@@ -75,6 +131,40 @@ private struct HojaCurvePreview: View {
     }
 }
 
+private struct HojaDeadzonePreview: View {
+    let leftCenter: Int
+    let leftEdge: Int
+    let rightCenter: Int
+    let rightEdge: Int
+
+    var body: some View {
+        HStack(spacing: 36) {
+            ring("Left stick", center: leftCenter, edge: leftEdge, color: .blue)
+            ring("C-stick", center: rightCenter, edge: rightEdge, color: .orange)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 10)
+    }
+
+    private func ring(_ title: String, center: Int, edge: Int, color: Color) -> some View {
+        VStack(spacing: 7) {
+            ZStack {
+                Circle().strokeBorder(.secondary.opacity(0.3), lineWidth: 2)
+                Circle().strokeBorder(color.opacity(0.55), lineWidth:
+                    max(2, CGFloat(edge) / 1000 * 70))
+                Circle().fill(color.opacity(0.35))
+                    .frame(width: max(3, CGFloat(center) / 1000 * 140),
+                           height: max(3, CGFloat(center) / 1000 * 140))
+                Circle().fill(color).frame(width: 5, height: 5)
+            }
+            .frame(width: 140, height: 140)
+            Text(title).font(.caption.weight(.medium))
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title) center dead zone \(Double(center) / 10, specifier: "%.1f") percent, edge dead zone \(Double(edge) / 10, specifier: "%.1f") percent")
+    }
+}
+
 private struct HojaFaceMapPreview: View {
     let assignments: [(String, HojaSwitchFaceOutput)]
 
@@ -103,9 +193,17 @@ private struct HojaFaceMapPreview: View {
 // Shared interface. Optional turbo editing requires an exported private backup,
 // explicit confirmation and two controller readbacks. No firmware write path.
 public struct HojaConfigView: View {
+    @Environment(\.colorScheme) private var colorScheme
     private let page: HojaConfigPage?
     private let showGuidance: Bool
     private let onNavigate: ((HojaConfigPage) -> Void)?
+    private let usbPanel: AnyView?
+    private let firmwarePanel: AnyView?
+    private let usbRawInput: HojaLiveInputReport?
+    private let usbStickInput: HojaLiveInputReport?
+    private let usbBackup: Data?
+    private let startUSBTest: (() -> Void)?
+    private let usbTesting: Bool
     @Binding private var studioSelected: GCUVisualControl?
     @State private var baseRGBColors = GCULEDGroup.allCases.map(\.defaultHex)
     @StateObject private var client = HojaBluetoothClient()
@@ -304,11 +402,23 @@ public struct HojaConfigView: View {
 
     public init(page: HojaConfigPage? = nil, showGuidance: Bool = false,
                 onNavigate: ((HojaConfigPage) -> Void)? = nil,
-                studioSelection: Binding<GCUVisualControl?> = .constant(nil)) {
+                studioSelection: Binding<GCUVisualControl?> = .constant(nil),
+                usbPanel: AnyView? = nil, firmwarePanel: AnyView? = nil,
+                usbRawInput: HojaLiveInputReport? = nil,
+                usbStickInput: HojaLiveInputReport? = nil,
+                usbBackup: Data? = nil, usbTesting: Bool = false,
+                startUSBTest: (() -> Void)? = nil) {
         self.page = page
         self.showGuidance = showGuidance
         self.onNavigate = onNavigate
         self._studioSelected = studioSelection
+        self.usbPanel = usbPanel
+        self.firmwarePanel = firmwarePanel
+        self.usbRawInput = usbRawInput
+        self.usbStickInput = usbStickInput
+        self.usbBackup = usbBackup
+        self.usbTesting = usbTesting
+        self.startUSBTest = startUSBTest
     }
 
     private var showFaceEditor: Bool {
@@ -355,6 +465,18 @@ public struct HojaConfigView: View {
         return selected.isEmpty ? "None" : selected.joined(separator: " + ")
     }
 
+    private func deadzoneSlider(_ label: String, value: Binding<Int>) -> some View {
+        HStack {
+            Text(label).frame(width: 110, alignment: .leading)
+            Slider(value: Binding(get: { Double(value.wrappedValue) },
+                                  set: { value.wrappedValue = Int($0) }), in: 0...480)
+                .accessibilityLabel(label)
+            Text("\(Double(value.wrappedValue) / 10, specifier: "%.1f")%")
+                .monospacedDigit().frame(width: 55, alignment: .trailing)
+        }
+    }
+
+
     private var secureProbeBusy: Bool {
         switch secureProbe.state {
         case .unavailable, .idle, .passed, .failed: return false
@@ -392,26 +514,78 @@ public struct HojaConfigView: View {
 
     public var body: some View {
         #if os(macOS)
-        if let page, [.overview, .controls, .hardware, .sticks, .lighting, .automation].contains(page) {
-            HSplitView {
+        if let page {
+            GeometryReader { geometry in
+                VStack(spacing: 0) {
                 GCUControllerStudio(selected: $studioSelected,
                                     ledColors: $baseRGBColors,
                                     brightness: $baseRGBBrightness,
                                     speedMs: $baseRGBSpeed,
-                                    loadedFromController: client.state == .ready &&
-                                        baseRGBSnapshot != nil &&
-                                        baseRGBSourceArchive == exportedBackup &&
-                                        exportedBackup == client.backupData,
+                                    loadedFromController: usbBackup != nil ||
+                                        (client.state == .ready && baseRGBSnapshot != nil &&
+                                         baseRGBSourceArchive == exportedBackup &&
+                                         exportedBackup == client.backupData),
                                     verifiedRules: client.rgbRules.map(\.rule),
                                     rulesLoaded: client.state == .ready &&
                                         client.rgbBackupData != nil,
-                                    navigate: onStudioNavigate)
-                    .frame(minWidth: 430, idealWidth: 540)
-                content.frame(minWidth: 350, idealWidth: 410)
+                                    navigate: onStudioNavigate,
+                                    compactHeader: true,
+                                    liveRaw: usbRawInput ?? (client.liveInput?.mode == .raw ? client.liveInput : nil),
+                                    liveSticks: usbStickInput ?? (client.liveInput?.mode == .joysticks ? client.liveInput : nil))
+                    .frame(height: max(270, geometry.size.height * 0.46))
+                HStack(spacing: 12) {
+                    Text(usbTesting ? "USB input test running" :
+                         usbRawInput != nil ? "USB input test ready" : "Input test")
+                        .font(.caption).foregroundStyle(.secondary)
+                    if let startUSBTest {
+                        Button("Test inputs for 20 seconds", action: startUSBTest)
+                            .disabled(usbTesting)
+                            .buttonStyle(.borderless)
+                    }
+                    Spacer()
+                }
+                .padding(.horizontal, 20).padding(.vertical, 5)
+                .background(colorScheme == .light ? Color.white : Color(nsColor: .windowBackgroundColor))
+                GeometryReader { navGeometry in
+                    let tabWidth = min(82, (navGeometry.size.width - 88) / CGFloat(HojaConfigPage.allCases.count))
+                    HStack(spacing: 4) {
+                        ForEach(HojaConfigPage.allCases) { destination in
+                            Button { onStudioNavigate(destination) } label: {
+                                VStack(spacing: 4) {
+                                    Image(systemName: destination.symbol).font(.system(size: 17))
+                                    Text(destination.title).font(.caption2)
+                                }
+                                .frame(width: tabWidth, height: 47)
+                                .foregroundStyle(page == destination ? Color.white : Color.primary)
+                                .background(page == destination ? Color.accentColor : Color.clear,
+                                            in: RoundedRectangle(cornerRadius: 10))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(page == destination ? [.isSelected] : [])
+                        }
+                    }
+                    .frame(width: navGeometry.size.width, alignment: .center)
+                }
+                .frame(height: 59)
+                .background(colorScheme == .light ? Color.white : Color(nsColor: .windowBackgroundColor))
+                Divider()
+                Group {
+                    if page == .usb, let usbPanel { usbPanel }
+                    else if page == .firmware, let firmwarePanel { firmwarePanel }
+                    else { content }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             }
             .onAppear {
                 if let input = studioSelected?.digitalInput { digitalRemapInput = input }
                 if studioSelected == .cStick { notchRightStick = true }
+            }
+            .onChange(of: usbBackup) { _, archive in
+                guard let archive, let rgb = try? HojaBaseRGBSnapshot(archive: archive) else { return }
+                baseRGBColors = rgb.groupColors
+                baseRGBBrightness = Int(rgb.settings.brightness)
+                baseRGBSpeed = Int(rgb.settings.speedMs)
             }
         } else {
             content
@@ -652,6 +826,19 @@ public struct HojaConfigView: View {
 
     private var content: some View {
         Form {
+            #if os(macOS)
+            if visible(.overview) || visible(.lighting) {
+                Section(visible(.lighting) ? "Controller lighting preview" : "Controller appearance") {
+                    GCUControllerStudio(selected: $studioSelected,
+                                        ledColors: $baseRGBColors,
+                                        brightness: $baseRGBBrightness,
+                                        speedMs: $baseRGBSpeed,
+                                        loadedFromController: usbBackup != nil,
+                                        navigate: onStudioNavigate,
+                                        appearanceOnly: true)
+                }
+            }
+            #endif
             if visible(.overview) {
             Section("Connection") {
                 if client.state == .unavailable {
@@ -1155,10 +1342,12 @@ public struct HojaConfigView: View {
                            exportedBackup != client.backupData)
                 if deadzoneSnapshot != nil, deadzoneSourceArchive == exportedBackup,
                    exportedBackup == client.backupData {
-                    Stepper("Left center: \(Double(deadzoneLeftCenter) / 10, specifier: "%.1f")%", value: $deadzoneLeftCenter, in: 0...480)
-                    Stepper("Right center: \(Double(deadzoneRightCenter) / 10, specifier: "%.1f")%", value: $deadzoneRightCenter, in: 0...480)
-                    Stepper("Left edge: \(Double(deadzoneLeftEdge) / 10, specifier: "%.1f")%", value: $deadzoneLeftEdge, in: 0...480)
-                    Stepper("Right edge: \(Double(deadzoneRightEdge) / 10, specifier: "%.1f")%", value: $deadzoneRightEdge, in: 0...480)
+                    HojaDeadzonePreview(leftCenter: deadzoneLeftCenter, leftEdge: deadzoneLeftEdge,
+                                        rightCenter: deadzoneRightCenter, rightEdge: deadzoneRightEdge)
+                    deadzoneSlider("Left center", value: $deadzoneLeftCenter)
+                    deadzoneSlider("Left edge", value: $deadzoneLeftEdge)
+                    deadzoneSlider("C-stick center", value: $deadzoneRightCenter)
+                    deadzoneSlider("C-stick edge", value: $deadzoneRightEdge)
                     Button("Apply and verify deadzones") { confirmingDeadzoneEdit = true }
                         .disabled(client.state != .ready || exportedBackup == nil ||
                                   exportedBackup != client.backupData ||
@@ -1190,8 +1379,20 @@ public struct HojaConfigView: View {
                            exportedBackup != client.backupData)
                 if curveSnapshot != nil, curveSourceArchive == exportedBackup,
                    exportedBackup == client.backupData {
-                    Stepper("Left: \(Double(curveLeft) / 100, specifier: "%.2f")", value: $curveLeft, in: 50...300)
-                    Stepper("Right: \(Double(curveRight) / 100, specifier: "%.2f")", value: $curveRight, in: 50...300)
+                    HStack {
+                        Text("Left")
+                        Slider(value: Binding(get: { Double(curveLeft) },
+                                              set: { curveLeft = Int($0) }), in: 50...300)
+                        Text("\(Double(curveLeft) / 100, specifier: "%.2f")")
+                            .monospacedDigit().frame(width: 45)
+                    }
+                    HStack {
+                        Text("C-stick")
+                        Slider(value: Binding(get: { Double(curveRight) },
+                                              set: { curveRight = Int($0) }), in: 50...300)
+                        Text("\(Double(curveRight) / 100, specifier: "%.2f")")
+                            .monospacedDigit().frame(width: 45)
+                    }
                     Button("Apply and verify curves") { confirmingCurveEdit = true }
                         .disabled(client.state != .ready || exportedBackup == nil ||
                                   exportedBackup != client.backupData ||
@@ -1402,7 +1603,7 @@ public struct HojaConfigView: View {
                 guidance("The app changes one output code, checks the manufacturer save acknowledgement, then reads all settings twice. The official HHL remapper remains available for other inputs.")
             }
             }
-            if visible(.controls) {
+            if visible(.vibration) {
             Section("Haptics") {
                 guidance("Export a current private active-settings backup first. The manufacturer stores motor strength as 0–255 and trigger rumble as on or off.")
                 Button("Load haptics from verified backup") {
@@ -1423,7 +1624,15 @@ public struct HojaConfigView: View {
                            exportedBackup != client.backupData)
                 if hapticSnapshot != nil, hapticSourceArchive == exportedBackup,
                    exportedBackup == client.backupData {
-                    Stepper("Motor strength: \(hapticStrength) / 255", value: $hapticStrength, in: 0...255)
+                    HStack {
+                        Image(systemName: "speaker.wave.1").foregroundStyle(.secondary)
+                        Slider(value: Binding(get: { Double(hapticStrength) },
+                                              set: { hapticStrength = Int($0) }), in: 0...255)
+                            .accessibilityLabel("Motor strength")
+                        Image(systemName: "speaker.wave.3").foregroundStyle(.secondary)
+                        Text("\(Int(Double(hapticStrength) / 255 * 100))%")
+                            .monospacedDigit().frame(width: 46)
+                    }
                     Toggle("Trigger rumble", isOn: $hapticTriggers)
                     Button("Apply and verify haptics") { confirmingHapticEdit = true }
                         .disabled(client.state != .ready || exportedBackup == nil ||
@@ -1528,6 +1737,13 @@ public struct HojaConfigView: View {
             if visible(.lighting) {
             Section("Manufacturer RGB") {
                 guidance("Export a current private active-settings backup first. These are the existing HHL animation, speed, brightness and idle-glow settings.")
+                #if os(macOS)
+                HojaRGBPalette(colors: $baseRGBColors)
+                Text(baseRGBSnapshot == nil ?
+                     "Color preview only · load verified settings before saving" :
+                     "Draft colors from verified settings · save to apply")
+                    .font(.caption).foregroundStyle(.secondary)
+                #endif
                 Button("Load RGB settings from verified backup") {
                     guard let data = exportedBackup, data == client.backupData else { return }
                     do {
@@ -1554,10 +1770,19 @@ public struct HojaConfigView: View {
                             Text(mode.title).tag(mode)
                         }
                     }
-                    TextField("Speed in milliseconds (300–5000)", value: $baseRGBSpeed,
-                              format: .number)
-                    TextField("Brightness (0–4096)", value: $baseRGBBrightness,
-                              format: .number)
+                    HStack {
+                        Text("Speed")
+                        Slider(value: Binding(get: { Double(baseRGBSpeed) },
+                                              set: { baseRGBSpeed = Int($0) }), in: 300...5000)
+                        Text("\(baseRGBSpeed) ms").monospacedDigit().frame(width: 75)
+                    }
+                    HStack {
+                        Text("Brightness")
+                        Slider(value: Binding(get: { Double(baseRGBBrightness) },
+                                              set: { baseRGBBrightness = Int($0) }), in: 0...4096)
+                        Text("\(Int(Double(baseRGBBrightness) / 4096 * 100))%")
+                            .monospacedDigit().frame(width: 46)
+                    }
                     Toggle("Idle glow", isOn: $baseRGBIdleGlow)
                     Button("Apply and verify RGB") { confirmingBaseRGBEdit = true }
                         .disabled(client.state != .ready || exportedBackup == nil ||
@@ -1948,7 +2173,12 @@ public struct HojaConfigView: View {
                         Text(rgbConditions[index].0).tag(index)
                     }
                 }
-                TextField("RGB color (six hex digits)", text: $rgbHex)
+                #if os(macOS)
+                ColorPicker("Rule color", selection: Binding(
+                    get: { HojaUIRGB.color(UInt32(rgbHex, radix: 16) ?? 0x0080FF) },
+                    set: { rgbHex = GCUAppearanceColor.hex(HojaUIRGB.hex($0)) }))
+                #endif
+                TextField("RGB hex", text: $rgbHex)
                 if let value = UInt32(rgbHex, radix: 16), rgbHex.count == 6 {
                     HStack(spacing: 10) {
                         Circle()

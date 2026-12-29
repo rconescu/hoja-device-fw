@@ -6,7 +6,8 @@
 
 typedef struct GCUUSBHandle GCUUSBHandle;
 
-// Ordinary reads send 0x01/0x03 blocks and exact 0x07 profile INFO requests.
+// Ordinary reads send 0x01/0x03 blocks, 0x07 profile INFO and volatile
+// 0x05 live-input report selection. No settings, flash or profile mutation.
 // This transport has no bootloader, firmware or flash API.
 int gcu_usb_open(GCUUSBHandle **out, char *error, size_t error_size);
 void gcu_usb_close(GCUUSBHandle *handle);

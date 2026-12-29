@@ -3,8 +3,8 @@ import AppKit
 import HojaConfigCore
 import SwiftUI
 
-/// An original, schematic rendering of the GCU-R4K footprint. The board's
-/// six physical RGB groups are the only parts drawn as illuminated.
+/// Layered product rendering. The original generated photographs remain
+/// separate from input hit targets and the six supported light sources.
 struct GCUControllerStudio: View {
     @Binding var selected: GCUVisualControl?
     @Binding var ledColors: [UInt32]
@@ -15,23 +15,27 @@ struct GCUControllerStudio: View {
     var rulesLoaded = false
     let navigate: (HojaConfigPage) -> Void
     var snapshotView: StudioView? = nil
+    var compactHeader = false
+    var appearanceOnly = false
+    var liveRaw: HojaLiveInputReport? = nil
+    var liveSticks: HojaLiveInputReport? = nil
 
     @AppStorage("gcu.appearance.housing") private var housingName = GCUHousing.emeraldBlue.rawValue
     @AppStorage("gcu.appearance.customShell") private var customShell = "667386"
-    @AppStorage("gcu.appearance.translucent") private var translucent = false
     @AppStorage("gcu.appearance.leftStick") private var leftStick = "EAE8E4"
     @AppStorage("gcu.appearance.cStick") private var cStick = "EAE8E4"
-    @AppStorage("gcu.appearance.buttonA") private var buttonA = "9AABAC"
-    @AppStorage("gcu.appearance.buttonB") private var buttonB = "9AABAC"
-    @AppStorage("gcu.appearance.buttonX") private var buttonX = "9AABAC"
-    @AppStorage("gcu.appearance.buttonY") private var buttonY = "9AABAC"
-    @AppStorage("gcu.appearance.dPad") private var dPad = "9AABAC"
+    @AppStorage("gcu.appearance.buttonA") private var buttonA = "F2F2F0"
+    @AppStorage("gcu.appearance.buttonB") private var buttonB = "F2F2F0"
+    @AppStorage("gcu.appearance.buttonX") private var buttonX = "F2F2F0"
+    @AppStorage("gcu.appearance.buttonY") private var buttonY = "F2F2F0"
+    @AppStorage("gcu.appearance.dPad") private var dPad = "F2F2F0"
     @AppStorage("gcu.appearance.centerButtons") private var centerButtons = "D7D7D5"
     @AppStorage("gcu.appearance.shoulderButtons") private var shoulderButtons = "B5B4B9"
-    @State private var view = StudioView.front
-    @State private var scene = StudioScene.configured
-    @State private var profile = 0
-    @State private var breathing = false
+    @AppStorage("gcu.preview.scene") private var sceneRaw = StudioScene.configured.rawValue
+    @AppStorage("gcu.preview.profile") private var profile = 0
+    @AppStorage("gcu.preview.breathing") private var breathing = false
+
+    private var scene: StudioScene { StudioScene(rawValue: sceneRaw) ?? .configured }
 
     private var housing: GCUHousing { GCUHousing(rawValue: housingName) ?? .emeraldBlue }
     private var shell: Color {
@@ -44,11 +48,53 @@ struct GCUControllerStudio: View {
 
     var body: some View {
         if let snapshotView {
-            drawing(snapshotView, elapsed: 0)
+            rendering(snapshotView, elapsed: 0)
                 .frame(width: 640, height: 420)
+        } else if appearanceOnly {
+            appearanceControls.padding(18)
+        } else if compactHeader {
+            headerContent
         } else {
             studioContent
         }
+    }
+
+    private var headerContent: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("GC Ultimate V1").font(.headline)
+                Spacer()
+                Text(liveRaw == nil ? "Lighting preview" : "Live inputs · lighting preview")
+                    .font(.caption).foregroundStyle(.secondary)
+                Text("Front view").font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 22).padding(.top, 12)
+            Group {
+                if breathing {
+                    TimelineView(.periodic(from: .now, by: 1.0 / 20)) { timeline in
+                        rendering(.front, elapsed: timeline.date.timeIntervalSinceReferenceDate)
+                    }
+                } else {
+                    rendering(.front, elapsed: 0)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            HStack(spacing: 12) {
+                if let selected {
+                    Text(selected.title).font(.subheadline.weight(.medium))
+                    if selected.canMapInApp { Button("Map") { navigate(.controls) } }
+                    if selected.isAnalog { Button("Calibrate") { navigate(.sticks) } }
+                    if selected.ledGroup != nil { Button("Lighting") { navigate(.lighting) } }
+                } else {
+                    Text("Select a control to configure it")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            .buttonStyle(.borderless)
+            .padding(.horizontal, 22).padding(.bottom, 10)
+        }
+        .background(Color(nsColor: .textBackgroundColor))
     }
 
     private var studioContent: some View {
@@ -60,33 +106,23 @@ struct GCUControllerStudio: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Picker("View", selection: $view) {
-                    ForEach(StudioView.allCases) { view in Text(view.title).tag(view) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: 205)
+                Text("Front view").font(.caption).foregroundStyle(.secondary)
             }
 
             Group {
                 if breathing {
                     TimelineView(.periodic(from: .now, by: 1.0 / 20)) { timeline in
-                        drawing(view, elapsed: timeline.date.timeIntervalSinceReferenceDate)
+                        rendering(.front, elapsed: timeline.date.timeIntervalSinceReferenceDate)
                     }
                 } else {
-                    drawing(view, elapsed: 0)
+                    rendering(.front, elapsed: 0)
                 }
             }
             .frame(maxWidth: .infinity)
             .aspectRatio(640.0 / 420.0, contentMode: .fit)
             .frame(minHeight: 250)
             .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 20))
-            .accessibilityLabel("GC Ultimate V1 \(view.title.lowercased()) view")
-
-            if view != .front {
-                Text("\(view.title) layout is schematic; the front uses the owner's reference photo.")
-                    .font(.caption2).foregroundStyle(.secondary)
-            }
+            .accessibilityLabel("GC Ultimate V1 front view")
 
             if let selected {
                 HStack(alignment: .firstTextBaseline) {
@@ -112,25 +148,39 @@ struct GCUControllerStudio: View {
             }
 
             Divider()
+            appearanceControls
+        }
+        .padding(22)
+        .frame(minWidth: 430, maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private var appearanceControls: some View {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Picker("Shell", selection: $housingName) {
                     ForEach(GCUHousing.allCases) { option in
                         Text(option.title).tag(option.rawValue)
                     }
                 }
-                .frame(maxWidth: .infinity)
-                Text(housing.isOfficial ? "Official shell · color approximate" : "My custom shell")
-                    .font(.caption2).foregroundStyle(.secondary)
+                Text(housing.isOfficial ? "Official shell · approximate color" : "Custom shell")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             if housing == .custom {
-                HStack {
-                    ColorPicker("Shell color", selection: hexBinding($customShell, fallback: 0x667386))
-                    Toggle("Translucent preview", isOn: $translucent)
-                }
+                ColorPicker("Shell color", selection: hexBinding($customShell, fallback: 0x667386))
             }
             if let selected {
-                ColorPicker("\(selected.title) material color",
-                            selection: buttonBinding(for: selected))
+                if selected == .leftStick || selected == .cStick {
+                    let stick = selected == .leftStick ? $leftStick : $cStick
+                    Picker("Stick cap", selection: stick) {
+                        Text("Light gray").tag("EAE8E4")
+                        Text("Gray").tag("777777")
+                        Text("Black").tag("303030")
+                        if !["EAE8E4", "777777", "303030"].contains(stick.wrappedValue) {
+                            Text("Custom").tag(stick.wrappedValue)
+                        }
+                    }
+                }
+                ColorPicker("\(selected.title) material color", selection: buttonBinding(for: selected))
                 if let group = selected.ledGroup, ledColors.indices.contains(group.rawValue) {
                     ColorPicker("\(group.title) light", selection: Binding(
                         get: { color(ledColors[group.rawValue]) },
@@ -138,16 +188,14 @@ struct GCUControllerStudio: View {
                 }
             }
             HStack {
-                Picker("Lighting preview", selection: $scene) {
+                Picker("Lighting preview", selection: Binding(
+                    get: { scene }, set: { sceneRaw = $0.rawValue })) {
                     ForEach(StudioScene.allCases) { scene in Text(scene.title).tag(scene) }
                 }
                 Picker("Profile", selection: $profile) {
-                    ForEach(0..<4, id: \.self) { index in
-                        Text("Profile \(index + 1)").tag(index)
-                    }
+                    ForEach(0..<4, id: \.self) { index in Text("Profile \(index + 1)").tag(index) }
                 }
                 Toggle("Breathe", isOn: $breathing)
-                    .toggleStyle(.switch)
             }
             HStack {
                 Slider(value: Binding(get: { Double(brightness) },
@@ -165,59 +213,57 @@ struct GCUControllerStudio: View {
                     Text("\(speedMs) ms").monospacedDigit().frame(width: 72)
                 }
             }
-            Text(loadedFromController ?
-                 (rulesLoaded ? "Simulated state using verified RGB settings and rules · status LEDs may override" :
-                  "Draft from verified RGB settings · status rules not loaded") :
-                 "Appearance and lighting simulation · no live device state")
+            Text(loadedFromController ? "Configured-lighting simulation · live LED telemetry unavailable" :
+                 "Appearance and lighting simulation · no live LED state")
                 .font(.caption).foregroundStyle(.secondary)
         }
-        .padding(22)
-        .frame(minWidth: 430, maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
-    @ViewBuilder private func drawing(_ view: StudioView, elapsed: Double) -> some View {
+    private func rendering(_ angle: StudioView, elapsed: Double) -> some View {
+        photographicFront(elapsed: elapsed)
+    }
+
+    private func photo(_ name: String) -> Image {
+        guard let url = Bundle.module.url(forResource: name, withExtension: "png",
+                                          subdirectory: "ControllerFront"),
+              let image = NSImage(contentsOf: url) else {
+            return Image(systemName: "photo.badge.exclamationmark")
+        }
+        return Image(nsImage: image)
+    }
+
+    private func photographicFront(elapsed: Double) -> some View {
         GeometryReader { geometry in
             let scale = min(geometry.size.width / 640, geometry.size.height / 420)
+            let intensity = GCULightingPreview.intensity(brightness: brightness,
+                speedMs: speedMs, breathing: breathing, elapsedSeconds: elapsed)
             ZStack {
-                Color.clear
-                Canvas { context, _ in
-                    let path = view == .front ? frontShell() : view == .shoulders ? shoulderShell() : rearShell()
-                    context.fill(path, with: .color(shell.opacity(housing == .custom && translucent ? 0.63 : 1)))
-                    context.stroke(path, with: .color(.primary.opacity(0.26)), lineWidth: 3)
-                    context.clip(to: path)
-                    if view == .front {
-                        for bounds in [CGRect(x: 65, y: 90, width: 184, height: 184),
-                                       CGRect(x: 385, y: 90, width: 194, height: 194),
-                                       CGRect(x: 155, y: 229, width: 150, height: 143),
-                                       CGRect(x: 346, y: 230, width: 146, height: 142)] {
-                            let panel = Path(ellipseIn: bounds)
-                            context.fill(panel, with: .color(.white.opacity(0.06)))
-                            context.stroke(panel, with: .color(.black.opacity(0.13)), lineWidth: 2)
-                        }
-                        for point in [CGPoint(x: 157, y: 105), CGPoint(x: 88, y: 218),
-                                      CGPoint(x: 225, y: 218)] {
-                            let screw = Path(ellipseIn: CGRect(x: point.x - 6, y: point.y - 6,
-                                                               width: 12, height: 12))
-                            context.fill(screw, with: .color(.gray.opacity(0.8)))
-                            context.stroke(screw, with: .color(.black.opacity(0.55)), lineWidth: 1)
-                            var slot = Path()
-                            slot.move(to: CGPoint(x: point.x - 2.5, y: point.y))
-                            slot.addLine(to: CGPoint(x: point.x + 2.5, y: point.y))
-                            context.stroke(slot, with: .color(.black.opacity(0.65)), lineWidth: 1)
-                        }
-                    }
-                    if housing == .custom && translucent {
-                        for x in stride(from: 115.0, through: 525.0, by: 38) {
-                            var trace = Path()
-                            trace.move(to: CGPoint(x: x, y: 95))
-                            trace.addLine(to: CGPoint(x: x + 14, y: 274))
-                            context.stroke(trace, with: .color(.white.opacity(0.1)), lineWidth: 1)
-                        }
-                    }
-                }
-                if view == .front { frontControls(elapsed: elapsed) }
-                if view == .shoulders { shoulderControls() }
-                if view == .rear { rearDetails() }
+                photo(housing == .custom ? GCUHousing.emeraldBlue.rawValue : housing.rawValue)
+                    .resizable().interpolation(.high).frame(width: 640, height: 420)
+                    .hueRotation(housing == .custom ? .degrees(customHueRotation) : .zero)
+                    .accessibilityHidden(true)
+                // Only the board's six RGB groups are lit. The D-pad is milky
+                // translucent plastic, but has no independently driven LED.
+                Circle().stroke(light(.leftStick, intensity: intensity).opacity(0.24), lineWidth: 13)
+                    .frame(width: 163, height: 163).blur(radius: 4)
+                    .position(x: 145, y: 158).allowsHitTesting(false)
+                photoControl(.y, x: 477, y: 99, width: 67, height: 40, intensity: intensity)
+                photoControl(.a, x: 494, y: 160, width: 72, height: 72, intensity: intensity)
+                photoControl(.b, x: 427, y: 190, width: 43, height: 43, intensity: intensity)
+                photoControl(.x, x: 558, y: 146, width: 39, height: 65, intensity: intensity)
+                photoControl(.power, x: 319, y: 237, width: 23, height: 23, intensity: intensity)
+                Circle().fill(light(.power, intensity: intensity).opacity(0.7))
+                    .blendMode(.screen).frame(width: 12, height: 12)
+                    .position(x: 319, y: 264).allowsHitTesting(false)
+                photoControl(.minus, x: 301, y: 165, width: 23, height: 23, intensity: intensity)
+                photoControl(.plus, x: 338, y: 165, width: 23, height: 23, intensity: intensity)
+                photoControl(.capture, x: 301, y: 200, width: 23, height: 23, intensity: intensity)
+                photoControl(.home, x: 338, y: 200, width: 23, height: 23, intensity: intensity)
+                photoControl(.leftTrigger, x: 119, y: 47, width: 86, height: 37, intensity: intensity)
+                photoControl(.rightTrigger, x: 519, y: 47, width: 86, height: 37, intensity: intensity)
+                photoStick(.leftStick, x: 145, y: 158, size: 72)
+                photoStick(.cStick, x: 407, y: 281, size: 51)
+                photoDPad()
             }
             .frame(width: 640, height: 420)
             .scaleEffect(scale)
@@ -225,145 +271,93 @@ struct GCUControllerStudio: View {
         }
     }
 
-    private func frontShell() -> Path {
-        Path { p in
-            p.move(to: CGPoint(x: 320, y: 43))
-            p.addCurve(to: CGPoint(x: 72, y: 129), control1: CGPoint(x: 200, y: 40), control2: CGPoint(x: 101, y: 72))
-            p.addCurve(to: CGPoint(x: 52, y: 331), control1: CGPoint(x: 53, y: 163), control2: CGPoint(x: 48, y: 282))
-            p.addCurve(to: CGPoint(x: 110, y: 405), control1: CGPoint(x: 54, y: 386), control2: CGPoint(x: 76, y: 414))
-            p.addCurve(to: CGPoint(x: 155, y: 282), control1: CGPoint(x: 145, y: 400), control2: CGPoint(x: 139, y: 326))
-            p.addCurve(to: CGPoint(x: 226, y: 344), control1: CGPoint(x: 174, y: 256), control2: CGPoint(x: 179, y: 345))
-            p.addCurve(to: CGPoint(x: 304, y: 303), control1: CGPoint(x: 267, y: 352), control2: CGPoint(x: 285, y: 331))
-            p.addQuadCurve(to: CGPoint(x: 336, y: 303), control: CGPoint(x: 320, y: 281))
-            p.addCurve(to: CGPoint(x: 414, y: 344), control1: CGPoint(x: 355, y: 331), control2: CGPoint(x: 373, y: 352))
-            p.addCurve(to: CGPoint(x: 485, y: 282), control1: CGPoint(x: 461, y: 345), control2: CGPoint(x: 466, y: 256))
-            p.addCurve(to: CGPoint(x: 530, y: 405), control1: CGPoint(x: 501, y: 326), control2: CGPoint(x: 495, y: 400))
-            p.addCurve(to: CGPoint(x: 588, y: 331), control1: CGPoint(x: 564, y: 414), control2: CGPoint(x: 586, y: 386))
-            p.addCurve(to: CGPoint(x: 568, y: 129), control1: CGPoint(x: 592, y: 282), control2: CGPoint(x: 587, y: 163))
-            p.addCurve(to: CGPoint(x: 320, y: 43), control1: CGPoint(x: 539, y: 72), control2: CGPoint(x: 440, y: 40))
-            p.closeSubpath()
-        }
+    private var customHueRotation: Double {
+        let wanted = NSColor(color(GCUAppearanceColor.parse(customShell) ?? 0x079FA5))
+        return Double(wanted.hueComponent - NSColor(color(0x079FA5)).hueComponent) * 360
     }
 
-    private func shoulderShell() -> Path {
-        Path { p in
-            p.move(to: CGPoint(x: 99, y: 113))
-            p.addQuadCurve(to: CGPoint(x: 252, y: 90), control: CGPoint(x: 170, y: 82))
-            p.addQuadCurve(to: CGPoint(x: 388, y: 90), control: CGPoint(x: 320, y: 105))
-            p.addQuadCurve(to: CGPoint(x: 541, y: 113), control: CGPoint(x: 470, y: 82))
-            p.addQuadCurve(to: CGPoint(x: 591, y: 178), control: CGPoint(x: 590, y: 112))
-            p.addLine(to: CGPoint(x: 565, y: 267))
-            p.addQuadCurve(to: CGPoint(x: 493, y: 297), control: CGPoint(x: 550, y: 308))
-            p.addLine(to: CGPoint(x: 147, y: 297))
-            p.addQuadCurve(to: CGPoint(x: 75, y: 267), control: CGPoint(x: 90, y: 308))
-            p.addLine(to: CGPoint(x: 49, y: 178))
-            p.addQuadCurve(to: CGPoint(x: 99, y: 113), control: CGPoint(x: 50, y: 112))
-            p.closeSubpath()
-        }
-    }
-
-    private func rearShell() -> Path {
-        frontShell()
-    }
-
-    @ViewBuilder private func frontControls(elapsed: Double) -> some View {
-        let intensity = GCULightingPreview.intensity(brightness: brightness, speedMs: speedMs,
-                                                      breathing: breathing, elapsedSeconds: elapsed)
-        Circle().strokeBorder(light(.leftStick, intensity: intensity), lineWidth: 7)
-            .frame(width: 143, height: 143).position(x: 157, y: 177)
-        control(.leftStick, x: 157, y: 177, size: 73,
-                fill: color(GCUAppearanceColor.parse(leftStick) ?? 0xEAE8E4))
-        dPadControl(x: 231, y: 302)
-        control(.a, x: 489, y: 184, size: 66,
-                fill: color(GCUAppearanceColor.parse(buttonA) ?? 0x9AABAC),
-                light: light(.a, intensity: intensity))
-        control(.b, x: 427, y: 215, size: 41,
-                fill: color(GCUAppearanceColor.parse(buttonB) ?? 0x9AABAC),
-                light: light(.b, intensity: intensity))
-        control(.x, x: 550, y: 168, size: 51,
-                fill: color(GCUAppearanceColor.parse(buttonX) ?? 0x9AABAC),
-                light: light(.x, intensity: intensity))
-        control(.y, x: 477, y: 120, size: 50,
-                fill: color(GCUAppearanceColor.parse(buttonY) ?? 0x9AABAC),
-                light: light(.y, intensity: intensity))
-        control(.cStick, x: 409, y: 303, size: 51,
-                fill: color(GCUAppearanceColor.parse(cStick) ?? 0xEAE8E4))
-        let centerColor = color(GCUAppearanceColor.parse(centerButtons) ?? 0xD7D7D5)
-        control(.minus, x: 302, y: 189, size: 20, fill: centerColor)
-        control(.plus, x: 338, y: 189, size: 20, fill: centerColor)
-        control(.capture, x: 302, y: 224, size: 20, fill: centerColor)
-        control(.home, x: 338, y: 224, size: 20, fill: centerColor)
-        control(.power, x: 320, y: 260, size: 20, fill: centerColor)
-        Circle().fill(light(.power, intensity: intensity))
-            .frame(width: 13, height: 13).position(x: 320, y: 288)
-    }
-
-    @ViewBuilder private func shoulderControls() -> some View {
-        shoulderControl(.leftTrigger, x: 166, y: 144, width: 154, label: "L trigger")
-        shoulderControl(.rightTrigger, x: 474, y: 144, width: 154, label: "R trigger")
-        shoulderControl(.zl, x: 193, y: 228, width: 112, label: "ZL")
-        shoulderControl(.zr, x: 447, y: 228, width: 112, label: "ZR")
-        Capsule().fill(.black.opacity(0.6)).frame(width: 50, height: 12).position(x: 320, y: 142)
-        Text("USB-C").font(.caption2).foregroundStyle(.white.opacity(0.7)).position(x: 320, y: 167)
-    }
-
-    private func rearDetails() -> some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 29).fill(.black.opacity(0.18))
-                .frame(width: 216, height: 126).position(x: 320, y: 190)
-            RoundedRectangle(cornerRadius: 20).strokeBorder(.white.opacity(0.22), lineWidth: 2)
-                .frame(width: 208, height: 118).position(x: 320, y: 190)
-            Text("GCU-R4K").font(.caption.weight(.semibold))
-                .foregroundStyle(.white.opacity(0.72)).position(x: 320, y: 190)
-            ForEach(0..<4) { index in
-                Circle().fill(.black.opacity(0.32)).frame(width: 12, height: 12)
-                    .position(x: index.isMultiple(of: 2) ? 236 : 404,
-                              y: index < 2 ? 146 : 234)
+    private func photoControl(_ item: GCUVisualControl, x: CGFloat, y: CGFloat,
+                              width: CGFloat, height: CGFloat, intensity: Double) -> some View {
+        let shape = AnyShape(Ellipse())
+        let pressed = item.isPressed(in: liveRaw)
+        // The Power button itself is not the light; its separate window below is.
+        let group = item == .power ? nil : item.ledGroup
+        return Button { selected = item } label: {
+            ZStack {
+                if let tint = materialTint(item) {
+                    shape.fill(color(tint).opacity(0.58)).blendMode(.multiply)
+                }
+                if let group {
+                    shape.fill(light(group, intensity: intensity).opacity(0.34))
+                        .blendMode(.multiply)
+                    shape.fill(light(group, intensity: intensity).opacity(0.10))
+                        .blur(radius: 2).clipShape(shape)
+                }
+                if pressed { shape.fill(.orange.opacity(0.28)) }
+                if selected == item { shape.stroke(.orange, lineWidth: 2) }
+                if group == nil && !pressed && selected != item {
+                    shape.fill(.clear)
+                }
             }
-            Ellipse().fill(.black.opacity(0.12)).frame(width: 110, height: 180)
-                .rotationEffect(.degrees(22)).position(x: 117, y: 235)
-            Ellipse().fill(.black.opacity(0.12)).frame(width: 110, height: 180)
-                .rotationEffect(.degrees(-22)).position(x: 523, y: 235)
+            .frame(width: width, height: height)
+            .contentShape(shape)
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel(item.title)
+        .accessibilityAddTraits(selected == item ? [.isSelected] : [])
+        .position(x: x, y: y)
     }
 
-    private func shoulderControl(_ item: GCUVisualControl, x: CGFloat, y: CGFloat,
-                                 width: CGFloat, label: String) -> some View {
-        Button { selected = item } label: {
-            RoundedRectangle(cornerRadius: 18)
-                .fill(color(GCUAppearanceColor.parse(shoulderButtons) ?? 0xB5B4B9).gradient)
-                .frame(width: width, height: item.isAnalog ? 58 : 43)
-                .overlay(RoundedRectangle(cornerRadius: 18)
-                    .strokeBorder(selected == item ? .white : .white.opacity(0.3),
-                                  lineWidth: selected == item ? 3 : 1))
-                .overlay(Text(label).font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white))
+    private func photoStick(_ item: GCUVisualControl, x: CGFloat, y: CGFloat,
+                            size: CGFloat) -> some View {
+        let move = stickOffset(item)
+        let configured = item == .leftStick ? leftStick : cStick
+        let replaceCap = liveSticks != nil || configured != "EAE8E4"
+        return Button { selected = item } label: {
+            ZStack {
+                if replaceCap {
+                    Circle().fill(Color.black.opacity(0.9))
+                        .frame(width: size + 3, height: size + 3)
+                    photo("stickCap").resizable().interpolation(.high)
+                        .colorMultiply(color(GCUAppearanceColor.parse(configured) ?? 0xEAE8E4))
+                        .frame(width: size, height: size)
+                        .offset(move)
+                }
+                if item.isPressed(in: liveRaw) { Circle().fill(.orange.opacity(0.22)) }
+                if selected == item { Circle().stroke(.orange, lineWidth: 2) }
+            }
+            .frame(width: size + 7, height: size + 7)
+            .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(item.title)
         .position(x: x, y: y)
     }
 
-    private func dPadControl(x: CGFloat, y: CGFloat) -> some View {
+    private func photoDPad() -> some View {
         ZStack {
-            Circle().fill(.black.opacity(0.38)).frame(width: 77, height: 77)
-            GCUDPadShape()
-                .fill(color(GCUAppearanceColor.parse(dPad) ?? 0x9AABAC).gradient)
-                .frame(width: 67, height: 67)
-                .overlay(GCUDPadShape().strokeBorder(.white.opacity(0.3), lineWidth: 1))
-            directionHit(.dPadUp, x: 0, y: -23)
-            directionHit(.dPadDown, x: 0, y: 23)
-            directionHit(.dPadLeft, x: -23, y: 0)
-            directionHit(.dPadRight, x: 23, y: 0)
+            if let tint = materialTint(.dPadUp) {
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(color(tint).opacity(0.5)).blendMode(.multiply)
+                    .frame(width: 29, height: 80)
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(color(tint).opacity(0.5)).blendMode(.multiply)
+                    .frame(width: 80, height: 29)
+            }
+            directionHit(.dPadUp, x: 0, y: -21)
+            directionHit(.dPadDown, x: 0, y: 21)
+            directionHit(.dPadLeft, x: -21, y: 0)
+            directionHit(.dPadRight, x: 21, y: 0)
         }
-        .frame(width: 95, height: 95)
-        .position(x: x, y: y)
+        .frame(width: 88, height: 88)
+        .position(x: 227, y: 281)
     }
 
     private func directionHit(_ item: GCUVisualControl, x: CGFloat, y: CGFloat) -> some View {
-        Button { selected = item } label: {
+        let pressed = item.isPressed(in: liveRaw)
+        return Button { selected = item } label: {
             RoundedRectangle(cornerRadius: 3)
-                .fill(selected == item ? .white.opacity(0.34) : .clear)
+                .fill(pressed ? .orange.opacity(0.78) : selected == item ? .white.opacity(0.34) : .clear)
                 .frame(width: 23, height: 23)
                 .contentShape(Rectangle())
         }
@@ -373,54 +367,17 @@ struct GCUControllerStudio: View {
         .offset(x: x, y: y)
     }
 
-    private func control(_ item: GCUVisualControl, x: CGFloat, y: CGFloat,
-                         size: CGFloat, fill: Color, light: Color = .clear,
-                         ring: Bool = false, label: String = "") -> some View {
-        Button { selected = item } label: {
-            ZStack {
-                Circle().fill(light.opacity(0.48)).blur(radius: 13)
-                    .frame(width: size + 24, height: size + 24)
-                Circle().fill(.black.opacity(0.38))
-                    .frame(width: size + 10, height: size + 10)
-                if ring {
-                    Circle().strokeBorder(light, lineWidth: 8)
-                        .frame(width: size + 4, height: size + 4)
-                }
-                if item == .x || item == .y {
-                    Capsule().fill(fill.gradient)
-                        .frame(width: item == .x ? size * 0.77 : size * 1.2,
-                               height: item == .x ? size * 1.2 : size * 0.77)
-                        .overlay(Capsule().strokeBorder(.white.opacity(0.34), lineWidth: 1)
-                            .frame(width: item == .x ? size * 0.77 : size * 1.2,
-                                   height: item == .x ? size * 1.2 : size * 0.77))
-                } else {
-                    Circle().fill(fill.gradient).frame(width: size, height: size)
-                        .overlay(Circle().strokeBorder(.white.opacity(0.34), lineWidth: 1))
-                }
-                if item == .leftStick || item == .cStick {
-                    Circle().strokeBorder(.black.opacity(0.3), lineWidth: 3)
-                        .frame(width: size * 0.71, height: size * 0.71)
-                    Circle().fill(.white.opacity(0.05))
-                        .frame(width: size * 0.56, height: size * 0.56)
-                }
-                if !label.isEmpty {
-                    Text(label).font(.system(size: max(12, size * 0.28), weight: .bold,
-                                             design: .rounded))
-                        .foregroundStyle(.white)
-                        .shadow(color: .black.opacity(0.55), radius: 2)
-                }
-                if selected == item {
-                    Circle().strokeBorder(.white, lineWidth: 3)
-                        .frame(width: size + 16, height: size + 16)
-                        .shadow(color: .black.opacity(0.65), radius: 3)
-                }
-            }
-            .frame(width: size + 28, height: size + 28)
+    private func stickOffset(_ item: GCUVisualControl) -> CGSize {
+        guard let liveSticks, liveSticks.mode == .joysticks,
+              liveSticks.sticksAfterDeadzone.count == 4 else { return .zero }
+        let index: Int
+        switch item {
+        case .leftStick: index = 0
+        case .cStick: index = 2
+        default: return .zero
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(item.title)
-        .accessibilityAddTraits(selected == item ? [.isSelected] : [])
-        .position(x: x, y: y)
+        return CGSize(width: CGFloat(Int(liveSticks.sticksAfterDeadzone[index]) - 2048) / 2048 * 13,
+                      height: CGFloat(Int(liveSticks.sticksAfterDeadzone[index + 1]) - 2048) / 2048 * 13)
     }
 
     private func light(_ group: GCULEDGroup, intensity: Double) -> Color {
@@ -429,16 +386,30 @@ struct GCUControllerStudio: View {
         return color(base).opacity(intensity)
     }
 
+    private func materialTint(_ item: GCUVisualControl) -> UInt32? {
+        let hex: String
+        switch item {
+        case .a: hex = buttonA
+        case .b: hex = buttonB
+        case .x: hex = buttonX
+        case .y: hex = buttonY
+        case .dPadUp, .dPadDown, .dPadLeft, .dPadRight: hex = dPad
+        default: return nil
+        }
+        guard hex != "F2F2F0", hex != "9AABAC" else { return nil }
+        return GCUAppearanceColor.parse(hex)
+    }
+
     private func buttonBinding(for control: GCUVisualControl) -> Binding<Color> {
         switch control {
         case .leftStick: hexBinding($leftStick, fallback: 0xEAE8E4)
         case .cStick: hexBinding($cStick, fallback: 0xEAE8E4)
-        case .a: hexBinding($buttonA, fallback: 0x9AABAC)
-        case .b: hexBinding($buttonB, fallback: 0x9AABAC)
-        case .x: hexBinding($buttonX, fallback: 0x9AABAC)
-        case .y: hexBinding($buttonY, fallback: 0x9AABAC)
+        case .a: hexBinding($buttonA, fallback: 0xF2F2F0)
+        case .b: hexBinding($buttonB, fallback: 0xF2F2F0)
+        case .x: hexBinding($buttonX, fallback: 0xF2F2F0)
+        case .y: hexBinding($buttonY, fallback: 0xF2F2F0)
         case .dPadUp, .dPadDown, .dPadLeft, .dPadRight:
-            hexBinding($dPad, fallback: 0x9AABAC)
+            hexBinding($dPad, fallback: 0xF2F2F0)
         case .plus, .minus, .capture, .home, .power:
             hexBinding($centerButtons, fallback: 0xD7D7D5)
         case .zl, .zr, .leftTrigger, .rightTrigger:
@@ -467,38 +438,9 @@ struct GCUControllerStudio: View {
 }
 
 enum StudioView: String, CaseIterable, Identifiable {
-    case front, shoulders, rear
+    case front
     var id: Self { self }
     var title: String { rawValue.capitalized }
-}
-
-private struct GCUDPadShape: InsettableShape {
-    var insetAmount: CGFloat = 0
-    func path(in rect: CGRect) -> Path {
-        let r = rect.insetBy(dx: insetAmount, dy: insetAmount)
-        let a = r.width * 0.34
-        let b = r.width * 0.66
-        var path = Path()
-        path.move(to: CGPoint(x: r.midX - a / 2, y: r.minY))
-        path.addLine(to: CGPoint(x: r.midX + a / 2, y: r.minY))
-        path.addLine(to: CGPoint(x: r.midX + a / 2, y: r.minY + a))
-        path.addLine(to: CGPoint(x: r.maxX, y: r.minY + a))
-        path.addLine(to: CGPoint(x: r.maxX, y: r.minY + b))
-        path.addLine(to: CGPoint(x: r.midX + a / 2, y: r.minY + b))
-        path.addLine(to: CGPoint(x: r.midX + a / 2, y: r.maxY))
-        path.addLine(to: CGPoint(x: r.midX - a / 2, y: r.maxY))
-        path.addLine(to: CGPoint(x: r.midX - a / 2, y: r.minY + b))
-        path.addLine(to: CGPoint(x: r.minX, y: r.minY + b))
-        path.addLine(to: CGPoint(x: r.minX, y: r.minY + a))
-        path.addLine(to: CGPoint(x: r.midX - a / 2, y: r.minY + a))
-        path.closeSubpath()
-        return path
-    }
-    func inset(by amount: CGFloat) -> GCUDPadShape {
-        var copy = self
-        copy.insetAmount += amount
-        return copy
-    }
 }
 
 private enum StudioScene: String, CaseIterable, Identifiable {

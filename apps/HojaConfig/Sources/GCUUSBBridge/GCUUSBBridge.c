@@ -134,6 +134,9 @@ int gcu_usb_request_allowed(const uint8_t *data, int length) {
     if (!data) return 0;
     if (length == 3 && data[0] == 0x07 && data[1] == 0 && data[2] < 4)
         return 1; // Manufacturer profile INFO only; no switch/rename/copy.
+    if (length == 3 && data[0] == 0x05 && data[1] == 0 &&
+        (data[2] == 0xfe || data[2] == 0xff))
+        return 1; // Volatile input-report selection; no configuration write.
     return length == 2 &&
         ((data[0] == 0x01 && data[1] <= 8) ||
          (data[0] == 0x03 && data[1] <= 7));

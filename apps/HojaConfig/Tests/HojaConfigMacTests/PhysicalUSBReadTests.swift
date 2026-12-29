@@ -87,6 +87,27 @@ final class PhysicalUSBReadTests: XCTestCase {
             print("GCU USB profile INFO unsupported or not initialized")
         }
     }
+
+    func testConnectedControllerVolatileLiveInputModes() throws {
+        guard ProcessInfo.processInfo.environment["GCU_LIVE_USB_READ"] == "YES" else {
+            throw XCTSkip("Opt-in, nonpersistent USB input report mode check")
+        }
+        let connection = try HojaUSBConnection()
+        for mode in [HojaLiveInputReport.Mode.raw, .joysticks] {
+            try connection.sendReadRequest(mode.request)
+            let deadline = Date().addingTimeInterval(2)
+            var observed = false
+            while Date() < deadline && !observed {
+                if let bytes = try connection.receivePacket(timeoutMs: 200),
+                   let report = try? HojaLiveInputReport(bytes), report.mode == mode {
+                    observed = true
+                }
+            }
+            XCTAssertTrue(observed, "Manufacturer USB stream did not switch to \(mode.title)")
+        }
+        try connection.sendReadRequest(HojaLiveInputReport.Mode.raw.request)
+        print("GCU USB input report mode check passed; no settings saved")
+    }
 }
 
 private final class RecordingTransport: HojaUSBReadTransport {
