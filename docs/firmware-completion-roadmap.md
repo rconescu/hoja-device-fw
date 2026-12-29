@@ -226,6 +226,12 @@ installed diagnostic's startup-failure cue. The source-only correction and
 focused tests pass, but no corrected image is installed. An accurate wake
 stage and the menu's final GAP event are still needed before enabling a
 policy change. See [physical diagnostic evidence](qualification/wake-grip-diagnostic-20261229.md).
+The owner then authorized one `1798534802` RP2040-only diagnostic installation.
+The checked closed-case package verified its exact app readback, unchanged
+bootloader/private area, running `1798534802 / 0xB005` pair and all nine
+settings blocks. This image repairs diagnostic cue ordering and repeated
+peer-close display only; it does not implement wake or Grip behavior changes.
+The coordinated wireless observation remains the FW-02 decision gate.
 
 FW-01 write gate: both the closed-case `--restore` path and the isolated
 private restore entry now require the device-bound flash-ID receipt before

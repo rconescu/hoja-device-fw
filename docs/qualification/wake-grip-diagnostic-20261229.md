@@ -274,3 +274,12 @@ successfully, preserving the installed `1798534801 / 0xB005` pair and all
 nine settings blocks. A fresh read-only private snapshot is stored in
 `GCU-R4K-Local/Private Before 1798534802` and is excluded from Git.
 Installation of this revised diagnostic requires separate owner authorization.
+
+The owner separately authorized one `1798534802` RP2040 application-only
+installation. The exact packaged installer matched the fresh private snapshot,
+entered the existing closed-case USB updater, wrote the application once, and
+verified full application readback. The installed bootloader and private top
+area remained unchanged. Normal USB then reported RP2040 `1798534802`, ESP32
+`0xB005`, and all nine settings blocks unchanged. No ESP32 or pairing write
+occurred. Wireless wake and Change Grip behavior on this image remain pending
+owner observation; this installation does not establish either defect is fixed.
