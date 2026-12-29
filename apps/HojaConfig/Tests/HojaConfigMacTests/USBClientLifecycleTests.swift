@@ -276,7 +276,7 @@ final class USBClientLifecycleTests: XCTestCase {
         XCTAssertEqual(client.snapshot?.privateBackup, target)
     }
 
-    func testNotchEditUsesGuardedUSBSaveAndRestartReadback() async throws {
+    func testWholeNotchMapEditUsesGuardedUSBSaveAndRestartReadback() async throws {
         let device = StatefulUSBDevice()
         var analog = Data(repeating: 0, count: try XCTUnwrap(device.blocks[.analog]).count)
         analog[0] = 0x13
@@ -302,11 +302,13 @@ final class USBClientLifecycleTests: XCTestCase {
         client.capture()
         try await waitUntilIdle(client)
         let before = try XCTUnwrap(client.snapshot?.privateBackup)
-        let notch = try HojaNotchSnapSnapshot(archive: before,
-                                               rightStick: true, index: 3)
-        let target = try notch.targetArchive(snapTenths: 75,
-                                             outputAngleHundredths: 13750,
-                                             outputDistance: 2200)
+        let map = try HojaNotchOutputMap(archive: before, rightStick: true)
+        var points = map.points
+        points[2].angleHundredths = 9800
+        points[2].distance = 2200
+        points[3].angleHundredths = 13750
+        points[3].snapTenths = 75
+        let target = try map.targetArchive(points: points)
         client.restore(targetArchive: target, exportedCurrentArchive: before)
         try await waitUntilIdle(client)
         XCTAssertEqual(client.snapshot?.privateBackup, target)
@@ -315,11 +317,11 @@ final class USBClientLifecycleTests: XCTestCase {
         try await waitUntilIdle(client)
         XCTAssertEqual(client.snapshot?.privateBackup, target)
         let restored = try XCTUnwrap(client.snapshot?.privateBackup)
-        let changed = try HojaNotchSnapSnapshot(archive: restored,
-                                                 rightStick: true, index: 3)
-        XCTAssertEqual(changed.snapTenths, 75)
-        XCTAssertEqual(changed.outputDistance, 2200)
-        XCTAssertEqual(changed.inputAngle, notch.inputAngle)
+        let changed = try HojaNotchOutputMap(archive: restored, rightStick: true)
+        XCTAssertEqual(changed.points[2].angleHundredths, 9800)
+        XCTAssertEqual(changed.points[2].distance, 2200)
+        XCTAssertEqual(changed.points[3].snapTenths, 75)
+        XCTAssertEqual(changed.physicalAngles, map.physicalAngles)
     }
 
     func testMacClientRefusesStaleBackupBeforeSettingsWrite() async throws {

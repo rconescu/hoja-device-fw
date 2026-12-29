@@ -1641,3 +1641,14 @@ command or persistent write is involved.
 prepare controls now disable while the existing live input monitor owns the
 USB connection. This matches the client transaction gate and avoids a
 confirmation that cannot execute. No controller write occurred.
+
+**Mac complete notch-output map (2026-12-29):** The native USB page can edit
+several output directions, distances and snap zones in one candidate archive.
+The physical calibration angles and measured input distances remain fixed.
+The core refuses unordered, malformed or out-of-range maps before the parent
+offers the usual backup-gated save. Core boundary tests, a stateful Mac USB
+save/restart test and offscreen rendering passed. The app has not saved a
+whole map to the physical controller; adding or removing calibrated physical
+notches remains in the manufacturer's editor. The app's temporary mapping
+preview is deferred: its current USB monitor can stop without ending the
+firmware's preview session, so a cleanup path is required before exposing it.

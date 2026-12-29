@@ -44,7 +44,7 @@ public struct HojaNotchSnapSnapshot: Sendable {
         outputAngleRangeHundredths = lower...upper
     }
 
-    private static func validateMap(_ analog: Data, base: Int) throws -> Int {
+    fileprivate static func validateMap(_ analog: Data, base: Int) throws -> Int {
         var enabledCount = 0
         var priorInput = -1.0
         var priorOutput = -1.0
@@ -125,14 +125,98 @@ public struct HojaNotchSnapSnapshot: Sendable {
                                                  blocks: blocks).encode()
     }
 
-    private static func readFloat(_ bytes: Data, _ offset: Int) -> Double {
+    fileprivate static func readFloat(_ bytes: Data, _ offset: Int) -> Double {
         let bits = UInt32(bytes[offset]) | UInt32(bytes[offset + 1]) << 8 |
                    UInt32(bytes[offset + 2]) << 16 | UInt32(bytes[offset + 3]) << 24
         return Double(Float(bitPattern: bits))
     }
 
-    private static func writeFloat(_ value: Float, to bytes: inout Data, at offset: Int) {
+    fileprivate static func writeFloat(_ value: Float, to bytes: inout Data, at offset: Int) {
         let bits = value.bitPattern.littleEndian
         withUnsafeBytes(of: bits) { bytes.replaceSubrange(offset..<offset + 4, with: $0) }
+    }
+}
+
+/// A complete output map edit. Physical input angles and measured input
+/// distances are never touched. Every enabled output remains strictly ordered,
+/// including after Float32 storage rounding, so both mapper sort variants keep
+/// the same physical-to-output association.
+public struct HojaNotchOutputPoint: Equatable, Sendable {
+    public let index: Int
+    public var angleHundredths: Int
+    public var distance: Int
+    public var snapTenths: Int
+
+    public init(index: Int, angleHundredths: Int, distance: Int, snapTenths: Int) {
+        self.index = index
+        self.angleHundredths = angleHundredths
+        self.distance = distance
+        self.snapTenths = snapTenths
+    }
+}
+
+public struct HojaNotchOutputMap: Sendable {
+    private let source: HojaBoundConfigurationBackup
+    public let rightStick: Bool
+    public let physicalAngles: [Double]
+    public let points: [HojaNotchOutputPoint]
+
+    public init(archive: Data, rightStick: Bool) throws {
+        let source = try HojaBoundConfigurationBackup.decode(archive)
+        guard let analog = source.blocks[.analog], analog.count == 1024,
+              analog[0] == 0x13, analog[1] == 1 else {
+            throw HojaProtocolError.invalidState
+        }
+        _ = try HojaNotchSnapSnapshot.validateMap(analog, base: 10)
+        _ = try HojaNotchSnapSnapshot.validateMap(analog, base: 346)
+        let base = rightStick ? 346 : 10
+        let count = try HojaNotchSnapSnapshot.validateMap(analog, base: base)
+        self.source = source
+        self.rightStick = rightStick
+        physicalAngles = (0..<count).map {
+            HojaNotchSnapSnapshot.readFloat(analog, base + $0 * 21)
+        }
+        points = (0..<count).map { index in
+            let offset = base + index * 21
+            return HojaNotchOutputPoint(
+                index: index,
+                angleHundredths: Int((HojaNotchSnapSnapshot.readFloat(analog, offset + 4) * 100).rounded()),
+                distance: Int(HojaNotchSnapSnapshot.readFloat(analog, offset + 16).rounded()),
+                snapTenths: Int((HojaNotchSnapSnapshot.readFloat(analog, offset + 8) * 10).rounded()))
+        }
+    }
+
+    public func targetArchive(points desired: [HojaNotchOutputPoint]) throws -> Data {
+        guard desired.count == points.count,
+              desired.enumerated().allSatisfy({ $0.offset == $0.element.index }),
+              var analog = source.blocks[.analog] else {
+            throw HojaProtocolError.invalidState
+        }
+        let base = rightStick ? 346 : 10
+        for (index, point) in desired.enumerated() {
+            guard (0...35999).contains(point.angleHundredths),
+                  (0...3072).contains(point.distance),
+                  (0...450).contains(point.snapTenths) else {
+                throw HojaProtocolError.invalidState
+            }
+            let offset = base + index * 21
+            if point.angleHundredths != points[index].angleHundredths {
+                HojaNotchSnapSnapshot.writeFloat(Float(point.angleHundredths) / 100,
+                                                 to: &analog, at: offset + 4)
+            }
+            if point.distance != points[index].distance {
+                HojaNotchSnapSnapshot.writeFloat(Float(point.distance),
+                                                 to: &analog, at: offset + 16)
+            }
+            if point.snapTenths != points[index].snapTenths {
+                HojaNotchSnapSnapshot.writeFloat(Float(point.snapTenths) / 10,
+                                                 to: &analog, at: offset + 8)
+            }
+        }
+        _ = try HojaNotchSnapSnapshot.validateMap(analog, base: base)
+        var blocks = source.blocks
+        blocks[.analog] = analog
+        return try HojaBoundConfigurationBackup(firmware: source.firmware,
+                                                 blocks: blocks).encode()
     }
 }

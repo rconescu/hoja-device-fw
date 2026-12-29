@@ -135,4 +135,56 @@ final class NotchSnapEditTests: XCTestCase {
         XCTAssertThrowsError(try HojaNotchSnapSnapshot(
             archive: unstableOtherStick, rightStick: false, index: 0))
     }
+
+    func testWholeOutputMapEditsMultiplePointsInOneGuardedArchive() throws {
+        let current = try archive()
+        let map = try HojaNotchOutputMap(archive: current, rightStick: false)
+        XCTAssertEqual(map.points.count, 8)
+        XCTAssertEqual(map.physicalAngles, [0, 45, 90, 135, 180, 225, 270, 315])
+        XCTAssertEqual(try map.targetArchive(points: map.points), current)
+        var edited = map.points
+        edited[2].angleHundredths = 9800
+        edited[2].distance = 2200
+        edited[3].angleHundredths = 13300
+        edited[3].snapTenths = 60
+        let target = try map.targetArchive(points: edited)
+        let before = try HojaBoundConfigurationBackup.decode(current)
+        let after = try HojaBoundConfigurationBackup.decode(target)
+        XCTAssertEqual(after.firmware, before.firmware)
+        for block in HojaConfigBlock.allCases where block != .analog {
+            XCTAssertEqual(after.blocks[block], before.blocks[block])
+        }
+        let old = before.blocks[.analog]!
+        var changed = after.blocks[.analog]!
+        XCTAssertEqual(changed[346..<682], old[346..<682], "C-stick map is untouched")
+        for range in [(10 + 2 * 21 + 4)..<(10 + 2 * 21 + 8),
+                      (10 + 2 * 21 + 16)..<(10 + 2 * 21 + 20),
+                      (10 + 3 * 21 + 4)..<(10 + 3 * 21 + 8),
+                      (10 + 3 * 21 + 8)..<(10 + 3 * 21 + 12)] {
+            changed.replaceSubrange(range, with: old[range])
+        }
+        XCTAssertEqual(changed, old, "Only selected output fields may change")
+        XCTAssertNoThrow(try HojaConfigurationRestore(
+            targetArchive: target, currentArchive: current))
+    }
+
+    func testWholeOutputMapRejectsCrossingAndMalformedEdits() throws {
+        let map = try HojaNotchOutputMap(archive: archive(), rightStick: true)
+        var edited = map.points
+        edited[2].angleHundredths = 14000
+        XCTAssertThrowsError(try map.targetArchive(points: edited))
+        edited = map.points
+        edited[2] = HojaNotchOutputPoint(index: 3,
+                                         angleHundredths: edited[2].angleHundredths,
+                                         distance: edited[2].distance,
+                                         snapTenths: edited[2].snapTenths)
+        XCTAssertThrowsError(try map.targetArchive(points: edited))
+        edited = map.points
+        edited[2].snapTenths = 451
+        XCTAssertThrowsError(try map.targetArchive(points: edited))
+        edited = map.points
+        edited[2].distance = -1
+        XCTAssertThrowsError(try map.targetArchive(points: edited))
+        XCTAssertThrowsError(try map.targetArchive(points: Array(map.points.dropLast())))
+    }
 }

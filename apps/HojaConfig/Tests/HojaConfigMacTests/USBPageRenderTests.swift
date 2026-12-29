@@ -60,6 +60,11 @@ final class USBPageRenderTests: XCTestCase {
         }.formStyle(.grouped), name: "usb-c-stick-notch-simulated")
         XCTAssertGreaterThan(left.count, 12_000)
         XCTAssertGreaterThan(right.count, 12_000)
+        let whole = try render(Form {
+            HojaUSBNotchSettingsView(snapshot: snapshot, initialWholeMap: true,
+                                     canPrepare: true, onTarget: { _, _ in })
+        }.formStyle(.grouped), name: "usb-whole-notch-map-simulated")
+        XCTAssertGreaterThan(whole.count, 12_000)
     }
     func testFirmwareCenterShowsReadOnlyState() throws {
         try render(HojaInstallerPlanView(), name: "firmware-plan-only", height: 900)

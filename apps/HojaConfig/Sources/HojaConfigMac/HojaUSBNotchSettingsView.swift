@@ -13,10 +13,14 @@ struct HojaUSBNotchSettingsView: View {
     @State private var angleHundredths: Int
     @State private var distance: Int
     @State private var snapTenths: Int
+    @State private var editWholeMap = false
+    @State private var mapIndex = 0
+    @State private var mapPoints: [HojaNotchOutputPoint]
     @State private var error: String?
 
     init(snapshot: HojaUSBReadSnapshot, preferRightStick: Bool = false,
-         canPrepare: Bool, onTarget: @escaping (String, Data) -> Void) {
+         initialWholeMap: Bool = false, canPrepare: Bool,
+         onTarget: @escaping (String, Data) -> Void) {
         self.snapshot = snapshot
         self.preferRightStick = preferRightStick
         self.canPrepare = canPrepare
@@ -27,6 +31,9 @@ struct HojaUSBNotchSettingsView: View {
         _angleHundredths = State(initialValue: Int(((initial?.outputAngle ?? 0) * 100).rounded()))
         _distance = State(initialValue: Int((initial?.outputDistance ?? 0).rounded()))
         _snapTenths = State(initialValue: initial?.snapTenths ?? 0)
+        _editWholeMap = State(initialValue: initialWholeMap)
+        _mapPoints = State(initialValue: (try? HojaNotchOutputMap(
+            archive: snapshot.privateBackup, rightStick: preferRightStick))?.points ?? [])
     }
 
     private var current: HojaNotchSnapSnapshot? {
@@ -41,6 +48,11 @@ struct HojaUSBNotchSettingsView: View {
         }
     }
 
+    private var currentMap: HojaNotchOutputMap? {
+        try? HojaNotchOutputMap(archive: snapshot.privateBackup,
+                                rightStick: rightStick)
+    }
+
     private func loadCurrent() {
         guard let current else {
             error = "This angle map needs the official HHL editor"
@@ -49,6 +61,8 @@ struct HojaUSBNotchSettingsView: View {
         angleHundredths = Int((current.outputAngle * 100).rounded())
         distance = Int(current.outputDistance.rounded())
         snapTenths = current.snapTenths
+        mapPoints = currentMap?.points ?? []
+        mapIndex = 0
         error = nil
     }
 
@@ -58,6 +72,41 @@ struct HojaUSBNotchSettingsView: View {
                 Text("Left").tag(false)
                 Text("C-stick").tag(true)
             }
+            Toggle("Edit complete output map", isOn: $editWholeMap)
+            if editWholeMap, let map = currentMap,
+               mapPoints.count == map.points.count, !mapPoints.isEmpty {
+                let candidate = try? map.targetArchive(points: mapPoints)
+                NotchOutputMapPreview(physicalAngles: map.physicalAngles,
+                                      points: mapPoints, selected: mapIndex,
+                                      onOutputDrag: { degrees in
+                    mapPoints[mapIndex].angleHundredths = Int((degrees * 100).rounded())
+                })
+                .frame(height: 180)
+                Picker("Notch", selection: $mapIndex) {
+                    ForEach(mapPoints.indices, id: \.self) { slot in
+                        Text("Notch \(slot + 1)").tag(slot)
+                    }
+                }
+                let point = $mapPoints[mapIndex]
+                Stepper("Output angle: \(Double(mapPoints[mapIndex].angleHundredths) / 100, specifier: "%.2f")°",
+                        value: point.angleHundredths, in: 0...35999)
+                Stepper("Output distance: \(mapPoints[mapIndex].distance)",
+                        value: point.distance, in: 0...3072)
+                Stepper("Snap zone: \(Double(mapPoints[mapIndex].snapTenths) / 10, specifier: "%.1f")°",
+                        value: point.snapTenths, in: 0...450)
+                if candidate == nil {
+                    Text("Output angles must remain in order and all values must be valid.")
+                        .font(.caption).foregroundStyle(.red)
+                }
+                Button("Prepare complete map change") {
+                    guard let candidate, candidate != snapshot.privateBackup else { return }
+                    onTarget("\(rightStick ? "C-stick" : "Left stick") output map", candidate)
+                }
+                .disabled(!canPrepare || candidate == nil || candidate == snapshot.privateBackup)
+            } else if editWholeMap {
+                Text("No compatible ordered notch map in this settings backup")
+                    .foregroundStyle(.secondary)
+            } else {
             Picker("Notch", selection: $index) {
                 ForEach(availableIndices, id: \.self) { slot in
                     Text("Notch \(slot + 1)").tag(slot)
@@ -100,8 +149,9 @@ struct HojaUSBNotchSettingsView: View {
                 Text("No compatible ordered notch map in this settings backup")
                     .foregroundStyle(.secondary)
             }
+            }
             if let error { Text(error).foregroundStyle(.red) }
-            Text("The physical calibration point stays unchanged. The complete angle map is checked before the existing guarded USB save.")
+            Text("Physical calibration points stay unchanged. The whole map is checked before the existing guarded USB save.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .onChange(of: rightStick) { _, _ in
@@ -110,6 +160,48 @@ struct HojaUSBNotchSettingsView: View {
         }
         .onChange(of: index) { _, _ in loadCurrent() }
         .onChange(of: preferRightStick) { _, preferred in rightStick = preferred }
+        .onChange(of: snapshot.privateBackup) { _, _ in loadCurrent() }
+    }
+}
+
+private struct NotchOutputMapPreview: View {
+    let physicalAngles: [Double]
+    let points: [HojaNotchOutputPoint]
+    let selected: Int
+    let onOutputDrag: (Double) -> Void
+
+    var body: some View {
+        GeometryReader { geometry in
+            Canvas { context, size in
+                let center = CGPoint(x: size.width / 2, y: size.height / 2)
+                let radius = min(size.width, size.height) * 0.4
+                let circle = Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius,
+                                                    width: radius * 2, height: radius * 2))
+                context.stroke(circle, with: .color(.secondary.opacity(0.35)), lineWidth: 1)
+                func ray(_ angle: Double, color: Color, width: CGFloat) {
+                    let radians = angle * .pi / 180
+                    var path = Path()
+                    path.move(to: center)
+                    path.addLine(to: CGPoint(x: center.x + radius * CGFloat(cos(radians)),
+                                             y: center.y - radius * CGFloat(sin(radians))))
+                    context.stroke(path, with: .color(color), lineWidth: width)
+                }
+                for angle in physicalAngles { ray(angle, color: .secondary.opacity(0.22), width: 1) }
+                for point in points {
+                    ray(Double(point.angleHundredths) / 100,
+                        color: point.index == selected ? .orange : .blue.opacity(0.45),
+                        width: point.index == selected ? 3 : 1.5)
+                }
+            }
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { value in
+                if let angle = NotchDirectionPreview.angle(at: value.location,
+                                                           in: geometry.size) {
+                    onOutputDrag(angle)
+                }
+            })
+        }
+        .accessibilityLabel("Complete output map, notch \(selected + 1) selected; gray rays show physical calibration, blue rays show output directions")
     }
 }
 
