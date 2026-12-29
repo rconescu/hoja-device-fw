@@ -120,6 +120,17 @@ final class HojaUSBConnection: HojaUSBIMUCalibrationTransport,
 
 @MainActor
 final class HojaUSBReadClient: ObservableObject {
+    // A test may provide a stateful USB transport; production always opens
+    // the same guarded libusb connection as before. Only capture and ordinary
+    // nine-block restore use this seam.
+    private let makeSettingsTransport: @Sendable () throws -> any HojaUSBSettingsTransport
+
+    init(makeSettingsTransport: @escaping @Sendable () throws -> any HojaUSBSettingsTransport = {
+        try HojaUSBConnection()
+    }) {
+        self.makeSettingsTransport = makeSettingsTransport
+    }
+
     @Published private(set) var busy = false
     @Published private(set) var status = "Connect one GCU 1 to this Mac by USB in normal mode."
     @Published private(set) var snapshot: HojaUSBReadSnapshot?
@@ -149,9 +160,10 @@ final class HojaUSBReadClient: ObservableObject {
         snapshot = nil
         hardwareDetails = nil
         status = "Reading firmware, hardware and all nine settings blocks twice…"
+        let makeTransport = makeSettingsTransport
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let outcome: Result<HojaUSBReadSnapshot, Error> = Result {
-                try HojaUSBReadWorkflow.capture(from: HojaUSBConnection())
+                try HojaUSBReadWorkflow.capture(from: makeTransport())
             }
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -445,12 +457,13 @@ final class HojaUSBReadClient: ObservableObject {
         restoring = true
         snapshot = nil // The read is stale as soon as staging begins.
         status = "Rechecking the exact current settings, then restoring and verifying…"
+        let makeTransport = makeSettingsTransport
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let outcome: Result<HojaUSBReadSnapshot, Error> = Result {
                 try HojaUSBSettingsWorkflow.restore(
                     targetArchive: targetArchive,
                     exportedCurrentArchive: exportedCurrentArchive,
-                    using: HojaUSBConnection())
+                    using: makeTransport())
             }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }

@@ -831,6 +831,12 @@ and independent recovery access remain available. A qualified, recovery-aware
 write route is still required for Mac-integrated installation; separately
 qualified closed-case owner tools remain external.
 
+Mac client lifecycle QA: a stateful USB simulator now exercises the actual
+asynchronous Mac client's capture, guarded nine-block restore and fresh
+connection readback. It also checks stale-backup refusal and a single save
+attempt with uncertain outcome after acknowledgement loss. This is not a
+physical GUI save test and does not qualify controller persistence.
+
 Mac post-install verification: after the guided Terminal handoff, the app can
 read USB again and compare the requested RP2040/ESP32 versions, device identity
 and all nine manufacturer settings blocks against its pre-install private

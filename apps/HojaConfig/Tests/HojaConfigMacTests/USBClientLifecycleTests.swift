@@ -1,0 +1,150 @@
+#if os(macOS)
+import Foundation
+import HojaConfigCore
+import XCTest
+@testable import HojaConfigMac
+
+private final class StatefulUSBDevice: @unchecked Sendable {
+    var blocks = Dictionary(uniqueKeysWithValues: HojaConfigBlock.allCases.map {
+        ($0, Data(repeating: UInt8($0.rawValue + 1), count: $0.byteCount))
+    })
+    var writes: [Data] = []
+    var failSave = false
+
+    init() {
+        blocks[.gamepad]!.replaceSubrange(2..<8, with: Data([1, 2, 3, 4, 5, 6]))
+    }
+
+    func connection() -> HojaUSBSettingsTransport { StatefulUSBConnection(device: self) }
+}
+
+private final class StatefulUSBConnection: HojaUSBSettingsTransport {
+    private let device: StatefulUSBDevice
+    private var replies: [Data] = []
+
+    init(device: StatefulUSBDevice) { self.device = device }
+
+    func sendReadRequest(_ request: Data) throws {
+        guard request.count == 2 else { throw HojaProtocolError.invalidLength }
+        let bytes: Data
+        switch (request[0], request[1]) {
+        case (1, let code):
+            guard let block = HojaConfigBlock(rawValue: code),
+                  let saved = device.blocks[block] else { throw HojaProtocolError.invalidState }
+            bytes = saved
+        case (3, 0):
+            var staticDevice = Data(repeating: 0, count: 802)
+            staticDevice.replaceSubrange(0..<5, with: Data("GCU 1".utf8))
+            staticDevice.replaceSubrange(704..<708, with: Data([0xD3, 0x2C, 0x35, 0x6B]))
+            staticDevice[708] = 7
+            bytes = staticDevice
+        case (3, 2): bytes = Data([0x4F])
+        case (3, 6):
+            var radio = Data(repeating: 0, count: 63)
+            radio.replaceSubrange(0..<5, with: Data("ESP32".utf8))
+            radio[25] = 5
+            radio[26] = 0xB0
+            bytes = radio
+        default: throw HojaProtocolError.invalidState
+        }
+        for offset in stride(from: 0, to: bytes.count, by: 32) {
+            let length = min(32, bytes.count - offset)
+            replies.append(Data([request[0], request[1], UInt8(length), UInt8(offset / 32)]) +
+                           bytes[offset..<(offset + length)])
+        }
+        replies.append(Data([request[0], request[1], 0, 255]))
+    }
+
+    func receivePacket(timeoutMs: Int) throws -> Data? {
+        replies.isEmpty ? nil : replies.removeFirst()
+    }
+
+    func sendSettingsRequest(_ request: Data) throws {
+        device.writes.append(request)
+        if request == HojaBlockWriter.saveAll {
+            if device.failSave { throw HojaProtocolError.invalidState }
+            replies.append(Data([4, 0, 255, 1]))
+            return
+        }
+        guard request.count >= 4, request[0] == 2,
+              let block = HojaConfigBlock(rawValue: request[1]),
+              var saved = device.blocks[block] else { throw HojaProtocolError.invalidState }
+        if request[3] != 255 {
+            let offset = Int(request[3]) * 32
+            let length = Int(request[2])
+            guard length > 0, length <= 32, request.count == 4 + length,
+                  offset + length <= saved.count else { throw HojaProtocolError.invalidLength }
+            saved.replaceSubrange(offset..<(offset + length), with: request.dropFirst(4))
+            device.blocks[block] = saved
+        }
+    }
+}
+
+@MainActor
+final class USBClientLifecycleTests: XCTestCase {
+    private func waitUntilIdle(_ client: HojaUSBReadClient) async throws {
+        let deadline = Date().addingTimeInterval(5)
+        while client.busy || client.restoring {
+            guard Date() < deadline else { throw HojaProtocolError.invalidState }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+    }
+
+    func testMacClientCaptureRestoreAndRestartReadback() async throws {
+        let device = StatefulUSBDevice()
+        let client = HojaUSBReadClient(makeSettingsTransport: { device.connection() })
+        client.capture()
+        try await waitUntilIdle(client)
+        let before = try XCTUnwrap(client.snapshot?.privateBackup)
+        let saved = try HojaBoundConfigurationBackup.decode(before)
+        var blocks = saved.blocks
+        blocks[.haptic]![1] = 90
+        let target = try HojaBoundConfigurationBackup(
+            firmware: saved.firmware, blocks: blocks).encode()
+        client.restore(targetArchive: target, exportedCurrentArchive: before)
+        try await waitUntilIdle(client)
+        XCTAssertEqual(client.snapshot?.privateBackup, target)
+        XCTAssertEqual(device.writes.last, HojaBlockWriter.saveAll)
+        client.capture() // A fresh transport instance simulates a USB reconnect.
+        try await waitUntilIdle(client)
+        XCTAssertEqual(client.snapshot?.privateBackup, target)
+    }
+
+    func testMacClientRefusesStaleBackupBeforeSettingsWrite() async throws {
+        let device = StatefulUSBDevice()
+        let client = HojaUSBReadClient(makeSettingsTransport: { device.connection() })
+        client.capture()
+        try await waitUntilIdle(client)
+        let before = try XCTUnwrap(client.snapshot?.privateBackup)
+        let saved = try HojaBoundConfigurationBackup.decode(before)
+        var blocks = saved.blocks
+        blocks[.haptic]![1] = 90
+        let target = try HojaBoundConfigurationBackup(
+            firmware: saved.firmware, blocks: blocks).encode()
+        device.blocks[.haptic]![1] = 77 // Device changed after the app's read.
+        client.restore(targetArchive: target, exportedCurrentArchive: before)
+        try await waitUntilIdle(client)
+        XCTAssertNil(client.snapshot)
+        XCTAssertTrue(device.writes.isEmpty)
+    }
+
+    func testMacClientStopsAfterUnacknowledgedSave() async throws {
+        let device = StatefulUSBDevice()
+        let client = HojaUSBReadClient(makeSettingsTransport: { device.connection() })
+        client.capture()
+        try await waitUntilIdle(client)
+        let before = try XCTUnwrap(client.snapshot?.privateBackup)
+        let saved = try HojaBoundConfigurationBackup.decode(before)
+        var blocks = saved.blocks
+        blocks[.haptic]![1] = 90
+        let target = try HojaBoundConfigurationBackup(
+            firmware: saved.firmware, blocks: blocks).encode()
+        device.failSave = true
+        client.restore(targetArchive: target, exportedCurrentArchive: before)
+        try await waitUntilIdle(client)
+        XCTAssertNil(client.snapshot)
+        XCTAssertEqual(device.writes.filter { $0 == HojaBlockWriter.saveAll }.count, 1)
+        XCTAssertTrue(client.status.contains("uncertain"))
+    }
+}
+#endif
