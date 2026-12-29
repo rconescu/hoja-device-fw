@@ -21,10 +21,17 @@ private final class StatefulUSBDevice: @unchecked Sendable {
 private final class StatefulUSBConnection: HojaUSBSettingsTransport {
     private let device: StatefulUSBDevice
     private var replies: [Data] = []
+    private var inputMode: UInt8?
 
     init(device: StatefulUSBDevice) { self.device = device }
 
     func sendReadRequest(_ request: Data) throws {
+        if request == HojaLEDFrame.request { return }
+        if request.count == 3, request[0] == 5, request[1] == 0,
+           HojaLiveInputReport.Mode(rawValue: request[2]) != nil {
+            inputMode = request[2]
+            return
+        }
         guard request.count == 2 else { throw HojaProtocolError.invalidLength }
         let bytes: Data
         switch (request[0], request[1]) {
@@ -68,7 +75,17 @@ private final class StatefulUSBConnection: HojaUSBSettingsTransport {
     }
 
     func receivePacket(timeoutMs: Int) throws -> Data? {
-        replies.isEmpty ? nil : replies.removeFirst()
+        if !replies.isEmpty { return replies.removeFirst() }
+        guard let inputMode else { return nil }
+        var report = Data(repeating: 0, count: 64)
+        report[0] = inputMode
+        report[2] = 80
+        if inputMode == HojaLiveInputReport.Mode.raw.rawValue {
+            report[17] = 0x80 // South face button.
+            report[28] = 60 // Left trigger travel.
+        }
+        Thread.sleep(forTimeInterval: 0.008)
+        return report
     }
 
     func sendSettingsRequest(_ request: Data) throws {
@@ -169,6 +186,26 @@ final class USBClientLifecycleTests: XCTestCase {
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: document.contents)
             as? [String: Any])
         XCTAssertEqual(json["kind"] as? String, "volatile-gcu-grip-trace")
+        XCTAssertTrue(device.writes.isEmpty)
+    }
+
+    func testMacInputMonitorPublishesAndStopsWithoutSettingsWrites() async throws {
+        let device = StatefulUSBDevice()
+        let client = HojaUSBReadClient(makeSettingsTransport: { device.connection() })
+        client.monitorInputs(for: 2)
+        let deadline = Date().addingTimeInterval(3)
+        while client.liveRawInput == nil {
+            guard Date() < deadline else { throw HojaProtocolError.invalidState }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertEqual(client.liveRawInput?.pressedInputs, ["South"])
+        XCTAssertEqual(client.liveRawInput?.triggerTravel.first, 60)
+        client.stopInputMonitor()
+        while client.monitoring {
+            guard Date() < deadline else { throw HojaProtocolError.invalidState }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertNil(client.liveInput) // A stale highlight is never shown as live.
         XCTAssertTrue(device.writes.isEmpty)
     }
 }

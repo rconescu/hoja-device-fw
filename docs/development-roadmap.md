@@ -1,5 +1,13 @@
 # GC Ultimate V1 sequential development roadmap
 
+**Mac controller tester continuation (2026-12-29):** The native USB tester now
+offers a user-stoppable, two-minute read-only session in both the controller
+view and USB diagnostics. It alternates raw/stick reports more frequently,
+clears stale highlights after stopping, and shares the guarded production
+transport with the stateful monitor test. This is source/simulation evidence;
+live GUI input motion and physical report timing remain unqualified. The
+installed controller and its settings were not changed.
+
 **Current firmware execution plan:** [firmware-completion-roadmap.md](firmware-completion-roadmap.md)
 replaces the ten-chunk scheduling below for the firmware-only Goal. This file
 retains historical source, test and physical evidence. Native iPhone app work

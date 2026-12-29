@@ -204,6 +204,7 @@ public struct HojaConfigView: View {
     private let usbLEDFrame: HojaLEDFrame?
     private let usbBackup: Data?
     private let startUSBTest: (() -> Void)?
+    private let stopUSBTest: (() -> Void)?
     private let usbTesting: Bool
     @Binding private var studioSelected: GCUVisualControl?
     @State private var baseRGBColors = GCULEDGroup.allCases.map(\.defaultHex)
@@ -409,7 +410,8 @@ public struct HojaConfigView: View {
                 usbStickInput: HojaLiveInputReport? = nil,
                 usbLEDFrame: HojaLEDFrame? = nil,
                 usbBackup: Data? = nil, usbTesting: Bool = false,
-                startUSBTest: (() -> Void)? = nil) {
+                startUSBTest: (() -> Void)? = nil,
+                stopUSBTest: (() -> Void)? = nil) {
         self.page = page
         self.showGuidance = showGuidance
         self.onNavigate = onNavigate
@@ -422,6 +424,7 @@ public struct HojaConfigView: View {
         self.usbBackup = usbBackup
         self.usbTesting = usbTesting
         self.startUSBTest = startUSBTest
+        self.stopUSBTest = stopUSBTest
     }
 
     private var showFaceEditor: Bool {
@@ -542,8 +545,12 @@ public struct HojaConfigView: View {
                          usbRawInput != nil ? "USB input test ready" : "Input test")
                         .font(.caption).foregroundStyle(.secondary)
                     if let startUSBTest {
-                        Button("Test inputs for 20 seconds", action: startUSBTest)
+                        Button("Start input test", action: startUSBTest)
                             .disabled(usbTesting)
+                            .buttonStyle(.borderless)
+                    }
+                    if usbTesting, let stopUSBTest {
+                        Button("Stop", action: stopUSBTest)
                             .buttonStyle(.borderless)
                     }
                     Spacer()

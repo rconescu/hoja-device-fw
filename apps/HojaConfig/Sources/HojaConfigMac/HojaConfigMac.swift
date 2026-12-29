@@ -40,7 +40,8 @@ struct HojaMacWorkspace: View {
                        usbLEDFrame: usbClient.monitoring ? usbClient.liveLEDFrame : nil,
                        usbBackup: usbClient.snapshot?.privateBackup,
                        usbTesting: usbClient.monitoring,
-                       startUSBTest: { usbClient.monitorForTwentySeconds() })
+                       startUSBTest: { usbClient.monitorInputs() },
+                       stopUSBTest: { usbClient.stopInputMonitor() })
         .toolbar {
             Picker("Appearance", selection: $appearance) {
                 Text("System").tag("system")

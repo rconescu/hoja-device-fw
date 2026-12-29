@@ -207,11 +207,14 @@ struct HojaUSBReadView: View {
                     .foregroundStyle(.secondary)
             }
             Section("Live input") {
-                Button("Monitor USB inputs for 20 seconds") {
-                    client.monitorForTwentySeconds()
+                Button("Start USB input test") {
+                    client.monitorInputs()
                 }
                 .disabled(client.busy || client.monitoring || client.restoring || client.calibratingIMU || client.testingHaptic || client.guidingCalibration || client.readingHardware)
-                if client.monitoring { ProgressView("Listening to controller inputs") }
+                if client.monitoring {
+                    ProgressView("Listening to controller inputs")
+                    Button("Stop input test") { client.stopInputMonitor() }
+                }
                 if let report = client.liveInput {
                     LabeledContent("Pressed controls", value:
                         report.pressedInputs.isEmpty ? "None" : report.pressedInputs.joined(separator: ", "))

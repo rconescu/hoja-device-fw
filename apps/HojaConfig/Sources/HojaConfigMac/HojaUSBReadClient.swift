@@ -118,6 +118,23 @@ final class HojaUSBConnection: HojaUSBIMUCalibrationTransport,
     }
 }
 
+private final class HojaMonitorCancellation: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stopped = false
+
+    var isStopped: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return stopped
+    }
+
+    func stop() {
+        lock.lock()
+        stopped = true
+        lock.unlock()
+    }
+}
+
 @MainActor
 final class HojaUSBReadClient: ObservableObject {
     // A test may provide a stateful USB transport; production always opens
@@ -154,6 +171,7 @@ final class HojaUSBReadClient: ObservableObject {
     @Published private(set) var liveLEDFrame: HojaLEDFrame?
     @Published private(set) var reportRate: Int?
     @Published private(set) var gripTrace: HojaGripTrace?
+    private var monitorCancellation: HojaMonitorCancellation?
 
     func capture() {
         guard !busy && !monitoring && !restoring && !calibratingIMU && !testingHaptic && !guidingCalibration && !readingHardware else { return }
@@ -408,40 +426,48 @@ final class HojaUSBReadClient: ObservableObject {
         }
     }
 
-    func monitorForTwentySeconds() {
+    func monitorForTwentySeconds() { monitorInputs(for: 20) }
+
+    func monitorInputs(for duration: TimeInterval = 120) {
         guard !busy && !monitoring && !restoring && !calibratingIMU && !testingHaptic && !guidingCalibration && !readingHardware else { return }
+        guard duration > 0 && duration <= 120 else { return }
+        let cancellation = HojaMonitorCancellation()
+        monitorCancellation = cancellation
         monitoring = true
         liveInput = nil
         liveRawInput = nil
         liveStickInput = nil
         liveLEDFrame = nil
         reportRate = nil
-        status = "Listening to live USB input for 20 seconds…"
+        status = "Monitoring live USB input. Stop anytime; the session ends after \(Int(duration)) seconds."
+        let makeTransport = makeSettingsTransport
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let outcome: Result<Void, Error> = Result {
-                let connection = try HojaUSBConnection()
+                let connection = try makeTransport()
                 // An ordinary static read starts the manufacturer's USB stream.
                 // This call uses the bridge's read-only entry point.
                 try connection.sendReadRequest(HojaStaticBlock.device.readRequest)
                 try connection.sendReadRequest(HojaLiveInputReport.Mode.raw.request)
-                let stop = Date().addingTimeInterval(20)
+                let stop = Date().addingTimeInterval(duration)
                 var lastPublish = Date()
                 var lastModeChange = Date()
                 var lastLEDRequest = Date.distantPast
                 var mode = HojaLiveInputReport.Mode.raw
                 var reportCount = 0
                 var validCount = 0
-                while Date() < stop {
+                while Date() < stop && !cancellation.isStopped {
+                    if cancellation.isStopped { break }
                     if Date().timeIntervalSince(lastLEDRequest) >= 0.5 {
                         try connection.sendReadRequest(HojaLEDFrame.request)
                         lastLEDRequest = Date()
                     }
-                    if Date().timeIntervalSince(lastModeChange) >= 0.65 {
+                    if Date().timeIntervalSince(lastModeChange) >= 0.25 {
                         mode = mode == .raw ? .joysticks : .raw
                         try connection.sendReadRequest(mode.request)
                         lastModeChange = Date()
                     }
                     guard let packet = try connection.receivePacket(timeoutMs: 250) else { continue }
+                    if cancellation.isStopped { break }
                     if let frame = HojaLEDFrame(packet) {
                         DispatchQueue.main.async { [weak self] in self?.liveLEDFrame = frame }
                         continue
@@ -451,31 +477,43 @@ final class HojaUSBReadClient: ObservableObject {
                     validCount += 1
                     reportCount += 1
                     let elapsed = Date().timeIntervalSince(lastPublish)
-                    if elapsed >= 0.15 {
+                    if elapsed >= 0.08 {
                         let rate = Int((Double(reportCount) / elapsed).rounded())
                         DispatchQueue.main.async { [weak self] in
-                            self?.liveInput = report
-                            if report.mode == .raw { self?.liveRawInput = report }
-                            else { self?.liveStickInput = report }
-                            self?.reportRate = rate
+                            guard let self, self.monitoring,
+                                  !cancellation.isStopped else { return }
+                            self.liveInput = report
+                            if report.mode == .raw { self.liveRawInput = report }
+                            else { self.liveStickInput = report }
+                            self.reportRate = rate
                         }
                         lastPublish = Date()
                         reportCount = 0
                     }
                 }
-                guard validCount > 0 else { throw HojaUSBError.disconnected }
+                guard validCount > 0 || cancellation.isStopped else {
+                    throw HojaUSBError.disconnected
+                }
             }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.monitoring = false
+                self.monitorCancellation = nil
                 self.liveLEDFrame = nil
+                self.liveRawInput = nil
+                self.liveStickInput = nil
+                self.liveInput = nil
                 switch outcome {
                 case .success:
-                    self.status = "Live USB input capture finished. The displayed rate is the configuration stream, not gameplay latency."
+                    self.status = "Live USB input monitoring ended. The displayed rate is the configuration stream, not gameplay latency."
                 case .failure(let error): self.status = error.localizedDescription
                 }
             }
         }
+    }
+
+    func stopInputMonitor() {
+        monitorCancellation?.stop()
     }
 
     func restore(targetArchive: Data, exportedCurrentArchive: Data) {
