@@ -153,12 +153,14 @@ final class HojaUSBReadClient: ObservableObject {
     @Published private(set) var liveStickInput: HojaLiveInputReport?
     @Published private(set) var liveLEDFrame: HojaLEDFrame?
     @Published private(set) var reportRate: Int?
+    @Published private(set) var gripTrace: HojaGripTrace?
 
     func capture() {
         guard !busy && !monitoring && !restoring && !calibratingIMU && !testingHaptic && !guidingCalibration && !readingHardware else { return }
         busy = true
         snapshot = nil
         hardwareDetails = nil
+        gripTrace = nil
         status = "Reading firmware, hardware and all nine settings blocks twice…"
         let makeTransport = makeSettingsTransport
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -174,6 +176,31 @@ final class HojaUSBReadClient: ObservableObject {
                     self.status = "GCU 1 USB read complete. Settings matched on both passes; export the private backup before editing."
                 case .failure(let error):
                     self.status = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    func readGripTrace() {
+        guard !busy && !monitoring && !restoring && !calibratingIMU &&
+              !testingHaptic && !guidingCalibration && !readingHardware else { return }
+        busy = true
+        gripTrace = nil
+        status = "Reading the optional volatile wake and disconnect trace…"
+        let makeTransport = makeSettingsTransport
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let outcome: Result<HojaGripTrace, Error> = Result {
+                try HojaGripTraceWorkflow.capture(from: makeTransport())
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.busy = false
+                switch outcome {
+                case .success(let trace):
+                    self.gripTrace = trace
+                    self.status = "Volatile diagnostic trace read; a full battery shutdown clears this history"
+                case .failure:
+                    self.status = "Trace unavailable or changed during read. This firmware may not expose the optional diagnostic command."
                 }
             }
         }

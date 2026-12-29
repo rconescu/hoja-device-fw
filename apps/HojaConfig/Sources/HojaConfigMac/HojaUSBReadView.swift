@@ -24,6 +24,28 @@ struct HojaUSBBackupDocument: FileDocument {
     }
 }
 
+struct HojaGripTraceDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.json] }
+    let contents: Data
+
+    init(trace: HojaGripTrace) throws {
+        contents = try trace.redactedJSON()
+    }
+
+    init(configuration: ReadConfiguration) throws {
+        guard let bytes = configuration.file.regularFileContents,
+              let json = try JSONSerialization.jsonObject(with: bytes) as? [String: Any],
+              json["kind"] as? String == "volatile-gcu-grip-trace" else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        contents = bytes
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: contents)
+    }
+}
+
 struct HojaUSBReadView: View {
     @StateObject private var client: HojaUSBReadClient
     init(client: HojaUSBReadClient) {
@@ -54,6 +76,8 @@ struct HojaUSBReadView: View {
     @State private var confirmingProfileRename = false
     @State private var profileCopySource = 1
     @State private var confirmingProfileCopy = false
+    @State private var traceDocument: HojaGripTraceDocument?
+    @State private var exportingTrace = false
 
     private var canStartStickCalibration: Bool {
         guard let current = exportedCurrent,
@@ -203,6 +227,36 @@ struct HojaUSBReadView: View {
                     Text("Diagnostic USB stream only; this is not an input-to-display latency measurement.")
                         .foregroundStyle(.secondary)
                 }
+            }
+            Section("Volatile wake and disconnect trace") {
+                Button("Read diagnostic RAM trace") { client.readGripTrace() }
+                    .disabled(client.busy || client.monitoring || client.restoring ||
+                              client.calibratingIMU || client.testingHaptic ||
+                              client.guidingCalibration || client.readingHardware)
+                if let trace = client.gripTrace {
+                    LabeledContent("Retained events", value: "\(trace.events.count) of 16")
+                    ForEach(Array(trace.events.enumerated()), id: \.offset) { _, event in
+                        LabeledContent(event.label, value:
+                            "\(event.timeMicroseconds) µs · detail \(event.detail) · status \(event.aux)")
+                    }
+                    Button("Export redacted trace") {
+                        do {
+                            traceDocument = try HojaGripTraceDocument(trace: trace)
+                            exportingTrace = true
+                        } catch {
+                            exportStatus = "Trace export could not be prepared"
+                        }
+                    }
+                    .fileExporter(isPresented: $exportingTrace, document: traceDocument,
+                                  contentType: .json,
+                                  defaultFilename: "gcu-volatile-wake-trace.json") { outcome in
+                        if case .failure = outcome {
+                            exportStatus = "Trace export failed"
+                        }
+                    }
+                }
+                Text("Available only on diagnostic firmware. This short RAM history can survive a software reset but is cleared by a full battery shutdown. It is not a persistent reset log.")
+                    .foregroundStyle(.secondary)
             }
             Section("Vibration test") {
                 Button("Pulse installed motor once") { client.testHaptic() }

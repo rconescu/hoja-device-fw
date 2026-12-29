@@ -837,6 +837,13 @@ connection readback. It also checks stale-backup refusal and a single save
 attempt with uncertain outcome after acknowledgement loss. This is not a
 physical GUI save test and does not qualify controller persistence.
 
+Mac transient diagnostic trace: the USB page can read and export the existing
+opt-in 0xB8 wake/disconnect ring. The read-only USB gate permits only its three
+pages, and the parser requires one coherent generation across them, retrying
+a torn snapshot. The stateful Mac client and packet tests pass. This is a
+short RAM history, not persistent reset logging; a battery shutdown clears it.
+Physical GUI trace read/export remains unqualified.
+
 Mac post-install verification: after the guided Terminal handoff, the app can
 read USB again and compare the requested RP2040/ESP32 versions, device identity
 and all nine manufacturer settings blocks against its pre-install private

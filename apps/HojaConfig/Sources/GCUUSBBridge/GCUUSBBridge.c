@@ -132,6 +132,8 @@ void gcu_usb_close(GCUUSBHandle *handle) {
 
 int gcu_usb_request_allowed(const uint8_t *data, int length) {
     if (!data) return 0;
+    if (length == 2 && data[0] == 0xB8 && data[1] <= 2)
+        return 1; // Opt-in volatile diagnostic ring; no settings or flash write.
     if (length == 3 && data[0] == 0xB9 && data[1] == 1 && data[2] == 0)
         return 1; // Opt-in GCU V1 LED frame snapshot; no settings or flash write.
     if (length == 3 && data[0] == 0x07 && data[1] == 0 && data[2] < 4)

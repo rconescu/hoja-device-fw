@@ -28,6 +28,18 @@ private final class StatefulUSBConnection: HojaUSBSettingsTransport {
         guard request.count == 2 else { throw HojaProtocolError.invalidLength }
         let bytes: Data
         switch (request[0], request[1]) {
+        case (0xB8, let page) where page <= 2:
+            var packet = Data(repeating: 0, count: 64)
+            packet[0] = 0xB8
+            packet[1] = 1
+            packet[2] = page
+            packet[4] = 1
+            if page == 0 {
+                packet[3] = 1
+                packet[12] = 1 // Boot event.
+            }
+            replies.append(packet)
+            return
         case (1, let code):
             guard let block = HojaConfigBlock(rawValue: code),
                   let saved = device.blocks[block] else { throw HojaProtocolError.invalidState }
@@ -145,6 +157,15 @@ final class USBClientLifecycleTests: XCTestCase {
         XCTAssertNil(client.snapshot)
         XCTAssertEqual(device.writes.filter { $0 == HojaBlockWriter.saveAll }.count, 1)
         XCTAssertTrue(client.status.contains("uncertain"))
+    }
+
+    func testMacClientReadsOptionalVolatileTrace() async throws {
+        let device = StatefulUSBDevice()
+        let client = HojaUSBReadClient(makeSettingsTransport: { device.connection() })
+        client.readGripTrace()
+        try await waitUntilIdle(client)
+        XCTAssertEqual(client.gripTrace?.events.map(\.label), ["Boot"])
+        XCTAssertTrue(device.writes.isEmpty)
     }
 }
 #endif
