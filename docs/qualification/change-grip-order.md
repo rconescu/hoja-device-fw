@@ -10,6 +10,22 @@ and returning to USB mode erased the volatile ring. See the
 [physical diagnostic record](wake-grip-diagnostic-20261229.md). The shutdown
 policy stays default-off.
 
+The separately authorized `1798534801` diagnostic reproduced purple then
+white and immediate player reclaim. The owner suggested waiting for L+R
+before reconnecting. Nintendo's Switch 2 guidance says Change Grip/Order
+temporarily disconnects wireless controllers; L+R confirms a Joy-Con 2
+holding position, while a Pro Controller uses its SYNC button to join from
+that screen. The GCU could still use an explicit external-button gesture to
+resume, but that must be a controller policy, not an assumed Nintendo HID
+message. First compare the purple/green-cyan signals during Change Grip with
+ordinary sleep and transient radio loss; if they overlap, a broad shutdown or
+reconnect block would break legitimate recovery. A bounded disconnected
+state with an explicit reconnect gesture remains an option after the event
+has been identified and offline negative controls pass.
+
+Nintendo guidance: [Joy-Con 2 Change Grip/Order](https://www.nintendo.com/en-gb/Support/Troubleshooting/How-to-Hold-the-Joy-Con-2-Controllers-2926033.html),
+[Switch 2 Pro Controller pairing](https://en-americas-support.nintendo.com/app/answers/detail/a_id/68209/).
+
 ## Isolated virtual-cable-unplug candidate
 
 The pinned FLOSS HID implementation also accepts a host-originated HID

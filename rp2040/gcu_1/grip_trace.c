@@ -148,11 +148,20 @@ void gcu_grip_trace_note(uint8_t event, uint8_t detail, uint16_t aux)
     slot->detail = detail;
     ++_keep.next;
 #if defined(HOJA_GCU_R4K_GRIP_VISUAL) && HOJA_GCU_R4K_GRIP_VISUAL
+    const bool new_peer_close = event == GCU_GRIP_TRACE_HID_CHANNEL_CLOSE &&
+        !(detail & 2u) && aux != 0xffffu && aux != _peer_close_handle;
     const uint8_t candidate = _visual_candidate(event, detail, aux, slot->time_us);
     if (candidate) {
+        // The Bluetooth task may start only after a slow wake-radio attempt.
+        // Do not replace an as-yet unseen startup failure with a later Classic
+        // link timeout simply because the eight-second window elapsed.
+        const bool pending_startup = _visual_code >= 8 && !_visual_shown &&
+            event != GCU_GRIP_TRACE_WAKE_STAGE;
         const bool followup = candidate == 12 && _visual_code == 6 && _visual_shown;
-        if (!_visual_code || (uint32_t)(slot->time_us - _visual_started_us) >= VISUAL_HOLD_US ||
-            followup) {
+        if (pending_startup) {
+            // Keep the admission result; later link events remain in the ring.
+        } else if (!_visual_code || (uint32_t)(slot->time_us - _visual_started_us) >= VISUAL_HOLD_US ||
+            followup || (new_peer_close && _visual_shown)) {
             _visual_started_us = slot->time_us;
             _visual_code = candidate;
             _visual_shown = false;

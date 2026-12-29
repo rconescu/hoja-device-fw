@@ -103,5 +103,44 @@ int main(void)
     gcu_grip_trace_note(GCU_GRIP_TRACE_GAP_DISCONNECT, 0x16, 10);
     gcu_grip_trace_visual_task(now_us + 750000);
     assert(emissions == 10 && last_code == 6);
+
+    // A slow radio startup can exceed the link window before the Bluetooth
+    // task first renders a cue. Preserve its first failure over a subsequent
+    // Classic timeout; otherwise blue hides the actual wake admission result.
+    gcu_grip_trace_init();
+    now_us = 700;
+    gcu_grip_trace_note(GCU_GRIP_TRACE_WAKE_STAGE, GCU_WAKE_TRACE_PMIC_SOURCE, 0);
+    now_us += 9000000;
+    gcu_grip_trace_note(GCU_GRIP_TRACE_GAP_DISCONNECT, 0x08, 15);
+    gcu_grip_trace_visual_task(now_us + 750000);
+    assert(emissions == 11 && last_code == 8);
+
+    // Advertising success has no failure cue, so its later Classic timeout
+    // retains the ordinary blue classification.
+    gcu_grip_trace_init();
+    now_us = 800;
+    gcu_grip_trace_note(GCU_GRIP_TRACE_WAKE_STAGE, GCU_WAKE_TRACE_ADV_STARTED, 0);
+    now_us += 9000000;
+    gcu_grip_trace_note(GCU_GRIP_TRACE_GAP_DISCONNECT, 0x08, 15);
+    gcu_grip_trace_visual_task(now_us + 750000);
+    assert(emissions == 12 && last_code == 3);
+
+    // A second Change Grip disconnect can reuse the ACL handle before the
+    // eight-second notification window expires. It deserves its own cue;
+    // the second channel close on the first link does not.
+    gcu_grip_trace_init();
+    now_us = 900;
+    gcu_grip_trace_note(GCU_GRIP_TRACE_HID_CHANNEL_CLOSE, 0, 20);
+    gcu_grip_trace_visual_task(now_us + 750000);
+    assert(emissions == 13 && last_code == 6);
+    now_us += 1000000;
+    gcu_grip_trace_note(GCU_GRIP_TRACE_HID_CHANNEL_CLOSE, 1, 20);
+    gcu_grip_trace_visual_task(now_us + 750000);
+    assert(emissions == 13);
+    gcu_grip_trace_note(GCU_GRIP_TRACE_GAP_DISCONNECT, 0x13, 20);
+    now_us += 1000000;
+    gcu_grip_trace_note(GCU_GRIP_TRACE_HID_CHANNEL_CLOSE, 0, 20);
+    gcu_grip_trace_visual_task(now_us + 750000);
+    assert(emissions == 14 && last_code == 6);
     return 0;
 }

@@ -215,6 +215,18 @@ settings blocks read back intact. FW-02 remains open pending the coordinated
 wireless trial; the current physical evidence does not justify enabling the
 Grip shutdown rule.
 
+FW-02 installed-diagnostic result: `1798534801` woke the Switch once with
+yellow, then failed on later blue-once/white-only starts. Change Grip/Order
+still immediately reclaimed a player slot. During one failed start, a signed
+Mac passive scan saw no addressed native wake beacon; this does not identify
+the failing startup guard. A read-only record check found the expected running
+pair, valid native record and matching Classic host, then returned to normal
+firmware. Source review found that a late Classic timeout can hide the
+installed diagnostic's startup-failure cue. The source-only correction and
+focused tests pass, but no corrected image is installed. An accurate wake
+stage and the menu's final GAP event are still needed before enabling a
+policy change. See [physical diagnostic evidence](qualification/wake-grip-diagnostic-20261229.md).
+
 FW-01 write gate: both the closed-case `--restore` path and the isolated
 private restore entry now require the device-bound flash-ID receipt before
 any private-flash write. The closed-case launcher rejects an unbound capture

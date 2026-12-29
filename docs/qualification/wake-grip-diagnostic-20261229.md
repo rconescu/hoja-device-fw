@@ -207,3 +207,57 @@ temporary radio interruption, noting purple, a possible second green-cyan
 cue, whether player 1 is reclaimed, and whether gameplay reconnects when it
 should. These cues still do not replace full packet evidence if the outcomes
 overlap. The new image is installed as a **diagnostic**, not a fix.
+
+## Installed 1798534801 physical result
+
+The owner confirmed awake-console gameplay connection. The first sleep/start
+cycle showed yellow native-wake indication and woke the Switch 2. Two later
+cycles showed one blue blink followed by white, without yellow, display wake
+or automatic menu control. Entering Change Grip/Order again showed purple,
+then white and immediate reconnection. The owner did not report a separate
+green-cyan blink. These results reproduce the intermittent wake and player
+reclaim; neither defect is fixed by `1798534801`.
+
+The missing pink, red, purple or cyan startup cue is not proof that wake
+admission succeeded. Source review found that the installed classifier can
+replace an unshown startup-failure cue with a later Classic link event after
+eight seconds. A source-only correction preserves the pending startup cue and
+its focused sanitizer and concurrent-ring tests pass. That correction is
+**not installed**. The blue blink could represent the later link timeout;
+the failed wake stage and whether a native RF beacon was transmitted remain
+unresolved. A checked, signed passive Mac scanner is prepared for a
+non-writing beacon comparison. Its private identity reference is not a live
+firmware or pairing check.
+
+The signed Mac scanner was listening before one owner-performed A + Power
+start near the sleeping Switch 2. The owner observed blue once, then white,
+with no screen wake. The 180-second scan exited 3: `Native wake beacon not
+observed within 180 seconds.` This agrees with a skipped or failed advertising
+path, but a passive Mac scan cannot prove that no RF packet was transmitted or
+identify the failing guard. This is one failed-start observation, not a
+successful-start scanner control on the installed image. A previous scan on
+installed `1798360006 / 0xB005` did observe the addressed wake beacon at
+-54 dBm; see [that physical record](wake-repair-1798360006.md).
+
+After the failed start, a read-only current-record check found RP2040
+`1798534801`, ESP32 `0xB005`, a valid native record at sequence 12, and the
+same active Classic console identity. The native record differs from an older
+private reference, as already recorded during FW-01. The check returned the
+controller to normal firmware; no pairing or firmware data was written. Since
+the installed wake path needs the valid record and matching host, the older
+reference mismatch alone does not explain this failed start.
+
+The source-only classifier correction also permits a fresh purple cue after a
+new peer-first HID close on a reused ACL handle, without repeating the cue for
+the second channel close on the same link. Focused visual and concurrent ring
+tests pass. Neither correction is installed, and the actual menu GAP sequence
+remains unknown. Do not enable automatic Grip shutdown from purple alone.
+
+An RP2040 source-only target build with the installed diagnostic flags and
+epoch `1798534802` linked at 442,900 B FLASH and 135,020 B RAM. Its GCU 1 UF2
+SHA-256 is `e05ba3c7bffbb133f37ba55c517cd584fe37074e786e8f547af1c31842d77430`;
+the BIN SHA-256 is
+`16f6a0513454ea4c2f00e177056e926b30ae1165efd7d2928d684a2e224a1d60`.
+This build is a source rehearsal, not an authorized installation or a wake
+fix. A second clean build at the same epoch and flags produced a byte-identical
+UF2. The installed pair remains `1798534801 / 0xB005`.
