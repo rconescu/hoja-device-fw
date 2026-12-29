@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read volatile Change Grip/Order diagnostics from an opt-in GCU build.
+"""Read volatile Switch disconnect and startup-wake diagnostics from an opt-in GCU build.
 
 The two-byte USB request reads RAM only. It never saves settings or flashes
 either processor. Run with the recovery kit's bundled Python for USB support.
@@ -15,6 +15,17 @@ EVENTS = {
     4: "GAP disconnect", 5: "connect failed", 6: "shutdown",
     7: "reconnect grace begin", 8: "reconnect grace end",
     9: "HID channel close",
+    10: "wake stage",
+}
+
+WAKE_STAGES = {
+    1: "mode ineligible", 2: "power snapshot unavailable", 3: "Classic bond absent",
+    4: "native bond mismatch", 5: "PMIC source invalid", 6: "host choice excludes wake",
+    7: "battery radio release lost power", 8: "battery sample or reserve invalid",
+    9: "wake radio release lost power", 10: "bridge or radio start failed",
+    11: "HCI identity unconfirmed", 12: "advertising parameters failed",
+    13: "advertising data failed", 14: "advertising enable failed",
+    15: "advertising enabled",
 }
 
 
@@ -60,9 +71,10 @@ def main():
     with StockUSB(("GCU 1",)) as usb:
         sequence, rows = read_trace(usb)
     print(f"RAM-only trace, {len(rows)} retained events, next sequence {sequence}")
-    print("Time is RP2040 microseconds modulo 2^32; aux is an ACL handle or channel status.")
+    print("Time is RP2040 microseconds modulo 2^32; aux is an event-specific status.")
     for time_us, event, detail, aux in rows:
-        print(f"{time_us:10d}  {EVENTS[event]:23s} detail=0x{detail:02x} aux=0x{aux:04x}")
+        label = WAKE_STAGES.get(detail, "unknown wake stage") if event == 10 else EVENTS[event]
+        print(f"{time_us:10d}  {label:30s} detail=0x{detail:02x} aux=0x{aux:04x}")
 
 
 if __name__ == "__main__":

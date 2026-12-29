@@ -17,13 +17,14 @@ const symbols = Object.fromEntries(execFileSync('arm-none-eabi-nm', [elf], { enc
     return [name, parseInt(address, 16)];
   }));
 const earlyRgb = symbols.gcu_poweron_wake_rgb_tick !== undefined;
+const wakeTrace = symbols.gcu_grip_trace_note !== undefined;
 
 function exercise({ mode = 0, transport = 4, modeChosen = true,
                     bonded = true, nativeBond = true,
                     classicHostMatches = true,
                     battery = true, batteryInit = true, batteryRetry = true,
                     plugged = false, pmic = 0, millivolts = 4200,
-                    hostAllowed = true } = {}) {
+                    hostAllowed = true, expectedStage } = {}) {
   const mcu = new RP2040();
   mcu.loadBootrom(bootromB1);
   mcu.flash.fill(0xff);
@@ -52,6 +53,7 @@ function exercise({ mode = 0, transport = 4, modeChosen = true,
   if (hostManual)
     mcu.writeUint32(address('switchpair_config'), boot + 0x200);
   let samples = 0, wakes = 0, finalBusHz = 0, rgbInits = 0, rgbTicks = 0;
+  const traceStages = [];
   const stubs = new Map([
     [address('boot_get_info'), () => boot],
     [address('battery_get_status'), pointer => {
@@ -81,6 +83,9 @@ function exercise({ mode = 0, transport = 4, modeChosen = true,
       assert.equal(mcu.readUint8(own + 5), 7);
       const host = mcu.readUint32(core.SP);
       assert.equal(mcu.readUint8(host), 3);
+      const result = mcu.readUint32(core.SP + 4);
+      for (const offset of [0, 4, 8, 12]) mcu.writeUint32(result + offset, 0);
+      mcu.writeUint8(result + 16, 1); // Confirmed own radio identity.
       wakes++;
       return 1;
     }],
@@ -89,6 +94,11 @@ function exercise({ mode = 0, transport = 4, modeChosen = true,
     [address('rgb_init'), () => { rgbInits++; }],
     [address('rgb_task'), () => { rgbTicks++; }],
   ]);
+  if (wakeTrace)
+    stubs.set(address('gcu_grip_trace_note'), (event, stage) => {
+      assert.equal(event, 10);
+      traceStages.push(stage);
+    });
   if (hostManual) {
     stubs.set(address('console_hosts_load'), () => 0); // No optional host record.
     stubs.set(address('console_hosts_legacy_wake_allowed'), (saved, legacyMac, legacyKey,
@@ -105,7 +115,13 @@ function exercise({ mode = 0, transport = 4, modeChosen = true,
   core.SP = 0x20041f00;
   core.LR = exit | 1;
   for (let step = 0; step < 100000; ++step) {
-    if (core.PC === exit) return { samples, wakes, finalBusHz, rgbInits, rgbTicks };
+    if (core.PC === exit) {
+      if (wakeTrace) {
+        assert.equal(traceStages.length, 1);
+        if (expectedStage !== undefined) assert.equal(traceStages[0], expectedStage);
+      }
+      return { samples, wakes, finalBusHz, rgbInits, rgbTicks };
+    }
     const stub = stubs.get(core.PC);
     if (stub) {
       core.registers[0] = stub(...core.registers.slice(0, 4)) ?? 0;
@@ -117,21 +133,21 @@ function exercise({ mode = 0, transport = 4, modeChosen = true,
 
 const noRgb = { rgbInits: 0, rgbTicks: 0 };
 const yesRgb = { rgbInits: Number(earlyRgb), rgbTicks: Number(earlyRgb) };
-assert.deepEqual(exercise(), { samples: 1, wakes: 1, finalBusHz: 400000, ...yesRgb });
+assert.deepEqual(exercise({ expectedStage: 15 }), { samples: 1, wakes: 1, finalBusHz: 400000, ...yesRgb });
 assert.deepEqual(exercise({ modeChosen: false }),
                  { samples: 1, wakes: 1, finalBusHz: 400000, ...yesRgb });
-assert.deepEqual(exercise({ bonded: false }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
-assert.deepEqual(exercise({ nativeBond: false }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
+assert.deepEqual(exercise({ bonded: false, expectedStage: 3 }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
+assert.deepEqual(exercise({ nativeBond: false, expectedStage: 4 }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
 assert.deepEqual(exercise({ classicHostMatches: false }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
 if (hostManual)
   assert.deepEqual(exercise({ hostAllowed: false }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
 assert.deepEqual(exercise({ mode: 2 }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
 assert.deepEqual(exercise({ transport: 2 }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
 assert.deepEqual(exercise({ battery: false }), { samples: 1, wakes: 1, finalBusHz: 400000, ...yesRgb });
-assert.deepEqual(exercise({ battery: false, batteryInit: false }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
+assert.deepEqual(exercise({ battery: false, batteryInit: false, expectedStage: 2 }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
 assert.deepEqual(exercise({ battery: false, batteryRetry: false }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
 assert.deepEqual(exercise({ battery: false, plugged: true }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
 assert.deepEqual(exercise({ plugged: true }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
 assert.deepEqual(exercise({ pmic: -1 }), { samples: 0, wakes: 0, finalBusHz: 0, ...noRgb });
-assert.deepEqual(exercise({ millivolts: 2950 }), { samples: 1, wakes: 0, finalBusHz: 400000, ...noRgb });
+assert.deepEqual(exercise({ millivolts: 2950, expectedStage: 8 }), { samples: 1, wakes: 0, finalBusHz: 400000, ...noRgb });
 console.log('PASS linked power-on wake startup and safety gates');

@@ -49,6 +49,11 @@ class GripClientTest(unittest.TestCase):
         row = (123, 9, 0, 0x42)
         self.assertEqual(client.decode_page(packet(0, 1, [row]), 0), (1, [row]))
 
+    def test_wake_stage_has_no_identity_payload(self):
+        row = (123, 10, 14, 0xffff)
+        self.assertEqual(client.decode_page(packet(0, 1, [row]), 0), (1, [row]))
+        self.assertEqual(client.WAKE_STAGES[row[2]], "advertising enable failed")
+
     def test_corruption_and_missing_page(self):
         good = packet(0, 1, [(11, 1, 0, 0)])
         for bad in (good[:-1], bytes((0xB7,)) + good[1:],

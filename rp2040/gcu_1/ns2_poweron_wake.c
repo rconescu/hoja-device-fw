@@ -4,6 +4,12 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
+#if defined(HOJA_GCU_R4K_GRIP_TRACE) && HOJA_GCU_R4K_GRIP_TRACE
+#include "grip_trace.h"
+#define WAKE_NOTE(stage, status) gcu_grip_trace_note(GCU_GRIP_TRACE_WAKE_STAGE, (stage), (status))
+#else
+#define WAKE_NOTE(stage, status) ((void)0)
+#endif
 
 #if defined(GCU_POWERON_HOST_TEST)
 #include "poweron_wake_host_shim.h"
@@ -100,7 +106,10 @@ void cb_hoja_poweron_wake(void)
     if (!boot || boot->reportformat != CORE_REPORTFORMAT_SWPRO ||
         boot->transport != GAMEPAD_TRANSPORT_BLUETOOTH ||
         boot->pairing || boot->flags)
+    {
+        WAKE_NOTE(GCU_WAKE_TRACE_MODE, 0);
         return;
+    }
 
     battery_status_s power = {0};
     battery_get_status(&power);
@@ -117,9 +126,16 @@ void cb_hoja_poweron_wake(void)
             (void)battery_peek_status(&power);
         }
     }
-    if (!power.connected || power.plugged ||
-        !transport_bt_host_paired(CORE_REPORTFORMAT_SWPRO))
+    if (!power.connected || power.plugged)
+    {
+        WAKE_NOTE(GCU_WAKE_TRACE_POWER_SNAPSHOT, power.plugged ? 1 : 0);
         return;
+    }
+    if (!transport_bt_host_paired(CORE_REPORTFORMAT_SWPRO))
+    {
+        WAKE_NOTE(GCU_WAKE_TRACE_CLASSIC_BOND, 0);
+        return;
+    }
 
     uint8_t own_mac[6], host_mac[6], key[16];
     transport_mode_mac(own_mac, CORE_REPORTFORMAT_SLIPPI);
@@ -129,9 +145,16 @@ void cb_hoja_poweron_wake(void)
     // record belongs to the Switch 2 enrolled over USB; only wake that host
     // when both saved host addresses agree. Unknown hosts use Classic only.
     if (!enrolled || !gamepad_config ||
-        memcmp(host_mac, gamepad_config->host_mac_switch, sizeof(host_mac)) != 0 ||
-        !battery_only())
+        memcmp(host_mac, gamepad_config->host_mac_switch, sizeof(host_mac)) != 0)
+    {
+        WAKE_NOTE(GCU_WAKE_TRACE_NATIVE_BOND, 0);
         return;
+    }
+    if (!battery_only())
+    {
+        WAKE_NOTE(GCU_WAKE_TRACE_PMIC_SOURCE, 0);
+        return;
+    }
 
 #if defined(HOJA_GCU_R4K_HOST_MANUAL) && HOJA_GCU_R4K_HOST_MANUAL
     console_hosts_s hosts;
@@ -139,7 +162,10 @@ void cb_hoja_poweron_wake(void)
     if (!switchpair_config ||
         !console_hosts_legacy_wake_allowed(saved, gamepad_config->host_mac_switch,
                                            switchpair_config->link_key, NULL, NULL))
+    {
+        WAKE_NOTE(GCU_WAKE_TRACE_HOST_CHOICE, 0);
         return; // Manual and confirmed automatic preferences share one guard.
+    }
 #endif
 
 #if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
@@ -150,13 +176,20 @@ void cb_hoja_poweron_wake(void)
     // controller stopped, then again for the bounded native wake exchange.
     // Failed checks skip the wake attempt and still permit Classic gameplay.
     radio_hold();
-    if (!radio_release())
+    if (!radio_release()) {
+        WAKE_NOTE(GCU_WAKE_TRACE_BATTERY_RELEASE_POWER, 0);
         goto done;
+    }
     uint16_t mv = radio_probe(i2c1, RADIO_ADDR, battery_only, RADIO_PROBE_BATTERY);
     radio_hold();
-    if (mv < 3000 || mv > 4400 || esp32_battery_percent(mv) < MIN_WAKE_SOC ||
-        !radio_release())
+    if (mv < 3000 || mv > 4400 || esp32_battery_percent(mv) < MIN_WAKE_SOC) {
+        WAKE_NOTE(GCU_WAKE_TRACE_BATTERY_RESERVE, mv);
         goto done;
+    }
+    if (!radio_release()) {
+        WAKE_NOTE(GCU_WAKE_TRACE_WAKE_RELEASE_POWER, 0);
+        goto done;
+    }
 
 #if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
     // The boot hook still owns the radio. Start only local mapping and RGB so
@@ -169,8 +202,25 @@ void cb_hoja_poweron_wake(void)
     gcu_poweron_wake_rgb_tick();
 #endif
 
-    radio_wake_result_t result;
+    radio_wake_result_t result = {
+        .radio_start_status = -1,
+        .advertising_parameters_status = -1,
+        .advertising_data_status = -1,
+        .advertising_enable_status = -1,
+    };
     (void)radio_probe_ns2_wake(i2c1, RADIO_ADDR, battery_only, own_mac, host_mac, &result);
+    if (result.advertising_enable_status == 0)
+        WAKE_NOTE(GCU_WAKE_TRACE_ADV_STARTED, result.power_interrupted ? 1 : 0);
+    else if (result.radio_start_status != 0)
+        WAKE_NOTE(GCU_WAKE_TRACE_RADIO_START, (uint16_t)result.radio_start_status);
+    else if (!result.radio_identity_matches)
+        WAKE_NOTE(GCU_WAKE_TRACE_HCI_IDENTITY_UNCONFIRMED, 0);
+    else if (result.advertising_parameters_status != 0)
+        WAKE_NOTE(GCU_WAKE_TRACE_ADV_PARAMETERS, (uint16_t)result.advertising_parameters_status);
+    else if (result.advertising_data_status != 0)
+        WAKE_NOTE(GCU_WAKE_TRACE_ADV_DATA, (uint16_t)result.advertising_data_status);
+    else
+        WAKE_NOTE(GCU_WAKE_TRACE_ADV_ENABLE, (uint16_t)result.advertising_enable_status);
 done:
 #if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
     if (early_rgb_started)

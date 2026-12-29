@@ -73,5 +73,9 @@ int main(void)
     assert(sequence(page0) == 3 && page0[3] == 3);
     assert_entry(page0, 1, 24, GCU_GRIP_TRACE_HID_CHANNEL_CLOSE, 0, 0x42);
     assert_entry(page0, 2, 25, GCU_GRIP_TRACE_HID_CHANNEL_CLOSE, 3, 0x42);
+    gcu_grip_trace_note(GCU_GRIP_TRACE_WAKE_STAGE, GCU_WAKE_TRACE_ADV_ENABLE, 0xffff);
+    assert(gcu_grip_trace_page(0, page0));
+    assert(sequence(page0) == 4 && page0[3] == 4);
+    assert_entry(page0, 3, 26, GCU_GRIP_TRACE_WAKE_STAGE, GCU_WAKE_TRACE_ADV_ENABLE, 0xffff);
     puts("grip trace ring, pages, warm reset and corrupt RAM: pass");
 }

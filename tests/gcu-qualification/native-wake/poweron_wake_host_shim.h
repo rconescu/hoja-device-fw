@@ -32,6 +32,10 @@ bool console_hosts_legacy_wake_allowed(const console_hosts_s *hosts,
                                        const uint8_t active_mac[6], const uint8_t active_key[16]);
 typedef struct {
     bool power_interrupted, radio_identity_matches;
+    int radio_start_status;
+    int advertising_parameters_status;
+    int advertising_data_status;
+    int advertising_enable_status;
 } radio_wake_result_t;
 
 const boot_info_s *boot_get_info(void);

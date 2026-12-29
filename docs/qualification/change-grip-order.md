@@ -1,5 +1,11 @@
 # Change Grip/Order disconnect regression (E14)
 
+The owner reproduced the player-1 reclaim on the protected installed pair on
+2026-12-29. An [isolated combined diagnostic](wake-grip-diagnostic-20261229.md)
+now adds wake-stage events to the existing RAM trace and visual build, but no
+diagnostic image has been installed and the menu's actual HID/GAP signal
+remains unknown. The shutdown policy stays default-off.
+
 ## Isolated virtual-cable-unplug candidate
 
 The pinned FLOSS HID implementation also accepts a host-originated HID

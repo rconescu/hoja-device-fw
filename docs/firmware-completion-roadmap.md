@@ -188,6 +188,13 @@ back, restored the exact original sector, verified the full 64 KiB, and
 returned to unchanged normal firmware and settings. The Mac independently
 observed `GCU 1` afterward. Actual console event capture remains open.
 
+FW-02 source-only diagnostic supplement: the existing optional RAM grip trace
+now records wake-admission stages without addresses or keys, and its optional
+visual cue groups failed startup stages while preserving yellow advertising
+and white reconnection meanings. Enabled and disabled RP2040 targets, focused
+sanitizer tests, trace client tests and linked-hook emulation pass. It is
+uninstalled; see [combined diagnostic](qualification/wake-grip-diagnostic-20261229.md).
+
 FW-01 write gate: both the closed-case `--restore` path and the isolated
 private restore entry now require the device-bound flash-ID receipt before
 any private-flash write. The closed-case launcher rejects an unbound capture

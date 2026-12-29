@@ -17,6 +17,9 @@ static void gcu_grip_trace_visual_emit(uint8_t code)
         case 5: color = COLOR_RED; break;    // remote user close
         case 6: color = COLOR_PURPLE; break; // peer-first HID channel close
         case 7: color = COLOR_GREEN; break;  // HID virtual-cable-unplug
+        case 8: color = COLOR_RED; break;    // startup power gate
+        case 9: color = COLOR_PURPLE; break; // startup bond/host gate
+        case 10: color = COLOR_CYAN; break;  // startup radio/advertising gate
         default: break;                     // other reason
     }
     rgb_send_notification(color);
@@ -30,6 +33,21 @@ static bool _visual_shown;
 
 static uint8_t _visual_candidate(uint8_t event, uint8_t detail)
 {
+    if (event == GCU_GRIP_TRACE_WAKE_STAGE) {
+        if (detail == GCU_WAKE_TRACE_ADV_STARTED || detail == GCU_WAKE_TRACE_MODE)
+            return 0; // Preserve yellow advertising and ordinary mode cues.
+        if (detail == GCU_WAKE_TRACE_CLASSIC_BOND ||
+            detail == GCU_WAKE_TRACE_NATIVE_BOND ||
+            detail == GCU_WAKE_TRACE_HOST_CHOICE)
+            return 9;
+        if (detail == GCU_WAKE_TRACE_POWER_SNAPSHOT ||
+            detail == GCU_WAKE_TRACE_PMIC_SOURCE ||
+            detail == GCU_WAKE_TRACE_BATTERY_RELEASE_POWER ||
+            detail == GCU_WAKE_TRACE_BATTERY_RESERVE ||
+            detail == GCU_WAKE_TRACE_WAKE_RELEASE_POWER)
+            return 8;
+        return 10;
+    }
     if (event == GCU_GRIP_TRACE_HID_CONTROL && detail == 5u) return 7;
     if (event == GCU_GRIP_TRACE_HID_CHANNEL_CLOSE && !(detail & 2u)) return 6;
     if (event != GCU_GRIP_TRACE_HID_DISCONNECT &&
@@ -129,7 +147,11 @@ void gcu_grip_trace_visual_task(uint32_t now_us)
     critical_section_enter_blocking(&_lock);
     if (_ready && _visual_code) {
         const uint32_t elapsed = now_us - _visual_started_us;
-        if (elapsed < VISUAL_HOLD_US && elapsed >= VISUAL_SETTLE_US && !_visual_shown) {
+        // A failed startup can spend more than eight seconds waiting for the
+        // bridge before the Bluetooth task first runs. Show its one-shot cue
+        // on that first task pass; keep the existing eight-second link window.
+        if ((elapsed < VISUAL_HOLD_US || _visual_code >= 8) &&
+            elapsed >= VISUAL_SETTLE_US && !_visual_shown) {
             emit = _visual_code;
             _visual_shown = true;
         }

@@ -53,5 +53,26 @@ int main(void)
     assert(emissions == 4 && last_code == 3); // Wrap-safe timeout.
     gcu_grip_trace_visual_task(now_us + 8000000);
     assert(emissions == 4);
+
+    // A failed wake can precede the Bluetooth task by more than eight seconds.
+    gcu_grip_trace_init();
+    now_us = 100;
+    gcu_grip_trace_note(GCU_GRIP_TRACE_WAKE_STAGE, GCU_WAKE_TRACE_NATIVE_BOND, 0);
+    gcu_grip_trace_visual_task(now_us + 12000000);
+    assert(emissions == 5 && last_code == 9);
+    gcu_grip_trace_visual_task(now_us + 13000000);
+    assert(emissions == 5);
+
+    gcu_grip_trace_init();
+    now_us = 200;
+    gcu_grip_trace_note(GCU_GRIP_TRACE_WAKE_STAGE, GCU_WAKE_TRACE_ADV_STARTED, 0);
+    gcu_grip_trace_visual_task(now_us + 12000000);
+    assert(emissions == 5); // Yellow already marks enabled advertising.
+
+    gcu_grip_trace_init();
+    now_us = 300;
+    gcu_grip_trace_note(GCU_GRIP_TRACE_WAKE_STAGE, GCU_WAKE_TRACE_ADV_ENABLE, 7);
+    gcu_grip_trace_visual_task(now_us + 12000000);
+    assert(emissions == 6 && last_code == 10);
     return 0;
 }

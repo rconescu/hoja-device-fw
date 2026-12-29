@@ -5,6 +5,22 @@
 #include <stdio.h>
 #include <string.h>
 #include "poweron_wake_host_shim.h"
+#if defined(HOJA_GCU_R4K_GRIP_TRACE) && HOJA_GCU_R4K_GRIP_TRACE
+#include "../../../rp2040/gcu_1/grip_trace.h"
+static unsigned trace_count;
+static uint8_t trace_stage;
+static uint16_t trace_status;
+void gcu_grip_trace_note(uint8_t event, uint8_t detail, uint16_t aux)
+{
+    assert(event == GCU_GRIP_TRACE_WAKE_STAGE);
+    ++trace_count;
+    trace_stage = detail;
+    trace_status = aux;
+}
+#define ASSERT_STAGE(value) assert(trace_count == 1 && trace_stage == (value))
+#else
+#define ASSERT_STAGE(value) ((void)0)
+#endif
 
 static i2c_inst_t bus;
 i2c_inst_t *i2c1 = &bus;
@@ -19,6 +35,7 @@ static bool battery_initialized;
 static unsigned peek_calls, peek_succeeds_at;
 static bool wake_preference_allowed;
 static bool power_lost_after_sample, advertise_ok;
+static radio_wake_result_t fake_radio_result;
 static uint16_t mv;
 static unsigned wake_calls, samples, holds, releases, bus_hz;
 bool console_hosts_load(console_hosts_s *out)
@@ -80,7 +97,7 @@ bool radio_probe_ns2_wake(i2c_inst_t *b, uint8_t addr, bool (*valid)(void),
         gcu_poweron_wake_advertising_started();
 #endif
     ++wake_calls;
-    result->radio_identity_matches = advertise_ok;
+    *result = fake_radio_result;
     return advertise_ok;
 }
 unsigned esp32_battery_percent(uint16_t volts) { return volts >= 3600 ? 25 : 5; }
@@ -102,9 +119,19 @@ static void reset_case(void)
     classic_bond = native_bond = pmic_valid = true;
     wake_preference_allowed = true;
     advertise_ok = true; power_lost_after_sample = false;
+    fake_radio_result = (radio_wake_result_t){
+        .radio_start_status = 0, .radio_identity_matches = true,
+        .advertising_parameters_status = 0, .advertising_data_status = 0,
+        .advertising_enable_status = 0,
+    };
     external_power = false;
     mv = 4200;
     wake_calls = samples = holds = releases = bus_hz = 0;
+#if defined(HOJA_GCU_R4K_GRIP_TRACE) && HOJA_GCU_R4K_GRIP_TRACE
+    trace_count = 0;
+    trace_stage = 0;
+    trace_status = 0;
+#endif
 #if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
     mapper_inits = rgb_inits = rgb_ticks = pulses = clears = fake_time_us = 0;
     memset(pulse_colors, 0, sizeof(pulse_colors));
@@ -115,25 +142,26 @@ int main(void)
 {
     reset_case(); cb_hoja_poweron_wake();
     assert(wake_calls == 1 && samples == 1 && holds >= 2 && releases == 2 && bus_hz == 400000);
+    ASSERT_STAGE(GCU_WAKE_TRACE_ADV_STARTED);
 #if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
     assert(mapper_inits == 1 && rgb_inits == 1 && rgb_ticks == 3 && pulses == 2 && clears == 1);
     assert(pulse_colors[0] == COLOR_WHITE && pulse_colors[1] == COLOR_YELLOW);
 #endif
     reset_case(); boot.mode_chosen = false; cb_hoja_poweron_wake(); assert(wake_calls == 1);
-    reset_case(); boot.reportformat = CORE_REPORTFORMAT_SLIPPI; cb_hoja_poweron_wake(); assert(wake_calls == 0);
+    reset_case(); boot.reportformat = CORE_REPORTFORMAT_SLIPPI; cb_hoja_poweron_wake(); assert(wake_calls == 0); ASSERT_STAGE(GCU_WAKE_TRACE_MODE);
     reset_case(); boot.pairing = true; cb_hoja_poweron_wake(); assert(wake_calls == 0);
     reset_case(); boot.flags = 1; cb_hoja_poweron_wake(); assert(wake_calls == 0);
     reset_case(); battery.connected = false; cb_hoja_poweron_wake();
     assert(peek_calls == 1 && wake_calls == 1 && samples == 1);
     reset_case(); battery.connected = false; battery_initialized = false;
-    cb_hoja_poweron_wake(); assert(peek_calls == 0 && wake_calls == 0);
+    cb_hoja_poweron_wake(); assert(peek_calls == 0 && wake_calls == 0); ASSERT_STAGE(GCU_WAKE_TRACE_POWER_SNAPSHOT);
     reset_case(); battery.connected = false; peek_succeeds_at = 4;
-    cb_hoja_poweron_wake(); assert(peek_calls == 3 && wake_calls == 0);
+    cb_hoja_poweron_wake(); assert(peek_calls == 3 && wake_calls == 0); ASSERT_STAGE(GCU_WAKE_TRACE_POWER_SNAPSHOT);
     reset_case(); battery.connected = false; external_power = true;
     cb_hoja_poweron_wake(); assert(peek_calls == 1 && wake_calls == 0);
     reset_case(); battery.plugged = true; cb_hoja_poweron_wake(); assert(wake_calls == 0);
-    reset_case(); classic_bond = false; cb_hoja_poweron_wake(); assert(wake_calls == 0);
-    reset_case(); native_bond = false; cb_hoja_poweron_wake(); assert(wake_calls == 0);
+    reset_case(); classic_bond = false; cb_hoja_poweron_wake(); assert(wake_calls == 0); ASSERT_STAGE(GCU_WAKE_TRACE_CLASSIC_BOND);
+    reset_case(); native_bond = false; cb_hoja_poweron_wake(); assert(wake_calls == 0); ASSERT_STAGE(GCU_WAKE_TRACE_NATIVE_BOND);
     reset_case(); gamepad.host_mac_switch[0] = 4; cb_hoja_poweron_wake(); assert(wake_calls == 0);
     reset_case(); gamepad_config = NULL; cb_hoja_poweron_wake(); assert(wake_calls == 0);
 #if defined(HOJA_GCU_R4K_HOST_MANUAL) && HOJA_GCU_R4K_HOST_MANUAL
@@ -143,16 +171,36 @@ int main(void)
     assert(wake_calls == 0 && samples == 0);
 #endif
     reset_case(); external_power = true; cb_hoja_poweron_wake(); assert(wake_calls == 0);
-    reset_case(); pmic_valid = false; cb_hoja_poweron_wake(); assert(wake_calls == 0);
-    reset_case(); mv = 3550; cb_hoja_poweron_wake(); assert(wake_calls == 0 && bus_hz == 400000);
+    reset_case(); pmic_valid = false; cb_hoja_poweron_wake(); assert(wake_calls == 0); ASSERT_STAGE(GCU_WAKE_TRACE_PMIC_SOURCE);
+    reset_case(); mv = 3550; cb_hoja_poweron_wake(); assert(wake_calls == 0 && bus_hz == 400000); ASSERT_STAGE(GCU_WAKE_TRACE_BATTERY_RESERVE);
+#if defined(HOJA_GCU_R4K_GRIP_TRACE) && HOJA_GCU_R4K_GRIP_TRACE
+    assert(trace_status == 3550);
+#endif
     reset_case(); mv = 2950; cb_hoja_poweron_wake(); assert(wake_calls == 0);
 #if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
     assert(mapper_inits == 0 && rgb_inits == 0 && rgb_ticks == 0 && pulses == 0 && clears == 0);
 #endif
     reset_case(); power_lost_after_sample = true; cb_hoja_poweron_wake();
     assert(wake_calls == 0 && bus_hz == 400000);
-    reset_case(); advertise_ok = false; cb_hoja_poweron_wake();
+    reset_case(); advertise_ok = false; fake_radio_result.radio_start_status = -1;
+    fake_radio_result.advertising_enable_status = -1; cb_hoja_poweron_wake();
     assert(wake_calls == 1 && bus_hz == 400000);
+    ASSERT_STAGE(GCU_WAKE_TRACE_RADIO_START);
+#if defined(HOJA_GCU_R4K_GRIP_TRACE) && HOJA_GCU_R4K_GRIP_TRACE
+    assert(trace_status == 0xffff);
+    reset_case(); advertise_ok = false; fake_radio_result.radio_identity_matches = false;
+    fake_radio_result.advertising_enable_status = -1; cb_hoja_poweron_wake();
+    ASSERT_STAGE(GCU_WAKE_TRACE_HCI_IDENTITY_UNCONFIRMED);
+    reset_case(); advertise_ok = false; fake_radio_result.advertising_parameters_status = 12;
+    fake_radio_result.advertising_enable_status = -1; cb_hoja_poweron_wake();
+    ASSERT_STAGE(GCU_WAKE_TRACE_ADV_PARAMETERS); assert(trace_status == 12);
+    reset_case(); advertise_ok = false; fake_radio_result.advertising_data_status = 18;
+    fake_radio_result.advertising_enable_status = -1; cb_hoja_poweron_wake();
+    ASSERT_STAGE(GCU_WAKE_TRACE_ADV_DATA); assert(trace_status == 18);
+    reset_case(); advertise_ok = false; fake_radio_result.advertising_enable_status = 7;
+    cb_hoja_poweron_wake(); ASSERT_STAGE(GCU_WAKE_TRACE_ADV_ENABLE);
+    assert(trace_status == 7);
+#endif
 #if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
     assert(pulses == 1 && pulse_colors[0] == COLOR_WHITE && clears == 1);
 #endif
