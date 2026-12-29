@@ -104,7 +104,7 @@ public struct HojaConfigView: View {
     private let page: HojaConfigPage?
     private let showGuidance: Bool
     private let onNavigate: ((HojaConfigPage) -> Void)?
-    @State private var studioSelected: GCUVisualControl?
+    @Binding private var studioSelected: GCUVisualControl?
     @State private var baseRGBColors = GCULEDGroup.allCases.map(\.defaultHex)
     @StateObject private var client = HojaBluetoothClient()
     @StateObject private var secureProbe = HojaSecureEnrollmentProbe()
@@ -279,10 +279,35 @@ public struct HojaConfigView: View {
     @State private var confirmingSequenceEdit = false
 
     public init(page: HojaConfigPage? = nil, showGuidance: Bool = false,
-                onNavigate: ((HojaConfigPage) -> Void)? = nil) {
+                onNavigate: ((HojaConfigPage) -> Void)? = nil,
+                studioSelection: Binding<GCUVisualControl?> = .constant(nil)) {
         self.page = page
         self.showGuidance = showGuidance
         self.onNavigate = onNavigate
+        self._studioSelected = studioSelection
+    }
+
+    private var showFaceEditor: Bool {
+        studioSelected?.canMapInApp != true || studioSelected?.isFaceButton == true
+    }
+
+    private var showDigitalEditor: Bool {
+        studioSelected?.canMapInApp != true || studioSelected?.digitalInput != nil
+    }
+
+    private func showFacePicker(_ control: GCUVisualControl) -> Bool {
+        studioSelected?.isFaceButton != true || studioSelected == control
+    }
+
+    private func onStudioNavigate(_ destination: HojaConfigPage) {
+        if destination == .controls, let input = studioSelected?.digitalInput {
+            digitalRemapInput = input
+            digitalRemapSnapshot = nil
+        }
+        if destination == .sticks {
+            notchRightStick = studioSelected == .cStick
+        }
+        onNavigate?(destination)
     }
 
     private let rgbConditions: [(String, UInt32)] = [
@@ -356,9 +381,13 @@ public struct HojaConfigView: View {
                                     verifiedRules: client.rgbRules.map(\.rule),
                                     rulesLoaded: client.state == .ready &&
                                         client.rgbBackupData != nil,
-                                    navigate: { onNavigate?($0) })
+                                    navigate: onStudioNavigate)
                     .frame(minWidth: 430, idealWidth: 540)
                 content.frame(minWidth: 350, idealWidth: 410)
+            }
+            .onAppear {
+                if let input = studioSelected?.digitalInput { digitalRemapInput = input }
+                if studioSelected == .cStick { notchRightStick = true }
             }
         } else {
             content
@@ -1009,7 +1038,7 @@ public struct HojaConfigView: View {
                 guidance("Changing the battery default can change Switch 2 wake behavior. New defaults apply at the next controller startup; the official HHL app remains available.")
             }
             }
-            if visible(.controls) {
+            if visible(.controls) && showFaceEditor {
             Section("Switch face buttons") {
                 guidance("Export a current private active-settings backup first. This editor changes only A, X, B and Y outputs in the manufacturer's Switch profile. Other mappings remain available in HHL Gamepad Config.")
                 Button("Load Switch mapping from verified backup") {
@@ -1035,24 +1064,32 @@ public struct HojaConfigView: View {
                     HojaFaceMapPreview(assignments: [
                         ("A", faceA), ("X", faceX), ("B", faceB), ("Y", faceY),
                     ])
-                    Picker("Physical A", selection: $faceA) {
-                        ForEach(HojaSwitchFaceOutput.allCases) { output in
-                            Text(output.title).tag(output)
+                    if showFacePicker(.a) {
+                        Picker("Physical A", selection: $faceA) {
+                            ForEach(HojaSwitchFaceOutput.allCases) { output in
+                                Text(output.title).tag(output)
+                            }
                         }
                     }
-                    Picker("Physical X", selection: $faceX) {
-                        ForEach(HojaSwitchFaceOutput.allCases) { output in
-                            Text(output.title).tag(output)
+                    if showFacePicker(.x) {
+                        Picker("Physical X", selection: $faceX) {
+                            ForEach(HojaSwitchFaceOutput.allCases) { output in
+                                Text(output.title).tag(output)
+                            }
                         }
                     }
-                    Picker("Physical B", selection: $faceB) {
-                        ForEach(HojaSwitchFaceOutput.allCases) { output in
-                            Text(output.title).tag(output)
+                    if showFacePicker(.b) {
+                        Picker("Physical B", selection: $faceB) {
+                            ForEach(HojaSwitchFaceOutput.allCases) { output in
+                                Text(output.title).tag(output)
+                            }
                         }
                     }
-                    Picker("Physical Y", selection: $faceY) {
-                        ForEach(HojaSwitchFaceOutput.allCases) { output in
-                            Text(output.title).tag(output)
+                    if showFacePicker(.y) {
+                        Picker("Physical Y", selection: $faceY) {
+                            ForEach(HojaSwitchFaceOutput.allCases) { output in
+                                Text(output.title).tag(output)
+                            }
                         }
                     }
                     Button("Apply and verify Switch mapping") { confirmingFaceRemap = true }
@@ -1068,7 +1105,7 @@ public struct HojaConfigView: View {
                 guidance("Only changed output-code bytes are written. The guarded restore checks the input block before save and all nine settings blocks after save. Recheck A + Power startup and HOME wake after a physical mapping change.")
             }
             }
-            if visible(.controls) {
+            if visible(.controls) && showDigitalEditor {
             Section("Other Switch buttons") {
                 guidance("Choose one D-pad, shoulder or menu button. Export a current private settings backup first. The HOME and trigger input slots are not edited here.")
                 Picker("Physical button", selection: $digitalRemapInput) {

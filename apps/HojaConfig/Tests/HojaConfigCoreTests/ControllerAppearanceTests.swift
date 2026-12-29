@@ -15,11 +15,16 @@ final class ControllerAppearanceTests: XCTestCase {
         XCTAssertEqual(GCULEDGroup.allCases.flatMap(\.physicalIndices).sorted(),
                        Array(0...8))
         XCTAssertEqual(GCUVisualControl.cStick.ledGroup, nil)
-        XCTAssertEqual(GCUVisualControl.dPad.ledGroup, nil)
+        XCTAssertEqual(GCUVisualControl.dPadUp.ledGroup, nil)
         XCTAssertEqual(GCUVisualControl.leftTrigger.ledGroup, nil)
         XCTAssertEqual(GCUVisualControl.power.ledGroup, .power)
         XCTAssertTrue(GCUVisualControl.a.canAutomate)
         XCTAssertFalse(GCUVisualControl.home.canAutomate)
+        XCTAssertEqual(GCUVisualControl.dPadLeft.digitalInput, .left)
+        XCTAssertEqual(GCUVisualControl.zl.digitalInput, .leftShoulder)
+        XCTAssertEqual(GCUVisualControl.zr.digitalInput, .rightShoulder)
+        XCTAssertTrue(GCUVisualControl.a.canMapInApp)
+        XCTAssertFalse(GCUVisualControl.home.canMapInApp)
     }
 
     func testLocalColorsAndPreviewBounds() {

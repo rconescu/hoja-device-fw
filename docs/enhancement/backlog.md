@@ -747,7 +747,8 @@ See [native app boundary](native-config.md).
 Mac controller studio continuation: the native Mac app now centers an original,
 interactive GCU-R4K graphic based on the owner's private front photo, with
 local housing/button/stick appearance, the six actual RGB groups, simulated
-profile and status scenes, and group-color editing through the existing
+profile and status scenes, direct D-pad/face mapping handoff, and group-color
+editing through the existing
 guarded HHL settings flow. Rear/shoulder views are schematic. Live input,
 live LED state and full-window visual QA remain unverified; this is app source
 only and does not close the firmware wake or Change Grip defects. See

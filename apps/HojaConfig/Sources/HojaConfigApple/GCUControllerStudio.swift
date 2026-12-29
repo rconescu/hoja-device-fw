@@ -98,7 +98,9 @@ struct GCUControllerStudio: View {
                     }
                     Spacer()
                     Button("Map") { navigate(.controls) }
-                        .disabled(selected == .power)
+                        .disabled(!selected.canMapInApp)
+                        .help(selected.canMapInApp ? "Open the selected Switch control" :
+                              "Use HHL Gamepad Config for this control's mapping")
                     if selected.isAnalog { Button("Calibrate") { navigate(.sticks) } }
                     if selected.ledGroup != nil { Button("Lighting") { navigate(.lighting) } }
                     if selected.canAutomate { Button("Automation") { navigate(.automation) } }
@@ -271,8 +273,7 @@ struct GCUControllerStudio: View {
             .frame(width: 143, height: 143).position(x: 157, y: 177)
         control(.leftStick, x: 157, y: 177, size: 73,
                 fill: color(GCUAppearanceColor.parse(leftStick) ?? 0xEAE8E4))
-        control(.dPad, x: 231, y: 302, size: 67,
-                fill: color(GCUAppearanceColor.parse(dPad) ?? 0x9AABAC))
+        dPadControl(x: 231, y: 302)
         control(.a, x: 489, y: 184, size: 66,
                 fill: color(GCUAppearanceColor.parse(buttonA) ?? 0x9AABAC),
                 light: light(.a, intensity: intensity))
@@ -343,6 +344,35 @@ struct GCUControllerStudio: View {
         .position(x: x, y: y)
     }
 
+    private func dPadControl(x: CGFloat, y: CGFloat) -> some View {
+        ZStack {
+            Circle().fill(.black.opacity(0.38)).frame(width: 77, height: 77)
+            GCUDPadShape()
+                .fill(color(GCUAppearanceColor.parse(dPad) ?? 0x9AABAC).gradient)
+                .frame(width: 67, height: 67)
+                .overlay(GCUDPadShape().strokeBorder(.white.opacity(0.3), lineWidth: 1))
+            directionHit(.dPadUp, x: 0, y: -23)
+            directionHit(.dPadDown, x: 0, y: 23)
+            directionHit(.dPadLeft, x: -23, y: 0)
+            directionHit(.dPadRight, x: 23, y: 0)
+        }
+        .frame(width: 95, height: 95)
+        .position(x: x, y: y)
+    }
+
+    private func directionHit(_ item: GCUVisualControl, x: CGFloat, y: CGFloat) -> some View {
+        Button { selected = item } label: {
+            RoundedRectangle(cornerRadius: 3)
+                .fill(selected == item ? .white.opacity(0.34) : .clear)
+                .frame(width: 23, height: 23)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(item.title)
+        .accessibilityAddTraits(selected == item ? [.isSelected] : [])
+        .offset(x: x, y: y)
+    }
+
     private func control(_ item: GCUVisualControl, x: CGFloat, y: CGFloat,
                          size: CGFloat, fill: Color, light: Color = .clear,
                          ring: Bool = false, label: String = "") -> some View {
@@ -356,10 +386,7 @@ struct GCUControllerStudio: View {
                     Circle().strokeBorder(light, lineWidth: 8)
                         .frame(width: size + 4, height: size + 4)
                 }
-                if item == .dPad {
-                    GCUDPadShape().fill(fill.gradient).frame(width: size, height: size)
-                        .overlay(GCUDPadShape().strokeBorder(.white.opacity(0.3), lineWidth: 1))
-                } else if item == .x || item == .y {
+                if item == .x || item == .y {
                     Capsule().fill(fill.gradient)
                         .frame(width: item == .x ? size * 0.77 : size * 1.2,
                                height: item == .x ? size * 1.2 : size * 0.77)
@@ -410,7 +437,8 @@ struct GCUControllerStudio: View {
         case .b: hexBinding($buttonB, fallback: 0x9AABAC)
         case .x: hexBinding($buttonX, fallback: 0x9AABAC)
         case .y: hexBinding($buttonY, fallback: 0x9AABAC)
-        case .dPad: hexBinding($dPad, fallback: 0x9AABAC)
+        case .dPadUp, .dPadDown, .dPadLeft, .dPadRight:
+            hexBinding($dPad, fallback: 0x9AABAC)
         case .plus, .minus, .capture, .home, .power:
             hexBinding($centerButtons, fallback: 0xD7D7D5)
         case .zl, .zr, .leftTrigger, .rightTrigger:

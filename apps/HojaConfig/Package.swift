@@ -14,7 +14,7 @@ let package = Package(
         .target(name: "HojaConfigCore"),
         .target(name: "HojaConfigApple", dependencies: ["HojaConfigCore"],
                 swiftSettings: [.swiftLanguageMode(.v5)]),
-        .executableTarget(name: "HojaConfigMac", dependencies: ["HojaConfigApple"],
+        .executableTarget(name: "HojaConfigMac", dependencies: ["HojaConfigApple", "HojaConfigCore"],
                           swiftSettings: [.swiftLanguageMode(.v5)]),
         .executableTarget(name: "HojaConfigIOS", dependencies: ["HojaConfigApple"],
                           swiftSettings: [.swiftLanguageMode(.v5)]),

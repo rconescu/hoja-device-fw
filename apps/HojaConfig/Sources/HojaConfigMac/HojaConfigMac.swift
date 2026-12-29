@@ -1,4 +1,5 @@
 import HojaConfigApple
+import HojaConfigCore
 import SwiftUI
 
 @main
@@ -12,6 +13,7 @@ struct HojaConfigMac: App {
 
 private struct HojaMacWorkspace: View {
     @State private var selectedPage: HojaConfigPage? = .overview
+    @State private var selectedControl: GCUVisualControl?
     @State private var showGuidance = false
     @AppStorage("appearance") private var appearance = "system"
 
@@ -50,7 +52,8 @@ private struct HojaMacWorkspace: View {
             } else {
                 HojaConfigView(page: selectedPage ?? .overview,
                                showGuidance: showGuidance,
-                               onNavigate: { selectedPage = $0 })
+                               onNavigate: { selectedPage = $0 },
+                               studioSelection: $selectedControl)
                     .navigationTitle((selectedPage ?? .overview).title)
             }
         }

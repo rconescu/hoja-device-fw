@@ -71,7 +71,8 @@ public enum GCULEDGroup: Int, CaseIterable, Identifiable, Sendable {
 }
 
 public enum GCUVisualControl: String, CaseIterable, Identifiable, Sendable {
-    case leftStick, cStick, dPad, a, b, x, y, plus, minus
+    case leftStick, cStick, dPadUp, dPadDown, dPadLeft, dPadRight
+    case a, b, x, y, plus, minus
     case home, capture, power, zl, zr, leftTrigger, rightTrigger
 
     public var id: Self { self }
@@ -79,7 +80,10 @@ public enum GCUVisualControl: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .leftStick: "Left stick"
         case .cStick: "C-stick"
-        case .dPad: "D-pad"
+        case .dPadUp: "D-pad Up"
+        case .dPadDown: "D-pad Down"
+        case .dPadLeft: "D-pad Left"
+        case .dPadRight: "D-pad Right"
         case .a: "A"
         case .b: "B"
         case .x: "X"
@@ -107,6 +111,21 @@ public enum GCUVisualControl: String, CaseIterable, Identifiable, Sendable {
         }
     }
     public var canAutomate: Bool { [.a, .b, .x, .y].contains(self) }
+    public var isFaceButton: Bool { [.a, .b, .x, .y].contains(self) }
+    public var digitalInput: HojaSwitchDigitalInput? {
+        switch self {
+        case .dPadUp: .up
+        case .dPadDown: .down
+        case .dPadLeft: .left
+        case .dPadRight: .right
+        case .zl: .leftShoulder
+        case .zr: .rightShoulder
+        case .plus: .plus
+        case .minus: .minus
+        default: nil
+        }
+    }
+    public var canMapInApp: Bool { isFaceButton || digitalInput != nil }
     public var isAnalog: Bool {
         [.leftStick, .cStick, .leftTrigger, .rightTrigger].contains(self)
     }

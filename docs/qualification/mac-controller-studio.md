@@ -26,6 +26,13 @@ The six editable light groups match `rp2040/gcu_1/main.c`: left-stick ring,
 A, B, X, Y and Power indicator. The C-stick, D-pad and triggers have no
 independent LED group. The front view allows direct selection of controls and
 links to the existing mapping, calibration, lighting or automation editor.
+The D-pad has four separate hit targets. A selection stays active across Mac
+navigation; supported face and digital selections narrow the existing Switch
+mapping form, and digital selections preselect their exact input slot. The
+board maps its physical L/R shoulder buttons to firmware ZL/ZR inputs, so the
+studio's ZL/ZR selection opens the matching manufacturer input slots. The
+analog triggers, HOME, Capture and Power are not offered as native remaps;
+their other applicable editors remain accessible.
 The saved manufacturer RGB palette can be edited group by group after a
 current private settings backup. The existing guarded save and two-readback
 verification flow is reused. Other palette entries, all reserved RGB bytes,
@@ -50,8 +57,10 @@ palette edits with all unrelated settings unchanged.
 
 The full Swift suite passed 132 core tests (one optional owner-local skip)
 and three Apple tests. After a palette-preservation adjustment, the seven
-affected core tests and the artwork render test passed again. The signed
-release Mac app build passed its signature and plist checks. The Mac was
+affected core tests and the artwork render test passed again. The controller
+selection, digital/face mapping and artwork tests also passed after the
+controller-centric handoff change. The signed release Mac app build passed
+its signature and plist checks. The Mac was
 locked during development, so
 offscreen artwork rendering is **not** a full interactive window review.
 When a user session is available, inspect both light/dark window layouts,
