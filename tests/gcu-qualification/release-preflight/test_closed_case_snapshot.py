@@ -108,10 +108,14 @@ class ClosedCaseSnapshotTests(unittest.TestCase):
             self.assertEqual(receipt["capture_route"],
                              "working-application-HOJA-USB-updater")
             self.assertEqual((output / "rp2040-top-64k.bin").read_bytes(), top)
+            self.assertEqual((output / "rp2040-bootloader-32k.bin").read_bytes(), boot)
+            self.assertEqual((output / "rp2040-bootloader-32k.bin.sha256").read_text(),
+                             receipt["bootloader_sha256"] + "\n")
             self.assertEqual(SNAPSHOT.verify_private_snapshot(output, sizes)["rp2040"],
                              CAPTURE.VERSION)
             self.assertEqual(json.loads((output / "recovery-capture.json").read_text()), receipt)
             self.assertEqual((output / "rp2040-top-64k.bin").stat().st_mode & 0o777, 0o600)
+            self.assertEqual((output / "rp2040-bootloader-32k.bin").stat().st_mode & 0o777, 0o600)
             self.assertEqual(output.stat().st_mode & 0o777, 0o700)
             self.assertEqual(list(root.glob(".gcu-private-capture-*")), [])
             with self.assertRaisesRegex(ValueError, "fresh direct child"):

@@ -79,6 +79,22 @@ def verified_snapshot(directory, root, snapshot, sizes):
             not metadata["usb_ports"] or \
             any(type(port) is not int or port < 0 for port in metadata["usb_ports"]):
         raise ValueError("Private capture receipt differs from the backup")
+    # Earlier captures retained only this bootloader's digest. Validate the
+    # exact image whenever a newer capture includes it, without rejecting the
+    # owner's existing, still-valid top-area and calibration backup.
+    boot = directory / "rp2040-bootloader-32k.bin"
+    boot_sidecar = directory / "rp2040-bootloader-32k.bin.sha256"
+    if boot.exists() or boot_sidecar.exists() or boot.is_symlink() or boot_sidecar.is_symlink():
+        for path in (boot, boot_sidecar):
+            if path.is_symlink() or not path.is_file() or \
+                    stat.S_IMODE(path.stat().st_mode) & 0o077:
+                raise ValueError("Private bootloader capture is missing or not owner-only")
+        boot_data = boot.read_bytes()
+        boot_hash = hashlib.sha256(boot_data).hexdigest()
+        if len(boot_data) != 0x8000 or \
+                boot_sidecar.read_text(encoding="ascii") != boot_hash + "\n" or \
+                metadata.get("bootloader_sha256") != boot_hash:
+            raise ValueError("Private bootloader capture failed integrity verification")
     return data, (metadata["usb_bus"], tuple(metadata["usb_ports"])), tuple(
         (directory / f"block-{index}.bin").read_bytes() for index in range(len(sizes)))
 

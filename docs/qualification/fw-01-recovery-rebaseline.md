@@ -45,6 +45,17 @@ test that still fails immediately on a firmware identity mismatch. The
 affected suite passed 119 tests with one existing owner-package skip after
 this correction. This fix has not required another physical capture.
 
+The first capture retained the installed bootloader's SHA-256 but not its
+32 KiB image. The capture tool now saves those already double-read bytes in
+an owner-only file with a SHA-256 sidecar and verifies disk readback before
+publishing the snapshot. The ROM/top-area verifier checks the image and
+receipt hash when present while accepting the existing private capture that
+has only the hash. Five focused capture tests and three ROM/top-area tests
+pass, including changed and missing bootloader files. This source change
+does not retroactively add bytes to the existing capture; a new read-only,
+closed-case capture is needed when the controller is next connected to the
+Mac. No physical controller operation or flash write occurred for this change.
+
 The packaged `ClosedCaseESP32.command probe` also passed on the installed
 `0006 / B005` pair. It switched normal USB through the RP2040 application to
 the onboard CH340, received an ESP32 ROM flash-ID response without a write,

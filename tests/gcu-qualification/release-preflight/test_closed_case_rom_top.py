@@ -50,6 +50,42 @@ class ClosedCaseRomTopTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "integrity"):
                 ROM.verified_snapshot(capture, root, SNAPSHOT, sizes)
 
+    def test_new_capture_validates_exact_private_bootloader(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            capture = root / "private"
+            blocks = [bytes((index,)) * 4 for index in range(9)]
+            sizes = (4,) * 9
+            SNAPSHOT.write_private_snapshot(capture, blocks, ROM.VERSION, ROM.RADIO, sizes)
+            top = b"T" * ROM.TOP_SIZE
+            boot = b"B" * 0x8000
+            top_hash = hashlib.sha256(top).hexdigest()
+            boot_hash = hashlib.sha256(boot).hexdigest()
+            files = {
+                "rp2040-top-64k.bin": top,
+                "rp2040-top-64k.bin.sha256": (top_hash + "\n").encode(),
+                "rp2040-bootloader-32k.bin": boot,
+                "rp2040-bootloader-32k.bin.sha256": (boot_hash + "\n").encode(),
+                "recovery-capture.json": json.dumps({
+                    "schema": 1, "source_pair": ROM.PAIR, "rp2040": ROM.VERSION,
+                    "esp32": ROM.RADIO, "private_top_sha256": top_hash,
+                    "bootloader_sha256": boot_hash,
+                    "usb_bus": 2, "usb_ports": [3, 4],
+                }).encode(),
+            }
+            for name, data in files.items():
+                path = capture / name
+                path.write_bytes(data)
+                path.chmod(0o600)
+            self.assertEqual(ROM.verified_snapshot(capture, root, SNAPSHOT, sizes)[0], top)
+            (capture / "rp2040-bootloader-32k.bin").write_bytes(b"X" * 0x8000)
+            with self.assertRaisesRegex(ValueError, "bootloader.*integrity"):
+                ROM.verified_snapshot(capture, root, SNAPSHOT, sizes)
+            (capture / "rp2040-bootloader-32k.bin").write_bytes(boot)
+            (capture / "rp2040-bootloader-32k.bin.sha256").unlink()
+            with self.assertRaisesRegex(ValueError, "bootloader.*missing"):
+                ROM.verified_snapshot(capture, root, SNAPSHOT, sizes)
+
     def test_double_rom_read_rejects_short_or_changed_data_and_uses_save_only(self):
         device = SimpleNamespace(bus=2, address=9)
         with tempfile.TemporaryDirectory() as directory:

@@ -81,6 +81,10 @@ def save_private_capture(destination, root, snapshot, updater, blocks,
     try:
         staged = temporary / "snapshot"
         snapshot.write_private_snapshot(staged, blocks, VERSION, RADIO, sizes)
+        boot_hash = hashlib.sha256(boot).hexdigest()
+        updater.private_file(staged / "rp2040-bootloader-32k.bin", boot)
+        updater.private_file(staged / "rp2040-bootloader-32k.bin.sha256",
+                             (boot_hash + "\n").encode("ascii"))
         top_hash = hashlib.sha256(top).hexdigest()
         updater.private_file(staged / "rp2040-top-64k.bin", top)
         updater.private_file(staged / "rp2040-top-64k.bin.sha256",
@@ -89,13 +93,17 @@ def save_private_capture(destination, root, snapshot, updater, blocks,
             "schema": 1, "hardware": "GCU-R4K", "source_pair": PAIR,
             "rp2040": VERSION, "esp32": RADIO,
             "usb_bus": topology[0], "usb_ports": list(topology[1]),
-            "bootloader_sha256": hashlib.sha256(boot).hexdigest(),
+            "bootloader_sha256": boot_hash,
             "private_top_sha256": top_hash,
             "capture_route": "working-application-HOJA-USB-updater",
         }
         updater.private_file(staged / "recovery-capture.json",
                              (json.dumps(receipt, indent=2) + "\n").encode())
         snapshot.verify_private_snapshot(staged, sizes)
+        if (staged / "rp2040-bootloader-32k.bin").read_bytes() != boot or \
+                (staged / "rp2040-bootloader-32k.bin.sha256").read_text(
+                    encoding="ascii") != boot_hash + "\n":
+            raise ValueError("Installed bootloader backup failed disk readback")
         if hashlib.sha256((staged / "rp2040-top-64k.bin").read_bytes()).hexdigest() != top_hash:
             raise ValueError("Private top backup failed disk readback")
         os.rename(staged, destination)
