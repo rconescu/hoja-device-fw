@@ -70,6 +70,24 @@ final class ControllerStudioRenderTests: XCTestCase {
         host.cacheDisplay(in: host.bounds, to: bitmap)
         let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
         XCTAssertGreaterThan(png.count, 20_000)
+        var releasedBytes = rawBytes
+        releasedBytes[17 + 11] = 0
+        let released = try HojaLiveInputReport(Data(releasedBytes))
+        let releasedView = GCUControllerStudio(
+            selected: .constant(nil),
+            ledColors: .constant(GCULEDGroup.allCases.map(\.defaultHex)),
+            brightness: .constant(2048), speedMs: .constant(650),
+            loadedFromController: false, navigate: { _ in },
+            compactHeader: true, liveRaw: released, liveSticks: sticks)
+            .frame(width: 1180, height: 350)
+            .environment(\.colorScheme, .light)
+        let releasedHost = NSHostingView(rootView: releasedView)
+        releasedHost.frame = host.frame
+        releasedHost.layoutSubtreeIfNeeded()
+        let releasedBitmap = try XCTUnwrap(releasedHost.bitmapImageRepForCachingDisplay(in: releasedHost.bounds))
+        releasedHost.cacheDisplay(in: releasedHost.bounds, to: releasedBitmap)
+        let releasedPNG = try XCTUnwrap(releasedBitmap.representation(using: .png, properties: [:]))
+        XCTAssertNotEqual(png, releasedPNG, "Analog trigger travel must change the controller image")
         if let directory = ProcessInfo.processInfo.environment["GCU_APP_SCREENSHOT_DIR"] {
             try FileManager.default.createDirectory(atPath: directory,
                                                     withIntermediateDirectories: true)

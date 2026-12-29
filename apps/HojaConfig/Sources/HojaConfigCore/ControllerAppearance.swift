@@ -130,6 +130,18 @@ public enum GCUVisualControl: String, CaseIterable, Identifiable, Sendable {
         [.leftStick, .cStick, .leftTrigger, .rightTrigger].contains(self)
     }
 
+    /// Analog travel from the manufacturer's raw USB report. This is separate
+    /// from the mechanical trigger click and from configured RGB lighting.
+    public func triggerTravelFraction(in report: HojaLiveInputReport?) -> Double? {
+        guard let report, report.mode == .raw,
+              report.triggerTravel.count == 2 else { return nil }
+        switch self {
+        case .leftTrigger: return Double(report.triggerTravel[0]) / 127
+        case .rightTrigger: return Double(report.triggerTravel[1]) / 127
+        default: return nil
+        }
+    }
+
     /// Manufacturer raw input names, kept separate from configured RGB colors.
     public func isPressed(in report: HojaLiveInputReport?) -> Bool {
         guard let report, report.mode == .raw else { return false }

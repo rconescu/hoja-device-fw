@@ -296,6 +296,16 @@ struct GCUControllerStudio: View {
                     shape.fill(light(group, intensity: intensity).opacity(0.10))
                         .blur(radius: 2).clipShape(shape)
                 }
+                if let travel = item.triggerTravelFraction(in: liveRaw) {
+                    GeometryReader { geometry in
+                        Capsule().fill(.orange.opacity(0.68))
+                            .frame(width: max(0, geometry.size.width - 12) * travel,
+                                   height: 5)
+                            .position(x: 6 + max(0, geometry.size.width - 12) * travel / 2,
+                                      y: geometry.size.height - 8)
+                    }
+                    .accessibilityLabel("Analog travel \(Int((travel * 100).rounded())) percent")
+                }
                 if pressed { shape.fill(.orange.opacity(0.28)) }
                 if selected == item { shape.stroke(.orange, lineWidth: 2) }
                 if group == nil && !pressed && selected != item {

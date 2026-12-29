@@ -44,4 +44,19 @@ final class LiveInputReportTests: XCTestCase {
         bytes[2] = 101
         XCTAssertThrowsError(try HojaLiveInputReport(bytes))
     }
+
+    func testTriggerTravelIsIndependentOfDigitalClickAndLighting() throws {
+        var bytes = base(.raw)
+        bytes[17 + 11] = 64 // half travel, no mechanical click
+        bytes[17 + 12] = 0x80 // R mechanical click
+        bytes[17 + 13] = 127 // full R travel
+        let report = try HojaLiveInputReport(bytes)
+        XCTAssertEqual(GCUVisualControl.leftTrigger.triggerTravelFraction(in: report),
+                       64.0 / 127.0)
+        XCTAssertEqual(GCUVisualControl.rightTrigger.triggerTravelFraction(in: report), 1)
+        XCTAssertFalse(GCUVisualControl.leftTrigger.isPressed(in: report))
+        XCTAssertTrue(GCUVisualControl.rightTrigger.isPressed(in: report))
+        XCTAssertNil(GCUVisualControl.a.triggerTravelFraction(in: report))
+        XCTAssertNil(GCUVisualControl.leftTrigger.triggerTravelFraction(in: nil))
+    }
 }

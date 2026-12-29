@@ -1430,3 +1430,13 @@ The firmware center now keeps local per-controller USB version observations, key
 The macOS guided-update control is disabled while the unified installer's `--execute` gate rejects persistent writes. The app still offers read-only package plans and independent recovery access. Enabling installation requires qualification of the actual owner write path, not a UI-only change.
 The Mac client's ordinary USB capture and guarded restore path now has stateful asynchronous client tests using the production reader/writer with simulated device state. Fresh-connection readback, stale-state refusal and a lost-save acknowledgement are covered; physical Mac GUI saving still awaits owner authorization and acceptance.
 The Mac USB diagnostics page now reads and exports the existing opt-in 16-event wake/disconnect RAM trace. Its packet parser retries torn three-page reads, and the USB bridge permits only read-only trace requests. This does not create persistent reset/error history or alter the installed controller.
+
+**Mac live analog trigger visualization (2026-12-29):** The controller tester
+now draws L/R analog travel as an orange bar inside the photographed trigger
+surface. It remains visually separate from RGB light and from the mechanical
+click highlight. Production WebUSB downsampling supplies 7-bit travel, so this
+display is a live diagnostic fraction rather than a calibration-grade 12-bit
+measurement. Core report tests and an offscreen image comparison confirm that
+travel changes the image while the click remains independent. A physical Mac
+GUI trigger sweep has not yet been performed. No controller setting or firmware
+was changed.
