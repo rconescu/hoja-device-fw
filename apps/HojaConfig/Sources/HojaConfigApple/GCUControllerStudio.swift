@@ -215,7 +215,9 @@ struct GCUControllerStudio: View {
                     Text("\(speedMs) ms").monospacedDigit().frame(width: 72)
                 }
             }
-            Text(loadedFromController ? "Configured-lighting simulation · live LED telemetry unavailable" :
+            Text(liveLEDFrame != nil ?
+                 "Requested LED frame from controller · optical output not measured" :
+                 loadedFromController ? "Configured-lighting simulation · live LED telemetry unavailable" :
                  "Appearance and lighting simulation · no live LED state")
                 .font(.caption).foregroundStyle(.secondary)
         }
