@@ -69,9 +69,22 @@ def esptool_command(python, wrapper, kit, tail):
             '--before', 'default_reset', '--after', 'no_reset', '--no-stub', *tail]
 
 
+def code_fingerprints(kit):
+    """Return only hashes of the official ROM code points, never raw ROM data."""
+    module = load(Path(__file__).with_name('gcu-ns1-rom-fingerprint.py'),
+                  'gcu_radio_rom_fingerprint')
+    results = module.fingerprint(kit)
+    if set(results) != set(module.ROM_POINTS) or any(
+            not isinstance(digest, str) or len(digest) != 64 or
+            any(char not in '0123456789abcdef' for char in digest)
+            for digest in results.values()):
+        raise ValueError('Incomplete or invalid ESP32 ROM code fingerprint')
+    return results
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('plan', 'probe', 'install'))
+    parser.add_argument('action', choices=('plan', 'probe', 'fingerprint', 'install'))
     parser.add_argument('--root', required=True, type=Path)
     args = parser.parse_args()
     root = args.root.resolve()
@@ -132,6 +145,10 @@ def main():
         print(probe.stderr[-1200:], file=sys.stderr)
         raise ValueError('ESP32 ROM flash-ID probe did not pass; no flash write attempted')
     print('ESP32 ROM responded and identified its flash; no write in the probe.')
+    if args.action == 'fingerprint':
+        for name, digest in code_fingerprints(kit).items():
+            print(f'{name}: SHA-256 {digest}')
+        print('ROM code fingerprint complete; no pairing data or flash was written.')
     if args.action == 'install':
         if input('Restore the verified ESP32 0xB005 image set? Type WRITE ESP32 B005: ').strip() != 'WRITE ESP32 B005':
             print('Canceled before ESP32 flash write.')

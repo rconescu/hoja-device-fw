@@ -46,3 +46,14 @@ The original, read-only [`gcu-ns1-rom-fingerprint.py`](../../scripts/gcu-ns1-rom
 An isolated [hybrid stack link experiment](switch1-hybrid-stack.md) now establishes that the pinned ESP32 bridge can compile with Bluedroid available under ESP-IDF 5.5.7 and fit inside its app partition with host lifecycle code retained. It does not link the public demonstration into the GCU firmware or establish runtime host handoff or RF wake. A non-flashing source script repeats the build and records its size and local image hash; deterministic binary output is not claimed. The installed `0xB005` remains unchanged.
 
 A separate [controller-only wake design](switch1-controller-only.md) now distinguishes the demonstration's Bluedroid pairing/gameplay code from the raw baseband wake requirement. A source-only admission and handoff policy passes ASan/UBSan, including exact-host selection, bounded attempt, host-change cancellation and fail-closed VHCI return. No ESP32 backend or RF function has been implemented or installed.
+
+The source-tree `gcu-closed-shell-radio.py fingerprint` action now combines
+the already checked software ALTFLASH entry with the read-only ROM code
+fingerprint tool. It verifies the owner package, requires an operator to be
+present, binds the CH340 device to the original Mac USB port, queries the ROM
+without a flash write, and guides a Power-button return to normal USB. Only
+four SHA-256 digests leave the fingerprint helper. The affected radio,
+fingerprint and packager tests pass; the owner-local package has not been
+rebuilt from this source yet. The ROM fingerprint has **not** been taken from
+this unit. A matching digest would narrow the revision-specific code question
+but would not prove shared-memory layout, RF timing or Switch 1 wake.

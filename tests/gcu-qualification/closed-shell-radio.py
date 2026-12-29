@@ -5,6 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -94,6 +95,19 @@ class ClosedCaseRadioTests(unittest.TestCase):
         self.assertEqual(command[command.index('--before') + 1], 'default_reset')
         self.assertEqual(command[command.index('--after') + 1], 'no_reset')
         self.assertEqual(command[-1], 'flash_id')
+
+    def test_rom_fingerprint_exposes_only_complete_hashes(self):
+        module = SimpleNamespace(ROM_POINTS={'csb_rx_start': 0x4003972C},
+                                 fingerprint=lambda _: {'csb_rx_start': 'a' * 64})
+        with patch.object(radio, 'load', return_value=module):
+            self.assertEqual(radio.code_fingerprints(Path('/kit')),
+                             {'csb_rx_start': 'a' * 64})
+            module.fingerprint = lambda _: {'csb_rx_start': 'raw controller data'}
+            with self.assertRaisesRegex(ValueError, 'invalid'):
+                radio.code_fingerprints(Path('/kit'))
+            module.fingerprint = lambda _: {}
+            with self.assertRaisesRegex(ValueError, 'Incomplete'):
+                radio.code_fingerprints(Path('/kit'))
 
 
 if __name__ == '__main__':

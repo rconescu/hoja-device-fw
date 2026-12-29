@@ -19,6 +19,7 @@ class PackagerTests(unittest.TestCase):
         self.assertIn("gcu-uf2-app.py", PACKAGER.SOURCES)
         self.assertIn("gcu-pair-resume-receipt.py", PACKAGER.SOURCES)
         for name in ("gcu-closed-shell-install.py", "gcu-closed-shell-radio.py",
+                     "gcu-ns1-rom-fingerprint.py",
                      "gcu-ch340-auto.py", "gcu-closed-case-rom-top.py"):
             self.assertIn(name, PACKAGER.SOURCES)
 

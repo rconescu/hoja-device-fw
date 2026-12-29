@@ -24,6 +24,7 @@ SOURCES = (
     "gcu-uf2-app.py",
     "gcu-closed-shell-install.py",
     "gcu-closed-shell-radio.py",
+    "gcu-ns1-rom-fingerprint.py",
     "gcu-ch340-auto.py",
     "gcu-closed-case-rom-top.py",
     "gcu-release-plan.py",
