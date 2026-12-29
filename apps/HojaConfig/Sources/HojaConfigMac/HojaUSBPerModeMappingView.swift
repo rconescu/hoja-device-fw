@@ -53,8 +53,9 @@ private struct HojaUSBPerModeInputView: View {
 
     private let available: [HojaPhysicalInput]
 
-    private static func editableOutput(_ output: Int, mode: HojaRemapMode) -> Int {
-        output == -1 || mode.outputChoices.contains(where: { $0.code == output })
+    private static func editableOutput(_ output: Int,
+                                       choices: [HojaRemapOutput]) -> Int {
+        output == -1 || choices.contains(where: { $0.code == output })
             ? output : -2
     }
 
@@ -67,8 +68,8 @@ private struct HojaUSBPerModeInputView: View {
     private var currentTitle: String {
         guard let current else { return "Unavailable" }
         if current.currentOutput == -1 { return "Disabled" }
-        return mode.outputChoices.first(where: { $0.code == current.currentOutput })?.title ??
-            "Analog or advanced output"
+        return current.availableOutputs.first(where: { $0.code == current.currentOutput })?.title ??
+            "Unavailable on this firmware or analog output"
     }
 
     init(snapshot: HojaUSBReadSnapshot, hardware: HojaUSBHardwareDetails,
@@ -88,7 +89,7 @@ private struct HojaUSBPerModeInputView: View {
         let first = eligible.first
         _physicalCode = State(initialValue: first?.physicalInput.code ?? -1)
         _outputCode = State(initialValue: Self.editableOutput(
-            first?.currentOutput ?? -2, mode: mode))
+            first?.currentOutput ?? -2, choices: first?.availableOutputs ?? []))
     }
 
     var body: some View {
@@ -104,14 +105,15 @@ private struct HojaUSBPerModeInputView: View {
                     archive: snapshot.privateBackup, device: snapshot.device,
                     hardware: hardware, mode: mode,
                     physicalCode: newCode)
-                outputCode = Self.editableOutput(selected?.currentOutput ?? -2, mode: mode)
+                outputCode = Self.editableOutput(selected?.currentOutput ?? -2,
+                                                 choices: selected?.availableOutputs ?? [])
             }
             Text("Current: \(currentTitle)")
                 .font(.caption).foregroundStyle(.secondary)
             Picker("Sends", selection: $outputCode) {
                 Text("Choose button").tag(-2)
                 Text("Disabled").tag(-1)
-                ForEach(mode.outputChoices) { output in
+                ForEach(current.availableOutputs) { output in
                     Text(output.title).tag(output.code)
                 }
             }

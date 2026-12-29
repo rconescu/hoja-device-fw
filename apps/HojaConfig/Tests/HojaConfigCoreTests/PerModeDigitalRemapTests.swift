@@ -4,13 +4,16 @@ import XCTest
 
 final class PerModeDigitalRemapTests: XCTestCase {
     private func fixture(flags: UInt8 = 7, wii: Bool = true,
-                         version: UInt8 = 0x14) throws ->
+                         version: UInt8 = 0x14, flickVersion: UInt8 = 0x14,
+                         gamecubeNS2Marker: UInt8 = 1) throws ->
         (Data, HojaDeviceCapabilities, HojaUSBHardwareDetails) {
         var blocks = Dictionary(uniqueKeysWithValues: HojaConfigBlock.allCases.map {
             ($0, Data(repeating: 0, count: $0.byteCount))
         })
         blocks[.gamepad]!.replaceSubrange(2..<8, with: Data([2, 3, 4, 5, 6, 7]))
         blocks[.input]![0] = version
+        blocks[.input]![1622] = gamecubeNS2Marker
+        blocks[.imu]![0] = flickVersion
         for mode in HojaRemapMode.allCases {
             blocks[.input]![1 + mode.rawValue * 180 + 4] = 0
         }
@@ -72,6 +75,33 @@ final class PerModeDigitalRemapTests: XCTestCase {
         XCTAssertThrowsError(try HojaPerModeDigitalRemapSnapshot(
             archive: old, device: oldDevice, hardware: oldHardware,
             mode: .switchPro, physicalCode: 0))
+    }
+
+    func testOptionalSwitchAndGameCubeOutputsFollowFirmwareMarkers() throws {
+        let (modern, device, hardware) = try fixture()
+        let switchModern = try HojaPerModeDigitalRemapSnapshot(
+            archive: modern, device: device, hardware: hardware,
+            mode: .switchPro, physicalCode: 0)
+        XCTAssertTrue(switchModern.availableOutputs.contains { $0.code == 26 })
+        let gcModern = try HojaPerModeDigitalRemapSnapshot(
+            archive: modern, device: device, hardware: hardware,
+            mode: .gamecube, physicalCode: 0)
+        XCTAssertEqual(gcModern.availableOutputs.last?.code, 28)
+        XCTAssertNoThrow(try gcModern.targetArchive(output: 24))
+
+        let (old, oldDevice, oldHardware) = try fixture(
+            flickVersion: 0x12, gamecubeNS2Marker: 0)
+        let switchOld = try HojaPerModeDigitalRemapSnapshot(
+            archive: old, device: oldDevice, hardware: oldHardware,
+            mode: .switchPro, physicalCode: 0)
+        XCTAssertFalse(switchOld.availableOutputs.contains { $0.code == 26 })
+        XCTAssertThrowsError(try switchOld.targetArchive(output: 26))
+        let gcOld = try HojaPerModeDigitalRemapSnapshot(
+            archive: old, device: oldDevice, hardware: oldHardware,
+            mode: .gamecube, physicalCode: 0)
+        XCTAssertFalse(gcOld.availableOutputs.contains { $0.code == 24 })
+        XCTAssertThrowsError(try gcOld.targetArchive(output: 24))
+        XCTAssertNoThrow(try gcOld.targetArchive(output: 0))
     }
 
     func testAnalogDestinationCanReturnToDigitalWithoutChangingStaticOutput() throws {

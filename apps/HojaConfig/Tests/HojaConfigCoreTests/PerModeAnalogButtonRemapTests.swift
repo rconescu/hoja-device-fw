@@ -21,13 +21,17 @@ final class PerModeAnalogButtonRemapTests: XCTestCase {
         }
     }
 
-    private func fixture(version: UInt8 = 0x14, wii: Bool = true) throws ->
+    private func fixture(version: UInt8 = 0x14, wii: Bool = true,
+                         flickVersion: UInt8 = 0x14,
+                         gamecubeNS2Marker: UInt8 = 1) throws ->
         (Data, HojaDeviceCapabilities, HojaUSBHardwareDetails) {
         var blocks = Dictionary(uniqueKeysWithValues: HojaConfigBlock.allCases.map {
             ($0, Data(repeating: 0, count: $0.byteCount))
         })
         blocks[.gamepad]!.replaceSubrange(2..<8, with: Data([2, 3, 4, 5, 6, 7]))
         blocks[.input]![0] = version
+        blocks[.input]![1622] = gamecubeNS2Marker
+        blocks[.imu]![0] = flickVersion
         for mode in HojaRemapMode.allCases {
             let offset = 1 + mode.rawValue * 180 + 11 * 5
             blocks[.input]![offset] = 0xA2 // passthrough plus reserved high bits
@@ -108,5 +112,26 @@ final class PerModeAnalogButtonRemapTests: XCTestCase {
         XCTAssertThrowsError(try HojaPerModeAnalogButtonRemapSnapshot(
             archive: old, device: oldDevice, hardware: oldHardware,
             mode: .switchPro, physicalCode: 11))
+    }
+
+    func testOptionalOutputsAreGatedForAnalogSourceToo() throws {
+        let (modern, device, hardware) = try fixture()
+        let gcModern = try HojaPerModeAnalogButtonRemapSnapshot(
+            archive: modern, device: device, hardware: hardware,
+            mode: .gamecube, physicalCode: 11)
+        XCTAssertNoThrow(try gcModern.targetArchive(output: 24, behavior: .threshold,
+                                                    threshold: 2048))
+        let (old, oldDevice, oldHardware) = try fixture(
+            flickVersion: 0x12, gamecubeNS2Marker: 0)
+        let gcOld = try HojaPerModeAnalogButtonRemapSnapshot(
+            archive: old, device: oldDevice, hardware: oldHardware,
+            mode: .gamecube, physicalCode: 11)
+        XCTAssertThrowsError(try gcOld.targetArchive(output: 24, behavior: .threshold,
+                                                    threshold: 2048))
+        let switchOld = try HojaPerModeAnalogButtonRemapSnapshot(
+            archive: old, device: oldDevice, hardware: oldHardware,
+            mode: .switchPro, physicalCode: 11)
+        XCTAssertThrowsError(try switchOld.targetArchive(output: 26, behavior: .threshold,
+                                                        threshold: 2048))
     }
 }

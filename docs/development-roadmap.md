@@ -1,5 +1,14 @@
 # GC Ultimate V1 sequential development roadmap
 
+**Mac per-mode mapper capability gate (2026-12-29):** The USB mapper now
+recognizes the production GameCube Switch 2 outputs and filters them using
+the input block's version marker. Switch motion-flick outputs require the
+IMU block's matching version marker. Both digital and analog source editors
+show unsupported stored codes as unavailable and reject selecting them on
+older firmware. Core version-boundary tests cover the two markers. Physical
+GUI write and power-cycle qualification remain open; installed firmware and
+settings were not changed.
+
 **Mac USB saved-console diagnostics and selection (2026-12-29):** The native USB page now
 reads optional B1 saved-host metadata twice and shows console type, wake
 policy, profile and priority without exposing addresses or keys. It can also

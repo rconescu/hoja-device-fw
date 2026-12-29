@@ -23,8 +23,8 @@ struct HojaUSBPerModeAnalogInputView: View {
     private var currentTitle: String {
         guard let current else { return "Unavailable" }
         if current.currentOutput == -1 { return "Disabled" }
-        return mode.outputChoices.first(where: { $0.code == current.currentOutput })?.title ??
-            "Analog or advanced output"
+        return current.availableOutputs.first(where: { $0.code == current.currentOutput })?.title ??
+            "Unavailable on this firmware or analog output"
     }
 
     init(snapshot: HojaUSBReadSnapshot, hardware: HojaUSBHardwareDetails,
@@ -43,15 +43,14 @@ struct HojaUSBPerModeAnalogInputView: View {
         available = eligible.map(\.physicalInput)
         let first = eligible.first
         _physicalCode = State(initialValue: first?.physicalInput.code ?? -1)
-        _outputCode = State(initialValue: Self.editableOutput(first, mode: mode))
+        _outputCode = State(initialValue: Self.editableOutput(first))
         _behavior = State(initialValue: first?.currentBehavior ?? .threshold)
         _threshold = State(initialValue: Self.safeThreshold(first?.currentThreshold))
     }
 
-    private static func editableOutput(_ value: HojaPerModeAnalogButtonRemapSnapshot?,
-                                       mode: HojaRemapMode) -> Int {
+    private static func editableOutput(_ value: HojaPerModeAnalogButtonRemapSnapshot?) -> Int {
         guard let value else { return -2 }
-        return value.currentOutput == -1 || mode.outputChoices.contains(where: {
+        return value.currentOutput == -1 || value.availableOutputs.contains(where: {
             $0.code == value.currentOutput
         }) ? value.currentOutput : -2
     }
@@ -75,7 +74,7 @@ struct HojaUSBPerModeAnalogInputView: View {
                 let selected = try? HojaPerModeAnalogButtonRemapSnapshot(
                     archive: snapshot.privateBackup, device: snapshot.device,
                     hardware: hardware, mode: mode, physicalCode: newCode)
-                outputCode = Self.editableOutput(selected, mode: mode)
+                outputCode = Self.editableOutput(selected)
                 behavior = selected?.currentBehavior ?? .threshold
                 threshold = Self.safeThreshold(selected?.currentThreshold)
             }
@@ -84,7 +83,7 @@ struct HojaUSBPerModeAnalogInputView: View {
             Picker("Sends", selection: $outputCode) {
                 Text("Choose button").tag(-2)
                 Text("Disabled").tag(-1)
-                ForEach(mode.outputChoices) { output in
+                ForEach(current.availableOutputs) { output in
                     Text(output.title).tag(output.code)
                 }
             }

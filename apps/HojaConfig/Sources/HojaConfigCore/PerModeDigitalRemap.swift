@@ -45,7 +45,7 @@ public enum HojaRemapMode: Int, CaseIterable, Identifiable, Sendable {
         case .n64:
             "0:A 1:B 2:C-Up 3:C-Down 4:C-Left 5:C-Right 6:Up 7:Down 8:Left 9:Right 10:L 11:R 12:Z 13:Start"
         case .gamecube:
-            "0:A 1:B 2:X 3:Y 4:Up 5:Down 6:Left 7:Right 8:Start 9:Z 10:L 11:R"
+            "0:A 1:B 2:X 3:Y 4:Up 5:Down 6:Left 7:Right 8:Start 9:Z 10:L 11:R 22:Switch2-ZL 23:Switch2-Minus 24:Switch2-HOME 25:Switch2-Capture 26:Switch2-C 27:Switch2-LS 28:Switch2-RS"
         case .steam:
             "0:South 1:East 2:West 3:North 4:Up 5:Down 6:Left 7:Right 8:LB 9:RB 10:LT 12:RT 14:LP1 15:RP1 16:LP2 17:RP2 18:Start 19:Select 20:Guide 21:Share 22:Misc3 23:Misc4 24:TP1 25:TP2 26:LS 31:RS 36:Misc5 37:Misc6"
         case .wiiUpright, .wiiClassic, .wiiSideways:
@@ -58,6 +58,22 @@ public enum HojaRemapMode: Int, CaseIterable, Identifiable, Sendable {
             let parts = item.split(separator: ":", maxSplits: 1)
             guard parts.count == 2, let code = Int(parts[0]) else { return nil }
             return HojaRemapOutput(code: code, title: String(parts[1]))
+        }
+    }
+
+    // Match HHL's published capability checks. A stored code can remain in a
+    // backup after a firmware downgrade, but the editor must not offer a new
+    // unsupported output or silently claim the old code will work.
+    public func availableOutputs(blocks: [HojaConfigBlock: Data]) -> [HojaRemapOutput] {
+        outputChoices.filter { output in
+            if self == .switchPro && (26...29).contains(output.code) {
+                return (blocks[.imu]?.first ?? 0) >= 0x13
+            }
+            if self == .gamecube && (22...28).contains(output.code) {
+                guard let input = blocks[.input], input.count > 1622 else { return false }
+                return input[1622] == 1
+            }
+            return true
         }
     }
 }
@@ -74,6 +90,7 @@ public struct HojaPerModeDigitalRemapSnapshot: Sendable {
     public let mode: HojaRemapMode
     public let physicalInput: HojaPhysicalInput
     public let currentOutput: Int
+    public let availableOutputs: [HojaRemapOutput]
 
     public init(archive: Data, device: HojaDeviceCapabilities,
                 hardware: HojaUSBHardwareDetails, mode: HojaRemapMode,
@@ -96,11 +113,12 @@ public struct HojaPerModeDigitalRemapSnapshot: Sendable {
         self.mode = mode
         physicalInput = physical
         currentOutput = current
+        availableOutputs = mode.availableOutputs(blocks: source.blocks)
         self.outputOffset = outputOffset
     }
 
     public func targetArchive(output: Int) throws -> Data {
-        guard output == -1 || mode.outputChoices.contains(where: { $0.code == output }),
+        guard output == -1 || availableOutputs.contains(where: { $0.code == output }),
               var block = source.blocks[.input] else {
             throw HojaProtocolError.invalidState
         }

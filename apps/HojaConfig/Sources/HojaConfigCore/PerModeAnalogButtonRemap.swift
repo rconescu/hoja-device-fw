@@ -17,6 +17,7 @@ public struct HojaPerModeAnalogButtonRemapSnapshot: Sendable {
     public let mode: HojaRemapMode
     public let physicalInput: HojaPhysicalInput
     public let currentOutput: Int
+    public let availableOutputs: [HojaRemapOutput]
     public let currentBehavior: HojaAnalogButtonBehavior?
     public let currentThreshold: Int
 
@@ -38,6 +39,7 @@ public struct HojaPerModeAnalogButtonRemapSnapshot: Sendable {
         physicalInput = physical
         slotOffset = offset
         currentOutput = Int(Int8(bitPattern: block[offset + 4]))
+        availableOutputs = mode.availableOutputs(blocks: source.blocks)
         currentBehavior = HojaAnalogButtonBehavior(rawValue: block[offset] & 7)
         currentThreshold = Int(block[offset + 2]) | Int(block[offset + 3]) << 8
     }
@@ -45,7 +47,7 @@ public struct HojaPerModeAnalogButtonRemapSnapshot: Sendable {
     public func targetArchive(output: Int, behavior: HojaAnalogButtonBehavior,
                               threshold: Int) throws -> Data {
         guard (128...3968).contains(threshold),
-              output == -1 || mode.outputChoices.contains(where: { $0.code == output }),
+              output == -1 || availableOutputs.contains(where: { $0.code == output }),
               var block = source.blocks[.input] else {
             throw HojaProtocolError.invalidState
         }
