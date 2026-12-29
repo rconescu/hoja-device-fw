@@ -187,6 +187,14 @@ production-code storage simulation, **not** execution of the updater or a
 physical private-data restore, so the `hosts-v1` installation gate remains
 closed.
 
+An owner-only read of the captured top-area layout found no erased sector in
+the 12-sector record pool: six sectors hold current records and six hold
+older valid generations. A scratch-sector restore trial would therefore
+temporarily replace a valid historical record. No such write was attempted;
+the physical changed-sector restore still requires a reviewed sequence and
+separate owner authorization. The public evidence records counts only, with
+no pairing or calibration bytes.
+
 **FW-01 status: physical restoration gate open.** The current application-
 dependent USB backup and radio ROM probe passed. Historical board-button
 BOOTSEL and ESP32 ROM entry evidence still needs a current independent

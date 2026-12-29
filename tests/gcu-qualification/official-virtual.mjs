@@ -51,6 +51,7 @@ try {
   })]);
   let extensionSnapshot;
   if (extensionCheck) {
+    await transport('G');
     const rgbSet = await readExtension('R b4010623', true);
     const turboSet = await readExtension('R b301010101326400', true);
     if (Buffer.from(rgbSet[0] ?? []).toString('hex') !== 'b401060023' ||
@@ -58,10 +59,14 @@ try {
       throw new Error('Could not initialize optional RGB and turbo records');
     }
     extensionSnapshot = {
+      hosts: await transport('O'),
       rgb: await readExtension('R b40105', true),
       turbo: await readExtension('R b30100', false),
     };
-    if (Buffer.from(extensionSnapshot.rgb[0] ?? []).toString('hex') !== 'b401050023' ||
+    const hostHeader = await readExtension('R b101ff', false);
+    if (extensionSnapshot.hosts.length !== 1 || extensionSnapshot.hosts[0].length !== 120 ||
+        Buffer.from(hostHeader[0] ?? []).toString('hex').slice(0, 10) !== 'b1010002ff' ||
+        Buffer.from(extensionSnapshot.rgb[0] ?? []).toString('hex') !== 'b401050023' ||
         Buffer.from(extensionSnapshot.turbo[0] ?? []).toString('hex').slice(16, 22) !== '013264') {
       throw new Error('Optional records were not readable before the HHL session');
     }
@@ -240,13 +245,14 @@ try {
   for (const check of results) console.log('PASS ' + check);
   if (extensionSnapshot) {
     const after = {
+      hosts: await transport('O'),
       rgb: await readExtension('R b40105', true),
       turbo: await readExtension('R b30100', false),
     };
     if (JSON.stringify(after) !== JSON.stringify(extensionSnapshot)) {
-      throw new Error('HHL settings saves changed optional RGB or turbo records');
+      throw new Error('HHL settings saves changed optional host, RGB or turbo records');
     }
-    console.log('PASS HHL settings, calibration and 64 saves preserve optional RGB and turbo records');
+    console.log('PASS HHL settings, calibration and 64 saves preserve optional host, RGB and turbo records');
   }
 } finally {
   if (browser) await browser.close();

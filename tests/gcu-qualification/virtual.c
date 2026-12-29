@@ -15,6 +15,8 @@
 #include "usb/webusb.h"
 #include "utilities/settings.h"
 #include "utilities/profiles.h"
+#include "utilities/console_hosts.h"
+#include "hal/record_hal.h"
 #include "utilities/boot.h"
 #if defined(HOJA_GCU_R4K_RGB_RULES) && HOJA_GCU_R4K_RGB_RULES
 #include "devices/animations/rgb_rules.h"
@@ -341,6 +343,32 @@ int main(int argc, char **argv)
         switch (line[0])
         {
             case 'R': packet(line + 2); break;
+            case 'G':
+            {
+                // Synthetic Classic bonds for the official-app coexistence test.
+                // No device pairing data is used or printed by this fixture.
+                const uint8_t mac1[6] = {2, 1, 2, 3, 4, 5};
+                const uint8_t mac2[6] = {2, 6, 7, 8, 9, 10};
+                const uint8_t key1[16] = {1, 2, 3, 4};
+                const uint8_t key2[16] = {5, 6, 7, 8};
+                assert(console_hosts_remember_classic(mac1, key1, 0));
+                assert(console_hosts_remember_classic(mac2, key2, 1));
+                assert(console_hosts_confirm(mac1, CONSOLE_TYPE_SWITCH_1,
+                                             CONSOLE_CONFIRM_OWNER, CONSOLE_WAKE_SWITCH_1));
+                assert(console_hosts_confirm(mac2, CONSOLE_TYPE_SWITCH_2,
+                                             CONSOLE_CONFIRM_OWNER, CONSOLE_WAKE_SWITCH_2));
+                break;
+            }
+            case 'O':
+            {
+                uint32_t length = 0;
+                const uint8_t *record = record_hal_find(RECORD_HAL_ID_CONSOLE_HOSTS, &length);
+                assert(record && length == 120u);
+                for (uint32_t i = 0; i < length; ++i)
+                    printf("%02x", record[i]);
+                putchar('\n');
+                break;
+            }
             case 'J': webusb_set_sink(NULL); break; // Same USB endpoint, new session.
             case 'A':
             {

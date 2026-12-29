@@ -46,8 +46,13 @@ snapshot/restore and the real mapper together. Before the HHL session, the
 fixture wrote non-default RGB and turbo records and verified their readback.
 The app then calibrated sticks, triggers and both IMUs, changed mappings and
 profiles, restored a backup, rejected a torn save, and completed 64 saves
-across record-pool wrap and process restart. Both optional records read back
-byte-for-byte unchanged afterward. The command is:
+across record-pool wrap and process restart. A later focused rerun seeded two
+synthetic Classic host bonds through production host-storage functions before
+opening the official app. The versioned host header was read through the
+production WebUSB handler. The complete 120-byte host record, including the
+synthetic keys, and both optional RGB/turbo records read back byte-for-byte
+unchanged after the app session and restarts. All 27 operations passed. The
+command is:
 
 ```sh
 GCU_VIRTUAL_TURBO=1 GCU_VIRTUAL_FACE_SEQUENCE=1 GCU_VIRTUAL_RGB=1 \
@@ -64,7 +69,8 @@ node tests/gcu-qualification/official-virtual.mjs \
 This executes production configuration handlers in a host process, not the
 RP2040 target binary or a physical USB/Bluetooth link. It does not prove
 live HHL recognition, secure BLE coexistence, radio timing, or private host
-record restoration. Those gates remain open.
+record restoration. Those gates remain open. The synthetic bonds in this test
+are fixture data; no private identity or key was read into the virtual app.
 
 ## Installed wake behavior restored to the integrated source
 
