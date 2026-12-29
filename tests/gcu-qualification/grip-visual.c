@@ -91,7 +91,9 @@ int main(void)
     assert(emissions == 8 && last_code == 6);
     now_us += 900000;
     gcu_grip_trace_note(GCU_GRIP_TRACE_GAP_DISCONNECT, 0x16, 9);
-    gcu_grip_trace_visual_task(now_us + 750000);
+    gcu_grip_trace_visual_task(now_us + 1999999);
+    assert(emissions == 8); // Do not overwrite the earlier one-shot blink.
+    gcu_grip_trace_visual_task(now_us + 2000000);
     assert(emissions == 9 && last_code == 12);
 
     // A different ACL handle must not be described as the same closure.

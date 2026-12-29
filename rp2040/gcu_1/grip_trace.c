@@ -28,8 +28,10 @@ static void gcu_grip_trace_visual_emit(uint8_t code)
 }
 #endif
 #define VISUAL_SETTLE_US 750000u
+#define VISUAL_FOLLOWUP_US 2000000u // Leave the previous 1.4 s notification time to finish.
 #define VISUAL_HOLD_US   8000000u
 static uint32_t _visual_started_us;
+static uint32_t _visual_wait_us;
 static uint8_t _visual_code;
 static bool _visual_shown;
 static uint16_t _peer_close_handle;
@@ -128,6 +130,7 @@ void gcu_grip_trace_init(void)
 #if defined(HOJA_GCU_R4K_GRIP_VISUAL) && HOJA_GCU_R4K_GRIP_VISUAL
     _visual_code = 0;
     _visual_shown = false;
+    _visual_wait_us = VISUAL_SETTLE_US;
     _peer_close_handle = 0xffffu;
     _peer_close_us = 0;
 #endif
@@ -147,11 +150,13 @@ void gcu_grip_trace_note(uint8_t event, uint8_t detail, uint16_t aux)
 #if defined(HOJA_GCU_R4K_GRIP_VISUAL) && HOJA_GCU_R4K_GRIP_VISUAL
     const uint8_t candidate = _visual_candidate(event, detail, aux, slot->time_us);
     if (candidate) {
+        const bool followup = candidate == 12 && _visual_code == 6 && _visual_shown;
         if (!_visual_code || (uint32_t)(slot->time_us - _visual_started_us) >= VISUAL_HOLD_US ||
-            (candidate == 12 && _visual_code == 6 && _visual_shown)) {
+            followup) {
             _visual_started_us = slot->time_us;
             _visual_code = candidate;
             _visual_shown = false;
+            _visual_wait_us = followup ? VISUAL_FOLLOWUP_US : VISUAL_SETTLE_US;
         } else if (!_visual_shown && candidate > _visual_code) {
             _visual_code = candidate;
         }
@@ -171,7 +176,7 @@ void gcu_grip_trace_visual_task(uint32_t now_us)
         // bridge before the Bluetooth task first runs. Show its one-shot cue
         // on that first task pass; keep the existing eight-second link window.
         if ((elapsed < VISUAL_HOLD_US || _visual_code >= 8) &&
-            elapsed >= VISUAL_SETTLE_US && !_visual_shown) {
+            elapsed >= _visual_wait_us && !_visual_shown) {
             emit = _visual_code;
             _visual_shown = true;
         }

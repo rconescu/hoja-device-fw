@@ -153,7 +153,8 @@ The optional visual classifier now reserves pink for a boot mode that was
 ineligible for wake. It also correlates a peer-first HID channel close with a
 later local `0x16` GAP close on the **same ACL handle**, within eight seconds.
 That combination yields a distinct green-cyan cue. If purple was already
-displayed before GAP arrived, the combination produces a second cue. A
+displayed before GAP arrived, the combination queues a second cue after two
+seconds so the first one-shot notification can finish. A
 different handle does not qualify. These cues are diagnostic only: they do
 not change wake admission, radio commands, reconnect policy or shutdown.
 They do not prove what the physical Switch sends until the revised image is
@@ -163,8 +164,8 @@ Focused ASan/UBSan trace and visual tests pass, including same-handle,
 late-GAP, different-handle, and delayed mode-cue cases. The concurrent
 writer/reader stress test passes. An RP2040 target build at source epoch
 `1798534801`, with the installed diagnostic flags and Grip shutdown OFF,
-linked successfully at 442,276 B FLASH and 135,016 B RAM. Its UF2 SHA-256 is
-`f83ce5c379a944726801dfc046b1b162e09f164cb98b7621ab246e70029b6597`;
+linked at 442,172 B FLASH and 135,020 B RAM. Its UF2 SHA-256 is
+`0193b1597d06a5d49452551fe837f63f70da9608ea378d73635b93cd9d6b4abe`;
 its BIN SHA-256 is
-`eded603aee2a45e1347f923ed20c3cbc20afd1908b92fbef6a1df3794faeddf1`.
-This is an offline build, not an installed or physically qualified repair.
+`e1d2d4731e1829f898095ff9520bdd82a104233239a39f27def7508bda957241`.
+This is source-only work, not an installed or physically qualified repair.
