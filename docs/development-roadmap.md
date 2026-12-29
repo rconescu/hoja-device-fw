@@ -1451,3 +1451,14 @@ confirms that a prepared paste changes only the destination's five-byte slot
 and preserves other settings blocks. Actual save still uses the existing
 private-backup, guarded USB write and readback workflow. Physical GUI save and
 restart persistence remain unqualified.
+
+**Mac focused analog input read (2026-12-29):** The manufacturer WebUSB raw
+report exposes a full-resolution value and pressed bit for one selected input.
+The native USB read gate now permits only the firmware's bounded volatile
+focus command (`0x05 0x01`, code 0–35). The Mac diagnostics page offers fitted
+analog controls from the static hardware inventory and shows their 0–4095
+value during a bounded live test. It retains the latest raw button/trigger
+sample while alternating raw and stick reports, instead of briefly displaying
+"None" for a stick packet. Gate, decoder and stateful client tests pass; a
+physical GUI focused-input sweep remains outstanding. This does not measure
+gameplay latency or modify firmware or controller settings.

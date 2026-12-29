@@ -20,6 +20,8 @@ public struct HojaLiveInputReport: Equatable, Sendable {
     public let gyro: [Int16]
     public let pressedInputs: [String]
     public let triggerTravel: [UInt8]
+    public let focusedValue: UInt16?
+    public let focusedPressed: Bool?
     public let sticksBeforeDeadzone: [UInt16]
     public let sticksAfterDeadzone: [UInt16]
 
@@ -51,6 +53,9 @@ public struct HojaLiveInputReport: Equatable, Sendable {
         acceleration = [3, 5, 7].map(signedLE)
         gyro = [9, 11, 13].map(signedLE)
         if mode == .raw {
+            let focused = UInt16(data[15] & 0x7F) << 8 | UInt16(data[16])
+            focusedValue = focused <= 4095 ? focused : nil
+            focusedPressed = focused <= 4095 ? data[15] & 0x80 != 0 : nil
             pressedInputs = Self.names.indices.compactMap { index in
                 data[17 + index] & 0x80 != 0 ? Self.names[index] : nil
             }
@@ -58,6 +63,8 @@ public struct HojaLiveInputReport: Equatable, Sendable {
             sticksBeforeDeadzone = []
             sticksAfterDeadzone = []
         } else {
+            focusedValue = nil
+            focusedPressed = nil
             pressedInputs = []
             triggerTravel = []
             sticksBeforeDeadzone = [15, 17, 19, 21].map(unsignedBE)

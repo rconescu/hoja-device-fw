@@ -205,6 +205,7 @@ final class HojaUSBReadClient: ObservableObject {
     @Published private(set) var liveStickInput: HojaLiveInputReport?
     @Published private(set) var liveLEDFrame: HojaLEDFrame?
     @Published private(set) var reportRate: Int?
+    @Published private(set) var monitoredFocusCode: Int?
     @Published private(set) var gripTrace: HojaGripTrace?
     private var monitorCancellation: HojaMonitorCancellation?
 
@@ -611,9 +612,13 @@ final class HojaUSBReadClient: ObservableObject {
 
     func monitorForTwentySeconds() { monitorInputs(for: 20) }
 
-    func monitorInputs(for duration: TimeInterval = 120) {
+    func monitorInputs(for duration: TimeInterval = 120,
+                       focusedInputCode: Int? = nil) {
         guard !busy && !monitoring && !restoring && !calibratingIMU && !testingHaptic && !guidingCalibration && !readingHardware else { return }
         guard duration > 0 && duration <= 120 else { return }
+        if let focusedInputCode {
+            guard (0..<36).contains(focusedInputCode) else { return }
+        }
         let cancellation = HojaMonitorCancellation()
         monitorCancellation = cancellation
         monitoring = true
@@ -622,6 +627,7 @@ final class HojaUSBReadClient: ObservableObject {
         liveStickInput = nil
         liveLEDFrame = nil
         reportRate = nil
+        monitoredFocusCode = focusedInputCode
         status = "Monitoring live USB input. Stop anytime; the session ends after \(Int(duration)) seconds."
         let makeTransport = makeSettingsTransport
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -630,6 +636,9 @@ final class HojaUSBReadClient: ObservableObject {
                 // An ordinary static read starts the manufacturer's USB stream.
                 // This call uses the bridge's read-only entry point.
                 try connection.sendReadRequest(HojaStaticBlock.device.readRequest)
+                if let focusedInputCode {
+                    try connection.sendReadRequest(Data([0x05, 1, UInt8(focusedInputCode)]))
+                }
                 try connection.sendReadRequest(HojaLiveInputReport.Mode.raw.request)
                 let stop = Date().addingTimeInterval(duration)
                 var lastPublish = Date()
@@ -681,6 +690,7 @@ final class HojaUSBReadClient: ObservableObject {
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.monitoring = false
+                self.monitoredFocusCode = nil
                 self.monitorCancellation = nil
                 self.liveLEDFrame = nil
                 self.liveRawInput = nil

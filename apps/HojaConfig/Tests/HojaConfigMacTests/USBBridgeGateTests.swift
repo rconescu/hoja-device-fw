@@ -22,13 +22,16 @@ final class USBBridgeGateTests: XCTestCase {
         }
         XCTAssertTrue(allowed([5, 0, 254]))
         XCTAssertTrue(allowed([5, 0, 255]))
+        XCTAssertTrue(allowed([5, 1, 0]))
+        XCTAssertTrue(allowed([5, 1, 35]))
         XCTAssertTrue(allowed([0xB9, 1, 0]))
         for page: UInt8 in 0...2 { XCTAssertTrue(allowed([0xB8, page])) }
         let forbidden: [[UInt8]] = [[2, 0], [4, 0], [5, 0], [15, 0],
                                     [3, 8], [1, 9], [1], [1, 0, 0],
                                     [7, 1, 0], [7, 2, 0], [7, 3, 0],
                                     [7, 0, 4], [7, 0, 0, 0],
-                                    [5, 1, 254], [5, 0, 0], [5, 0, 253],
+                                    [5, 1, 36], [5, 1, 254], [5, 1, 11, 0],
+                                    [5, 2, 11], [5, 0, 0], [5, 0, 253],
                                     [0xB1, 1, 4], [0xB1, 2, 0xFF],
                                     [0xB1, 1, 0xFD], [0xB1, 1, 0, 0],
                                     [0xB6, 2, 0, 0], [0xB6, 1, 4, 0],

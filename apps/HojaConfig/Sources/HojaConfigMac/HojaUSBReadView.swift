@@ -115,6 +115,7 @@ struct HojaUSBReadView: View {
     @State private var confirmingProfileRestore = false
     @State private var selectedHostChoice = -1
     @State private var confirmingHostSelection = false
+    @State private var selectedFocusedInput = -1
 
     private var canStartStickCalibration: Bool {
         guard let current = exportedCurrent,
@@ -354,8 +355,23 @@ struct HojaUSBReadView: View {
                 }
             }
             Section("Live input") {
+                if let hardware = client.hardwareDetails {
+                    let analogInputs = hardware.inputs.filter { $0.type == 2 || $0.type == 3 }
+                    if !analogInputs.isEmpty {
+                        Picker("Precise analog input", selection: $selectedFocusedInput) {
+                            Text("None").tag(-1)
+                            ForEach(analogInputs, id: \.code) { input in
+                                Text(input.name.isEmpty ? "Input \(input.code)" : input.name)
+                                    .tag(input.code)
+                            }
+                        }.disabled(client.monitoring)
+                    }
+                }
                 Button("Start USB input test") {
-                    client.monitorInputs()
+                    let fitted = client.hardwareDetails?.inputs.contains {
+                        $0.code == selectedFocusedInput && ($0.type == 2 || $0.type == 3)
+                    } ?? false
+                    client.monitorInputs(focusedInputCode: fitted ? selectedFocusedInput : nil)
                 }
                 .disabled(client.busy || client.monitoring || client.restoring || client.calibratingIMU || client.testingHaptic || client.guidingCalibration || client.readingHardware)
                 if client.monitoring {
@@ -363,10 +379,17 @@ struct HojaUSBReadView: View {
                     Button("Stop input test") { client.stopInputMonitor() }
                 }
                 if let report = client.liveInput {
+                    let pressed = client.liveRawInput?.pressedInputs ?? []
                     LabeledContent("Pressed controls", value:
-                        report.pressedInputs.isEmpty ? "None" : report.pressedInputs.joined(separator: ", "))
+                        pressed.isEmpty ? "None" : pressed.joined(separator: ", "))
                     LabeledContent("L / R travel", value:
-                        report.triggerTravel.map(String.init).joined(separator: " / "))
+                        client.liveRawInput?.triggerTravel.map(String.init).joined(separator: " / ") ?? "Unavailable")
+                    if let focusedCode = client.monitoredFocusCode,
+                       let focused = client.liveRawInput?.focusedValue,
+                       let input = client.hardwareDetails?.inputs.first(where: { $0.code == focusedCode }) {
+                        LabeledContent("\(input.name) precise travel", value:
+                            "\(focused) / 4095\(client.liveRawInput?.focusedPressed == true ? " · pressed" : "")")
+                    }
                     LabeledContent("Battery", value:
                         report.batteryPercent.map { "\($0)%" } ?? "Unavailable")
                     LabeledContent("Charging", value: report.charging ? "Yes" : "No")

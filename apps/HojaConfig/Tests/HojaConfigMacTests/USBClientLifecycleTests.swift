@@ -9,6 +9,7 @@ private final class StatefulUSBDevice: @unchecked Sendable {
         ($0, Data(repeating: UInt8($0.rawValue + 1), count: $0.byteCount))
     })
     var writes: [Data] = []
+    var focusRequests: [Data] = []
     var failSave = false
 
     init() {
@@ -27,6 +28,11 @@ private final class StatefulUSBConnection: HojaUSBSettingsTransport {
 
     func sendReadRequest(_ request: Data) throws {
         if request == HojaLEDFrame.request { return }
+        if request.count == 3, request[0] == 5, request[1] == 1,
+           request[2] < 36 {
+            device.focusRequests.append(request)
+            return
+        }
         if request.count == 3, request[0] == 5, request[1] == 0,
            HojaLiveInputReport.Mode(rawValue: request[2]) != nil {
             inputMode = request[2]
@@ -83,6 +89,10 @@ private final class StatefulUSBConnection: HojaUSBSettingsTransport {
         if inputMode == HojaLiveInputReport.Mode.raw.rawValue {
             report[17] = 0x80 // South face button.
             report[28] = 60 // Left trigger travel.
+            if !device.focusRequests.isEmpty {
+                report[15] = 0x08
+                report[16] = 0x00 // focused 2048 / 4095
+            }
         }
         Thread.sleep(forTimeInterval: 0.008)
         return report
@@ -215,7 +225,7 @@ final class USBClientLifecycleTests: XCTestCase {
     func testMacInputMonitorPublishesAndStopsWithoutSettingsWrites() async throws {
         let device = StatefulUSBDevice()
         let client = HojaUSBReadClient(makeSettingsTransport: { device.connection() })
-        client.monitorInputs(for: 2)
+        client.monitorInputs(for: 2, focusedInputCode: 11)
         let deadline = Date().addingTimeInterval(3)
         while client.liveRawInput == nil {
             guard Date() < deadline else { throw HojaProtocolError.invalidState }
@@ -223,12 +233,16 @@ final class USBClientLifecycleTests: XCTestCase {
         }
         XCTAssertEqual(client.liveRawInput?.pressedInputs, ["South"])
         XCTAssertEqual(client.liveRawInput?.triggerTravel.first, 60)
+        XCTAssertEqual(client.liveRawInput?.focusedValue, 2048)
+        XCTAssertEqual(client.monitoredFocusCode, 11)
         client.stopInputMonitor()
         while client.monitoring {
             guard Date() < deadline else { throw HojaProtocolError.invalidState }
             try await Task.sleep(nanoseconds: 10_000_000)
         }
         XCTAssertNil(client.liveInput) // A stale highlight is never shown as live.
+        XCTAssertNil(client.monitoredFocusCode)
+        XCTAssertEqual(device.focusRequests, [Data([5, 1, 11])])
         XCTAssertTrue(device.writes.isEmpty)
     }
 }
