@@ -9,8 +9,10 @@ The application-dependent ESP32 ALTFLASH/CH340 ROM flash-ID probe and
 external-Power return also passed. The working controller
 must remain closed; SW14/SW15/SW16 are reserved for a controller that cannot
 boot. Unified installer execution remains disabled: its source backend now
-uses the software ROM and HOJA updater paths, but generic interrupted-update
-resume and radio-changing mixed-pair recovery remain unqualified. See the
+uses the software ROM and HOJA updater paths. Generic RP2040 interrupted-write
+resume now passes source and exact-package simulations, but it remains
+physically unqualified and the historical package lacks the new target
+metadata. Radio-changing mixed-pair recovery remains blocked. See the
 [pair backend evidence](../qualification/closed-case-pair-backend.md). A full
 private top-area ROM write/readback remains
 unqualified and needs separate flash authorization. These software paths do

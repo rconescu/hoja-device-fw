@@ -65,3 +65,24 @@ of physical recovery. A completed but hanging application remains a case
 that may lack a closed-case software route. If the controller still boots,
 the owner must keep it closed and stop for diagnosis rather than accessing
 SW14/SW15/SW16.
+
+The current historical 50-file package has no `app_binary` or reviewed
+bootloader fields for any pair, so it cannot execute a real generic resume.
+The command is for a future reviewed pair manifest after separate deployment
+authorization; its interface is `Installer.command --resume-rp2040 --from-pair
+SOURCE --to-pair TARGET --private-backup PRIVATE_FOLDER`. The package checks
+its own hashes before invoking the command, and an exact matching private
+receipt is required before USB access. The source bootloader defers the first
+application sector and rejects an erased vector area, but that behavior has
+not been physically fault-tested on this installed bootloader. It cannot
+detect every valid-looking application that hangs before USB starts.
+
+The exact 50-file package was rebuilt from `509f2fc` with manifest SHA-256
+`e2a71a02f5ccebbb4c054a800fa4f098c1689099271bb6ad9a400a424482121a`.
+All files verified. The affected suite passed **172 tests, zero skipped**
+against the exact package, including synthetic execution of its bundled
+resume backend and interrupted writes through the production HOJA command
+codec at each application sector. The separate six-test HOJA update model
+passed. The packaged read-only plan and disabled normal `--execute` guard
+passed; a resume call without a private backup stopped before USB access.
+No physical controller operation or flash write occurred.
