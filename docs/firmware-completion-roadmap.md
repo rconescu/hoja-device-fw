@@ -157,6 +157,13 @@ promise that software can overcome a hardware limitation.
 | FW-04 | In progress | Isolated controller-only policy and hybrid link builds remain source-only. The closed-case ESP32 ROM fingerprint physically matched four CSB code entry points against both pinned Espressif ROM ELFs. A SRAM-only HCI probe on installed `0xB005` then reported standard Classic broadcast and synchronization-train command and feature support, with unchanged normal firmware return. Its exact tested UF2 is preserved in the ignored owner-local `GCU-R4K-NS1-Classic-Caps` directory with a checked SHA-256 manifest. A [standard HCI review](enhancement/switch1-wake-research.md) found that Truncated Page and broadcast-data commands alone do not expose the raw framing and subslot handoff described by the Switch 1 wake analysis. This does not establish a radio hardware limitation. Initialized controller layout, raw RF timing and wake/gameplay handoff remain unverified. No ESP32 backend or Switch 1 wake was installed. Do not substitute speculative code in the integrated image. |
 | FW-05 | Not started | Release only after earlier packages' decisions. |
 
+FW-01 offline supplement: the production host serializer and RP2040 record
+pool passed a combined ASan/UBSan flash-simulation test across a modeled
+application-only replacement, including a torn host payload and a complete
+payload with an unwritten sector tail. See the
+[recovery evidence](qualification/fw-01-recovery-rebaseline.md). The physical
+changed-sector restore gate and `hosts-v1` install block remain open.
+
 To resume from any checkpoint: inspect this ledger, both clean branch tips,
 `docs/enhancement/backlog.md`, the exact installed pair and private kit. Execute
 only the next incomplete package's unmet work; do not rerun unaffected suites
