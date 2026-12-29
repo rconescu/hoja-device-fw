@@ -32,7 +32,21 @@ private final class SimulatedUSB: HojaUSBSettingsTransport {
         radio.replaceSubrange(0..<5, with: Data("ESP32".utf8))
         radio[25] = 5
         radio[26] = 0xB0
-        statics = [.device: device, .analog: Data([0x4F]), .bluetooth: radio]
+        radio[27] = 1
+        radio[28] = 1
+        var input = Data(repeating: 0, count: 360)
+        input[0] = 1
+        input.replaceSubrange(1..<6, with: Data("South".utf8))
+        var battery = Data(repeating: 0, count: 76)
+        battery[0] = 0xB0
+        battery[1] = 0x04
+        battery[26] = 2
+        var rgb = Data(repeating: 0, count: 258)
+        rgb[0] = 1
+        rgb.replaceSubrange(1..<5, with: Data("Face".utf8))
+        statics = [.device: device, .input: input, .analog: Data([0x4F]),
+                   .haptic: Data([3]), .imu: Data([15]), .battery: battery,
+                   .bluetooth: radio, .rgb: rgb]
     }
 
     func sendReadRequest(_ request: Data) throws {
@@ -123,6 +137,25 @@ final class USBReadWorkflowTests: XCTestCase {
         try bad.sendReadRequest(HojaStaticBlock.device.readRequest)
         bad.replies[1][63] = 1
         XCTAssertThrowsError(try HojaUSBReadWorkflow.capture(from: bad))
+    }
+
+    func testHardwareInventoryUsesOnlyPublicStaticBlocks() throws {
+        let usb = SimulatedUSB()
+        usb.padToUSBReport = true
+        let hardware = try HojaUSBHardwareWorkflow.capture(from: usb)
+        XCTAssertEqual(hardware.inputs.first?.name, "South")
+        XCTAssertEqual(hardware.batteryCapacityMAh, 1200)
+        XCTAssertEqual(hardware.pmicStatus, 2)
+        XCTAssertEqual(hardware.pmicDescription, "PMIC and battery pack detected")
+        XCTAssertTrue(hardware.bluetoothLE)
+        XCTAssertEqual(hardware.rgbGroups, ["Face"])
+        XCTAssertEqual(usb.requests.map { $0[1] }, [1, 3, 4, 5, 6, 7])
+        var bad = usb.statics[.rgb]!
+        bad[0] = 33
+        XCTAssertThrowsError(try HojaUSBHardwareDetails(
+            input: usb.statics[.input]!, haptic: usb.statics[.haptic]!,
+            imu: usb.statics[.imu]!, battery: usb.statics[.battery]!,
+            bluetooth: usb.statics[.bluetooth]!, rgb: bad))
     }
 
     func testGuardedSettingsRestoreAndUnknownSaveOutcome() throws {

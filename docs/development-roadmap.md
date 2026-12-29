@@ -1117,7 +1117,8 @@ identifies the firmware and hardware and double-reads all nine manufacturer
 settings blocks before private backup export and displays live inputs. Its C
 read entry rejects mutation commands. The exact USB transport and block reader
 passed a non-writing check against the connected `1798534803 / 0xB005` pair;
-the live input decoder passed too. An isolated, guarded same-device USB backup
+the live input decoder and public hardware inventory passed too (29 inputs,
+six LED groups). An isolated, guarded same-device USB backup
 restoration path and seven basic typed USB editors pass simulated save and
 failure tests but have not been run on the controller. The critical remaining
 application dependency is accepting physical save/persistence and connecting

@@ -51,6 +51,16 @@ final class PhysicalUSBReadTests: XCTestCase {
         XCTAssertEqual(report?.mode, .raw)
         print("GCU USB live input read passed")
     }
+
+    func testConnectedControllerPublicHardwareInventory() throws {
+        guard ProcessInfo.processInfo.environment["GCU_LIVE_USB_READ"] == "YES" else {
+            throw XCTSkip("Opt-in, non-writing public hardware inventory")
+        }
+        let details = try HojaUSBHardwareWorkflow.capture(from: HojaUSBConnection())
+        XCTAssertFalse(details.inputs.isEmpty)
+        XCTAssertFalse(details.rgbGroups.isEmpty)
+        print("GCU USB hardware inventory passed: \(details.inputs.count) inputs, \(details.rgbGroups.count) LED groups")
+    }
 }
 
 private final class RecordingTransport: HojaUSBReadTransport {

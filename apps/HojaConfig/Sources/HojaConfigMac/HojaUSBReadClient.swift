@@ -70,15 +70,18 @@ final class HojaUSBReadClient: ObservableObject {
     @Published private(set) var busy = false
     @Published private(set) var status = "Connect one GCU 1 to this Mac by USB in normal mode."
     @Published private(set) var snapshot: HojaUSBReadSnapshot?
+    @Published private(set) var hardwareDetails: HojaUSBHardwareDetails?
+    @Published private(set) var readingHardware = false
     @Published private(set) var monitoring = false
     @Published private(set) var restoring = false
     @Published private(set) var liveInput: HojaLiveInputReport?
     @Published private(set) var reportRate: Int?
 
     func capture() {
-        guard !busy && !monitoring && !restoring else { return }
+        guard !busy && !monitoring && !restoring && !readingHardware else { return }
         busy = true
         snapshot = nil
+        hardwareDetails = nil
         status = "Reading firmware, hardware and all nine settings blocks twice…"
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let outcome: Result<HojaUSBReadSnapshot, Error> = Result {
@@ -98,8 +101,30 @@ final class HojaUSBReadClient: ObservableObject {
         }
     }
 
+    func readHardwareDetails() {
+        guard !busy && !monitoring && !restoring && !readingHardware else { return }
+        readingHardware = true
+        hardwareDetails = nil
+        status = "Reading manufacturer hardware capabilities…"
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let outcome: Result<HojaUSBHardwareDetails, Error> = Result {
+                try HojaUSBHardwareWorkflow.capture(from: HojaUSBConnection())
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.readingHardware = false
+                switch outcome {
+                case .success(let details):
+                    self.hardwareDetails = details
+                    self.status = "Hardware inventory read from GCU 1"
+                case .failure(let error): self.status = error.localizedDescription
+                }
+            }
+        }
+    }
+
     func monitorForTwentySeconds() {
-        guard !busy && !monitoring && !restoring else { return }
+        guard !busy && !monitoring && !restoring && !readingHardware else { return }
         monitoring = true
         liveInput = nil
         reportRate = nil
@@ -146,7 +171,7 @@ final class HojaUSBReadClient: ObservableObject {
     }
 
     func restore(targetArchive: Data, exportedCurrentArchive: Data) {
-        guard !busy && !monitoring && !restoring,
+        guard !busy && !monitoring && !restoring && !readingHardware,
               snapshot?.privateBackup == exportedCurrentArchive else { return }
         restoring = true
         snapshot = nil // The read is stale as soon as staging begins.

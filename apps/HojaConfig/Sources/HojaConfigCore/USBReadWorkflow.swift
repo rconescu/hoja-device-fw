@@ -19,6 +19,10 @@ public struct HojaUSBReadSnapshot: Sendable {
 // The same manufacturer block readers as BLE, used through a hard read-only
 // USB bridge. The first and second full passes must agree before export.
 public enum HojaUSBReadWorkflow {
+    public static func readStatic(_ block: HojaStaticBlock,
+                                  from transport: HojaUSBReadTransport) throws -> Data {
+        try read(block, from: transport)
+    }
     public static func readBlock(_ block: HojaConfigBlock,
                                  from transport: HojaUSBReadTransport) throws -> Data {
         try read(block, from: transport)

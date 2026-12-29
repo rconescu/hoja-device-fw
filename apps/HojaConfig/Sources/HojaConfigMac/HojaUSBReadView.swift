@@ -44,7 +44,7 @@ struct HojaUSBReadView: View {
                 Text("Read the controller through its manufacturer USB configuration interface. Reading and live monitoring do not change persistent settings. A separate, confirmed restore action is available below.")
                     .foregroundStyle(.secondary)
                 Button("Read GCU 1 over USB") { client.capture() }
-                    .disabled(client.busy || client.monitoring || client.restoring)
+                    .disabled(client.busy || client.monitoring || client.restoring || client.readingHardware)
                 if client.busy { ProgressView("Reading two complete settings passes") }
                 Text(client.status)
                 if let snapshot = client.snapshot {
@@ -54,11 +54,43 @@ struct HojaUSBReadView: View {
                     LabeledContent("Stick axis inversion", value: snapshot.analog.invertAllowed ? "Supported" : "Unavailable")
                 }
             }
+            Section("Hardware inventory") {
+                Button("Read installed hardware capabilities") {
+                    client.readHardwareDetails()
+                }.disabled(client.busy || client.monitoring || client.restoring || client.readingHardware)
+                if client.readingHardware { ProgressView("Reading hardware blocks") }
+                if let details = client.hardwareDetails {
+                    LabeledContent("Battery pack", value:
+                        "\(details.batteryCapacityMAh) mAh · \(details.batteryPart)")
+                    LabeledContent("Power management", value:
+                        "\(details.pmicPart) · \(details.pmicDescription)")
+                    LabeledContent("Fuel gauge", value:
+                        "\(details.fuelGaugePart) · \(details.fuelGaugeDescription)")
+                    LabeledContent("Motion", value:
+                        "Gyro \(details.gyro ? "yes" : "no") · Accelerometer \(details.accelerometer ? "yes" : "no")")
+                    LabeledContent("Vibration", value:
+                        "HD \(details.hapticHD ? "yes" : "no") · standard \(details.hapticSD ? "yes" : "no")")
+                    LabeledContent("Radio", value:
+                        "Classic \(details.bluetoothClassic ? "yes" : "no") · BLE \(details.bluetoothLE ? "yes" : "no")")
+                    LabeledContent("Other links", value:
+                        "Dongle \(details.dongle ? "yes" : "no") · Wii \(details.wii ? "yes" : "no")")
+                    LabeledContent("RGB groups", value:
+                        details.rgbGroups.joined(separator: ", "))
+                    LabeledContent("Player indicator group", value:
+                        details.playerLEDGroupName)
+                    DisclosureGroup("\(details.inputs.count) detected input channels") {
+                        ForEach(Array(details.inputs.enumerated()), id: \.offset) { _, input in
+                            LabeledContent(input.name, value:
+                                "\(input.typeDescription) · RGB group \(input.rgbGroup)")
+                        }
+                    }
+                }
+            }
             Section("Live input") {
                 Button("Monitor USB inputs for 20 seconds") {
                     client.monitorForTwentySeconds()
                 }
-                .disabled(client.busy || client.monitoring || client.restoring)
+                .disabled(client.busy || client.monitoring || client.restoring || client.readingHardware)
                 if client.monitoring { ProgressView("Listening to controller inputs") }
                 if let report = client.liveInput {
                     LabeledContent("Pressed controls", value:

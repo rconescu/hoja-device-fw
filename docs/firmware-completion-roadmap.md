@@ -314,7 +314,8 @@ HHL parity inventory. Guarded fitted-trigger, snapback and axis-direction
 editors, production live-input decoding, and a manufacturer motor-test control
 are source-qualified. A native Mac USB path double-reads manufacturer
 settings and exports a private device-bound backup; its safety gate, fault
-tests and live non-writing USB read of the installed pair passed. A guarded
+tests and live non-writing USB read of the installed pair and public hardware
+inventory passed. A guarded
 backup restoration path and seven basic typed USB editors pass simulated
 save/failure tests but have no physical write acceptance. Remaining USB typed
 editing and GUI file export,

@@ -133,7 +133,7 @@ void gcu_usb_close(GCUUSBHandle *handle) {
 int gcu_usb_request_allowed(const uint8_t *data, int length) {
     return data && length == 2 &&
         ((data[0] == 0x01 && data[1] <= 8) ||
-         (data[0] == 0x03 && (data[1] == 0 || data[1] == 2 || data[1] == 6)));
+         (data[0] == 0x03 && data[1] <= 7));
 }
 
 int gcu_usb_write(GCUUSBHandle *handle, const uint8_t *data, int length) {

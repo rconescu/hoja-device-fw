@@ -10,9 +10,11 @@ dependency, set `PKG_CONFIG_PATH` to
 `.build/libusb-macos14/install/lib/pkgconfig`.
 
 The **USB device** page is a separate native manufacturer USB path. It
-identifies one connected `GCU 1`, reads firmware and hardware flags,
+identifies one connected `GCU 1`, reads firmware and public hardware flags,
 compares two complete passes of all nine configuration blocks before allowing
 a private backup export, and can show a bounded live diagnostic input stream.
+An additional hardware inventory lists supported input channels, LED groups,
+battery/PMIC/fuel-gauge parts and motion, vibration and radio capabilities.
 The normal C read entry point rejects every mutation. A separate guarded
 settings entry point accepts only bounded manufacturer block chunks and
 SAVE_ALL. The GUI requires a fresh matching private backup export, verifies
@@ -27,7 +29,8 @@ Do not commit the exported backup: it contains device-specific configuration,
 calibration and pairing data. The USB transport and double-read workflow passed
 both a stateful
 simulated controller and a non-writing test against the attached GCU at
-`1798534803 / 0xB005`. Live USB input decoding passed too. GUI interaction,
+`1798534803 / 0xB005`. Live USB input decoding and public hardware inventory
+passed too (29 inputs, six LED groups). GUI interaction,
 private file export, guarded settings edits and persistence have not been
 physically qualified in this application.
 

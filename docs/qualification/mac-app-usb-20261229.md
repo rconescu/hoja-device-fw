@@ -19,6 +19,12 @@ settings were compared in process memory and were not logged or published.
   blocks. The device-bound private backup decoded in memory.
 - A separate opt-in physical test read and decoded a live raw input report.
   It did not exercise button presses or charging transitions.
+- The extended read-only public hardware inventory passed on the connected
+  controller: 29 populated physical input channels and six named LED groups.
+  The parser covers battery capacity/parts and PMIC/fuel-gauge status codes,
+  motion/vibration capability flags, Classic/BLE radio support and Wii/dongle
+  flags. No device or dongle address is displayed or logged. A simulated
+  inventory test rejects malformed group counts.
 - The Firmware page now offers a non-writing read of the connected pair and
   matches exact RP2040/ESP32 versions against a selected owner's compatibility
   manifest. A known mismatch prevents the guided update button. Manifest
