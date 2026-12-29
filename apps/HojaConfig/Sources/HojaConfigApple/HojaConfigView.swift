@@ -2200,19 +2200,27 @@ public struct HojaConfigView: View {
                     }
                     ForEach($sequenceSteps) { $step in
                         let number = (sequenceSteps.firstIndex { $0.id == step.id } ?? 0) + 1
-                        Picker("Step \(number) output", selection: $step.faceMask) {
-                            ForEach(0..<16, id: \.self) { mask in
-                                Text(faceNames(mask)).tag(mask)
-                            }
-                        }
-                        Stepper("Step \(number) duration: \(step.durationMs) ms",
-                                value: $step.durationMs, in: 20...500)
-                        if sequenceSteps.count > 1 {
-                            Button("Remove step \(number)") {
-                                sequenceSteps.removeAll { $0.id == step.id }
-                            }
-                        }
+                        HojaFaceStepEditor(number: number,
+                                           faceMask: $step.faceMask,
+                                           durationMs: $step.durationMs,
+                                           canRemove: sequenceSteps.count > 1,
+                                           canMoveUp: number > 1,
+                                           canMoveDown: number < sequenceSteps.count,
+                                           onRemove: {
+                                               sequenceSteps.removeAll { $0.id == step.id }
+                                           }, onMoveUp: {
+                                               guard let index = sequenceSteps.firstIndex(where: { $0.id == step.id }),
+                                                     index > 0 else { return }
+                                               sequenceSteps.swapAt(index, index - 1)
+                                           }, onMoveDown: {
+                                               guard let index = sequenceSteps.firstIndex(where: { $0.id == step.id }),
+                                                     index + 1 < sequenceSteps.count else { return }
+                                               sequenceSteps.swapAt(index, index + 1)
+                                           })
                     }
+                    HojaFaceSequenceTimeline(steps: sequenceSteps.map {
+                        (mask: $0.faceMask, durationMs: $0.durationMs)
+                    })
                     Button("Add step") {
                         sequenceSteps.append(HojaSequenceDraftStep(faceMask: 0, durationMs: 100))
                     }

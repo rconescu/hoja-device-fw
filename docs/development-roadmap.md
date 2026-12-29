@@ -1,5 +1,15 @@
 # GC Ultimate V1 sequential development roadmap
 
+**Mac face-sequence editor (2026-12-29):** The existing opt-in face-only
+automation workflow now has visual A/B/X/Y output controls for each step, a
+duration slider, step reordering and a proportional sequence timeline. A blank
+step is a pause.
+It retains the production eight-step/two-second validation, exported private
+backup gate, single write and double readback. An offscreen render test covers
+active output versus pause (see the [simulated editor preview](qualification/screenshots/mac-face-sequence-editor-simulated.png)); this does not add arbitrary-button macros or
+physically qualify the editor. The installed controller and its settings were
+not changed.
+
 **Mac USB RGB group colors (2026-12-29):** The hardware-qualified USB
 settings page now exposes the existing six-group palette with native color
 pickers only when the hardware reports the GCU-R4K group names in their expected
