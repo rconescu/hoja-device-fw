@@ -10,6 +10,8 @@ The USB path also has a separate exact-command gate for guided stationary IMU ca
 
 The manufacturer's four-slot PROFILE SWITCH now has a separate exact-command USB gate and Mac workflow. It requires a fresh exported private backup, rechecks the connected firmware and settings, sends one command, and compares both profile and settings readbacks. A lost acknowledgement is an uncertain outcome and is never retried automatically. This remains source and simulated-transaction qualified only; the installed controller has not received a profile-switch command from the Mac app.
 
+The ordinary per-mode mapping path now has a stateful USB lifecycle test covering all four source/destination directions through capture, guarded save, readback and simulated restart. It exercises the Mac core transport, while a physical GUI save and power-cycle remain unqualified.
+
 | Capability | UI | Tx | Rd | Ed | Sv | Err | QA | Hw | State / exact gap |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
 | Photographic front, seven housing renders, selectable appearance | Y | — | — | Y | Y | Y | Y | N | Awaiting physical visual validation; original app-local assets, front only |

@@ -1285,3 +1285,11 @@ Uncertain results are not retried. Copy into an inactive slot remains delegated
 to HHL or the compatible opt-in service because the installed USB interface
 cannot independently back up that destination. This source workflow has not
 changed physical profile records.
+
+**Mac remap lifecycle regression (2026-12-29):** A stateful USB device
+fixture now exercises the complete read → edit → guarded SAVE_ALL → double
+readback chain for all four ordinary remap directions, then recreates the
+transport from simulated persisted blocks and verifies the resulting private
+archive. Calibration and unrelated settings blocks must match the initial
+archive. This is a transport/configuration simulation; it is not a physical
+GUI save or proof of controller flash endurance.

@@ -24,7 +24,7 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
     var settingsWrites: [Data] = []
     var padToUSBReport = false
     var blocks: [HojaConfigBlock: Data]
-    let statics: [HojaStaticBlock: Data]
+    var statics: [HojaStaticBlock: Data]
     private var readCount: [UInt8: Int] = [:]
 
     init() {
@@ -192,6 +192,67 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
 }
 
 final class USBReadWorkflowTests: XCTestCase {
+    func testPerModeMappingReadEditSaveRebootAndReadback() throws {
+        let usb = SimulatedUSB()
+        usb.padToUSBReport = true
+        usb.blocks[.input]![0] = 0x14
+        usb.blocks[.input]![1] = 0 // Digital South output mode
+        var inventory = usb.statics[.input]!
+        inventory[10] = 1
+        inventory[110] = 2
+        usb.statics[.input] = inventory
+        let hardware = try HojaUSBHardwareWorkflow.capture(from: usb)
+        let initial = try HojaUSBReadWorkflow.capture(from: usb)
+        var exported = initial.privateBackup
+        let original = try HojaBoundConfigurationBackup.decode(exported)
+        let mode = HojaRemapMode.switchPro
+
+        let digitalAnalog = try HojaPerModeDigitalAnalogRemapSnapshot(
+            archive: exported, device: initial.device, hardware: hardware,
+            mode: mode, physicalCode: 0)
+        var target = try digitalAnalog.targetArchive(output: 18, staticOutput: 3000)
+        exported = try HojaUSBSettingsWorkflow.restore(
+            targetArchive: target, exportedCurrentArchive: exported, using: usb).privateBackup
+        XCTAssertEqual(exported, target)
+
+        let digital = try HojaPerModeDigitalRemapSnapshot(
+            archive: exported, device: initial.device, hardware: hardware,
+            mode: mode, physicalCode: 0)
+        XCTAssertEqual(digital.currentOutput, 18)
+        target = try digital.targetArchive(output: 0)
+        exported = try HojaUSBSettingsWorkflow.restore(
+            targetArchive: target, exportedCurrentArchive: exported, using: usb).privateBackup
+        XCTAssertEqual(exported, target)
+
+        let analogOutput = try HojaPerModeAnalogOutputRemapSnapshot(
+            archive: exported, device: initial.device, hardware: hardware,
+            mode: mode, physicalCode: 11)
+        target = try analogOutput.targetArchive(
+            output: 18, behavior: .passthrough, threshold: 2048, staticOutput: 4096)
+        exported = try HojaUSBSettingsWorkflow.restore(
+            targetArchive: target, exportedCurrentArchive: exported, using: usb).privateBackup
+        XCTAssertEqual(exported, target)
+
+        let analogButton = try HojaPerModeAnalogButtonRemapSnapshot(
+            archive: exported, device: initial.device, hardware: hardware,
+            mode: mode, physicalCode: 11)
+        target = try analogButton.targetArchive(
+            output: 0, behavior: .threshold, threshold: 1024)
+        exported = try HojaUSBSettingsWorkflow.restore(
+            targetArchive: target, exportedCurrentArchive: exported, using: usb).privateBackup
+        XCTAssertEqual(exported, target)
+        XCTAssertEqual(usb.settingsWrites.filter { $0 == HojaBlockWriter.saveAll }.count, 4)
+
+        let restarted = SimulatedUSB()
+        restarted.blocks = usb.blocks
+        let afterRestart = try HojaUSBReadWorkflow.capture(from: restarted)
+        XCTAssertEqual(afterRestart.privateBackup, exported)
+        let final = try HojaBoundConfigurationBackup.decode(exported)
+        for block in HojaConfigBlock.allCases where block != .input {
+            XCTAssertEqual(final.blocks[block], original.blocks[block])
+        }
+    }
+
     func testStatefulReadOnlySnapshotAndInterleavedInput() throws {
         let usb = SimulatedUSB()
         let snapshot = try HojaUSBReadWorkflow.capture(from: usb)
