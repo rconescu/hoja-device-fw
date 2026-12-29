@@ -64,4 +64,16 @@ The pinned `controller-probe` compile/link check at `.git/qualification/ns1-cont
 
 The final on-demand module built at `.git/qualification/ns1-controller-probe-20261225-f/receipt.json`: 445,664 image bytes, 602,912 app-partition bytes free, SHA-256 `2565465c77362a74e3b60cd5639cb4b4ccb2e9a14a275ad7bfada5c9d9467798`. Its exact linker-map checks passed. A preceding staging build of the same size had a different hash; byte reproducibility is not claimed for these experimental ESP-IDF builds. Neither this image nor the earlier ones have run on the controller. All have a normal ESP32 flash-app layout; the source-only link check does not qualify RAM loading or a closed-shell recovery route.
 
+The pinned esptool 4.14.0 `image_info` command now confirms why the exact
+445,792-byte probe image cannot simply be sent through `load_ram`: it has a
+`0x0eca4`-byte DROM segment at `0x3f400020` and a `0x3e07c`-byte IROM segment
+at `0x400d0020`, in addition to its IRAM and DRAM segments. Those two regions
+depend on flash mapping. [Espressif's esptool guide](https://docs.espressif.com/projects/esptool/en/release-v4/esp32/esptool/advanced-commands.html)
+states that `load_ram` executes a RAM-loaded image but SPI-flash-mapped
+segments do not load correctly. [ESP-IDF's ESP32 memory guide](https://docs.espressif.com/projects/esp-idf/en/v5.0/esp32/api-guides/memory-types.html)
+describes the IRAM, DRAM and flash-mapped regions. This is a limitation of
+**that build layout**, not proof that a smaller purpose-built RAM diagnostic
+or a recoverable ESP32 flash diagnostic is impossible. No `load_ram` command
+was sent to the controller.
+
 After tightening input provenance, the same nontransmitting variant rebuilt at `.git/qualification/ns1-controller-probe-input-gate-20261225/receipt.json`. The clean ESP-IDF commit, clean HOJA library commit, staged probe-source SHA-256 and five linked symbols were recorded. The image is again 445,664 bytes with 602,912 app-partition bytes free; its SHA-256 is `497e8f91f0ed2187324b5dc8ec8e9d2e5e57b2e2daacda566c1edf589b6558fc`. The different hash remains a staging-path reproducibility limit. The input-gate tests pass 3/3, and no USB or controller operation occurred.
