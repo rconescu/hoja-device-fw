@@ -7,6 +7,9 @@ import XCTest
 
 @MainActor
 final class USBPageRenderTests: XCTestCase {
+    func testFirmwareCenterShowsReadOnlyState() throws {
+        try render(HojaInstallerPlanView(), name: "firmware-plan-only", height: 900)
+    }
     func testDisconnectedUSBAndFirmwarePagesRenderOffscreen() throws {
         try render(HojaUSBReadView(), name: "usb-disconnected")
         try render(HojaInstallerPlanView(), name: "firmware-disconnected")

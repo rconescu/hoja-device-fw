@@ -3,6 +3,11 @@ import XCTest
 @testable import HojaConfigCore
 
 final class InstallerPlanTests: XCTestCase {
+    #if os(macOS)
+    func testGuidedExecutionIsNotAdvertisedWhileInstallerRejectsExecute() {
+        XCTAssertFalse(HojaInstallerPlanRunner.guidedExecutionAvailable)
+    }
+    #endif
     func testOnlyNamedReadOnlyPairArguments() throws {
         let manifest = Data(#"{"hardware":"GCU-R4K","pairs":[{"name":"installed-1798120004-b005"},{"name":"original-1752900969-a02c"}]}"#.utf8)
         let names = try HojaInstallerPlan.availablePairs(in: manifest)

@@ -7,6 +7,10 @@ import Foundation
 // private temporary file so a noisy checksum pass cannot block the process or
 // hide the final plan. The file is removed before returning.
 public enum HojaInstallerPlanRunner {
+    // scripts/gcu-unified-installer.py rejects --execute before it reaches any
+    // recovery or write stage. The Mac UI must not present its Terminal handoff
+    // as an available installation route until that gate is qualified.
+    public static let guidedExecutionAvailable = false
     public struct Result: Sendable {
         public let exitCode: Int32
         public let timedOut: Bool

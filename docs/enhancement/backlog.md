@@ -815,6 +815,22 @@ always invalidates its prior verification and requires a fresh package check,
 connected version match and private backup. Installed-version history and
 same-image reinstallation remain separate gaps.
 
+Mac observed-version history: successful double-pass USB snapshots now record
+the observed RP2040/ESP32 pair and time in local preferences under a hashed
+controller identity. The firmware center can select an observed pair only if
+the current package contains it. This is readback history, not proof that a
+package is intact or the controller still runs that version; all package,
+source-pair and private-backup checks run again. No calibration, keys or raw
+controller address are stored in preferences.
+
+Mac installer execution gate: the existing unified owner launcher rejects
+`--execute` before any write, so the app now explicitly disables its guided
+Terminal handoff rather than presenting it as a working installation route.
+Read-only manifest and image verification, backup export, observed versions
+and independent recovery access remain available. A qualified, recovery-aware
+write route is still required for Mac-integrated installation; separately
+qualified closed-case owner tools remain external.
+
 Mac post-install verification: after the guided Terminal handoff, the app can
 read USB again and compare the requested RP2040/ESP32 versions, device identity
 and all nine manufacturer settings blocks against its pre-install private

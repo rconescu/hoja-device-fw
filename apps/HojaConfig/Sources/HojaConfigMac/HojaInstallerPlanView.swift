@@ -11,6 +11,7 @@ struct HojaInstallerPlanView: View {
     @State private var package: URL?
     @State private var recentPackagePaths = HojaInstallerPackageRecents().paths
     @State private var recentPackagePath = ""
+    @State private var observedVersions: [HojaObservedFirmwareHistory.Entry] = []
     @State private var pairs: [String] = []
     @State private var versionedPairs: [String: HojaFirmwarePair] = [:]
     @StateObject private var usbClient = HojaUSBReadClient()
@@ -93,6 +94,10 @@ struct HojaInstallerPlanView: View {
                 }
                 Button("Choose offline enhancement package") { choosingPackage = true }
                     .disabled(running)
+                if !HojaInstallerPlanRunner.guidedExecutionAvailable {
+                    Text("Package checks are read-only. The unified installer's write path is not yet qualified, so guided installation is unavailable in this app.")
+                        .foregroundStyle(.orange)
+                }
                 if !recentPackagePaths.isEmpty {
                     Picker("Recent verified package", selection: $recentPackagePath) {
                         Text("Choose a package").tag("")
@@ -113,6 +118,33 @@ struct HojaInstallerPlanView: View {
                             result = "Recent package is missing or changed; choose a valid offline folder"
                         }
                     }.disabled(running || recentPackagePath.isEmpty)
+                }
+                if !observedVersions.isEmpty {
+                    DisclosureGroup("Firmware pairs previously read from this GCU") {
+                        ForEach(observedVersions.indices, id: \.self) { index in
+                            let entry = observedVersions[index]
+                            let available = pairs.first(where: {
+                                versionedPairs[$0] == entry.pair
+                            })
+                            HStack {
+                                VStack(alignment: .leading) {
+                                    Text("RP2040 \(entry.rp2040) · ESP32 0x\(String(entry.esp32, radix: 16, uppercase: true))")
+                                    Text("Read over USB \(entry.observedAt.formatted(date: .abbreviated, time: .shortened))")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if let available {
+                                    Button("Select package pair") { target = available }
+                                        .disabled(running || source == available)
+                                } else {
+                                    Text("Not in this package")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                        Text("This is local readback history, not an installation receipt. Reverify the package and current controller before any update.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                 }
                 if let package { Text(package.lastPathComponent) }
                 if !pairs.isEmpty {
@@ -135,7 +167,7 @@ struct HojaInstallerPlanView: View {
                     }.disabled(!guidedUpdateReady)
                 }
                 DisclosureGroup("How the guided update works") {
-                    Text("Read the connected pair and export its private settings backup. Verify the package, then use the standalone launcher. It repeats recovery checks and asks for separate typed confirmation before either processor is written. Afterward, return here for USB version readback. A nonbooting application may still require physical ROM access; the app cannot guarantee closed-case recovery.")
+                    Text("Read the connected pair and export its private settings backup. Verify the package without writing. The guided launcher remains unavailable while the unified installer's execution gate is closed. A separately qualified owner package may provide an authorized installation route. A nonbooting application may still require physical ROM access; the app cannot guarantee closed-case recovery.")
                         .foregroundStyle(.secondary)
                 }
             }
@@ -186,6 +218,12 @@ struct HojaInstallerPlanView: View {
             }
         }
         .onReceive(usbClient.$snapshot) { snapshot in
+            if let snapshot {
+                observedVersions = (try? HojaObservedFirmwareHistory()
+                    .record(privateBackup: snapshot.privateBackup)) ?? []
+            } else {
+                observedVersions = []
+            }
             exportedCurrent = nil
             backupStatus = nil
             if verifyingPostInstall, let expected = awaitingPostInstall,
@@ -259,7 +297,8 @@ struct HojaInstallerPlanView: View {
     }
 
     private var guidedUpdateReady: Bool {
-        guard !running, let package, package == verifiedPackage,
+        guard HojaInstallerPlanRunner.guidedExecutionAvailable,
+              !running, let package, package == verifiedPackage,
               let verifiedPlan, verifiedPlan.source == source,
               verifiedPlan.target == target,
               verifiedPlan.requestsFirmwareChange else { return false }
