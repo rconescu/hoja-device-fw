@@ -171,7 +171,7 @@ its BIN SHA-256 is
 An independent clean build with the same pinned source, dependencies, flags
 and epoch produced byte-identical UF2 and BIN. The two temporary build trees
 were removed after their checked images were copied into the local package.
-This is source-only work, not an installed or physically qualified repair.
+At this stage the revised image was source-qualified, not physically accepted.
 
 The revised image is preserved under the ignored owner-local
 `GCU-R4K-Local/GCU-R4K-Wake-Grip-Diagnostic-1798534801` folder. Its checked
@@ -192,11 +192,18 @@ All nine blocks in that fresh snapshot match the private pre-`1798534800`
 snapshot byte for byte; no private bytes or hashes are published here.
 Neither processor was flashed by this probe.
 
-A separately authorized follow-up trial should compare at least three
+The owner then separately authorized one application-only installation of
+`1798534801`. The exact packaged installer read the protected bootloader and
+private area, wrote and read back the RP2040 application, then returned to
+normal USB reporting `1798534801 / 0xB005`. The installed bootloader, private
+area and all nine configuration blocks remained unchanged. ESP32 was not
+flashed. Wireless acceptance remains pending.
+
+The physical follow-up should compare at least three
 consecutive sleep/start cycles under the same image, noting whether pink
 appears in a white-only startup and whether yellow advertising occurs. It
 should then compare Change Grip/Order with ordinary console sleep and a
 temporary radio interruption, noting purple, a possible second green-cyan
 cue, whether player 1 is reclaimed, and whether gameplay reconnects when it
 should. These cues still do not replace full packet evidence if the outcomes
-overlap. The new image is **not installed** and is **not a fix**.
+overlap. The new image is installed as a **diagnostic**, not a fix.
