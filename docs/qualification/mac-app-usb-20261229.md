@@ -64,6 +64,23 @@ settings were compared in process memory and were not logged or published.
   Representative offscreen fixtures:
   [Switch mapping](screenshots/mac-usb-switch-mapping-simulated.png) and
   [motion sensitivity](screenshots/mac-usb-motion-settings-simulated.png).
+- A conservative per-mode editor now reads the nine production input profiles
+  and offers digital-to-digital/D-pad remapping for each supported mode. It
+  changes only one output-code byte in the 2,048-byte input block. Source
+  tests cover all nine offsets, unsupported hardware, reserved HOME/Power
+  inputs and invalid output codes. The installed controller's Switch, XInput,
+  GameCube and Steam profile layouts decoded in a read-only test. The first
+  physical test attempt revealed a test-harness USB ownership error: it tried
+  to open a second connection while retaining the first. Reusing the same
+  connection corrected the failure; the targeted physical read then passed.
+  [Offscreen per-mode view](screenshots/mac-usb-per-mode-mapping-simulated.png)
+  is synthetic, and no mapping was saved on the device.
+- After the per-mode increment, the complete Swift suite passed (152 core,
+  7 Mac and 4 Apple tests; four ordinary-run opt-in skips) and the signed
+  macOS release bundle built. The per-mode read-only physical test initially
+  failed because the test retained its first USB connection while opening a
+  second for hardware details; the harness now reuses that connection, and
+  the targeted physical read passed. This did not require a controller reset.
 - The signed release Mac bundle builds with a SHA-256-pinned libusb 1.0.30
   source archive. The bundle includes the libusb license and macOS 14
   deployment target. Offscreen screenshots cover Hardware, Sticks,

@@ -1139,3 +1139,13 @@ mode and parameter bytes. Focused codec, stateful restore and offscreen view
 tests pass. Full HHL per-mode remapping, calibration via USB, GUI physical
 read/edit/save/restart acceptance and firmware progress remain open. The
 installed controller was not written or flashed.
+
+**Mac per-mode mapping increment:** A separate guarded USB editor now covers
+digital-to-digital/D-pad output codes in the nine input profiles, filtering
+SNES, N64 and Wii by the public hardware flags. It reserves physical HOME and
+Power, rejects unsupported output codes and input-layout versions, and changes
+only the selected five-byte slot's output-code byte. All nine profile offsets
+pass source tests; Switch, XInput, GameCube and Steam profile reads passed on
+the installed GCU without a write. Analog/stick mappings and newer gesture
+outputs still need the manufacturer's full editor; ordinary USB save and
+restart persistence remain physically unqualified.

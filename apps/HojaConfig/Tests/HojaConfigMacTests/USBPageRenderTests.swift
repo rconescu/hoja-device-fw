@@ -46,7 +46,7 @@ final class USBPageRenderTests: XCTestCase {
             firmware: firmware, blocks: blocks).encode()
         var device = Data(repeating: 0, count: 802)
         device.replaceSubrange(0..<5, with: Data("GCU 1".utf8))
-        device[708] = 0x04
+        device[708] = 0x07
         let snapshot = HojaUSBReadSnapshot(
             firmware: firmware,
             device: try HojaDeviceCapabilities(device: device),
@@ -64,6 +64,19 @@ final class USBPageRenderTests: XCTestCase {
             HojaUSBMotionSettingsView(snapshot: snapshot, canPrepare: true,
                                       onTarget: { _, _ in })
         }.formStyle(.grouped), name: "usb-motion-settings-simulated")
+        var inputStatic = Data(repeating: 0, count: 360)
+        inputStatic[0] = 1
+        inputStatic.replaceSubrange(1..<6, with: Data("South".utf8))
+        var bluetoothStatic = Data(repeating: 0, count: 63)
+        bluetoothStatic[55] = 1
+        let hardware = try HojaUSBHardwareDetails(
+            input: inputStatic, haptic: Data([1]), imu: Data([15]),
+            battery: Data(repeating: 0, count: 76), bluetooth: bluetoothStatic,
+            rgb: Data(repeating: 0, count: 258))
+        try render(Form {
+            HojaUSBPerModeMappingView(snapshot: snapshot, hardware: hardware,
+                                      canPrepare: true, onTarget: { _, _ in })
+        }.formStyle(.grouped), name: "usb-per-mode-mapping-simulated")
     }
 
     private func render<V: View>(_ content: V, name: String, height: CGFloat = 660) throws {

@@ -1,0 +1,108 @@
+import HojaConfigCore
+import SwiftUI
+
+struct HojaUSBPerModeMappingView: View {
+    let snapshot: HojaUSBReadSnapshot
+    let hardware: HojaUSBHardwareDetails
+    let canPrepare: Bool
+    let onTarget: (String, Data) -> Void
+    @State private var mode: HojaRemapMode = .switchPro
+
+    private var modes: [HojaRemapMode] {
+        HojaRemapMode.allCases.filter {
+            $0.isSupported(device: snapshot.device, hardware: hardware)
+        }
+    }
+
+    var body: some View {
+        Section("Per-mode digital remapping") {
+            Picker("Controller mode", selection: $mode) {
+                ForEach(modes) { item in Text(item.title).tag(item) }
+            }
+            HojaUSBPerModeInputView(snapshot: snapshot, hardware: hardware,
+                                    mode: mode, canPrepare: canPrepare,
+                                    onTarget: onTarget)
+                .id(mode)
+            Text("Analog travel, stick directions, HOME and Power are kept out of this editor. Other inputs use the manufacturer mapping already on the device.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+private struct HojaUSBPerModeInputView: View {
+    let snapshot: HojaUSBReadSnapshot
+    let hardware: HojaUSBHardwareDetails
+    let mode: HojaRemapMode
+    let canPrepare: Bool
+    let onTarget: (String, Data) -> Void
+    @State private var physicalCode: Int
+    @State private var outputCode: Int
+    @State private var error: String?
+
+    private let available: [HojaPhysicalInput]
+
+    private var current: HojaPerModeDigitalRemapSnapshot? {
+        try? HojaPerModeDigitalRemapSnapshot(
+            archive: snapshot.privateBackup, device: snapshot.device,
+            hardware: hardware, mode: mode, physicalCode: physicalCode)
+    }
+
+    init(snapshot: HojaUSBReadSnapshot, hardware: HojaUSBHardwareDetails,
+         mode: HojaRemapMode, canPrepare: Bool,
+         onTarget: @escaping (String, Data) -> Void) {
+        self.snapshot = snapshot
+        self.hardware = hardware
+        self.mode = mode
+        self.canPrepare = canPrepare
+        self.onTarget = onTarget
+        let eligible = hardware.inputs.compactMap { input in
+            try? HojaPerModeDigitalRemapSnapshot(
+                archive: snapshot.privateBackup, device: snapshot.device,
+                hardware: hardware, mode: mode, physicalCode: input.code)
+        }
+        available = eligible.map(\.physicalInput)
+        let first = eligible.first
+        _physicalCode = State(initialValue: first?.physicalInput.code ?? -1)
+        _outputCode = State(initialValue: first?.currentOutput ?? -1)
+    }
+
+    var body: some View {
+        if let current {
+            Picker("Physical control", selection: $physicalCode) {
+                ForEach(available, id: \.code) { input in
+                    Text(input.name.isEmpty ? "Input \(input.code)" : input.name)
+                        .tag(input.code)
+                }
+            }
+            .onChange(of: physicalCode) { _, newCode in
+                outputCode = (try? HojaPerModeDigitalRemapSnapshot(
+                    archive: snapshot.privateBackup, device: snapshot.device,
+                    hardware: hardware, mode: mode,
+                    physicalCode: newCode))?.currentOutput ?? -1
+            }
+            Picker("Sends", selection: $outputCode) {
+                Text("Disabled").tag(-1)
+                ForEach(mode.outputChoices) { output in
+                    Text(output.title).tag(output.code)
+                }
+            }
+            Button("Prepare mapping change") {
+                do {
+                    let target = try current.targetArchive(output: outputCode)
+                    guard target != snapshot.privateBackup else {
+                        error = "No mapping change to save"
+                        return
+                    }
+                    error = nil
+                    onTarget("\(mode.title) \(current.physicalInput.name) mapping", target)
+                } catch {
+                    self.error = "This output is unavailable for this mode"
+                }
+            }.disabled(!canPrepare)
+        } else {
+            Text("No compatible digital controls in this mode")
+                .foregroundStyle(.secondary)
+        }
+        if let error { Text(error).foregroundStyle(.red) }
+    }
+}

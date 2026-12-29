@@ -24,7 +24,11 @@ the final state twice. The USB page also exposes guarded editors for fitted
 triggers, stick dead zones, response curves, snapback, vibration, base RGB
 behavior and default modes through the same transaction. It also offers
 selected Switch face/D-pad/shoulder/menu mapping, hardware-gated analog
-trigger activation and motion sensitivity. Stick-axis inversion appears only
+trigger activation and motion sensitivity. A further per-mode editor supports
+one digital-to-digital/D-pad mapping at a time across the hardware-supported
+Switch, XInput, SNES, N64, GameCube, Steam and Wii profiles. Its mode list is
+filtered by the controller's capability flags; analog, stick and special
+gesture mappings remain in HHL's editor. Stick-axis inversion appears only
 where the manufacturer reports support. It stops on uncertain outcomes
 without retrying.
 The C bridge has no bootloader or firmware-write API.

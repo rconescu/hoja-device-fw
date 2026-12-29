@@ -223,6 +223,18 @@ struct HojaUSBReadView: View {
                         confirmingSettingsEdit = true
                     })
                     .id(snapshot.privateBackup)
+                if let hardware = client.hardwareDetails {
+                    HojaUSBPerModeMappingView(
+                        snapshot: snapshot, hardware: hardware,
+                        canPrepare: exportedCurrent == snapshot.privateBackup &&
+                                    !client.restoring && !client.busy,
+                        onTarget: { name, target in
+                            pendingEditName = name
+                            pendingEditTarget = target
+                            confirmingSettingsEdit = true
+                        })
+                        .id(snapshot.privateBackup)
+                }
             }
         }
         .formStyle(.grouped)
