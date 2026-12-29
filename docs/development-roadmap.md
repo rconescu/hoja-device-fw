@@ -1652,3 +1652,15 @@ whole map to the physical controller; adding or removing calibrated physical
 notches remains in the manufacturer's editor. The app's temporary mapping
 preview is deferred: its current USB monitor can stop without ending the
 firmware's preview session, so a cleanup path is required before exposing it.
+
+**Optional per-mode USB input preview (2026-12-29):** The library's mapper
+now supports an explicit volatile preview-stop command (20) alongside the
+manufacturer's existing per-mode preview commands. The Mac USB bridge admits
+only those temporary commands through a separate gate. The Mac client first
+probes stop support and refuses old firmware before sending a mode command;
+it sends stop again on normal exit, cancellation and input-stream failure.
+Core command, bridge allowlist, stateful Mac-client success/old-firmware/fault
+tests and a default RP2040 target build pass. This is source-only: installed
+1798534803 does not support command 20, so the physical app will keep the
+ordinary input tester and reject mode preview. Physical GUI mode preview and
+firmware coexistence remain unverified; no firmware was installed.

@@ -385,6 +385,21 @@ int gcu_usb_write_mapper_reset(GCUUSBHandle *handle, const uint8_t *data, int le
     return result == 0 && written == length ? 0 : -1;
 }
 
+int gcu_usb_mapper_preview_allowed(const uint8_t *data, int length) {
+    if (!data || length != 4 || data[0] != 4 || data[1] != 8 ||
+        data[3] != 0xff) return 0;
+    return (data[2] >= 8 && data[2] <= 13) ||
+           (data[2] >= 17 && data[2] <= 20);
+}
+
+int gcu_usb_write_mapper_preview(GCUUSBHandle *handle, const uint8_t *data, int length) {
+    if (!handle || !gcu_usb_mapper_preview_allowed(data, length)) return -1;
+    int written = 0;
+    int result = libusb_bulk_transfer(handle->device, 0x02, (unsigned char *)data,
+                                      length, &written, 750);
+    return result == 0 && written == length ? 0 : -1;
+}
+
 int gcu_usb_read(GCUUSBHandle *handle, uint8_t *data, int capacity, int timeout_ms) {
     if (!handle || !data || capacity < 64 || capacity > 4096 ||
         timeout_ms < 1 || timeout_ms > 1000) return -1;

@@ -27,6 +27,10 @@ final class StatefulUSBDevice: @unchecked Sendable {
     var hostConfirmation: UInt8 = 2
     var hostMetadataWrites: [Data] = []
     var loseHostAck = false
+    var previewEnabled = false
+    var previewCommands: [UInt8] = []
+    var failMonitorAfterPreview = false
+    var failPreviewCleanup = false
     let hostAddress = Data([1, 2, 3, 4, 5, 6])
     var faceSequences = (0..<4).map { index in
         index == 1 ? HojaFaceSequenceValue(triggerMask: 3,
@@ -43,7 +47,8 @@ final class StatefulUSBDevice: @unchecked Sendable {
 
 private final class StatefulUSBConnection: HojaUSBSettingsTransport,
                                            HojaUSBFaceSequenceWriteTransport,
-                                           HojaUSBHostMetadataTransport {
+                                           HojaUSBHostMetadataTransport,
+                                           HojaUSBMapperPreviewTransport {
     private let device: StatefulUSBDevice
     private var replies: [Data] = []
     private var inputMode: UInt8?
@@ -161,6 +166,9 @@ private final class StatefulUSBConnection: HojaUSBSettingsTransport,
 
     func receivePacket(timeoutMs: Int) throws -> Data? {
         if !replies.isEmpty { return replies.removeFirst() }
+        if device.failMonitorAfterPreview && device.previewCommands.contains(8) {
+            throw HojaProtocolError.invalidState
+        }
         guard let inputMode else { return nil }
         var report = Data(repeating: 0, count: 64)
         report[0] = inputMode
@@ -180,6 +188,15 @@ private final class StatefulUSBConnection: HojaUSBSettingsTransport,
         }
         Thread.sleep(forTimeInterval: 0.008)
         return report
+    }
+
+    func sendMapperPreviewRequest(_ request: Data) throws {
+        guard request.count == 4, request[0] == 4, request[1] == 8,
+              request[3] == 255 else { throw HojaProtocolError.invalidState }
+        device.previewCommands.append(request[2])
+        let accepted = device.previewEnabled &&
+            !(device.failPreviewCleanup && device.previewCommands.count > 1 && request[2] == 20)
+        replies.append(Data([4, 8, request[2], accepted ? 1 : 0]))
     }
 
     func sendSettingsRequest(_ request: Data) throws {
@@ -254,6 +271,71 @@ final class USBClientLifecycleTests: XCTestCase {
             guard Date() < deadline else { throw HojaProtocolError.invalidState }
             try await Task.sleep(nanoseconds: 10_000_000)
         }
+    }
+
+    private func waitForMonitor(_ client: HojaUSBReadClient) async throws {
+        let deadline = Date().addingTimeInterval(5)
+        while client.monitoring {
+            guard Date() < deadline else { throw HojaProtocolError.invalidState }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+    }
+
+    func testMappingPreviewClosesInSameUSBSession() async throws {
+        let device = StatefulUSBDevice()
+        device.previewEnabled = true
+        let client = HojaUSBReadClient(makeSettingsTransport: { device.connection() })
+        client.capture()
+        try await waitUntilIdle(client)
+        client.readHardwareDetails()
+        while client.readingHardware { try await Task.sleep(nanoseconds: 10_000_000) }
+        client.monitorInputs(for: 0.08, previewMode: .switchPro)
+        try await waitForMonitor(client)
+        XCTAssertEqual(device.previewCommands, [20, 8, 20])
+        XCTAssertNil(client.monitoredPreviewMode)
+        XCTAssertTrue(client.status.contains("ended"))
+    }
+
+    func testOldFirmwareRejectsPreviewBeforeModeCommand() async throws {
+        let device = StatefulUSBDevice()
+        let client = HojaUSBReadClient(makeSettingsTransport: { device.connection() })
+        client.capture()
+        try await waitUntilIdle(client)
+        client.readHardwareDetails()
+        while client.readingHardware { try await Task.sleep(nanoseconds: 10_000_000) }
+        client.monitorInputs(for: 0.08, previewMode: .switchPro)
+        try await waitForMonitor(client)
+        XCTAssertEqual(device.previewCommands, [20])
+        XCTAssertTrue(client.status.contains("No preview was started"))
+    }
+
+    func testPreviewCleanupRunsAfterInputStreamFailure() async throws {
+        let device = StatefulUSBDevice()
+        device.previewEnabled = true
+        device.failMonitorAfterPreview = true
+        let client = HojaUSBReadClient(makeSettingsTransport: { device.connection() })
+        client.capture()
+        try await waitUntilIdle(client)
+        client.readHardwareDetails()
+        while client.readingHardware { try await Task.sleep(nanoseconds: 10_000_000) }
+        client.monitorInputs(for: 0.08, previewMode: .switchPro)
+        try await waitForMonitor(client)
+        XCTAssertEqual(device.previewCommands, [20, 8, 20])
+    }
+
+    func testUnconfirmedPreviewCleanupRequiresUSBDisconnect() async throws {
+        let device = StatefulUSBDevice()
+        device.previewEnabled = true
+        device.failPreviewCleanup = true
+        let client = HojaUSBReadClient(makeSettingsTransport: { device.connection() })
+        client.capture()
+        try await waitUntilIdle(client)
+        client.readHardwareDetails()
+        while client.readingHardware { try await Task.sleep(nanoseconds: 10_000_000) }
+        client.monitorInputs(for: 0.08, previewMode: .switchPro)
+        try await waitForMonitor(client)
+        XCTAssertEqual(device.previewCommands, [20, 8, 20])
+        XCTAssertTrue(client.status.contains("Disconnect USB"))
     }
 
     func testMacClientCaptureRestoreAndRestartReadback() async throws {

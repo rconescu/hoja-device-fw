@@ -170,6 +170,7 @@ struct HojaUSBReadView: View {
     @State private var pendingHostMetadata: HojaUSBHostMetadataChange?
     @State private var confirmingHostMetadata = false
     @State private var selectedFocusedInput = -1
+    @State private var previewModeChoice = -1
 
     private func loadHostEdit(_ hosts: [HojaConsoleHostInfo]?, slot: Int) {
         guard let hosts, hosts.indices.contains(slot) else { return }
@@ -757,6 +758,19 @@ struct HojaUSBReadView: View {
                 }
             }
             Section("Live input") {
+                if let snapshot = client.snapshot,
+                   let hardware = client.hardwareDetails {
+                    Picker("Mapping preview", selection: $previewModeChoice) {
+                        Text("Physical input").tag(-1)
+                        ForEach(HojaRemapMode.allCases.filter {
+                            $0.isSupported(device: snapshot.device, hardware: hardware)
+                        }) { mode in
+                            Text(mode.title).tag(mode.rawValue)
+                        }
+                    }.disabled(client.monitoring)
+                    Text("Mode preview needs newer firmware with a confirmed stop command. Older firmware keeps the physical input test; no settings are saved by a preview.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 if let hardware = client.hardwareDetails {
                     let analogInputs = hardware.inputs.filter { $0.type == 2 || $0.type == 3 }
                     if !analogInputs.isEmpty {
@@ -773,12 +787,20 @@ struct HojaUSBReadView: View {
                     let fitted = client.hardwareDetails?.inputs.contains {
                         $0.code == selectedFocusedInput && ($0.type == 2 || $0.type == 3)
                     } ?? false
-                    client.monitorInputs(focusedInputCode: fitted ? selectedFocusedInput : nil)
+                    client.monitorInputs(
+                        focusedInputCode: fitted ? selectedFocusedInput : nil,
+                        previewMode: HojaRemapMode.allCases.first {
+                            $0.rawValue == previewModeChoice
+                        })
                 }
                 .disabled(client.busy || client.monitoring || client.restoring || client.calibratingIMU || client.testingHaptic || client.guidingCalibration || client.readingHardware)
                 if client.monitoring {
                     ProgressView("Listening to controller inputs")
                     Button("Stop input test") { client.stopInputMonitor() }
+                }
+                if let mode = client.monitoredPreviewMode {
+                    Text("Temporary \(mode.title) report preview; stopping restores physical input reporting.")
+                        .font(.caption).foregroundStyle(.orange)
                 }
                 if let report = client.liveInput {
                     let pressed = client.liveRawInput?.pressedInputs ?? []

@@ -32,6 +32,9 @@ int gcu_usb_write_guided_calibration(GCUUSBHandle *handle, const uint8_t *data, 
 // arbitrary commands; higher layers require a private backup and readback.
 int gcu_usb_mapper_reset_allowed(const uint8_t *data, int length);
 int gcu_usb_write_mapper_reset(GCUUSBHandle *handle, const uint8_t *data, int length);
+// Temporary mapper preview commands only; no reset, block write or SAVE_ALL.
+int gcu_usb_mapper_preview_allowed(const uint8_t *data, int length);
+int gcu_usb_write_mapper_preview(GCUUSBHandle *handle, const uint8_t *data, int length);
 // Manufacturer's exact existing PROFILE SWITCH, isolated from the read gate.
 int gcu_usb_profile_switch_allowed(const uint8_t *data, int length);
 int gcu_usb_write_profile_switch(GCUUSBHandle *handle, const uint8_t *data, int length);

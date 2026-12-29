@@ -8,6 +8,8 @@ private enum HojaUSBError: LocalizedError {
     case disconnected
     case request
     case settings
+    case previewUnavailable
+    case previewUnconfirmed
 
     var errorDescription: String? {
         switch self {
@@ -15,6 +17,8 @@ private enum HojaUSBError: LocalizedError {
         case .disconnected: "GCU 1 USB read stopped; reconnect and try again"
         case .request: "GCU 1 rejected a read-only settings request"
         case .settings: "GCU 1 settings write was not acknowledged; read current settings before retrying"
+        case .previewUnavailable: "This firmware did not confirm safe mapping preview support. No preview was started."
+        case .previewUnconfirmed: "Mapping preview cleanup was not confirmed. Disconnect USB before gameplay."
         }
     }
 }
@@ -29,7 +33,8 @@ final class HojaUSBConnection: HojaUSBIMUCalibrationTransport,
                                HojaUSBFaceSequenceWriteTransport,
                                HojaUSBHostSelectionTransport,
                                HojaUSBHostMetadataTransport,
-                               HojaUSBMapperResetTransport {
+                               HojaUSBMapperResetTransport,
+                               HojaUSBMapperPreviewTransport {
     private let handle: OpaquePointer
 
     init() throws {
@@ -138,6 +143,14 @@ final class HojaUSBConnection: HojaUSBIMUCalibrationTransport,
         guard result == 0 else { throw HojaUSBError.settings }
     }
 
+    func sendMapperPreviewRequest(_ request: Data) throws {
+        let result = request.withUnsafeBytes { raw in
+            gcu_usb_write_mapper_preview(handle,
+                raw.bindMemory(to: UInt8.self).baseAddress, Int32(request.count))
+        }
+        guard result == 0 else { throw HojaUSBError.request }
+    }
+
     func sendIMUCalibrationRequest(_ request: Data) throws {
         let result = request.withUnsafeBytes { raw in
             gcu_usb_write_imu_calibration(handle,
@@ -229,6 +242,7 @@ final class HojaUSBReadClient: ObservableObject {
     @Published private(set) var liveLEDFrame: HojaLEDFrame?
     @Published private(set) var reportRate: Int?
     @Published private(set) var monitoredFocusCode: Int?
+    @Published private(set) var monitoredPreviewMode: HojaRemapMode?
     @Published private(set) var gripTrace: HojaGripTrace?
     private var monitorCancellation: HojaMonitorCancellation?
 
@@ -778,9 +792,15 @@ final class HojaUSBReadClient: ObservableObject {
 
     func monitorInputs(for duration: TimeInterval = 120,
                        focusedInputCode: Int? = nil,
-                       publishEveryRawReport: Bool = false) {
+                       publishEveryRawReport: Bool = false,
+                       previewMode: HojaRemapMode? = nil) {
         guard canStartInputMonitor else { return }
         guard duration > 0 && duration <= 120 else { return }
+        if let previewMode {
+            guard let snapshot, let hardwareDetails,
+                  previewMode.isSupported(device: snapshot.device,
+                                          hardware: hardwareDetails) else { return }
+        }
         if let focusedInputCode {
             guard (0..<36).contains(focusedInputCode) else { return }
         }
@@ -793,14 +813,36 @@ final class HojaUSBReadClient: ObservableObject {
         liveLEDFrame = nil
         reportRate = nil
         monitoredFocusCode = focusedInputCode
-        status = "Monitoring live USB input. Stop anytime; the session ends after \(Int(duration)) seconds."
+        monitoredPreviewMode = previewMode
+        status = previewMode.map { "Previewing \($0.title) mapping from the USB stream." } ??
+            "Monitoring live USB input. Stop anytime; the session ends after \(Int(duration)) seconds."
         let makeTransport = makeSettingsTransport
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let outcome: Result<Void, Error> = Result {
                 let connection = try makeTransport()
+                let previewTransport: (any HojaUSBMapperPreviewTransport)? = previewMode == nil ?
+                    nil : connection as? any HojaUSBMapperPreviewTransport
+                if previewMode != nil && previewTransport == nil {
+                    throw HojaUSBError.previewUnavailable
+                }
                 // An ordinary static read starts the manufacturer's USB stream.
                 // This call uses the bridge's read-only entry point.
                 try connection.sendReadRequest(HojaStaticBlock.device.readRequest)
+                if let previewMode, let previewTransport {
+                    do { try HojaUSBMapperPreview.begin(previewMode, using: previewTransport) }
+                    catch {
+                        if case HojaUSBMapperPreviewError.unsupported = error {
+                            throw HojaUSBError.previewUnavailable
+                        }
+                        // END is idempotent; try it even if the preview ACK was
+                        // lost after the controller accepted the mode command.
+                        do { try HojaUSBMapperPreview.end(using: previewTransport) }
+                        catch { throw HojaUSBError.previewUnconfirmed }
+                        throw HojaUSBError.previewUnavailable
+                    }
+                }
+                var streamError: Error?
+                do {
                 if let focusedInputCode {
                     try connection.sendReadRequest(Data([0x05, 1, UInt8(focusedInputCode)]))
                 }
@@ -858,11 +900,18 @@ final class HojaUSBReadClient: ObservableObject {
                 guard validCount > 0 || cancellation.isStopped else {
                     throw HojaUSBError.disconnected
                 }
+                } catch { streamError = error }
+                if let previewTransport {
+                    do { try HojaUSBMapperPreview.end(using: previewTransport) }
+                    catch { throw HojaUSBError.previewUnconfirmed }
+                }
+                if let streamError { throw streamError }
             }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.monitoring = false
                 self.monitoredFocusCode = nil
+                self.monitoredPreviewMode = nil
                 self.monitorCancellation = nil
                 self.liveLEDFrame = nil
                 self.liveRawInput = nil
