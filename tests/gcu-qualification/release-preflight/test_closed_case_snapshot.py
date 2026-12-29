@@ -55,6 +55,19 @@ class ClosedCaseSnapshotTests(unittest.TestCase):
                 (CAPTURE.VERSION, CAPTURE.RADIO, []))
         self.assertEqual(len(attempts), 3)
         self.assertEqual(sleep.call_count, 2)
+        attempts.clear()
+
+        def descriptor_then_ready(*_):
+            attempts.append(1)
+            if len(attempts) == 1:
+                raise ValueError(CAPTURE.NORMAL_USB_DESCRIPTOR_PENDING)
+            return (CAPTURE.VERSION, CAPTURE.RADIO, [])
+
+        with patch.object(CAPTURE.time, "sleep") as sleep:
+            CAPTURE.read_after_reboot(SimpleNamespace(
+                read_device_snapshot=descriptor_then_ready), None, None)
+        self.assertEqual(len(attempts), 2)
+        sleep.assert_called_once()
         with self.assertRaisesRegex(ValueError, "firmware does not match"):
             CAPTURE.read_after_reboot(SimpleNamespace(
                 read_device_snapshot=lambda *_: (_ for _ in ()).throw(

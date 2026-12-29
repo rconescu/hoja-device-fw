@@ -56,6 +56,21 @@ does not retroactively add bytes to the existing capture; a new read-only,
 closed-case capture is needed when the controller is next connected to the
 Mac. No physical controller operation or flash write occurred for this change.
 
+The connected `GCU 1` then matched `1798360006 / 0xB005` and all nine blocks
+matched the earlier private capture. A second closed-case capture saved the
+exact 32 KiB installed bootloader and 64 KiB private top area in the owner-only
+`GCU-R4K-Local/Private Recovery Capture 1798360006 20261228 Boot Bytes`.
+The bootloader SHA-256 matches the prior readback
+`ce38fd7b51d65dbb7cdcc287925514b7924ef41d38e3ff4ab9c460903bf08c48`.
+The capture published successfully and the controller returned to normal
+`1798360006 / 0xB005` with all nine blocks unchanged. Its final automatic
+readback initially reported a transient macOS `no langid` descriptor error
+during re-enumeration; a subsequent normal-USB read and the new private-file
+verifier both passed. The post-reboot retry now treats that exact transient
+descriptor error like the existing not-yet-enumerated case, with a 15-second
+bound and immediate failure on identity or data mismatch. The focused capture
+tests pass. No flash write was requested or performed.
+
 The packaged `ClosedCaseESP32.command probe` also passed on the installed
 `0006 / B005` pair. It switched normal USB through the RP2040 application to
 the onboard CH340, received an ESP32 ROM flash-ID response without a write,

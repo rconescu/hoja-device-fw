@@ -39,11 +39,19 @@ can still relaunch the same structurally valid, faulting application.
 
 The installed bootloader SHA-256 is
 `ce38fd7b51d65dbb7cdcc287925514b7924ef41d38e3ff4ab9c460903bf08c48`;
-the bootloader embedded in the installed app build differs. The current
-bootloader source therefore cannot be treated as a byte-for-byte description
-of installed boot behavior. Physical entry to its updater demonstrates that
-the software update request works, but does not demonstrate a bounded
-startup-failure fallback.
+the bootloader embedded in the installed app build differs. The exact 32 KiB
+installed image is now preserved in the owner-only recovery capture. Running
+that captured binary's main dispatch with the
+[`installed-bootloader-request.mjs`](../../tests/gcu-qualification/installed-bootloader-request.mjs)
+RP2040 instruction test
+established six cases: a matching update request and its complement clear both
+watchdog scratch words and reach the USB updater, including with an invalid
+application; a missing request, bad complement or beacon request takes the
+ordinary application path when valid; an invalid application reaches the
+updater. The test uses modeled application-validity and USB callees. It does
+not emulate a natural watchdog expiry, USB enumeration or the complete
+bootloader. The physical software update request has also worked on this
+unit. A bounded startup-failure fallback remains unproven.
 
 An **experimental, default-off app-only startup guard** is now in the source.
 `GCU_STARTUP_GUARD=ON` arms the existing HOJA updater request before the

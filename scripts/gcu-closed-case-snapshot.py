@@ -25,6 +25,9 @@ PACKAGE = "GCU-R4K-Enhancement-Wake-Repair-1798360006"
 NORMAL_USB_NOT_READY = (
     "Connect exactly one matching GCU-R4K by USB in Switch mode and close HHL Gamepad Config"
 )
+NORMAL_USB_DESCRIPTOR_PENDING = (
+    "The device has no langid (permission issue, no string descriptors supported or device error)"
+)
 
 
 def load(name, path):
@@ -54,7 +57,8 @@ def read_after_reboot(preflight, root, manifest, timeout=15):
         try:
             return preflight.read_device_snapshot(root, manifest, PAIR)
         except ValueError as error:
-            if str(error) != NORMAL_USB_NOT_READY or time.monotonic() >= deadline:
+            if str(error) not in (NORMAL_USB_NOT_READY, NORMAL_USB_DESCRIPTOR_PENDING) or \
+                    time.monotonic() >= deadline:
                 raise
             time.sleep(0.2)
 
