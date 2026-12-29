@@ -41,13 +41,6 @@ struct HojaUSBNotchSettingsView: View {
         }
     }
 
-    private var target: Data? {
-        guard let current else { return nil }
-        return try? current.targetArchive(snapTenths: snapTenths,
-                                          outputAngleHundredths: angleHundredths,
-                                          outputDistance: distance)
-    }
-
     private func loadCurrent() {
         guard let current else {
             error = "This angle map needs the official HHL editor"
@@ -71,6 +64,10 @@ struct HojaUSBNotchSettingsView: View {
                 }
             }
             if let current {
+                let candidate = try? current.targetArchive(
+                    snapTenths: snapTenths,
+                    outputAngleHundredths: angleHundredths,
+                    outputDistance: distance)
                 NotchDirectionPreview(inputAngle: current.inputAngle,
                                       outputAngle: Double(angleHundredths) / 100,
                                       snapAngle: Double(snapTenths) / 10,
@@ -94,11 +91,11 @@ struct HojaUSBNotchSettingsView: View {
                 Stepper("Snap zone: \(Double(snapTenths) / 10, specifier: "%.1f")°",
                         value: $snapTenths, in: 0...450)
                 Button("Prepare notch change") {
-                    guard let target, target != snapshot.privateBackup else { return }
+                    guard let candidate, candidate != snapshot.privateBackup else { return }
                     onTarget("\(rightStick ? "C-stick" : "Left stick") notch \(index + 1)",
-                             target)
+                             candidate)
                 }
-                .disabled(!canPrepare || target == nil || target == snapshot.privateBackup)
+                .disabled(!canPrepare || candidate == nil || candidate == snapshot.privateBackup)
             } else {
                 Text("No compatible ordered notch map in this settings backup")
                     .foregroundStyle(.secondary)

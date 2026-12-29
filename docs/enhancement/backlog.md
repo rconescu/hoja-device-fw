@@ -1009,6 +1009,16 @@ physical/output angle plot, snap and distance controls. It uses the same
 bound archive and guarded save path. Source and simulated visual tests pass;
 full-map restructuring and physical GUI persistence remain open.
 
+Power-policy storage finding (2026-12-29): the R4K 1 MB flash reserves 64 KiB
+at the top, four of its 16 sectors outside the record pool. Twelve sectors
+remain; the current record schema has 11 IDs and requires at least one spare
+sector for an interrupted-write-safe update. Adding a separate policy ID
+without changing the layout would violate the compile-time safety assertion.
+Investigate a versioned extension to an existing optional record, including
+downgrade behavior, before exposing a persistent standby setting in the Mac
+app. This is an unresolved firmware/storage design issue, not proof that the
+hardware cannot support a configurable policy.
+
 Mac RGB parity continuation (2026-12-29): the USB settings page now offers
 native color swatches for the six fitted GC Ultimate V1 LED groups. It reuses
 the existing HHL RGB block editor and guarded backup/save/readback workflow;
