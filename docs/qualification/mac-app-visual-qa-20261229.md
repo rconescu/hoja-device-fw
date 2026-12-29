@@ -1,10 +1,15 @@
 # GC Ultimate macOS configuration UI: visual qualification
 
-**Status:** source and running-app visual increment qualified; live Bluetooth
+**Status:** archival sidebar-era visual evidence. The current controller-centric
+window is represented by the `workspace-*.png` renders in
+[`screenshots/`](screenshots/), including minimum, typical and large window
+sizes. The latest minimum-width header with the physical-input picker is
+captured [here](screenshots/mac-live-pick-small-light.png). The source and
+running-app visual increment was qualified; live Bluetooth
 configuration remains unverified. No controller firmware or settings were
 written for this work.
 
-The existing SwiftUI app and its shared configuration codecs remain in place.
+At the time of this capture, the existing SwiftUI app and its shared configuration codecs remained in place.
 The macOS window now has one native sidebar: Overview, Controls, Sticks,
 Lighting, Consoles, Profiles, Automation, Data, Diagnostics and Firmware.
 The former long form is filtered into those pages. Detailed safety guidance

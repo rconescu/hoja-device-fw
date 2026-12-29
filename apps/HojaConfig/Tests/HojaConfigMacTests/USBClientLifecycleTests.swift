@@ -1,4 +1,5 @@
 #if os(macOS)
+import Combine
 import Foundation
 import HojaConfigCore
 import XCTest
@@ -10,6 +11,7 @@ private final class StatefulUSBDevice: @unchecked Sendable {
     })
     var writes: [Data] = []
     var focusRequests: [Data] = []
+    var rawPressScript: [Bool]?
     var failSave = false
     var faceSequenceEnabled = false
     var faceSequenceReads = 0
@@ -145,7 +147,12 @@ private final class StatefulUSBConnection: HojaUSBSettingsTransport,
         report[0] = inputMode
         report[2] = 80
         if inputMode == HojaLiveInputReport.Mode.raw.rawValue {
-            report[17] = 0x80 // South face button.
+            if var script = device.rawPressScript {
+                report[17] = script.isEmpty ? 0 : (script.removeFirst() ? 0x80 : 0)
+                device.rawPressScript = script
+            } else {
+                report[17] = 0x80 // South face button.
+            }
             report[28] = 60 // Left trigger travel.
             if !device.focusRequests.isEmpty {
                 report[15] = 0x08
@@ -450,6 +457,31 @@ final class USBClientLifecycleTests: XCTestCase {
         XCTAssertNil(client.liveInput) // A stale highlight is never shown as live.
         XCTAssertNil(client.monitoredFocusCode)
         XCTAssertEqual(device.focusRequests, [Data([5, 1, 11])])
+        XCTAssertTrue(device.writes.isEmpty)
+    }
+
+    func testPhysicalPickerReceivesBriefRawPressBeforeRateWindow() async throws {
+        let device = StatefulUSBDevice()
+        device.rawPressScript = [false, true, false]
+        let client = HojaUSBReadClient(makeSettingsTransport: { device.connection() })
+        var picker = HojaLiveControlPicker()
+        var selected: GCUVisualControl?
+        let observation = client.$liveRawInput.sink { report in
+            if let report, let control = picker.observe(report) { selected = control }
+        }
+        defer { observation.cancel() }
+        client.monitorInputs(for: 2, publishEveryRawReport: true)
+        let deadline = Date().addingTimeInterval(2)
+        while selected == nil {
+            guard Date() < deadline else { throw HojaProtocolError.invalidState }
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        XCTAssertEqual(selected, .a)
+        client.stopInputMonitor()
+        while client.monitoring {
+            guard Date() < deadline else { throw HojaProtocolError.invalidState }
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
         XCTAssertTrue(device.writes.isEmpty)
     }
 }

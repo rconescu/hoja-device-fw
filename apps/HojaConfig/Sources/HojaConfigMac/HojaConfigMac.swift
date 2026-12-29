@@ -14,6 +14,8 @@ struct HojaConfigMac: App {
 struct HojaMacWorkspace: View {
     @State private var selectedPage: HojaConfigPage
     @State private var selectedControl: GCUVisualControl?
+    @State private var pickingControl = false
+    @State private var controlPicker = HojaLiveControlPicker()
     @StateObject private var usbClient = HojaUSBReadClient()
     @AppStorage("appearance") private var appearance = "system"
 
@@ -41,8 +43,27 @@ struct HojaMacWorkspace: View {
                        usbLEDFrame: usbClient.monitoring ? usbClient.liveLEDFrame : nil,
                        usbBackup: usbClient.snapshot?.privateBackup,
                        usbTesting: usbClient.monitoring,
+                       usbPicking: pickingControl,
+                       usbTestAvailable: usbClient.canStartInputMonitor,
                        startUSBTest: { usbClient.monitorInputs() },
+                       startUSBPick: {
+                           guard usbClient.canStartInputMonitor else { return }
+                           controlPicker = HojaLiveControlPicker()
+                           pickingControl = true
+                           usbClient.monitorInputs(for: 20,
+                                                   publishEveryRawReport: true)
+                       },
                        stopUSBTest: { usbClient.stopInputMonitor() })
+        .onReceive(usbClient.$liveRawInput) { report in
+            guard pickingControl, let report,
+                  let control = controlPicker.observe(report) else { return }
+            selectedControl = control
+            pickingControl = false
+            usbClient.stopInputMonitor()
+        }
+        .onReceive(usbClient.$monitoring) { active in
+            if !active { pickingControl = false }
+        }
         .toolbar {
             Picker("Appearance", selection: $appearance) {
                 Text("System").tag("system")

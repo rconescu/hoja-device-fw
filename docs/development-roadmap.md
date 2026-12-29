@@ -1,5 +1,15 @@
 # GC Ultimate V1 sequential development roadmap
 
+**Mac live physical selection (2026-12-29):** The controller-centric header
+adds an opt-in, 20-second USB "Pick by pressing" action. The same guarded
+live-input transport feeds a small edge detector: it waits for neutral,
+rejects chords and protected HOME/Power inputs, and selects the photographed
+control on one new press or trigger travel beyond half range. The picker
+publishes each raw sample while active; the ordinary tester remains throttled.
+It then stops the monitor. Control selection does
+not write configuration. Targeted core tests and workspace renders pass;
+physical Mac-app confirmation is still required.
+
 **Mac USB face-sequence editor (2026-12-29):** The native USB page now uses the
 shared visual face-step controls to edit one of profiles 2–4 on firmware that
 exposes B5. It requires fresh exported manufacturer settings and `.gcsq`

@@ -1,5 +1,16 @@
 # Persistent enhancement backlog and blocker ledger
 
+E07 physical control picker: the Mac's controller header now has an explicit
+"Pick by pressing" action. It starts a bounded USB raw-input read, requires a
+neutral sample, selects one newly pressed graphic control or trigger past half
+travel, and stops
+the monitor. HOME and Power remain outside the remapping selection. Chords
+cannot select accidentally. Core edge-case tests and offscreen workspace
+renders pass. The opt-in picker publishes each raw sample, so a brief press
+is not hidden by the ordinary input tester's display throttle. Actual
+physical button-to-selection behavior remains untested.
+No persistent controller state is changed.
+
 E07 USB editor availability: settings and mapping prepare controls now disable
 during a live USB input test. The transaction client already refused writes
 while monitoring; the UI now matches that guard instead of offering a button

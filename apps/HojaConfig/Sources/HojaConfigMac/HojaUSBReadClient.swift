@@ -232,6 +232,11 @@ final class HojaUSBReadClient: ObservableObject {
     @Published private(set) var gripTrace: HojaGripTrace?
     private var monitorCancellation: HojaMonitorCancellation?
 
+    var canStartInputMonitor: Bool {
+        !busy && !monitoring && !restoring && !calibratingIMU &&
+        !testingHaptic && !guidingCalibration && !readingHardware
+    }
+
     func capture() {
         guard !busy && !monitoring && !restoring && !calibratingIMU && !testingHaptic && !guidingCalibration && !readingHardware else { return }
         busy = true
@@ -771,8 +776,9 @@ final class HojaUSBReadClient: ObservableObject {
     func monitorForTwentySeconds() { monitorInputs(for: 20) }
 
     func monitorInputs(for duration: TimeInterval = 120,
-                       focusedInputCode: Int? = nil) {
-        guard !busy && !monitoring && !restoring && !calibratingIMU && !testingHaptic && !guidingCalibration && !readingHardware else { return }
+                       focusedInputCode: Int? = nil,
+                       publishEveryRawReport: Bool = false) {
+        guard canStartInputMonitor else { return }
         guard duration > 0 && duration <= 120 else { return }
         if let focusedInputCode {
             guard (0..<36).contains(focusedInputCode) else { return }
@@ -826,6 +832,13 @@ final class HojaUSBReadClient: ObservableObject {
                           let report = try? HojaLiveInputReport(packet) else { continue }
                     validCount += 1
                     reportCount += 1
+                    if publishEveryRawReport && report.mode == .raw {
+                        DispatchQueue.main.async { [weak self] in
+                            guard let self, self.monitoring,
+                                  !cancellation.isStopped else { return }
+                            self.liveRawInput = report
+                        }
+                    }
                     let elapsed = Date().timeIntervalSince(lastPublish)
                     if elapsed >= 0.08 {
                         let rate = Int((Double(reportCount) / elapsed).rounded())

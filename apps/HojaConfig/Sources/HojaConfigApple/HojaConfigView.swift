@@ -204,8 +204,11 @@ public struct HojaConfigView: View {
     private let usbLEDFrame: HojaLEDFrame?
     private let usbBackup: Data?
     private let startUSBTest: (() -> Void)?
+    private let startUSBPick: (() -> Void)?
     private let stopUSBTest: (() -> Void)?
     private let usbTesting: Bool
+    private let usbPicking: Bool
+    private let usbTestAvailable: Bool
     @Binding private var studioSelected: GCUVisualControl?
     @State private var baseRGBColors = GCULEDGroup.allCases.map(\.defaultHex)
     @StateObject private var client = HojaBluetoothClient()
@@ -438,7 +441,9 @@ public struct HojaConfigView: View {
                 usbStickInput: HojaLiveInputReport? = nil,
                 usbLEDFrame: HojaLEDFrame? = nil,
                 usbBackup: Data? = nil, usbTesting: Bool = false,
+                usbPicking: Bool = false, usbTestAvailable: Bool = true,
                 startUSBTest: (() -> Void)? = nil,
+                startUSBPick: (() -> Void)? = nil,
                 stopUSBTest: (() -> Void)? = nil) {
         self.page = page
         self.showGuidance = showGuidance
@@ -451,7 +456,10 @@ public struct HojaConfigView: View {
         self.usbLEDFrame = usbLEDFrame
         self.usbBackup = usbBackup
         self.usbTesting = usbTesting
+        self.usbPicking = usbPicking
+        self.usbTestAvailable = usbTestAvailable
         self.startUSBTest = startUSBTest
+        self.startUSBPick = startUSBPick
         self.stopUSBTest = stopUSBTest
     }
 
@@ -569,13 +577,21 @@ public struct HojaConfigView: View {
                                     liveLEDFrame: usbLEDFrame)
                     .frame(height: max(270, geometry.size.height * 0.46))
                 HStack(spacing: 12) {
-                    Text(usbTesting ? "USB input test running" :
+                    Text(usbPicking ? "Release, then press one control" :
+                         usbTesting ? "USB input test running" :
                          usbRawInput != nil ? "USB input test ready" : "Input test")
                         .font(.caption).foregroundStyle(.secondary)
                     if let startUSBTest {
                         Button("Start input test", action: startUSBTest)
-                            .disabled(usbTesting)
+                            .disabled(!usbTestAvailable)
                             .buttonStyle(.borderless)
+                    }
+                    if let startUSBPick {
+                        Button(action: startUSBPick) {
+                            Label("Pick by pressing", systemImage: "hand.tap")
+                        }
+                            .disabled(!usbTestAvailable)
+                            .buttonStyle(.bordered)
                     }
                     if usbTesting, let stopUSBTest {
                         Button("Stop", action: stopUSBTest)
