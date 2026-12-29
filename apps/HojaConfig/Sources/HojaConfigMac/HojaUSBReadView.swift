@@ -108,6 +108,20 @@ struct HojaUSBReadView: View {
                     }
                 }
             }
+            Section("On-controller profiles") {
+                Button("Read profile names and active slot") { client.readProfileInfo() }
+                    .disabled(client.busy || client.monitoring || client.restoring ||
+                              client.calibratingIMU || client.testingHaptic ||
+                              client.guidingCalibration || client.readingHardware)
+                if let profiles = client.profileInfo {
+                    ForEach(Array(profiles.names.enumerated()), id: \.offset) { index, name in
+                        LabeledContent("Slot \(index + 1)", value:
+                            "\(name.isEmpty ? "Unnamed" : name)\(index == profiles.active ? " · active" : "")")
+                    }
+                }
+                Text("Read-only on USB. Switching, renaming and copying still use the compatible configuration service or HHL Gamepad Config.")
+                    .foregroundStyle(.secondary)
+            }
             Section("Live input") {
                 Button("Monitor USB inputs for 20 seconds") {
                     client.monitorForTwentySeconds()

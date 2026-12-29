@@ -1183,3 +1183,10 @@ The page still does not execute firmware writes or guarantee nonbooting
 recovery. App tests, offscreen page rendering and the signed release build
 pass; the physical installer was not opened and the controller was not
 modified. Full installation progress and GUI/physical acceptance remain open.
+
+**Mac profile INFO increment:** The USB read gate now permits only the
+manufacturer's exact four profile INFO requests; it still rejects switching,
+renaming and copying. The Mac USB page displays active slot and names from two
+matching passes. Production parsing, malformed/torn reply and C gate tests
+pass. The installed GCU physically answered all four INFO requests in a
+read-only test. Profile mutation and GUI switching remain unqualified.

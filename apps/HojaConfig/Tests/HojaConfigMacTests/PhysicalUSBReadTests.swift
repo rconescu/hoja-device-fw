@@ -73,6 +73,20 @@ final class PhysicalUSBReadTests: XCTestCase {
         XCTAssertFalse(details.rgbGroups.isEmpty)
         print("GCU USB hardware inventory passed: \(details.inputs.count) inputs, \(details.rgbGroups.count) LED groups")
     }
+
+    func testConnectedControllerProfileInfoReadOnly() throws {
+        guard ProcessInfo.processInfo.environment["GCU_LIVE_USB_READ"] == "YES" else {
+            throw XCTSkip("Opt-in, non-writing manufacturer profile INFO read")
+        }
+        let info = try HojaUSBProfileInfoWorkflow.capture(from: HojaUSBConnection())
+        if let info {
+            XCTAssertEqual(info.names.count, 4)
+            XCTAssertTrue((0..<4).contains(info.active))
+            print("GCU USB profile INFO read passed; four slots reported")
+        } else {
+            print("GCU USB profile INFO unsupported or not initialized")
+        }
+    }
 }
 
 private final class RecordingTransport: HojaUSBReadTransport {

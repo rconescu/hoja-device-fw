@@ -97,6 +97,7 @@ final class HojaUSBReadClient: ObservableObject {
     @Published private(set) var status = "Connect one GCU 1 to this Mac by USB in normal mode."
     @Published private(set) var snapshot: HojaUSBReadSnapshot?
     @Published private(set) var hardwareDetails: HojaUSBHardwareDetails?
+    @Published private(set) var profileInfo: HojaUSBProfileInfo?
     @Published private(set) var readingHardware = false
     @Published private(set) var monitoring = false
     @Published private(set) var restoring = false
@@ -152,6 +153,30 @@ final class HojaUSBReadClient: ObservableObject {
                 case .success(let details):
                     self.hardwareDetails = details
                     self.status = "Hardware inventory read from GCU 1"
+                case .failure(let error): self.status = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    func readProfileInfo() {
+        guard !busy && !monitoring && !restoring && !calibratingIMU &&
+              !testingHaptic && !guidingCalibration && !readingHardware else { return }
+        busy = true
+        profileInfo = nil
+        status = "Reading four manufacturer profile names twice…"
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let outcome: Result<HojaUSBProfileInfo?, Error> = Result {
+                try HojaUSBProfileInfoWorkflow.capture(from: HojaUSBConnection())
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.busy = false
+                switch outcome {
+                case .success(let info):
+                    self.profileInfo = info
+                    self.status = info == nil ? "This firmware does not report ready profile records" :
+                        "Four profile names and active slot matched on both reads"
                 case .failure(let error): self.status = error.localizedDescription
                 }
             }

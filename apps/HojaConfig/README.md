@@ -65,6 +65,8 @@ that service, so those pages do not yet provide every HHL operation on the
 installed controller. The USB page covers the listed basic settings; many
 other editor transactions are source-level
 and simulated-device qualified; live read/edit/save/restart testing remains.
+The USB page also reads four manufacturer profile names and the active slot
+twice through the production INFO command. This read cannot switch profiles.
 The **Firmware** page reads the installed pair over USB, requires export of a
 fresh device-bound private settings backup, verifies the selected package and
 opens its independent installer/recovery launchers. It records the requested

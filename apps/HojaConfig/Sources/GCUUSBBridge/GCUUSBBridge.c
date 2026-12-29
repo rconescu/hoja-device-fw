@@ -131,7 +131,10 @@ void gcu_usb_close(GCUUSBHandle *handle) {
 }
 
 int gcu_usb_request_allowed(const uint8_t *data, int length) {
-    return data && length == 2 &&
+    if (!data) return 0;
+    if (length == 3 && data[0] == 0x07 && data[1] == 0 && data[2] < 4)
+        return 1; // Manufacturer profile INFO only; no switch/rename/copy.
+    return length == 2 &&
         ((data[0] == 0x01 && data[1] <= 8) ||
          (data[0] == 0x03 && data[1] <= 7));
 }
