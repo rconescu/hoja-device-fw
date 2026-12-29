@@ -54,7 +54,7 @@ The ordinary per-mode mapping path now has a stateful USB lifecycle test coverin
 | Four on-controller profiles: read / switch / rename / copy | Y | Y | Y | Y | Y | Y | Y | P | Partial physical; native USB INFO read reported four slots on installed GCU. USB switch, rename and copy-into-backed-up-active-slot have separate source paths, but no physical write test. Copy into an inactive slot still relies on opt-in BLE or HHL |
 | Saved profile private backup / inactive restore | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; opt-in firmware required |
 | Arbitrary create / delete profile slots | — | — | — | — | — | — | — | — | Unsupported by fixed four-slot firmware schema |
-| Profile import / export | P | Y | Y | P | P | Y | Y | N | Partial; bounded archive and inactive restore, no flexible profile interchange |
+| Profile import / export | P | Y | Y | P | P | Y | Y | N | Partial; a private same-device, same-firmware archive can restore its original inactive slot or copy any archived slot into another inactive slot while preserving the destination name. Cross-device migration and physical app restore remain unqualified |
 | Console-specific profile preference | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; opt-in host record |
 | Configurable startup profile chords | N | N | N | N | N | N | N | N | Missing firmware support; must protect recovery and mode chords |
 | Turbo face assignments / period / duty | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; opt-in extension, profile 1 off |

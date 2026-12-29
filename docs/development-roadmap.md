@@ -8,6 +8,15 @@ transport with the stateful monitor test. This is source/simulation evidence;
 live GUI input motion and physical report timing remain unqualified. The
 installed controller and its settings were not changed.
 
+**Mac saved-profile interchange continuation (2026-12-29):** The existing
+private saved-profile import can now choose an archived source slot and an
+inactive destination slot on the same controller and firmware pair. A
+cross-slot import retains the destination name; a same-slot restore retains
+the original full-record behavior. The guarded B7 restore still requires the
+fresh current archive and two record readbacks. This is source/simulation
+qualified only because installed firmware lacks B6/B7. Cross-device profile
+migration remains open; no controller write ran.
+
 **Current firmware execution plan:** [firmware-completion-roadmap.md](firmware-completion-roadmap.md)
 replaces the ten-chunk scheduling below for the firmware-only Goal. This file
 retains historical source, test and physical evidence. Native iPhone app work

@@ -381,9 +381,20 @@ public struct HojaConfigView: View {
     @State private var profileComparison: String?
     @State private var exportedProfileBackup: Data?
     @State private var importedProfileRestore: Data?
-    @State private var profileRestoreChanged: [UInt8] = []
+    @State private var profileImportSource = 0
     @State private var profileRestoreChoice = 0
     @State private var confirmingProfileRestore = false
+
+    private var selectedProfileImportTarget: Data? {
+        guard let imported = importedProfileRestore,
+              let current = client.profileSnapshotData,
+              exportedProfileBackup == current,
+              client.profiles.contains(where: { Int($0.index) == profileRestoreChoice &&
+                                                $0.activeIndex != $0.index }) else { return nil }
+        return try? HojaPrivateProfilesBackup.importTarget(
+            imported: imported, current: current,
+            source: UInt8(profileImportSource), destination: UInt8(profileRestoreChoice))
+    }
     @State private var turboBackupDocument: HojaTurboBackupDocument?
     @State private var exportingTurboBackup = false
     @State private var exportedTurboBackup: Data?
@@ -2002,20 +2013,20 @@ public struct HojaConfigView: View {
                 if client.profileSnapshotData != nil, let profileComparison {
                     Text(profileComparison)
                 }
+                Picker("Import archived profile", selection: $profileImportSource) {
+                    ForEach(0..<HojaProfiles.count, id: \.self) { index in
+                        Text("Archive slot \(index + 1)").tag(index)
+                    }
+                }
                 Picker("Inactive profile to restore", selection: $profileRestoreChoice) {
                     ForEach(client.profiles, id: \.index) { profile in
                         Text(profile.name).tag(Int(profile.index))
                     }
                 }
                 Button("Restore one inactive saved profile") { confirmingProfileRestore = true }
-                    .disabled(client.state != .ready || importedProfileRestore == nil ||
-                              exportedProfileBackup == nil ||
-                              exportedProfileBackup != client.profileSnapshotData ||
-                              !profileRestoreChanged.contains(UInt8(profileRestoreChoice)) ||
-                              !client.profiles.contains(where: { Int($0.index) == profileRestoreChoice &&
-                                                               $0.activeIndex != $0.index }))
+                    .disabled(client.state != .ready || selectedProfileImportTarget == nil)
                 if let status = client.profileRestoreStatus { Text(status) }
-                guidance("Requires an active-settings backup and the optional profile snapshot and restore commands. Save a current private profile backup before importing a matching archive. The installed firmware does not expose these extensions. Restore changes one inactive profile only; keep the independent recovery kit.")
+                guidance("Choose any archived slot from this same controller and firmware pair. Cross-slot import keeps the destination name; same-slot restore also restores its old name. Requires a fresh private backup and the optional profile commands, which the installed firmware does not expose. Only one inactive slot changes.")
                 }
             }
             }
@@ -2271,13 +2282,12 @@ public struct HojaConfigView: View {
                 let imported = try Data(contentsOf: url)
                 let changed = try HojaPrivateProfilesBackup.changedProfiles(
                     imported: imported, current: current)
-                profileRestoreChanged = changed
-                importedProfileRestore = changed.isEmpty ? nil : imported
-                profileComparison = changed.isEmpty ? "All four saved profiles match this snapshot" :
+                importedProfileRestore = imported
+                profileComparison = changed.isEmpty ?
+                    "Each archived slot matches its current slot; cross-slot copy is still available" :
                     "Different saved profiles: \(changed.map { String(Int($0) + 1) }.joined(separator: ", "))"
             } catch {
                 importedProfileRestore = nil
-                profileRestoreChanged = []
                 profileComparison = "Comparison failed: invalid archive, controller or firmware pair"
             }
         }
@@ -2846,7 +2856,7 @@ public struct HojaConfigView: View {
         .confirmationDialog("Restore inactive profile \(profileRestoreChoice + 1)?",
                             isPresented: $confirmingProfileRestore) {
             Button("Stage, commit and verify saved profile") {
-                guard let target = importedProfileRestore,
+                guard let target = selectedProfileImportTarget,
                       let current = exportedProfileBackup else { return }
                 do {
                     try client.restoreSavedProfile(targetArchive: target,
@@ -2914,7 +2924,6 @@ public struct HojaConfigView: View {
             if exportedProfileBackup != current {
                 exportedProfileBackup = nil
                 importedProfileRestore = nil
-                profileRestoreChanged = []
             }
         }
         .onChange(of: client.backupData) { _, current in

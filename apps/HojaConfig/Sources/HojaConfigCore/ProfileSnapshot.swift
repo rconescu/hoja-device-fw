@@ -159,6 +159,32 @@ public struct HojaPrivateProfilesBackup: Equatable, Sendable {
         }
     }
 
+    // Prepare one selected record for the existing guarded inactive-profile
+    // restore. Cross-slot copies retain the destination name; restoring a
+    // record to its original slot restores its archived name as before.
+    // Only same-controller, same-firmware archives are accepted here.
+    public static func importTarget(imported: Data, current: Data,
+                                    source: UInt8, destination: UInt8) throws -> Data {
+        let saved = try decode(imported)
+        let live = try decode(current)
+        guard source < HojaProfiles.count, destination < HojaProfiles.count,
+              saved.firmware == live.firmware,
+              saved.deviceMAC == live.deviceMAC else {
+            throw HojaProtocolError.invalidState
+        }
+        var target = saved.records[Int(source)]
+        if source != destination {
+            target.replaceSubrange(0..<24, with: live.records[Int(destination)].prefix(24))
+        }
+        guard target != live.records[Int(destination)] else {
+            throw HojaProtocolError.invalidState
+        }
+        var records = live.records
+        records[Int(destination)] = target
+        return try Self(firmware: live.firmware, deviceMAC: live.deviceMAC,
+                        records: records).encode()
+    }
+
     // A saved-profile export can be older than the INFO list even when the
     // device and firmware still match. Refuse a guarded rename if any visible
     // record name has diverged; the owner must export a fresh private backup.

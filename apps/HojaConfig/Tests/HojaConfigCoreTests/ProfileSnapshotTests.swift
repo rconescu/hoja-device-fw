@@ -102,6 +102,46 @@ final class ProfileSnapshotTests: XCTestCase {
         XCTAssertThrowsError(try backup.matchesProfileNames(Array(info(names).dropLast())))
     }
 
+    func testSameDeviceProfileImportCanRetargetInactiveSlotWithoutChangingItsName() throws {
+        let pair = HojaFirmwarePair(rp2040: 1798360006, esp32: 0xB005)
+        let mac = Data([1, 2, 3, 4, 5, 6])
+        func record(_ name: String, _ fill: UInt8) -> Data {
+            Data(name.utf8) + Data(repeating: 0, count: 24 - name.utf8.count) +
+                Data(repeating: fill, count: 41)
+        }
+        let archived = [record("Default", 1), record("Arcade", 2),
+                        record("Travel", 3), record("Quiet", 4)]
+        var live = archived
+        live[1] = record("Custom", 9)
+        let imported = try HojaPrivateProfilesBackup(
+            firmware: pair, deviceMAC: mac, records: archived).encode()
+        let current = try HojaPrivateProfilesBackup(
+            firmware: pair, deviceMAC: mac, records: live).encode()
+        let prepared = try HojaPrivateProfilesBackup.importTarget(
+            imported: imported, current: current, source: 2, destination: 1)
+        let target = try HojaPrivateProfilesBackup.decode(prepared)
+        XCTAssertEqual(target.records[1].prefix(24), live[1].prefix(24))
+        XCTAssertEqual(target.records[1].dropFirst(24), archived[2].dropFirst(24))
+        XCTAssertEqual(target.records[0], live[0])
+        XCTAssertEqual(target.records[2], live[2])
+        _ = try HojaProfileRestoreTransaction(
+            targetArchive: prepared, currentArchive: current,
+            exportedCurrentArchive: current, firmware: pair,
+            activeProfile: 0, profile: 1, token: 1)
+
+        let sameSlot = try HojaPrivateProfilesBackup.importTarget(
+            imported: imported, current: current, source: 1, destination: 1)
+        XCTAssertEqual(try HojaPrivateProfilesBackup.decode(sameSlot).records[1], archived[1])
+        XCTAssertThrowsError(try HojaPrivateProfilesBackup.importTarget(
+            imported: current, current: current, source: 1, destination: 1))
+        XCTAssertThrowsError(try HojaPrivateProfilesBackup.importTarget(
+            imported: imported, current: current, source: 4, destination: 1))
+        let foreign = try HojaPrivateProfilesBackup(
+            firmware: pair, deviceMAC: Data([9, 8, 7, 6, 5, 4]), records: archived).encode()
+        XCTAssertThrowsError(try HojaPrivateProfilesBackup.importTarget(
+            imported: foreign, current: current, source: 2, destination: 1))
+    }
+
     func testEightRecordTransactionRejectsChangedSecondPass() throws {
         let pair = HojaFirmwarePair(rp2040: 1798120004, esp32: 0xB005)
         var blocks = Dictionary(uniqueKeysWithValues: HojaConfigBlock.allCases.map {
