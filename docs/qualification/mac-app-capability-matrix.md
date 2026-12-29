@@ -36,7 +36,7 @@ The ordinary per-mode mapping path now has a stateful USB lifecycle test coverin
 | Stationary IMU calibration | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; native USB command and save transaction simulated, physical operation untouched |
 | Live gyro / accelerometer raw view | Y | Y | Y | — | — | Y | Y | P | Partial physical; USB report decoded, GUI visualization unverified |
 | Live buttons / trigger travel | Y | Y | Y | — | — | Y | Y | P | Partial physical; USB report decoded, GUI visualization unverified. Mac tester now has a stop control, a two-minute cap, faster raw/stick alternation and stale-highlight clearing; stateful client test uses the production read path. The controller image separately shows the mechanical trigger click and a proportional orange analog-travel bar inside each trigger. The USB diagnostics page can focus a fitted analog input for a 12-bit value without changing persistent settings |
-| Live sticks before / after deadzone | Y | Y | Y | — | — | Y | Y | N | Awaiting physical validation; new report parser |
+| Live sticks before / after deadzone | Y | Y | Y | — | — | Y | Y | N | Awaiting physical validation; report parser and live two-stick plot show raw versus sent coordinates, with offscreen image comparison |
 | Gameplay input latency measurement | N | N | N | — | — | — | N | N | Missing; config stream rate is not gameplay latency |
 | Haptic intensity / trigger haptics | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation |
 | Haptic test pulse | Y | Y | Y | — | — | Y | Y | N | Awaiting physical validation; native USB exact-command gate and simulated acknowledgement, no physical pulse |

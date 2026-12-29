@@ -1462,3 +1462,13 @@ sample while alternating raw and stick reports, instead of briefly displaying
 "None" for a stick packet. Gate, decoder and stateful client tests pass; a
 physical GUI focused-input sweep remains outstanding. This does not measure
 gameplay latency or modify firmware or controller settings.
+
+**Mac stick-processing plot (2026-12-29):** Shared diagnostics now draw both
+sticks as live coordinates, with gray raw position and orange output after the
+configured dead zone. The plot uses the manufacturer's 0–4095 WebUSB/BLE
+report fields and appears in the native USB and authenticated configuration
+diagnostics. An offscreen image comparison confirms that changing only the
+post-dead-zone value moves its marker; the rendered image was reviewed at
+`docs/qualification/screenshots/mac-stick-before-after-simulated.png` (synthetic
+report). Physical GUI motion and calibration readback remain unverified. No
+controller state was changed.

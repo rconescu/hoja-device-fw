@@ -1,3 +1,4 @@
+import HojaConfigApple
 import HojaConfigCore
 import SwiftUI
 import UniformTypeIdentifiers
@@ -400,6 +401,9 @@ struct HojaUSBReadView: View {
                     }
                     Text("Diagnostic USB stream only; this is not an input-to-display latency measurement.")
                         .foregroundStyle(.secondary)
+                }
+                if let sticks = client.liveStickInput {
+                    HojaStickTravelPlot(report: sticks)
                 }
             }
             Section("Volatile wake and disconnect trace") {

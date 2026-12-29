@@ -823,6 +823,7 @@ public struct HojaConfigView: View {
                             }
                         }
                     } else {
+                        HojaStickTravelPlot(report: input)
                         let names = ["Left X", "Left Y", "C-stick X", "C-stick Y"]
                         ForEach(0..<input.sticksBeforeDeadzone.count, id: \.self) { index in
                             LabeledContent(names[index], value:
