@@ -21,6 +21,9 @@ int gcu_usb_write_settings(GCUUSBHandle *handle, const uint8_t *data, int length
 // alters volatile calibration state; SAVE_ALL remains in the settings path.
 int gcu_usb_imu_calibration_allowed(const uint8_t *data, int length);
 int gcu_usb_write_imu_calibration(GCUUSBHandle *handle, const uint8_t *data, int length);
+// Bounded nonpersistent manufacturer motor self-test.
+int gcu_usb_haptic_test_allowed(const uint8_t *data, int length);
+int gcu_usb_write_haptic_test(GCUUSBHandle *handle, const uint8_t *data, int length);
 int gcu_usb_read(GCUUSBHandle *handle, uint8_t *data, int capacity, int timeout_ms);
 
 #endif

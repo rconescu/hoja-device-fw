@@ -35,7 +35,7 @@ The USB path also has a separate exact-command gate for guided stationary IMU ca
 | Live sticks before / after deadzone | Y | Y | Y | — | — | Y | Y | N | Awaiting physical validation; new report parser |
 | Gameplay input latency measurement | N | N | N | — | — | — | N | N | Missing; config stream rate is not gameplay latency |
 | Haptic intensity / trigger haptics | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation |
-| Haptic test pulse | Y | Y | Y | — | — | Y | Y | N | Awaiting physical validation; manufacturer one-second command |
+| Haptic test pulse | Y | Y | Y | — | — | Y | Y | N | Awaiting physical validation; native USB exact-command gate and simulated acknowledgement, no physical pulse |
 | Six physical RGB group colors | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; preview is simulated |
 | Manufacturer RGB effect, speed, brightness, idle glow | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation |
 | Custom RGB status / profile / battery rules | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; opt-in extension only |

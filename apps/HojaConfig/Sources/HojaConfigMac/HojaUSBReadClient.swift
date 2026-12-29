@@ -19,7 +19,7 @@ private enum HojaUSBError: LocalizedError {
     }
 }
 
-final class HojaUSBConnection: HojaUSBIMUCalibrationTransport {
+final class HojaUSBConnection: HojaUSBIMUCalibrationTransport, HojaUSBHapticTestTransport {
     private let handle: OpaquePointer
 
     init() throws {
@@ -71,6 +71,14 @@ final class HojaUSBConnection: HojaUSBIMUCalibrationTransport {
         }
         guard result == 0 else { throw HojaUSBError.settings }
     }
+
+    func sendHapticTestRequest(_ request: Data) throws {
+        let result = request.withUnsafeBytes { raw in
+            gcu_usb_write_haptic_test(handle,
+                raw.bindMemory(to: UInt8.self).baseAddress, Int32(request.count))
+        }
+        guard result == 0 else { throw HojaUSBError.settings }
+    }
 }
 
 @MainActor
@@ -83,11 +91,12 @@ final class HojaUSBReadClient: ObservableObject {
     @Published private(set) var monitoring = false
     @Published private(set) var restoring = false
     @Published private(set) var calibratingIMU = false
+    @Published private(set) var testingHaptic = false
     @Published private(set) var liveInput: HojaLiveInputReport?
     @Published private(set) var reportRate: Int?
 
     func capture() {
-        guard !busy && !monitoring && !restoring && !calibratingIMU && !readingHardware else { return }
+        guard !busy && !monitoring && !restoring && !calibratingIMU && !testingHaptic && !readingHardware else { return }
         busy = true
         snapshot = nil
         hardwareDetails = nil
@@ -111,7 +120,7 @@ final class HojaUSBReadClient: ObservableObject {
     }
 
     func readHardwareDetails() {
-        guard !busy && !monitoring && !restoring && !calibratingIMU && !readingHardware else { return }
+        guard !busy && !monitoring && !restoring && !calibratingIMU && !testingHaptic && !readingHardware else { return }
         readingHardware = true
         hardwareDetails = nil
         status = "Reading manufacturer hardware capabilities…"
@@ -133,7 +142,7 @@ final class HojaUSBReadClient: ObservableObject {
     }
 
     func monitorForTwentySeconds() {
-        guard !busy && !monitoring && !restoring && !calibratingIMU && !readingHardware else { return }
+        guard !busy && !monitoring && !restoring && !calibratingIMU && !testingHaptic && !readingHardware else { return }
         monitoring = true
         liveInput = nil
         reportRate = nil
@@ -180,7 +189,7 @@ final class HojaUSBReadClient: ObservableObject {
     }
 
     func restore(targetArchive: Data, exportedCurrentArchive: Data) {
-        guard !busy && !monitoring && !restoring && !calibratingIMU && !readingHardware,
+        guard !busy && !monitoring && !restoring && !calibratingIMU && !testingHaptic && !readingHardware,
               snapshot?.privateBackup == exportedCurrentArchive else { return }
         restoring = true
         snapshot = nil // The read is stale as soon as staging begins.
@@ -207,7 +216,7 @@ final class HojaUSBReadClient: ObservableObject {
     }
 
     func calibrateIMU(exportedCurrentArchive: Data) {
-        guard !busy && !monitoring && !restoring && !calibratingIMU && !readingHardware,
+        guard !busy && !monitoring && !restoring && !calibratingIMU && !testingHaptic && !readingHardware,
               snapshot?.privateBackup == exportedCurrentArchive else { return }
         calibratingIMU = true
         snapshot = nil
@@ -227,6 +236,26 @@ final class HojaUSBReadClient: ObservableObject {
                     self.status = "Motion calibration saved and verified twice. Export a fresh private backup."
                 case .failure:
                     self.status = "Motion calibration outcome uncertain. Reconnect, read all settings and compare with the exported backup before retrying."
+                }
+            }
+        }
+    }
+
+    func testHaptic() {
+        guard !busy && !monitoring && !restoring && !calibratingIMU && !testingHaptic &&
+              !readingHardware else { return }
+        testingHaptic = true
+        status = "Running the manufacturer's one-second motor test…"
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let outcome: Result<Void, Error> = Result {
+                try HojaUSBHapticTestWorkflow.run(using: HojaUSBConnection())
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.testingHaptic = false
+                switch outcome {
+                case .success: self.status = "Motor test acknowledged; no settings changed"
+                case .failure: self.status = "Motor test was not acknowledged; check the USB connection"
                 }
             }
         }

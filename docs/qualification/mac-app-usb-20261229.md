@@ -94,6 +94,13 @@ settings were compared in process memory and were not logged or published.
   tests passed with four expected opt-in skips in the ordinary run. The
   signed macOS release build also passed. No physical calibration or
   configuration write was run.
+- The manufacturer one-second haptic test has its own exact USB command gate,
+  hardware-capability check and response parser. A simulated motor accepts
+  the command without changing any settings; a rejected acknowledgement
+  fails. The app has not sent this pulse to the physical controller.
+- After this source increment, 154 core, 9 Mac and 4 Apple tests passed;
+  four opt-in tests were skipped in the ordinary run. The signed macOS
+  release bundle built. The connected controller was not sent a motor pulse.
 - The signed release Mac bundle builds with a SHA-256-pinned libusb 1.0.30
   source archive. The bundle includes the libusb license and macOS 14
   deployment target. Offscreen screenshots cover Hardware, Sticks,

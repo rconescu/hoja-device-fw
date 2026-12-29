@@ -13,6 +13,10 @@ public protocol HojaUSBIMUCalibrationTransport: HojaUSBSettingsTransport {
     func sendIMUCalibrationRequest(_ request: Data) throws
 }
 
+public protocol HojaUSBHapticTestTransport: HojaUSBReadTransport {
+    func sendHapticTestRequest(_ request: Data) throws
+}
+
 public struct HojaUSBReadSnapshot: Sendable {
     public let firmware: HojaFirmwarePair
     public let device: HojaDeviceCapabilities

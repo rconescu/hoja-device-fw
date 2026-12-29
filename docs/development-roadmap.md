@@ -1158,3 +1158,9 @@ two complete final settings passes. Stateful success and failure cases pass
 offline. The physical controller was neither calibrated nor written. Guided
 stick/trigger USB calibration and a complete GUI physical acceptance round
 trip are still pending.
+
+**Mac haptic test increment:** The manufacturer motor test is available from
+the USB page only after the public hardware inventory identifies a motor.
+Its own C command gate permits the one nonpersistent pulse and rejects every
+other request. Simulated positive and negative replies and gate tests pass;
+the physical controller was not actuated.

@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import HojaConfigCore
 
-private final class SimulatedUSB: HojaUSBIMUCalibrationTransport {
+private final class SimulatedUSB: HojaUSBIMUCalibrationTransport, HojaUSBHapticTestTransport {
     var requests: [Data] = []
     var replies: [Data] = []
     var corruptSecondPass = false
@@ -14,6 +14,8 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport {
     var rejectIMUCalibration = false
     var wrongIMUCalibrationReply = false
     var imuCalibrationWrites: [Data] = []
+    var wrongHapticReply = false
+    var hapticWrites: [Data] = []
     var settingsWrites: [Data] = []
     var padToUSBReport = false
     var blocks: [HojaConfigBlock: Data]
@@ -117,6 +119,15 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport {
         blocks[.imu]![1] = 31
         blocks[.imu]![7] = 42
         let ack = Data([4, 5, 1, wrongIMUCalibrationReply ? 0 : 1])
+        replies.append(padToUSBReport ? ack + Data(repeating: 0, count: 60) : ack)
+    }
+
+    func sendHapticTestRequest(_ request: Data) throws {
+        guard request == HojaHapticTest.request else {
+            throw HojaProtocolError.invalidState
+        }
+        hapticWrites.append(request)
+        let ack = Data([4, 6, 1, wrongHapticReply ? 0 : 1])
         replies.append(padToUSBReport ? ack + Data(repeating: 0, count: 60) : ack)
     }
 }
@@ -263,5 +274,18 @@ final class USBReadWorkflowTests: XCTestCase {
         XCTAssertThrowsError(try HojaUSBIMUCalibrationWorkflow.calibrate(
             exportedCurrentArchive: oldBackup, using: oldLayout))
         XCTAssertTrue(oldLayout.imuCalibrationWrites.isEmpty)
+    }
+
+    func testNonpersistentHapticTestChecksExactAcknowledgement() throws {
+        let usb = SimulatedUSB()
+        usb.padToUSBReport = true
+        let prior = usb.blocks
+        try HojaUSBHapticTestWorkflow.run(using: usb)
+        XCTAssertEqual(usb.hapticWrites, [HojaHapticTest.request])
+        XCTAssertEqual(usb.blocks, prior)
+        XCTAssertTrue(usb.settingsWrites.isEmpty)
+        let bad = SimulatedUSB()
+        bad.wrongHapticReply = true
+        XCTAssertThrowsError(try HojaUSBHapticTestWorkflow.run(using: bad))
     }
 }

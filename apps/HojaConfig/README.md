@@ -37,6 +37,10 @@ confirmation. The existing calibration state machine checks the changed
 offset bytes, saves once, then verifies every settings block twice. This
 workflow has only been exercised on a stateful simulated device; it has not
 calibrated the connected controller.
+The USB page can request the manufacturer's one-second motor pulse when the
+public hardware inventory reports a fitted vibration motor. That exact
+command has its own nonpersistent gate and acknowledgement check. It has not
+been physically actuated from this app.
 The C bridge has no bootloader or firmware-write API.
 Do not commit the exported backup: it contains device-specific configuration,
 calibration and pairing data. The USB transport and double-read workflow passed

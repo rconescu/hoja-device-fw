@@ -45,7 +45,7 @@ struct HojaUSBReadView: View {
                 Text("Read the controller through its manufacturer USB configuration interface. Reading and live monitoring do not change persistent settings. A separate, confirmed restore action is available below.")
                     .foregroundStyle(.secondary)
                 Button("Read GCU 1 over USB") { client.capture() }
-                    .disabled(client.busy || client.monitoring || client.restoring || client.calibratingIMU || client.readingHardware)
+                    .disabled(client.busy || client.monitoring || client.restoring || client.calibratingIMU || client.testingHaptic || client.readingHardware)
                 if client.busy { ProgressView("Reading two complete settings passes") }
                 Text(client.status)
                 if let snapshot = client.snapshot {
@@ -58,7 +58,7 @@ struct HojaUSBReadView: View {
             Section("Hardware inventory") {
                 Button("Read installed hardware capabilities") {
                     client.readHardwareDetails()
-                }.disabled(client.busy || client.monitoring || client.restoring || client.calibratingIMU || client.readingHardware)
+                }.disabled(client.busy || client.monitoring || client.restoring || client.calibratingIMU || client.testingHaptic || client.readingHardware)
                 if client.readingHardware { ProgressView("Reading hardware blocks") }
                 if let details = client.hardwareDetails {
                     LabeledContent("Battery pack", value:
@@ -91,7 +91,7 @@ struct HojaUSBReadView: View {
                 Button("Monitor USB inputs for 20 seconds") {
                     client.monitorForTwentySeconds()
                 }
-                .disabled(client.busy || client.monitoring || client.restoring || client.calibratingIMU || client.readingHardware)
+                .disabled(client.busy || client.monitoring || client.restoring || client.calibratingIMU || client.testingHaptic || client.readingHardware)
                 if client.monitoring { ProgressView("Listening to controller inputs") }
                 if let report = client.liveInput {
                     LabeledContent("Pressed controls", value:
@@ -110,6 +110,16 @@ struct HojaUSBReadView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            Section("Vibration test") {
+                Button("Pulse installed motor once") { client.testHaptic() }
+                    .disabled(client.hardwareDetails?.hapticHD != true &&
+                              client.hardwareDetails?.hapticSD != true ||
+                              client.busy || client.monitoring || client.restoring ||
+                              client.calibratingIMU || client.testingHaptic || client.readingHardware)
+                if client.testingHaptic { ProgressView("Waiting for motor test acknowledgement") }
+                Text("One short manufacturer test pulse; no configuration is saved.")
+                    .foregroundStyle(.secondary)
+            }
             Section("Private settings backup") {
                 Text("The backup contains calibration, configuration and device-specific pairing information. Save it only to a private location. This export does not contain every separate saved host or profile record.")
                     .foregroundStyle(.secondary)
@@ -123,7 +133,7 @@ struct HojaUSBReadView: View {
                         exportStatus = "Backup failed integrity validation"
                     }
                 }
-                .disabled(client.snapshot == nil || client.busy || client.restoring || client.calibratingIMU)
+                .disabled(client.snapshot == nil || client.busy || client.restoring || client.calibratingIMU || client.testingHaptic)
                 .fileExporter(isPresented: $exporting,
                               document: document, contentType: .data,
                               defaultFilename: "gcu-usb-private-settings.hjb2") { result in
@@ -148,18 +158,18 @@ struct HojaUSBReadView: View {
                           exportedCurrent != client.snapshot?.privateBackup ||
                           client.hardwareDetails?.gyro != true ||
                           client.busy || client.monitoring || client.restoring ||
-                          client.calibratingIMU || client.readingHardware)
+                          client.calibratingIMU || client.testingHaptic || client.readingHardware)
                 if client.calibratingIMU { ProgressView("Calibrating and checking motion offsets") }
             }
             Section("Restore saved settings") {
                 Text("Choose a prior backup from this same controller and firmware pair. The app rechecks every current settings block, stages only changed manufacturer blocks, saves once, then reads everything twice. A disconnect during the write has an uncertain outcome; read current settings before any retry.")
                     .foregroundStyle(.secondary)
                 Button("Choose previous private backup") { importing = true }
-                    .disabled(exportedCurrent == nil || client.restoring || client.calibratingIMU || client.busy)
+                    .disabled(exportedCurrent == nil || client.restoring || client.calibratingIMU || client.testingHaptic || client.busy)
                 if !changedBlocks.isEmpty {
                     Text("Changed blocks: \(changedBlocks.map { String(describing: $0) }.joined(separator: ", "))")
                     Button("Restore selected settings backup") { confirmingRestore = true }
-                        .disabled(client.restoring || client.calibratingIMU || client.busy ||
+                        .disabled(client.restoring || client.calibratingIMU || client.testingHaptic || client.busy ||
                                   exportedCurrent != client.snapshot?.privateBackup ||
                                   importedTarget == nil)
                 }
@@ -210,7 +220,7 @@ struct HojaUSBReadView: View {
                     snapshot: snapshot,
                     hardware: client.hardwareDetails,
                     canPrepare: exportedCurrent == snapshot.privateBackup &&
-                                !client.restoring && !client.calibratingIMU && !client.busy,
+                                !client.restoring && !client.calibratingIMU && !client.testingHaptic && !client.busy,
                     onTarget: { name, target in
                         pendingEditName = name
                         pendingEditTarget = target
@@ -220,7 +230,7 @@ struct HojaUSBReadView: View {
                 HojaUSBSwitchMappingView(
                     snapshot: snapshot,
                     canPrepare: exportedCurrent == snapshot.privateBackup &&
-                                !client.restoring && !client.calibratingIMU && !client.busy,
+                                !client.restoring && !client.calibratingIMU && !client.testingHaptic && !client.busy,
                     onTarget: { name, target in
                         pendingEditName = name
                         pendingEditTarget = target
@@ -230,7 +240,7 @@ struct HojaUSBReadView: View {
                 HojaUSBMotionSettingsView(
                     snapshot: snapshot,
                     canPrepare: exportedCurrent == snapshot.privateBackup &&
-                                !client.restoring && !client.calibratingIMU && !client.busy,
+                                !client.restoring && !client.calibratingIMU && !client.testingHaptic && !client.busy,
                     onTarget: { name, target in
                         pendingEditName = name
                         pendingEditTarget = target
@@ -241,7 +251,7 @@ struct HojaUSBReadView: View {
                     HojaUSBPerModeMappingView(
                         snapshot: snapshot, hardware: hardware,
                         canPrepare: exportedCurrent == snapshot.privateBackup &&
-                                    !client.restoring && !client.calibratingIMU && !client.busy,
+                                    !client.restoring && !client.calibratingIMU && !client.testingHaptic && !client.busy,
                         onTarget: { name, target in
                             pendingEditName = name
                             pendingEditTarget = target
