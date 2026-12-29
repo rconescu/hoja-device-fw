@@ -50,6 +50,26 @@ settings blocks. Exact results are in the [physical receipt](../qualification/cl
 This removes the standard HCI feature-query uncertainty, but the raw access
 code, subslot receive timestamp, private controller layout and ACL handoff
 remain unimplemented and unverified. It is not Switch 1 wake qualification.
+
+### Standard HCI commands after the physical capability read
+
+The advertised Truncated Page and Connectionless Peripheral Broadcast bits
+are useful controller evidence, but they do not provide a complete
+host-command-only wake route. The [Bluetooth HCI specification](https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/Core-54/out/en/host-controller-interface/host-controller-interface-functional-specification.html)
+defines Truncated Page as an ordinary address-targeted page that ends on an
+ID response. Its broadcast-data command supplies data only after a broadcast
+LT_ADDR is reserved. Neither command gives the host arbitrary BR/EDR packet
+access codes, unwhitened DH3/DH5 framing, or a controller-side timestamped
+response and transmit slot. The [published Switch 1 wake analysis](https://github.com/608/NS1-Wakeup-Demo/blob/main/docs/wakeup-protocol.en.md)
+instead describes raw unwhitened Phase 1 packets, a Phase 2 response, and a
+Phase 3 packet about 634 microseconds later. Thus a successful HCI command
+status would not establish that the required wake waveform was emitted or
+that the handoff can occur. Do not spend a physical session treating a
+standard Truncated Page or broadcast-data probe alone as wake qualification.
+This is an interface limitation of the current HCI-only approach, **not** a
+proof of ESP32 radio incompatibility. Continue with the isolated ESP32-side
+controller-state/backend investigation before any wake transmission attempt.
+
 The exact physically tested UF2 is also preserved outside Git metadata at
 `GCU-R4K-Local/GCU-R4K-NS1-Classic-Caps/gcu-r4k-classic-caps-sram.uf2`, with
 an owner-local SHA-256 manifest and plain-language README. Its copied hash

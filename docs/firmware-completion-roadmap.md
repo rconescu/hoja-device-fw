@@ -69,18 +69,20 @@ owner authorization.
 
 The existing HHL board configuration supplies a second **external-button**
 entry route if WebUSB configuration stops working but the application still
-reaches its boot-input scan: hold **ZL + Plus** during startup for the HOJA
-USB updater, or **ZR + Plus** for ESP32 ALTFLASH. These are the board's
+reaches its boot-input scan: hold the physical **L shoulder + Plus** during
+startup for the HOJA USB updater, or the physical **R shoulder + Plus** for
+ESP32 ALTFLASH. The firmware calls these digital inputs ZL/LB and ZR/RB;
+they are distinct from the analog trigger readings. These are the board's
 `usb_bootloader_code` and `baseband_update_code` in `rp2040/gcu_1/main.c`.
 `hoja_init()` captures input before `boot_init()` checks the two chords, and
-the RP2040 target enables `hoja_use_bootloader`. The latest offline target
-ELF retains `boot_init` and `sys_hal_bootloader`; source inspection does not
-prove that either chord works on the installed controller. ZL + Plus enters
-the HOJA updater, **not** immutable RP2040 BOOTSEL ROM. Both chords depend on
+the RP2040 target enables `hoja_use_bootloader`. Both external-button routes
+passed a supervised, non-writing physical entry and return check on the
+installed `1798360006 / 0xB005` pair. L shoulder + Plus enters the HOJA
+updater, **not** immutable RP2040 BOOTSEL ROM. Both chords depend on
 a running application and intact input scanning; neither replaces the
 application-independent ROM fallback for an application that cannot boot.
-Qualify each chord by a non-writing, same-port entry/return check before
-relying on it for an update. Never instruct hidden-switch access while the
+Recheck the same-port entry/return path after a relevant application change.
+Never instruct hidden-switch access while the
 controller or its USB updater still boots.
 
 The complete release installer must offer these software routes first and
@@ -95,10 +97,12 @@ RP2040 updater continuation are source-tested, but normal pair execution
 remains disabled until the exact packaged continuation is qualified on the
 controller and mixed-pair radio recovery is established.
 The [SRAM watchdog-expiry diagnostic](qualification/ram-startup-watchdog.md)
-now builds and passes offline transition tests. It has not yet physically
-qualified the installed loader's natural-watchdog return to the HOJA updater.
-Qualify the private top-area ROM
-read/write through software BOOTSEL after separate write authorization. The
+passed its offline transitions and a supervised no-write physical check: the
+installed loader entered the HOJA updater after natural watchdog expiry,
+then returned to the unchanged application. This does not qualify the
+uninstalled guard-enabled application or arbitrary nonbooting firmware.
+Qualify a changed-sector private top-area write and ROM readback through
+software BOOTSEL after separate write authorization. The
 older hardware-button entry check remains fallback evidence without requiring
 the owner to reopen a booting controller for a routine qualification repeat.
 
@@ -150,7 +154,7 @@ promise that software can overcome a hardware limitation.
 | FW-01 | In progress | Normal USB verified installed `0006 / B005` and nine unchanged settings blocks. The owner-only capture now preserves the exact installed 32 KiB bootloader and 64 KiB private top; follow-up normal USB and backup integrity passed after a transient USB descriptor-settle error. The exact installed bootloader's update-request dispatch passed six RP2040 instruction-emulated cases, including invalid application, and the [supervised SRAM check](qualification/closed-case-physical-20261228.md) physically verified natural watchdog expiry into the installed USB updater and normal return. The uninstalled guard-enabled application is not thereby qualified. Closed-case ESP32 ROM flash-ID and two full 64 KiB software-entered RP2040 ROM reads passed, including normal return. The [application-only UF2/BIN gate](qualification/closed-case-app-image.md), [software-route pair backend and private resume path](qualification/closed-case-pair-backend.md), and [experimental software-entry private restore](qualification/closed-case-private-restore.md) pass offline; unified execution remains disabled pending physical resume and mixed-pair qualification. A default-off [startup-failure guard](qualification/boot-failure-containment.md) builds and passes host request tests but is not physically qualified for installation. Physical L/R shoulder + Plus entry reached the HOJA updater and ESP32 ROM respectively. The L-chord probe initially needed a second software reboot; its corrected release-confirmed route then passed entry, protected readback and first-reboot normal return physically. A separately authorized changed-sector restore/readback remains open. Hidden-switch operations are prohibited while the application boots; `hosts-v1` stays blocked. See [FW-01 qualification](qualification/fw-01-recovery-rebaseline.md). |
 | FW-02 | In progress | The installed `1798360006 / 0xB005` pair remains the protected wake control. The integrated source now retains its saved-default admission and yellow advertising cue, with focused offline tests and a reproducible five-second build. Repeated physical wake/reconnect and the actual Change Grip/Order disconnect event remain unverified; no new image was installed. |
 | FW-03 | In progress | A [source-only all-option rehearsal](qualification/integrated-source-rehearsal.md) built reproducibly within flash/RAM bounds and passed linked wake/reconnect cases. Comparison with the installed `0006` patch found and corrected two lost wake behaviors: saved-default admission and yellow after advertising enable. The corrected five-second build and affected tests pass offline. The pinned official HHL app passed 27 operations against combined production configuration handlers; optional RGB and turbo records survived its saves and resets. The image remains uninstalled; private-record recovery, live HHL/configuration, two-console behavior, secure BLE and physical profile/LED/input acceptance are open. |
-| FW-04 | In progress | Isolated controller-only policy and hybrid link builds remain source-only. The closed-case ESP32 ROM fingerprint physically matched four CSB code entry points against both pinned Espressif ROM ELFs. A SRAM-only HCI probe on installed `0xB005` then reported standard Classic broadcast and synchronization-train command and feature support, with unchanged normal firmware return. Its exact tested UF2 is preserved in the ignored owner-local `GCU-R4K-NS1-Classic-Caps` directory with a checked SHA-256 manifest. Initialized controller layout, raw RF timing and wake/gameplay handoff remain unverified. No ESP32 backend or Switch 1 wake was installed. Do not substitute speculative code in the integrated image. |
+| FW-04 | In progress | Isolated controller-only policy and hybrid link builds remain source-only. The closed-case ESP32 ROM fingerprint physically matched four CSB code entry points against both pinned Espressif ROM ELFs. A SRAM-only HCI probe on installed `0xB005` then reported standard Classic broadcast and synchronization-train command and feature support, with unchanged normal firmware return. Its exact tested UF2 is preserved in the ignored owner-local `GCU-R4K-NS1-Classic-Caps` directory with a checked SHA-256 manifest. A [standard HCI review](enhancement/switch1-wake-research.md) found that Truncated Page and broadcast-data commands alone do not expose the raw framing and subslot handoff described by the Switch 1 wake analysis. This does not establish a radio hardware limitation. Initialized controller layout, raw RF timing and wake/gameplay handoff remain unverified. No ESP32 backend or Switch 1 wake was installed. Do not substitute speculative code in the integrated image. |
 | FW-05 | Not started | Release only after earlier packages' decisions. |
 
 To resume from any checkpoint: inspect this ledger, both clean branch tips,
