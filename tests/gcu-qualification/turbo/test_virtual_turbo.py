@@ -28,6 +28,22 @@ def exchange(board, flash, commands):
 
 
 class VirtualTurboTests(unittest.TestCase):
+    def test_toggle_capability_and_record_survive_virtual_restart(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary)
+            board, flash = path / "board", path / "flash.bin"
+            env = os.environ.copy()
+            env["GCU_VIRTUAL_TURBO"] = "1"
+            subprocess.run(("sh", str(BUILD), str(board)), cwd=ROOT, env=env,
+                           check=True, capture_output=True)
+            groups = exchange(board, flash, ["R b30102", "R b301010111326400",
+                                             "T", "R b30100"])
+            self.assertEqual(groups[0], ["b301020010"])
+            self.assertEqual(groups[2], ["b301010001"])
+            self.assertEqual(bytes.fromhex(groups[3][0])[8:12], bytes((0x11, 50, 100, 0)))
+            groups = exchange(board, flash, ["R b30100"])
+            self.assertEqual(bytes.fromhex(groups[0][0])[8:12], bytes((0x11, 50, 100, 0)))
+
     def test_queued_persistence_and_torn_write(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary)

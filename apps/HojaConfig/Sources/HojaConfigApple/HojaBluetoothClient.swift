@@ -31,6 +31,8 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     @Published public private(set) var turboSettings: [HojaTurboSetting] = []
     @Published public private(set) var turboReadStatus: String?
     @Published public private(set) var turboBackupData: Data?
+    @Published public private(set) var turboToggleSupported = false
+    @Published public private(set) var turboCapabilityStatus: String?
     @Published public private(set) var faceSequences: [HojaFaceSequenceReply] = []
     @Published public private(set) var faceSequenceStatus: String?
     @Published public private(set) var faceSequenceBackupData: Data?
@@ -112,6 +114,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     private var profileRestoreStarted: Date?
     private var profileRestoreAdvancePending = false
     private var turboReadTimer: Timer?
+    private var turboCapabilityTimer: Timer?
     private var turboReadPass: UInt8 = 0
     private var turboFirstSettings: [HojaTurboSetting] = []
     private var turboEdit: HojaTurboEdit?
@@ -246,7 +249,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         profileSnapshot != nil || profileRestore != nil ||
         hostSelectionEdit != nil || hostClassificationEdit != nil ||
         hostProfileEdit != nil || hostPriorityEdit != nil ||
-        turboReadTimer != nil || turboEdit != nil ||
+        turboReadTimer != nil || turboCapabilityTimer != nil || turboEdit != nil ||
         faceSequenceTimer != nil || faceSequenceEdit != nil ||
         rgbReadTimer != nil || rgbEdit != nil || rgbThresholdEdit != nil ||
         diagnosticTimer != nil || hapticTestTimer != nil
@@ -939,6 +942,24 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         try requestTurbo()
     }
 
+    public func readTurboCapabilities() throws {
+        guard state == .ready else { throw HojaProtocolError.authenticationRequired }
+        guard !hasPendingConfigurationWork else { throw HojaProtocolError.invalidState }
+        turboToggleSupported = false
+        turboCapabilityStatus = "Checking optional toggle repeat support"
+        do { try send(HojaWrite.webPacket(HojaTurbo.capabilities())) }
+        catch {
+            turboCapabilityStatus = "Toggle support check could not be sent"
+            throw error
+        }
+        turboCapabilityTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) {
+            [weak self] _ in
+            guard let self, self.turboCapabilityTimer != nil else { return }
+            self.turboCapabilityTimer = nil
+            self.turboCapabilityStatus = "Toggle repeat unavailable on this firmware"
+        }
+    }
+
     private func requestTurbo() throws {
         try send(HojaWrite.webPacket(HojaTurbo.read()))
         turboReadTimer?.invalidate()
@@ -1421,6 +1442,10 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         profileRestoreStatus = nil
         turboReadTimer?.invalidate()
         turboReadTimer = nil
+        turboCapabilityTimer?.invalidate()
+        turboCapabilityTimer = nil
+        turboToggleSupported = false
+        turboCapabilityStatus = nil
         turboSettings = []
         turboFirstSettings = []
         turboReadPass = 0
@@ -1925,6 +1950,16 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                         turboBackupData = nil
                         turboReadStatus = "Turbo edit unverified; read settings again before retrying"
                     }
+                    break
+                }
+                if packet.first == HojaTurbo.id, turboCapabilityTimer != nil,
+                   packet.count >= 3, packet[2] == 2 {
+                    turboCapabilityTimer?.invalidate()
+                    turboCapabilityTimer = nil
+                    turboToggleSupported = HojaTurbo.supportsToggle(packet)
+                    turboCapabilityStatus = turboToggleSupported ?
+                        "Toggle repeat supported by this firmware" :
+                        "Toggle repeat unavailable on this firmware"
                     break
                 }
                 if packet.first == HojaTurbo.id, turboReadTimer != nil {

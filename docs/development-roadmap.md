@@ -17,6 +17,24 @@ fresh current archive and two record readbacks. This is source/simulation
 qualified only because installed firmware lacks B6/B7. Cross-device profile
 migration remains open; no controller write ran.
 
+**Opt-in turbo toggle continuation (2026-12-29):** Profiles 2–4 can select
+bounded hold or press-to-toggle repeat for mapped face outputs. Profile 1
+remains automation-free. A second press, disconnect, profile switch, time
+reversal, settings generation change or 30-second run cap cancels a latch.
+Hold-only records retain schema v1; a toggle setting uses schema v2, which
+earlier firmware rejects without executing automation. The Mac editor offers
+toggle only after an exact optional B3 capability reply. The guarded backup
+format and source restore helper accept the toggle bit. Production C runtime,
+virtual WebUSB/flash, sanitizer and Swift codec tests and an opt-in target
+build pass. Physical behavior, old-firmware downgrade with a v2 optional
+record, app pairing/read/write and full owner-kit restoration require further
+qualification. The isolated `GCU_TURBO=ON` RP2040 build with pinned timestamp
+`1798534804` produced UF2 SHA-256
+`0f5176b32bcad913c7318b01d097000d901e6a073a395476d0dc83982d1de92b`;
+linked FLASH is 438,268 B / 956 KiB and RAM 131,324 B / 256 KiB. This is an
+offline test image, not a deployment package. Installed firmware/settings
+were unchanged.
+
 **Current firmware execution plan:** [firmware-completion-roadmap.md](firmware-completion-roadmap.md)
 replaces the ten-chunk scheduling below for the firmware-only Goal. This file
 retains historical source, test and physical evidence. Native iPhone app work

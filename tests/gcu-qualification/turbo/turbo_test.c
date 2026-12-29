@@ -45,8 +45,71 @@ static void check_skipped_edges(uint16_t period_ms, uint8_t duty)
     }
 }
 
+static void check_toggle(void)
+{
+    turbo_profile_s toggle = {.face_mask = 1u | TURBO_TOGGLE_MODE,
+                              .duty_percent = 50, .period_ms = 100};
+    assert(turbo_profile_valid(&toggle, 1));
+    toggle.face_mask = TURBO_TOGGLE_MODE;
+    assert(!turbo_profile_valid(&toggle, 1));
+    toggle.face_mask |= 1u;
+    assert(!turbo_profile_valid(&toggle, 0));
+
+    turbo_state_s state;
+    turbo_reset(&state);
+    mapper_input_s report = input(false);
+    turbo_apply(&state, &toggle, 1, true, 0, &report);
+    report = input(true);
+    turbo_apply(&state, &toggle, 1, true, 1000, &report);
+    assert(report.presses[0]);
+    report = input(false);
+    turbo_apply(&state, &toggle, 1, true, 51000, &report);
+    assert(!report.presses[0] && report.presses[SWITCH_CODE_HOME]);
+    report = input(false);
+    turbo_apply(&state, &toggle, 1, true, 101000, &report);
+    assert(report.presses[0]); // Repeats after physical release.
+    report = input(true);
+    turbo_apply(&state, &toggle, 1, true, 102000, &report);
+    assert(!report.presses[0]); // A second press cancels immediately.
+    report = input(true);
+    turbo_apply(&state, &toggle, 1, true, 202000, &report);
+    assert(!report.presses[0]); // Cancellation press stays suppressed.
+    report = input(false);
+    turbo_apply(&state, &toggle, 1, true, 203000, &report);
+    report = input(true);
+    turbo_apply(&state, &toggle, 1, true, 204000, &report);
+    assert(report.presses[0]);
+    report = input(false);
+    turbo_apply(&state, &toggle, 1, true, 204000 + TURBO_MAX_RUN_US, &report);
+    assert(!report.presses[0]); // 30-second limit stops a latched repeat.
+    report = input(false);
+    turbo_apply(&state, &toggle, 1, true, 204000 + TURBO_MAX_RUN_US + 100000, &report);
+    assert(!report.presses[0]);
+
+    report = input(true);
+    turbo_apply(&state, &toggle, 1, true, 31000000, &report);
+    assert(report.presses[0]);
+    report = input(false);
+    turbo_apply(&state, &toggle, 1, false, 31001000, &report);
+    assert(!report.presses[0]);
+    report = input(false);
+    turbo_apply(&state, &toggle, 1, true, 31002000, &report);
+    assert(!report.presses[0]); // Disconnect cancels latch.
+    report = input(true);
+    turbo_apply(&state, &toggle, 1, true, 31003000, &report);
+    report = input(false);
+    turbo_apply(&state, &toggle, 2, true, 31004000, &report);
+    assert(!report.presses[0]); // Profile change cancels latch.
+    report = input(true);
+    turbo_apply(&state, &toggle, 2, true, 31005000, &report);
+    report = input(false);
+    turbo_apply(&state, &toggle, 2, true, 1, &report);
+    assert(!report.presses[0]); // Time reversal also cancels.
+}
+
 int main(void)
 {
+    check_toggle();
     check_skipped_edges(40, 25);
     check_skipped_edges(100, 50);
     check_skipped_edges(250, 75);

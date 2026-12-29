@@ -28,7 +28,8 @@ PINNED_KIT_MANIFEST_SHA256 = "29b81dd2bcc5a85b95e450159fb2fdf811dd1e4bc62b04f631
 
 
 def valid_setting(profile, mask, duty, period):
-    if profile not in range(4) or mask & 0xF0 or (profile == 0 and mask):
+    if profile not in range(4) or mask & 0xE0 or (profile == 0 and mask) or \
+            (mask & 0x10 and not mask & 0x0F):
         return False
     return (duty == 0 and period == 0) if mask == 0 else \
            (40 <= period <= 250 and 25 <= duty <= 75)

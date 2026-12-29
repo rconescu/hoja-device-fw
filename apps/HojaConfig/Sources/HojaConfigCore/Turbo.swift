@@ -6,8 +6,14 @@ import Foundation
 public enum HojaTurbo {
     public static let id: UInt8 = 0xB3
     public static let version: UInt8 = 1
+    public static let toggleMode: UInt8 = 0x10
 
     public static func read() -> Data { Data([id, version, 0]) }
+    public static func capabilities() -> Data { Data([id, version, 2]) }
+
+    public static func supportsToggle(_ packet: Data) -> Bool {
+        packet == Data([id, version, 2, 0, toggleMode])
+    }
 
     public static func set(profile: UInt8, setting: HojaTurboSetting) throws -> Data {
         guard profile < 4, setting.isValid(for: profile) else {
@@ -23,6 +29,8 @@ public struct HojaTurboSetting: Equatable, Sendable {
     public let faceMask: UInt8
     public let dutyPercent: UInt8
     public let periodMs: UInt16
+    public var toggle: Bool { faceMask & HojaTurbo.toggleMode != 0 }
+    public var selectedFaces: UInt8 { faceMask & 0x0F }
 
     public init(faceMask: UInt8, dutyPercent: UInt8, periodMs: UInt16) {
         self.faceMask = faceMask
@@ -31,7 +39,8 @@ public struct HojaTurboSetting: Equatable, Sendable {
     }
 
     public func isValid(for profile: UInt8) -> Bool {
-        guard profile < 4, faceMask & 0xf0 == 0, profile != 0 || faceMask == 0 else {
+        guard profile < 4, faceMask & 0xe0 == 0, profile != 0 || faceMask == 0,
+              !toggle || selectedFaces != 0 else {
             return false
         }
         if faceMask == 0 { return dutyPercent == 0 && periodMs == 0 }

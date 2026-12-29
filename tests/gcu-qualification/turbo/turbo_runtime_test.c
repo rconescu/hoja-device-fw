@@ -121,6 +121,10 @@ int main(void)
     assert(turbo_runtime_save(settings) && writes == 1);
     assert(turbo_runtime_save(settings) && writes == 1); // No-op save avoids flash wear.
     uint8_t read_cmd[] = {TURBO_CONFIG_ID, TURBO_CONFIG_VERSION, TURBO_CONFIG_READ};
+    uint8_t capabilities_cmd[] = {TURBO_CONFIG_ID, TURBO_CONFIG_VERSION,
+                                  TURBO_CONFIG_CAPABILITIES};
+    turbo_config_command(capabilities_cmd, sizeof(capabilities_cmd));
+    assert(response_len == 5 && response[3] == 0 && response[4] == TURBO_TOGGLE_MODE);
     turbo_config_command(read_cmd, sizeof(read_cmd));
     assert(response_len == 20 && response[3] == 0 && response[8] == 1 &&
            response[9] == 50 && response[10] == 100);
@@ -211,13 +215,38 @@ int main(void)
     turbo_runtime_apply(0, 1, true, 161000, &value);
     assert(value.presses[0]); // Failed update retained old 100 ms pattern.
 
+    settings[1].period_ms = 100;
+    settings[1].face_mask |= TURBO_TOGGLE_MODE;
+    assert(turbo_runtime_save(settings));
+    assert(stored[4] == 2 && stored[5] == 0);
+    turbo_runtime_init(); // Version 2 survives restart.
+    turbo_profile_s loaded[TURBO_PROFILE_COUNT];
+    assert(turbo_runtime_get(loaded) && loaded[1].face_mask ==
+           (1u | TURBO_TOGGLE_MODE));
+    stored[4] = 1; // A legacy record cannot silently acquire toggle semantics.
+    turbo_runtime_init();
+    assert(!turbo_runtime_get(loaded));
+    stored[4] = 2;
+    turbo_runtime_init();
+    assert(turbo_runtime_get(loaded));
+    value = face(false);
+    turbo_runtime_apply(0, 1, true, 200000, &value);
+    value = face(true);
+    turbo_runtime_apply(0, 1, true, 201000, &value);
+    value = face(false);
+    turbo_runtime_apply(0, 1, true, 202000, &value);
+    assert(value.presses[0]); // Toggle persists after physical release.
+    settings[1].face_mask &= (uint8_t)~TURBO_TOGGLE_MODE;
+    assert(turbo_runtime_save(settings));
+    assert(stored[4] == 1 && stored[5] == 0); // Hold-only remains downgrade-readable.
+
     pthread_t writer, reader;
     assert(pthread_create(&writer, NULL, write_profiles, NULL) == 0);
     assert(pthread_create(&reader, NULL, read_reports, NULL) == 0);
     assert(pthread_join(writer, NULL) == 0);
     assert(pthread_join(reader, NULL) == 0);
 
-    stored[4] = 2; // Unsupported future schema disables automation, keeps bytes.
+    stored[4] = 3; // Unsupported future schema disables automation, keeps bytes.
     const unsigned writes_before_future = writes;
     uint8_t future_record[sizeof(stored)];
     memcpy(future_record, stored, sizeof(stored));

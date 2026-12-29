@@ -93,6 +93,19 @@ class TurboSettingsTests(unittest.TestCase):
         usb.reject_after = None
         self.assertEqual(TURBO.restore_settings(usb, bytes(two_changes)), [2])
 
+    def test_toggle_backup_remains_bounded_and_restoreable(self):
+        image = bytearray(settings())
+        image[8] = 0x11
+        self.assertEqual(TURBO.parse_reply(bytes(image)), bytes(image))
+        backup = TURBO.make_backup(1798120020, 0xB005, bytes(image))
+        self.assertEqual(TURBO.verify_backup(backup)[2], bytes(image))
+        usb = FakeUSB(settings())
+        self.assertEqual(TURBO.restore_settings(usb, bytes(image)), [1])
+        self.assertEqual(TURBO.read_consistent(usb), bytes(image))
+        image[8] = 0x10
+        with self.assertRaisesRegex(ValueError, "Invalid turbo setting"):
+            TURBO.parse_reply(bytes(image))
+
     def test_reader_must_match_pinned_manifest(self):
         with tempfile.TemporaryDirectory() as temporary:
             kit = Path(temporary)

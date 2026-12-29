@@ -400,6 +400,7 @@ public struct HojaConfigView: View {
     @State private var exportedTurboBackup: Data?
     @State private var turboProfile = 1
     @State private var turboMask = 0
+    @State private var turboToggle = false
     @State private var turboDuty = 50
     @State private var turboPeriod = 100
     @State private var confirmingTurboEdit = false
@@ -1151,7 +1152,7 @@ public struct HojaConfigView: View {
                               exportedSecureSettingsBackup != secureProbe.settingsBackupData ||
                               exportedSecureTurboBackup == nil ||
                               exportedSecureTurboBackup != secureProbe.turboBackupData ||
-                              turboProfile < 1 || turboProfile > 3)
+                              turboProfile < 1 || turboProfile > 3 || turboToggle)
                     .confirmationDialog("Start authenticated turbo edit?",
                                         isPresented: $confirmingSecureTurboEdit) {
                         Button("Scan, write and verify") {
@@ -2038,9 +2039,14 @@ public struct HojaConfigView: View {
                     catch { readError = "Turbo settings request could not be sent" }
                 }.disabled(client.state != .ready)
                 if let status = client.turboReadStatus { Text(status) }
+                Button("Check toggle repeat support") {
+                    do { try client.readTurboCapabilities(); readError = nil }
+                    catch { readError = "Toggle support check could not be sent" }
+                }.disabled(client.state != .ready)
+                if let status = client.turboCapabilityStatus { Text(status) }
                 ForEach(client.turboSettings.indices, id: \.self) { index in
                     let setting = client.turboSettings[index]
-                    Text("Profile \(index + 1): \(setting.faceMask == 0 ? "off" : "face mask \(setting.faceMask), \(setting.periodMs) ms")")
+                    Text("Profile \(index + 1): \(setting.faceMask == 0 ? "off" : "face mask \(setting.selectedFaces), \(setting.toggle ? "toggle" : "hold"), \(setting.periodMs) ms")")
                 }
                 Button("Save private turbo settings backup") {
                     guard let data = client.turboBackupData else { return }
@@ -2057,7 +2063,8 @@ public struct HojaConfigView: View {
                 Button("Load this profile into the editor") {
                     guard client.turboSettings.count == 4 else { return }
                     let value = client.turboSettings[turboProfile]
-                    turboMask = Int(value.faceMask)
+                    turboMask = Int(value.selectedFaces)
+                    turboToggle = value.toggle
                     turboDuty = value.faceMask == 0 ? 50 : Int(value.dutyPercent)
                     turboPeriod = value.faceMask == 0 ? 100 : Int(value.periodMs)
                 }.disabled(client.turboSettings.count != 4)
@@ -2070,6 +2077,17 @@ public struct HojaConfigView: View {
                                              else { turboMask &= ~(1 << bit) }
                                          }))
                 }
+                .onChange(of: turboMask) { _, value in
+                    if value == 0 { turboToggle = false }
+                }
+                Picker("Repeat style", selection: $turboToggle) {
+                    Text("Hold").tag(false)
+                    if client.turboToggleSupported { Text("Toggle").tag(true) }
+                }.pickerStyle(.segmented)
+                .disabled(!client.turboToggleSupported)
+                if turboToggle && !client.turboToggleSupported {
+                    guidance("Read toggle repeat support before editing this profile's current toggle setting.")
+                }
                 if turboMask != 0 {
                     Stepper("Period: \(turboPeriod) ms", value: $turboPeriod, in: 40...250)
                     Stepper("On time: \(turboDuty)%", value: $turboDuty, in: 25...75)
@@ -2077,6 +2095,7 @@ public struct HojaConfigView: View {
                 Button("Save turbo setting to controller") {
                     confirmingTurboEdit = true
                 }.disabled(client.state != .ready || client.turboSettings.count != 4 ||
+                           (turboToggle && !client.turboToggleSupported) ||
                            exportedTurboBackup == nil ||
                            exportedTurboBackup != client.turboBackupData)
             }
@@ -2366,7 +2385,8 @@ public struct HojaConfigView: View {
                             isPresented: $confirmingTurboEdit) {
             Button("Write and verify turbo setting") {
                 guard let backup = exportedTurboBackup else { return }
-                let value = HojaTurboSetting(faceMask: UInt8(turboMask),
+                let value = HojaTurboSetting(faceMask: UInt8(
+                    turboMask | (turboToggle ? Int(HojaTurbo.toggleMode) : 0)),
                     dutyPercent: turboMask == 0 ? 0 : UInt8(turboDuty),
                     periodMs: turboMask == 0 ? 0 : UInt16(turboPeriod))
                 do {

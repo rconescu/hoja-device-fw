@@ -5,6 +5,9 @@ import XCTest
 final class TurboTests: XCTestCase {
     func testStrictCodecAndSafeProfile() throws {
         XCTAssertEqual(HojaTurbo.read(), Data([0xB3, 1, 0]))
+        XCTAssertEqual(HojaTurbo.capabilities(), Data([0xB3, 1, 2]))
+        XCTAssertTrue(HojaTurbo.supportsToggle(Data([0xB3, 1, 2, 0, 0x10])))
+        XCTAssertFalse(HojaTurbo.supportsToggle(Data([0xB3, 1, 2, 1, 0x10])))
         let off = HojaTurboSetting(faceMask: 0, dutyPercent: 0, periodMs: 0)
         let enabled = HojaTurboSetting(faceMask: 2, dutyPercent: 50, periodMs: 100)
         XCTAssertEqual(try HojaTurbo.set(profile: 0, setting: off),
@@ -15,6 +18,14 @@ final class TurboTests: XCTestCase {
         XCTAssertThrowsError(try HojaTurbo.set(profile: 4, setting: off))
         XCTAssertThrowsError(try HojaTurbo.set(profile: 1,
                            setting: .init(faceMask: 0x10, dutyPercent: 50, periodMs: 100)))
+        let toggle = HojaTurboSetting(faceMask: 0x12, dutyPercent: 50, periodMs: 100)
+        XCTAssertTrue(toggle.toggle)
+        XCTAssertEqual(toggle.selectedFaces, 2)
+        XCTAssertEqual(try HojaTurbo.set(profile: 2, setting: toggle),
+                       Data([0xB3, 1, 1, 2, 0x12, 50, 100, 0]))
+        XCTAssertThrowsError(try HojaTurbo.set(profile: 0, setting: toggle))
+        XCTAssertThrowsError(try HojaTurbo.set(profile: 2,
+                           setting: .init(faceMask: 0x22, dutyPercent: 50, periodMs: 100)))
         XCTAssertThrowsError(try HojaTurbo.set(profile: 1,
                            setting: .init(faceMask: 1, dutyPercent: 50, periodMs: 39)))
 
@@ -23,6 +34,9 @@ final class TurboTests: XCTestCase {
                            0, 0, 0, 0])
         let snapshot = try HojaTurboSnapshot.decode(packet)
         XCTAssertEqual(snapshot.settings[2], enabled)
+        var togglePacket = packet
+        togglePacket[12] = 0x12
+        XCTAssertEqual(try HojaTurboSnapshot.decode(togglePacket).settings[2], toggle)
         XCTAssertThrowsError(try HojaTurboSnapshot.decode(Data(packet.dropLast())))
         var corrupt = packet
         corrupt[4] = 1
