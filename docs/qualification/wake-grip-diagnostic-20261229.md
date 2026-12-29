@@ -321,3 +321,12 @@ The packager verified the source/target firmware pair and recovery references.
 Installation remains separately authorized only after a fresh private backup
 and the exact package's non-writing device probe. The current installed pair
 is still `1798534802 / 0xB005`.
+
+The owner reconnected the GCU to the Mac. The exact `1798534803` candidate
+and installer `SHA256SUMS` files verified. The packaged snapshot tool confirmed
+running `1798534802 / 0xB005` and wrote an owner-only nine-block backup to
+`GCU-R4K-Local/Private Before 1798534803`. The exact packaged `probe` entered
+the existing HOJA updater, read the bootloader and private area, then returned
+to the original running pair with all nine settings blocks unchanged. No
+application, ESP32, pairing or private-flash write occurred. Installation
+still requires separate explicit owner authorization.
