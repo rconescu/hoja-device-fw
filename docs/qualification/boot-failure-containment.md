@@ -53,6 +53,13 @@ not emulate a natural watchdog expiry, USB enumeration or the complete
 bootloader. The physical software update request has also worked on this
 unit. A bounded startup-failure fallback remains unproven.
 
+The [supervised SRAM-only watchdog check](closed-case-physical-20261228.md)
+subsequently demonstrated a natural watchdog expiry with the update request
+set: this installed loader entered `GCU 1 Update`, then returned to the
+unchanged application and settings. This verifies the tested loader path,
+not the uninstalled guard-enabled application's startup or arbitrary fault
+containment.
+
 An **experimental, default-off app-only startup guard** is now in the source.
 `GCU_STARTUP_GUARD=ON` arms the existing HOJA updater request before the
 application initializes peripherals and starts its existing five-second

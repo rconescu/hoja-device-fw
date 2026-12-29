@@ -17,10 +17,16 @@ The board also already recognizes external ZL + Plus at startup for its HOJA
 USB updater and ZR + Plus for ESP32 upload mode. These are application boot
 chords, not independent ROM recovery. Source-only, no-write preflights for
 both chords are recorded in [the pair backend qualification](closed-case-pair-backend.md).
-The owner package now includes the read-only ZR + Plus radio probe option;
-neither chord has passed a physical entry/return check on the current
-firmware. Keep the shell closed if the
-application boots even when its WebUSB command path fails.
+For either chord, unplug USB and fully turn the battery-powered GCU off with
+its external Power button before holding the chord and reconnecting USB.
+Unplugging a still-running controller does not rerun its boot-input scan.
+The firmware's ZL/ZR labels on this board refer to the **physical L/R shoulder
+buttons**. They are digital inputs, separate from the analog L/R triggers.
+The owner package includes a read-only radio probe option. The current
+source probes physically passed both external chord routes on
+`1798360006 / 0xB005`, including normal return after button release. See the
+[physical receipt](closed-case-physical-20261228.md). Keep the shell closed
+if the application boots even when its WebUSB command path fails.
 The source-tree legacy `recovery/diagnose.py --standby` route is retired
 because it asked for hidden buttons on a booting unit. Use the verified
 `scripts/test-gcu-sram-standby.py` software-entry route for a supervised SRAM

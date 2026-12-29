@@ -23,7 +23,13 @@ requests a normal reboot, then requires the same firmware pair and nine
 configuration blocks. Its link operation has no application-write or erase
 call. Four fault-path tests pass, and its `plan` action verified the exact
 local package without USB access. The installed bootloader hash is pinned to
-the previously captured image. This tool has **not** run on the controller.
+the owner-only captured image. The [2026-12-28 physical check](closed-case-physical-20261228.md)
+reached the updater and double-read protected flash. Its first reboot left
+the updater enumerated; a second software reboot after the owner released
+both buttons returned normal firmware. The source now requires an explicit
+button-release confirmation before reboot. That corrected probe then passed
+same-port entry, protected double-read and first-reboot normal return
+physically.
 
 The existing [`gcu-closed-shell-radio.py`](../../scripts/gcu-closed-shell-radio.py)
 now has a `--boot-chord` option for `plan`, `probe` and `fingerprint`. It
@@ -32,9 +38,10 @@ the onboard CH340 to the same Mac port, sends only ESP32 ROM `flash_id` (and
 read-only ROM code requests for `fingerprint`), and requires an external
 Power-button return before rechecking the original pair and settings.
 `install --boot-chord` is rejected before any device operation. Its offline
-plan and seven focused radio tests pass. No physical chord or ROM probe was
-run for this option. Neither source-only tool is yet in the owner package;
-package, live entry and normal-return qualification remain open. If either
+plan and seven focused radio tests pass. The [2026-12-28 physical check](closed-case-physical-20261228.md)
+reached same-port CH340 and ESP32 ROM `flash_id`, then returned to normal USB
+with unchanged settings. Neither source-only tool is yet in the owner package;
+packaging for the final owner kit remains open. If either
 probe fails while the controller still boots, keep the case closed and
 diagnose USB, power and the application state.
 

@@ -41,14 +41,16 @@ Offline qualification:
 - The plan-only launcher verified the actual owner-local package and current
   private capture, without opening USB.
 
-**Physical status:** the SRAM helper has not been run on the controller.
-The installed loader's watchdog-expiry behavior is still unverified. Only a
-supervised, non-writing test with the controller attached to the Mac can
-establish it. The operator should be available to observe normal USB return;
-do not run this during unattended development. An application that cannot
-boot or communicate cannot accept software BOOTSEL entry. The shell remains
-closed for every booting or USB-operable state, including a failed probe.
-Hidden switches are reserved for a controller that will not boot.
+**Physical status:** the supervised, non-writing test passed on the installed
+`1798360006 / 0xB005` pair on 2026-12-28. The loader entered `GCU 1 Update`
+after the SRAM helper's natural watchdog expiry. Protected regions matched
+before and after; normal firmware and all nine settings blocks returned.
+See the [physical receipt](closed-case-physical-20261228.md). This proves the
+installed loader's tested watchdog path, not the uninstalled startup guard's
+handling of an arbitrary application fault. An application that cannot boot
+or communicate cannot accept software BOOTSEL entry. Keep the shell closed
+for every booting or USB-operable state, including a failed probe. Hidden
+switches are reserved for a controller that will not boot.
 
 This diagnostic does not authorize a firmware install. The default-off
 startup guard and private flash restore remain separate, uninstalled

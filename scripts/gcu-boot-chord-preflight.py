@@ -91,7 +91,7 @@ def main():
         raise ValueError("Manifest does not identify the protected installed pair")
     print("Verified owner package and installed pair. No flash write is available in this tool.")
     if args.action == "plan":
-        print("Probe: read normal USB, enter the HOJA updater with external ZL + Plus "
+        print("Probe: read normal USB, enter the HOJA updater with physical L shoulder + Plus "
               "on USB startup, read its protected flash twice, reboot, verify normal USB. "
               "The case stays closed.")
         return
@@ -106,17 +106,25 @@ def main():
         topology = pad.device.bus, tuple(pad.device.port_numbers or ())
     if not topology[1]:
         raise ValueError("Use a direct USB data cable on one Mac port")
-    print("After starting the USB watch, unplug USB, hold external ZL and Plus, "
-          "and reconnect to the same Mac port. Hold both until this tool detects "
-          "GCU 1 Update. The case stays closed.")
-    if input("Type WATCH to start a 30-second USB watch; anything else cancels: ").strip() != "WATCH":
+    print("After starting the USB watch, unplug USB and hold the external GCU "
+          "Power button until its Power LED is dark. Release Power. A cable "
+          "unplug alone can leave the battery-powered controller running, "
+          "so the startup chord would not be sampled. Then hold "
+          "the physical L shoulder (firmware ZL/LB) and Plus while reconnecting "
+          "to the same Mac port. Keep both "
+          "held until this tool detects GCU 1 Update. Keep the case closed.")
+    if input("Type WATCH to start a 60-second USB watch; anything else cancels: ").strip() != "WATCH":
         raise ValueError("Canceled without changing the controller")
     try:
-        device = updater.wait_device(usb_backend(), topology, timeout=30)
+        device = updater.wait_device(usb_backend(), topology, timeout=60)
     except ValueError as error:
         raise ValueError("HOJA updater was not seen on the same port. Keep the case closed; "
                          "turn the controller off and reconnect normally holding A") from error
-    print("GCU 1 Update detected. Release ZL and Plus.", flush=True)
+    print("GCU 1 Update detected. Release L shoulder and Plus.", flush=True)
+    if input("After releasing both buttons, type RELEASED to allow the "
+             "non-writing flash read and normal reboot: ").strip() != "RELEASED":
+        raise ValueError("Updater remains active. Keep the case closed; release both "
+                         "buttons and use the updater software reboot or external Power")
     complete_probe(updater.HojaLink(device), updater, preflight, root, manifest, before)
     print("External-button updater entry, protected flash readback and normal return passed. "
           "Firmware versions and all nine configuration blocks match.")

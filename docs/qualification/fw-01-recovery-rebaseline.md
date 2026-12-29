@@ -165,6 +165,15 @@ application updates. Unified execution remains disabled pending generic
 resume and mixed-pair recovery. Its exact package and tests are recorded in
 that evidence note; the installed controller was not flashed.
 
+The later [2026-12-28 closed-case session](closed-case-physical-20261228.md)
+physically reached the HOJA updater by physical L shoulder + Plus and the
+ESP32 ROM by physical R shoulder + Plus. A RAM-only watchdog expiry also
+reached the installed HOJA updater and returned to unchanged normal firmware.
+The L-chord tool's immediate reboot needed a second software reboot after
+button release; its corrected release-confirmed probe subsequently passed
+entry, protected double-read and normal return in one run. These
+routes all depend on a booting RP2040 application or installed bootloader.
+
 **FW-01 status: physical restoration gate open.** The current application-
 dependent USB backup and radio ROM probe passed. Historical board-button
 BOOTSEL and ESP32 ROM entry evidence still needs a current independent

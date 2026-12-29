@@ -109,7 +109,7 @@ def main():
         raise ValueError('Unexpected ESP32 flash layout')
     print('Verified B005 images, package and recovery kit; ESP32 write is not implied.')
     if args.action == 'plan':
-        entry = ('external ZR + Plus on USB startup' if args.boot_chord else
+        entry = ('physical R shoulder + Plus on USB startup' if args.boot_chord else
                  'normal GCU USB -> RP2040 ALTFLASH')
         print(f'Closed-case path: {entry} -> onboard CH340'
               ' -> ESP32 ROM. Return to normal mode requires an owner power cycle.')
@@ -142,14 +142,17 @@ def main():
         if not args.boot_chord:
             pad.write(bytes((COMMAND, 0, 2)))
     if args.boot_chord:
-        print('After starting the USB watch, unplug USB, hold external ZR and Plus, '
-              'and reconnect to the same Mac port. Hold both until CH340 is detected. '
-              'Keep the case closed.')
-        if input('Type WATCH to start a 30-second USB watch; anything else cancels: ').strip() != 'WATCH':
+        print('After starting the USB watch, unplug USB and hold the external '
+              'GCU Power button until its Power LED is dark; then release Power. '
+              'Unplugging alone can leave the battery-powered controller running. '
+              'Hold the physical R shoulder (firmware ZR/RB) and Plus while '
+              'reconnecting to the same Mac port. '
+              'Keep both held until CH340 is detected. Keep the case closed.')
+        if input('Type WATCH to start a 60-second USB watch; anything else cancels: ').strip() != 'WATCH':
             raise ValueError('Canceled before external-button radio probe')
-    wait_ch340(ch340, topology, seconds=30 if args.boot_chord else 15)
+    wait_ch340(ch340, topology, seconds=60 if args.boot_chord else 15)
     if args.boot_chord:
-        print('Onboard CH340 detected. Release ZR and Plus.', flush=True)
+        print('Onboard CH340 detected. Release R shoulder and Plus.', flush=True)
     wrapper = package / 'tools/gcu-ch340-auto.py'
     python = kit / 'runtime/bin/python3.13'
     probe = subprocess.run(esptool_command(python, wrapper, kit, ['flash_id']),
