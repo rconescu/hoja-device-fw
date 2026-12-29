@@ -100,6 +100,13 @@ class PackagerTests(unittest.TestCase):
         self.assertIn('gcu-closed-case-rom-top.py" --root "$root" "$@"', launcher)
         self.assertNotIn('--probe', launcher)
 
+    def test_private_closed_case_restore_defaults_to_nonwriting_plan(self):
+        launcher = PACKAGER.PRIVATE_CLOSED_RESTORE_LAUNCHER
+        self.assertTrue((ROOT / "scripts/gcu-closed-case-top-restore.py").is_file())
+        self.assertIn('shasum -a 256 -c SHA256SUMS >/dev/null', launcher)
+        self.assertIn('gcu-closed-case-top-restore.py" --root "$root" "$@"', launcher)
+        self.assertNotIn('--restore', launcher)
+
     def test_recovery_plan_launcher_has_no_execute_path(self):
         self.assertIn("gcu-release-plan.py", PACKAGER.RECOVERY_PLAN_LAUNCHER)
         self.assertIn("shasum -a 256 -c SHA256SUMS", PACKAGER.RECOVERY_PLAN_LAUNCHER)

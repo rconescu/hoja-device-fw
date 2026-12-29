@@ -113,6 +113,8 @@ exec "$python" -E -s -B "$here/tools/gcu-closed-case-snapshot.py" --root "$root"
 """
 ROM_TOP_LAUNCHER = PRIVATE_CAPTURE_LAUNCHER.replace(
     "gcu-closed-case-snapshot.py", "gcu-closed-case-rom-top.py")
+PRIVATE_CLOSED_RESTORE_LAUNCHER = PRIVATE_CAPTURE_LAUNCHER.replace(
+    "gcu-closed-case-snapshot.py", "gcu-closed-case-top-restore.py")
 TURBO_LAUNCHER = """#!/bin/zsh
 set -euo pipefail
 here=${0:A:h}
@@ -274,7 +276,7 @@ def main():
     args = parser.parse_args()
     output = args.output.resolve()
     is_hotfix = output.name == "GCU-R4K-Enhancement-Installed-Hotfix-1798360005"
-    source_names = SOURCES + (("gcu-closed-case-snapshot.py",)
+    source_names = SOURCES + (("gcu-closed-case-snapshot.py", "gcu-closed-case-top-restore.py")
                               if is_hotfix else ())
     if output.parent != LOCAL.resolve() or not output.is_dir() or output.is_symlink():
         raise ValueError("Output must be an existing direct child of GCU-R4K-Local")
@@ -286,6 +288,7 @@ def main():
         source_paths.append("docs/qualification/closed-case-owner.md")
         source_paths.append("docs/qualification/private-closed-case-capture.md")
         source_paths.append("docs/qualification/private-closed-case-rom-top.md")
+        source_paths.append("docs/qualification/closed-case-private-restore.md")
     dirty = subprocess.check_output(["git", "status", "--porcelain", "--", *source_paths],
                                     cwd=ROOT, text=True)
     if dirty:
@@ -322,12 +325,17 @@ def main():
         rom_top_launcher = output / "PrivateClosedCaseROMTop.command"
         rom_top_launcher.write_text(ROM_TOP_LAUNCHER)
         rom_top_launcher.chmod(0o755)
+        restore_launcher = output / "PrivateClosedCaseRestore.command"
+        restore_launcher.write_text(PRIVATE_CLOSED_RESTORE_LAUNCHER)
+        restore_launcher.chmod(0o755)
         shutil.copyfile(ROOT / "docs/qualification/closed-case-owner.md",
                         output / "READ-ME-FIRST-CLOSED-CASE.md")
         shutil.copyfile(ROOT / "docs/qualification/private-closed-case-capture.md",
                         output / "PRIVATE-CLOSED-CASE-CAPTURE.md")
         shutil.copyfile(ROOT / "docs/qualification/private-closed-case-rom-top.md",
                         output / "PRIVATE-CLOSED-CASE-ROM-TOP.md")
+        shutil.copyfile(ROOT / "docs/qualification/closed-case-private-restore.md",
+                        output / "PRIVATE-CLOSED-CASE-RESTORE.md")
     turbo_launcher = output / "TurboSettings.command"
     turbo_launcher.write_text(TURBO_LAUNCHER)
     turbo_launcher.chmod(0o755)
@@ -392,6 +400,7 @@ def main():
         paths.extend(("ClosedCaseRP2040.command", "ClosedCaseESP32.command",
                       "PrivateClosedCaseCapture.command", "PRIVATE-CLOSED-CASE-CAPTURE.md",
                       "PrivateClosedCaseROMTop.command", "PRIVATE-CLOSED-CASE-ROM-TOP.md",
+                      "PrivateClosedCaseRestore.command", "PRIVATE-CLOSED-CASE-RESTORE.md",
                       "READ-ME-FIRST-CLOSED-CASE.md"))
     checksums = []
     for relative in paths:
