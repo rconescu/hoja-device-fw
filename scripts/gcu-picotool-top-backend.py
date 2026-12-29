@@ -112,7 +112,16 @@ class PicotoolTopBackend:
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                  timeout=ROM_COMMAND_TIMEOUT_SECONDS)
             if result.returncode:
-                raise ValueError("Pinned picotool ROM operation failed; keep BOOTSEL available")
+                # Keep device-specific IDs out of the diagnostic message. The
+                # last tool lines usually identify a USB or RAM-helper failure.
+                lines = [line.strip() for line in (getattr(result, "stdout", "") or "").splitlines()
+                         if line.strip()]
+                detail = " | ".join(lines[-3:])
+                detail = re.sub(r"(?i)\b(?:0x)?[0-9a-f]{16}\b", "[redacted-id]", detail)
+                detail = detail[:360]
+                raise ValueError("Pinned picotool ROM operation failed"
+                                 + (f" ({detail})" if detail else "")
+                                 + "; keep BOOTSEL available")
             return getattr(result, "stdout", None)
         except BaseException:
             self._write_authorized = False

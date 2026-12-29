@@ -187,6 +187,20 @@ class PicotoolBackendTests(unittest.TestCase):
                                  bytes(BACKEND.SECTOR_SIZE))
         self.assertEqual(len([command for command in self.commands if command[1] == "load"]), 1)
 
+    def test_failed_flash_id_probe_reports_tool_error_without_device_id(self):
+        def failed_info(command, **kwargs):
+            self.assertEqual(command[1:3], ["info", "-d"])
+            return SimpleNamespace(returncode=1, stdout=(
+                "Device Information\n flash id: 0x1020304050607080\n"
+                "ERROR: RAM helper did not return to BOOTSEL\n"))
+
+        backend = self.backend(runner=failed_info)
+        backend.verify_rom()
+        with self.assertRaisesRegex(ValueError, "RAM helper did not return") as caught:
+            backend.read_flash_id()
+        self.assertNotIn("1020304050607080", str(caught.exception))
+        self.assertFalse(backend._write_authorized)
+
     def test_timed_out_write_revokes_remaining_sectors(self):
         def hung_write(command, **kwargs):
             if command[1] == "load":
