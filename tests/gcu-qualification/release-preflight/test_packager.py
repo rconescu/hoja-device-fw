@@ -108,6 +108,7 @@ class PackagerTests(unittest.TestCase):
         self.assertIn('gcu-closed-case-top-restore.py" --root "$root" "$@"', launcher)
         self.assertNotIn('--restore', launcher)
         self.assertNotIn('--trial', launcher)
+        self.assertNotIn('--bind', launcher)
         self.assertIn("gcu-private-sector-trial.py", PACKAGER.SOURCES)
 
     def test_recovery_plan_launcher_has_no_execute_path(self):

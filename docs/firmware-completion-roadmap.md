@@ -170,7 +170,9 @@ unused tail byte, and restores the exact original sector through the checked
 ROM backend. Synthetic interruption and exact-byte tests pass. The owner
 capture currently lacks the required device-bound flash-ID receipt; the
 packaged `--trial` route will refuse USB entry until a non-writing binding
-check is completed. A physical trial needs separate flash authorization and
+check is completed. The same closed-case launcher now prepares `--bind` for
+owner-supervised ROM reads, RAM-only flash ID and normal USB return. A physical
+trial needs separate flash authorization and
 does not yet close the recovery gate.
 
 To resume from any checkpoint: inspect this ledger, both clean branch tips,

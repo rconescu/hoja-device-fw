@@ -4,7 +4,9 @@
 The no-flag path checks packages only. --restore can write private flash after
 two separate typed confirmations in the existing bounded restore backend.
 --trial is a separate, owner-authorized one-sector mutation and restoration
-that requires a device-bound private flash-ID receipt.
+that requires a device-bound private flash-ID receipt. --bind creates that
+owner-only receipt through ROM reads and a RAM-only flash-ID probe, with no
+controller flash write.
 Never use hidden board switches while the controller boots. Physical sector
 restoration on this controller is still awaiting qualification.
 """
@@ -74,7 +76,9 @@ def prepare(root, snapshot_dir):
     return checked, saved
 
 
-def restore_from_normal(root, snapshot_dir, *, trial=False, prompt=input):
+def restore_from_normal(root, snapshot_dir, *, trial=False, bind=False, prompt=input):
+    if trial and bind:
+        raise ValueError("Choose only one private operation")
     checked, saved = prepare(root, snapshot_dir)
     (root, package, manifest, preflight, snapshot, rom, restore,
      picotool, picotool_sha, libusb, libusb_sha) = checked
@@ -88,10 +92,16 @@ def restore_from_normal(root, snapshot_dir, *, trial=False, prompt=input):
             raise ValueError("Bind the private capture to this flash ID before a trial")
         planner = load("gcu-private-sector-trial.py", "gcu_closed_trial_plan")
         planner.plan_stale_sector_trial(expected_top)
+    if bind:
+        identity = load("gcu-top-backup-identity.py", "gcu_closed_bind_identity")
+        backup_path = Path(snapshot_dir) / "rp2040-top-64k.bin"
+        if identity.receipt_path(backup_path).exists() or \
+                identity.receipt_path(backup_path).is_symlink():
+            raise ValueError("The private capture already has a flash-ID receipt")
     before = preflight.read_device_snapshot(root, manifest, PAIR)
     if before[:2] != (VERSION, RADIO):
         raise ValueError("Running firmware pair differs from the private capture")
-    if trial and tuple(before[2]) != expected_blocks:
+    if (trial or bind) and tuple(before[2]) != expected_blocks:
         raise ValueError("Running configuration differs from the private capture")
 
     kit = preflight.safe_path(root, manifest["recovery"]["directory"])
@@ -122,10 +132,16 @@ def restore_from_normal(root, snapshot_dir, *, trial=False, prompt=input):
             picotool=picotool, picotool_sha256=picotool_sha,
             libusb=libusb, libusb_sha256=libusb_sha,
             bus=topology[0], ports=list(topology[1]), volume=Path("/Volumes/RPI-RP2"),
-            execute_private_restore=not trial, execute_stale_trial=trial)
+            execute_private_restore=not (trial or bind), execute_stale_trial=trial,
+            execute_ram_id_probe=bind)
         try:
-            result = (restore.stale_trial(arguments, prompt=prompt) if trial else
-                      restore.restore(arguments, prompt=prompt))
+            if bind:
+                identity = load("gcu-top-backup-identity.py", "gcu_closed_bind_execution")
+                result = identity.bind(arguments, prompt=prompt)
+            elif trial:
+                result = restore.stale_trial(arguments, prompt=prompt)
+            else:
+                result = restore.restore(arguments, prompt=prompt)
         except BaseException as error:
             leave_rom = bool(getattr(error, "writes_started", False))
             raise
@@ -157,9 +173,12 @@ def restore_from_normal(root, snapshot_dir, *, trial=False, prompt=input):
     after = capture.read_after_reboot(preflight, root, manifest)
     if after[:2] != (VERSION, RADIO) or tuple(after[2]) != expected_blocks:
         raise ValueError("Firmware pair or configuration differs after private restoration")
-    if result["verified_sha256"] != hashlib.sha256(expected_top).hexdigest():
+    if not bind and result["verified_sha256"] != hashlib.sha256(expected_top).hexdigest():
         raise ValueError("Private top readback did not match the verified capture")
-    if trial:
+    if bind:
+        print("Private flash-ID receipt bound to the verified capture. "
+              "No controller flash write requested; normal USB and nine blocks match.")
+    elif trial:
         print("Stale-sector trial restored its exact original bytes. "
               "Normal USB and nine configuration blocks match the private capture.")
     else:
@@ -175,15 +194,17 @@ def main():
     operation = parser.add_mutually_exclusive_group()
     operation.add_argument("--restore", action="store_true")
     operation.add_argument("--trial", action="store_true")
+    operation.add_argument("--bind", action="store_true")
     args = parser.parse_args()
-    if not args.restore and not args.trial:
+    if not args.restore and not args.trial and not args.bind:
         prepare(args.root, None)
-        print("Plan only. No USB or flash operation requested. A prior private "
-              "capture and separate owner authorization are required for --restore.")
+        print("Plan only. No USB or flash operation requested. A verified private "
+              "capture is required for --bind; separate owner flash authorization "
+              "is required for --restore or --trial.")
         return
     if args.snapshot is None:
         raise ValueError("--snapshot is required for a closed-case private operation")
-    restore_from_normal(args.root, args.snapshot, trial=args.trial)
+    restore_from_normal(args.root, args.snapshot, trial=args.trial, bind=args.bind)
 
 
 if __name__ == "__main__":

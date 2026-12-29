@@ -36,6 +36,15 @@ class FakeRom:
         if self.ask("Type " + phrase + ": ") != phrase:
             raise ValueError("Owner canceled")
 
+    def confirm_stale_trial_pair(self, sector, trial, original):
+        self.calls.append(("trial-consent", sector))
+        phrase = "TRIAL AND RESTORE GCU-R4K PRIVATE SECTOR"
+        if self.ask("Type " + phrase + ": ") != phrase:
+            raise ValueError("Owner canceled")
+
+    def cancel_write(self):
+        self.calls.append("cancel")
+
     def write_sector(self, offset, data):
         index = (offset - 0xF0000) // 4096
         self.calls.append(("write", index))
@@ -59,6 +68,36 @@ def load(name, path):
 
 
 class PackagedTopRestoreTests(unittest.TestCase):
+    def test_exact_package_stale_sector_trial_restores_all_bytes(self):
+        selected = os.environ.get("GCU_INSTALLER_PACKAGE")
+        if not selected:
+            self.skipTest("Set GCU_INSTALLER_PACKAGE for exact owner-local package qualification")
+        package = Path(selected).resolve(strict=True)
+        root = Path(__file__).resolve().parents[3]
+        self.assertEqual(package.parent, root / "GCU-R4K-Local")
+        tool = package / "tools/gcu-private-sector-trial.py"
+        digest, relative = next((line.split("  ", 1) for line in
+                                 (package / "SHA256SUMS").read_text().splitlines()
+                                 if line.endswith("  tools/gcu-private-sector-trial.py")))
+        self.assertEqual(relative, "tools/gcu-private-sector-trial.py")
+        self.assertEqual(hashlib.sha256(tool.read_bytes()).hexdigest(), digest)
+        trial = load("gcu_exact_stale_trial", tool)
+        top = bytearray([0xFF] * trial.TOP_SIZE)
+        for sector, record_id in enumerate([0] * 4 + [1] * 4 + [2, 3, 4, 6]):
+            payload = bytes((record_id, sector))
+            start = sector * trial.SECTOR_SIZE
+            top[start:start + trial.HEADER.size] = trial.HEADER.pack(
+                trial.MAGIC, record_id, 0, sector + 1, len(payload), zlib.crc32(payload))
+            top[start + trial.HEADER.size:start + trial.HEADER.size + len(payload)] = payload
+        backup = bytes(top)
+        rom = FakeRom(backup, ask=lambda _: "TRIAL AND RESTORE GCU-R4K PRIVATE SECTOR")
+        result = trial.exercise_stale_sector_trial(
+            backup, hashlib.sha256(backup).hexdigest(), rom)
+        self.assertEqual(result["sector_restored"], 0)
+        self.assertEqual(bytes(rom.contents), backup)
+        self.assertEqual(len([call for call in rom.calls if isinstance(call, tuple) and
+                              call[0] == "write"]), 2)
+
     def test_exact_package_recovers_interrupted_private_host_restore(self):
         selected = os.environ.get("GCU_INSTALLER_PACKAGE")
         if not selected:

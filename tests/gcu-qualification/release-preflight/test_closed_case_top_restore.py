@@ -191,6 +191,62 @@ class ClosedCaseTopRestoreTests(unittest.TestCase):
                 WRAPPER.restore_from_normal(self.root, self.snapshot, trial=True)
         self.pad.write.assert_not_called()
 
+    def test_closed_case_flash_id_binding_returns_to_normal_without_restore(self):
+        receipt = self.snapshot / "rp2040-top-64k.bin.identity.json"
+        identity = SimpleNamespace(receipt_path=Mock(return_value=receipt),
+                                   bind=Mock(return_value=receipt))
+        self.preflight.read_device_snapshot.side_effect = None
+        self.preflight.read_device_snapshot.return_value = (
+            WRAPPER.VERSION, WRAPPER.RADIO, self.blocks)
+
+        def selected_module(filename, _):
+            return identity if filename == "gcu-top-backup-identity.py" else self.capture
+
+        with patch.object(WRAPPER, "prepare", return_value=(
+                self.checked, (self.top, (1, (2,)), self.blocks))), \
+             patch.object(WRAPPER, "load", side_effect=selected_module), \
+             patch.object(WRAPPER.subprocess, "run") as reboot, \
+             patch.dict(sys.modules, self.modules):
+            result = WRAPPER.restore_from_normal(self.root, self.snapshot, bind=True)
+        self.assertEqual(result, receipt)
+        self.pad.write.assert_called_once()
+        identity.bind.assert_called_once()
+        self.assertTrue(identity.bind.call_args.args[0].execute_ram_id_probe)
+        self.restore.restore.assert_not_called()
+        reboot.assert_called_once()
+        self.capture.read_after_reboot.assert_called_once()
+
+    def test_exact_package_binding_uses_nonwriting_route(self):
+        selected = os.environ.get("GCU_INSTALLER_PACKAGE")
+        if not selected:
+            self.skipTest("Set GCU_INSTALLER_PACKAGE for exact owner-local package qualification")
+        package = Path(selected).resolve(strict=True)
+        self.assertEqual(package.parent, ROOT / "GCU-R4K-Local")
+        path = package / "tools/gcu-closed-case-top-restore.py"
+        spec = importlib.util.spec_from_file_location("gcu_exact_closed_bind", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        receipt = self.snapshot / "rp2040-top-64k.bin.identity.json"
+        identity = SimpleNamespace(receipt_path=Mock(return_value=receipt),
+                                   bind=Mock(return_value=receipt))
+        self.preflight.read_device_snapshot.side_effect = None
+        self.preflight.read_device_snapshot.return_value = (
+            WRAPPER.VERSION, WRAPPER.RADIO, self.blocks)
+
+        def selected_module(filename, _):
+            return identity if filename == "gcu-top-backup-identity.py" else self.capture
+
+        with patch.object(module, "prepare", return_value=(
+                self.checked, (self.top, (1, (2,)), self.blocks))), \
+             patch.object(module, "load", side_effect=selected_module), \
+             patch.object(module.subprocess, "run") as reboot, \
+             patch.dict(sys.modules, self.modules):
+            result = module.restore_from_normal(self.root, self.snapshot, bind=True)
+        self.assertEqual(result, receipt)
+        identity.bind.assert_called_once()
+        self.restore.restore.assert_not_called()
+        reboot.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()
