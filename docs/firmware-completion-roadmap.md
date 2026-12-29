@@ -78,6 +78,9 @@ HOJA application updater. Its generic private resume receipt and same-port
 RP2040 updater continuation are source-tested, but normal pair execution
 remains disabled until the exact packaged continuation is qualified on the
 controller and mixed-pair radio recovery is established.
+The [SRAM watchdog-expiry diagnostic](qualification/ram-startup-watchdog.md)
+now builds and passes offline transition tests. It has not yet physically
+qualified the installed loader's natural-watchdog return to the HOJA updater.
 Qualify the private top-area ROM
 read/write through software BOOTSEL after separate write authorization. The
 older hardware-button entry check remains fallback evidence without requiring
