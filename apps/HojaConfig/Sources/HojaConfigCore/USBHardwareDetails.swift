@@ -1,6 +1,7 @@
 import Foundation
 
 public struct HojaPhysicalInput: Equatable, Sendable {
+    public let code: Int
     public let name: String
     public let type: UInt8
     public let rgbGroup: Int8
@@ -79,6 +80,7 @@ public struct HojaUSBHardwareDetails: Sendable {
             guard type <= 3 else { throw HojaProtocolError.invalidState }
             if type == 0 { continue }
             found.append(HojaPhysicalInput(
+                code: index,
                 name: label(input.subdata(in: (offset + 1)..<(offset + 9))),
                 type: type, rgbGroup: Int8(bitPattern: input[offset + 9])))
         }

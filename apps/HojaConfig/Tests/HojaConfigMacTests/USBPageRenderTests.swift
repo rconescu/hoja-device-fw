@@ -22,6 +22,12 @@ final class USBPageRenderTests: XCTestCase {
         blocks[.gamepad]![46] = 1
         blocks[.gamepad]!.replaceSubrange(2..<8, with: Data([1, 2, 3, 4, 5, 6]))
         blocks[.hover]![146] = 1
+        blocks[.input]![0] = 0x14
+        for (code, output) in [(0, 0), (1, 2), (2, 1), (3, 3),
+                               (4, 4), (5, 5), (6, 6), (7, 7),
+                               (8, 8), (9, 9), (18, 12), (19, 13)] {
+            blocks[.input]![1 + code * 5 + 4] = UInt8(output)
+        }
         blocks[.analog]![0] = 0x13
         blocks[.analog]![692] = 88
         blocks[.analog]![693] = 2
@@ -29,6 +35,8 @@ final class USBPageRenderTests: XCTestCase {
         blocks[.analog]![695] = 2
         blocks[.analog]![696] = 51
         blocks[.analog]![697] = 51
+        blocks[.imu]![0] = 0x14
+        for offset in 14..<20 { blocks[.imu]![offset] = 100 }
         blocks[.rgb]![0] = 0x12
         blocks[.rgb]![2] = 44
         blocks[.rgb]![3] = 1
@@ -45,16 +53,24 @@ final class USBPageRenderTests: XCTestCase {
             analog: try HojaAnalogHardwareCapabilities(staticBlock: Data([0])),
             privateBackup: archive)
         try render(Form {
-            HojaUSBQuickSettings(snapshot: snapshot, canPrepare: true,
+            HojaUSBQuickSettings(snapshot: snapshot, hardware: nil, canPrepare: true,
                                  onTarget: { _, _ in })
         }.formStyle(.grouped), name: "usb-settings-simulated")
+        try render(Form {
+            HojaUSBSwitchMappingView(snapshot: snapshot, canPrepare: true,
+                                     onTarget: { _, _ in })
+        }.formStyle(.grouped), name: "usb-switch-mapping-simulated", height: 780)
+        try render(Form {
+            HojaUSBMotionSettingsView(snapshot: snapshot, canPrepare: true,
+                                      onTarget: { _, _ in })
+        }.formStyle(.grouped), name: "usb-motion-settings-simulated")
     }
 
-    private func render<V: View>(_ content: V, name: String) throws {
-        let view = content.frame(width: 940, height: 660)
+    private func render<V: View>(_ content: V, name: String, height: CGFloat = 660) throws {
+        let view = content.frame(width: 940, height: height)
             .background(Color(nsColor: .windowBackgroundColor))
         let host = NSHostingView(rootView: view)
-        host.frame = NSRect(x: 0, y: 0, width: 940, height: 660)
+        host.frame = NSRect(x: 0, y: 0, width: 940, height: height)
         host.layoutSubtreeIfNeeded()
         let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
         host.cacheDisplay(in: host.bounds, to: bitmap)

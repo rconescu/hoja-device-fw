@@ -22,8 +22,11 @@ the selected prior backup belongs to this same controller and firmware pair,
 rechecks the current state, stages changed blocks, saves once, and verifies
 the final state twice. The USB page also exposes guarded editors for fitted
 triggers, stick dead zones, response curves, snapback, vibration, base RGB
-behavior and default modes through the same transaction. It stops on uncertain
-outcomes without retrying.
+behavior and default modes through the same transaction. It also offers
+selected Switch face/D-pad/shoulder/menu mapping, hardware-gated analog
+trigger activation and motion sensitivity. Stick-axis inversion appears only
+where the manufacturer reports support. It stops on uncertain outcomes
+without retrying.
 The C bridge has no bootloader or firmware-write API.
 Do not commit the exported backup: it contains device-specific configuration,
 calibration and pairing data. The USB transport and double-read workflow passed

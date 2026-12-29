@@ -6,6 +6,7 @@ import SwiftUI
 // and runs the fresh-backup USB restore transaction before a settings write.
 struct HojaUSBQuickSettings: View {
     let snapshot: HojaUSBReadSnapshot
+    let hardware: HojaUSBHardwareDetails?
     let canPrepare: Bool
     let onTarget: (String, Data) -> Void
 
@@ -33,9 +34,10 @@ struct HojaUSBQuickSettings: View {
     @State private var wireless: HojaDefaultMode
     @State private var error: String?
 
-    init(snapshot: HojaUSBReadSnapshot, canPrepare: Bool,
+    init(snapshot: HojaUSBReadSnapshot, hardware: HojaUSBHardwareDetails?, canPrepare: Bool,
          onTarget: @escaping (String, Data) -> Void) {
         self.snapshot = snapshot
+        self.hardware = hardware
         self.canPrepare = canPrepare
         self.onTarget = onTarget
         let archive = snapshot.privateBackup
@@ -93,6 +95,12 @@ struct HojaUSBQuickSettings: View {
                         try trigger.targetArchive(left: triggerL, right: triggerR)
                     }
                 }.disabled(!canPrepare)
+            }
+            if let hardware,
+               let activation = try? HojaSwitchTriggerActivationSnapshot(
+                   archive: snapshot.privateBackup, hardware: hardware, fitted: trigger) {
+                HojaUSBTriggerActivationView(snapshot: snapshot, activation: activation,
+                                             canPrepare: canPrepare, onTarget: onTarget)
             }
         }
         if let deadzone {
@@ -220,6 +228,62 @@ struct HojaUSBQuickSettings: View {
             onTarget(name, target)
         } catch {
             self.error = "\(name) value is outside this controller's supported range"
+        }
+    }
+}
+
+private struct HojaUSBTriggerActivationView: View {
+    let snapshot: HojaUSBReadSnapshot
+    let activation: HojaSwitchTriggerActivationSnapshot
+    let canPrepare: Bool
+    let onTarget: (String, Data) -> Void
+
+    @State private var leftMode: HojaTriggerActivationMode
+    @State private var rightMode: HojaTriggerActivationMode
+    @State private var leftValue: Int
+    @State private var rightValue: Int
+    @State private var error: String?
+
+    init(snapshot: HojaUSBReadSnapshot, activation: HojaSwitchTriggerActivationSnapshot,
+         canPrepare: Bool, onTarget: @escaping (String, Data) -> Void) {
+        self.snapshot = snapshot
+        self.activation = activation
+        self.canPrepare = canPrepare
+        self.onTarget = onTarget
+        _leftMode = State(initialValue: activation.left.mode)
+        _rightMode = State(initialValue: activation.right.mode)
+        _leftValue = State(initialValue: activation.left.parameter)
+        _rightValue = State(initialValue: activation.right.parameter)
+    }
+
+    var body: some View {
+        Section("Switch analog trigger activation") {
+            Picker("L behavior", selection: $leftMode) {
+                ForEach(HojaTriggerActivationMode.allCases) { Text($0.title).tag($0) }
+            }
+            Stepper("L \(leftMode == .rapid ? "release delta" : "threshold"): \(leftValue)",
+                    value: $leftValue, in: 0...4095, step: 16)
+            Picker("R behavior", selection: $rightMode) {
+                ForEach(HojaTriggerActivationMode.allCases) { Text($0.title).tag($0) }
+            }
+            Stepper("R \(rightMode == .rapid ? "release delta" : "threshold"): \(rightValue)",
+                    value: $rightValue, in: 0...4095, step: 16)
+            Button("Prepare trigger activation change") {
+                do {
+                    let left = try HojaTriggerActivation(mode: leftMode, parameter: leftValue)
+                    let right = try HojaTriggerActivation(mode: rightMode, parameter: rightValue)
+                    let target = try activation.targetArchive(left: left, right: right)
+                    guard target != snapshot.privateBackup else {
+                        error = "No trigger activation change to save"
+                        return
+                    }
+                    error = nil
+                    onTarget("Switch trigger activation", target)
+                } catch {
+                    self.error = "Trigger value is outside this controller's supported range"
+                }
+            }.disabled(!canPrepare)
+            if let error { Text(error).foregroundStyle(.red) }
         }
     }
 }

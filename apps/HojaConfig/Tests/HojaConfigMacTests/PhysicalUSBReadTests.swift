@@ -25,6 +25,10 @@ final class PhysicalUSBReadTests: XCTestCase {
         XCTAssertNotNil(try? HojaAnalogCurveSnapshot(archive: snapshot.privateBackup))
         XCTAssertNotNil(try? HojaSnapbackSnapshot(archive: snapshot.privateBackup))
         XCTAssertNotNil(try? HojaHapticSnapshot(archive: snapshot.privateBackup))
+        XCTAssertNotNil(try? HojaSwitchFaceRemapSnapshot(archive: snapshot.privateBackup))
+        XCTAssertNotNil(try? HojaSwitchDigitalRemapSnapshot(
+            archive: snapshot.privateBackup, input: .up))
+        XCTAssertNotNil(try? HojaIMUSensitivitySnapshot(archive: snapshot.privateBackup))
         if snapshot.device.mechanicalTriggers {
             XCTAssertNotNil(try? HojaFittedTriggerSnapshot(
                 archive: snapshot.privateBackup, capabilities: snapshot.device))

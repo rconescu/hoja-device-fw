@@ -48,6 +48,22 @@ settings were compared in process memory and were not logged or published.
   prepares a target archive, then requires the same fresh-backup confirmation
   and exact-state transaction. Synthetic populated and disconnected page
   screenshots render offscreen. No GUI button was used to write the GCU.
+- The USB page now also prepares selected Switch face/D-pad/shoulder/menu
+  mappings, L/R analog trigger rapid/threshold parameters, motion sensitivity
+  and capability-gated axis inversion. Trigger activation is hidden unless
+  both physical inputs report analog travel, the fitted configuration allows
+  analog use, and the existing output codes remain supported digital actions.
+  Tests verify exact byte preservation, invalid-hardware rejection and the
+  stateful guarded restore transaction. This remains source and simulated
+  qualification; no device setting was changed.
+- Full app suite after this increment: 149 core, 7 Mac and 4 Apple tests;
+  four opt-in tests skipped in the ordinary run, zero failures. The three
+  read-only physical USB tests were then run explicitly and passed. They
+  confirmed that Switch face/D-pad mapping and IMU sensitivity decode from
+  the installed configuration. The signed release Mac app built successfully.
+  Representative offscreen fixtures:
+  [Switch mapping](screenshots/mac-usb-switch-mapping-simulated.png) and
+  [motion sensitivity](screenshots/mac-usb-motion-settings-simulated.png).
 - The signed release Mac bundle builds with a SHA-256-pinned libusb 1.0.30
   source archive. The bundle includes the libusb license and macOS 14
   deployment target. Offscreen screenshots cover Hardware, Sticks,

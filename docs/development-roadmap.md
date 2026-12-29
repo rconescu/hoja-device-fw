@@ -1129,3 +1129,13 @@ per-mode remapping, hover thresholds, battery/PMIC
 detail, gamepad identity and firmware progress still need work. No hardware
 firmware or settings were changed for this source increment. Firmware wake and
 Change Grip/Order remain separate unresolved physical defects.
+
+**Mac USB editor increment:** The same guarded transaction now also receives
+selected Switch face/D-pad/shoulder/menu mappings, analog trigger activation
+and motion sensitivity. Stick-axis inversion is gated by manufacturer hardware
+flags. The trigger codec checks physical analog inputs, fitted configuration,
+Switch profile version and supported output codes before changing only its
+mode and parameter bytes. Focused codec, stateful restore and offscreen view
+tests pass. Full HHL per-mode remapping, calibration via USB, GUI physical
+read/edit/save/restart acceptance and firmware progress remain open. The
+installed controller was not written or flashed.

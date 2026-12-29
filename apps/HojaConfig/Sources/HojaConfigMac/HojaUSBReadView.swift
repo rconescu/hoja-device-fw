@@ -194,6 +194,27 @@ struct HojaUSBReadView: View {
                 }
                 HojaUSBQuickSettings(
                     snapshot: snapshot,
+                    hardware: client.hardwareDetails,
+                    canPrepare: exportedCurrent == snapshot.privateBackup &&
+                                !client.restoring && !client.busy,
+                    onTarget: { name, target in
+                        pendingEditName = name
+                        pendingEditTarget = target
+                        confirmingSettingsEdit = true
+                    })
+                    .id(snapshot.privateBackup)
+                HojaUSBSwitchMappingView(
+                    snapshot: snapshot,
+                    canPrepare: exportedCurrent == snapshot.privateBackup &&
+                                !client.restoring && !client.busy,
+                    onTarget: { name, target in
+                        pendingEditName = name
+                        pendingEditTarget = target
+                        confirmingSettingsEdit = true
+                    })
+                    .id(snapshot.privateBackup)
+                HojaUSBMotionSettingsView(
+                    snapshot: snapshot,
                     canPrepare: exportedCurrent == snapshot.privateBackup &&
                                 !client.restoring && !client.busy,
                     onTarget: { name, target in
