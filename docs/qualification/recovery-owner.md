@@ -19,6 +19,10 @@ For a nonbooting controller, you need a USB data cable and access to the board b
 3. Close HHL Gamepad Config. Disconnect unrelated Pico boards and USB serial adapters. Choose a menu operation. Firmware restores and calibration writes ask for **YES**.
 
 The launcher bundles Apple Silicon Python, USB and serial tools. It uses the onboard CH340 directly over USB if macOS does not expose a serial port. It works offline without Codex, Homebrew or a development checkout.
+The current launcher source also requires an explicit `NONBOOTING`
+confirmation before any hardware-button menu or guided operation. If the
+controller or its USB updater boots, leave the shell closed and use the
+closed-case path; a failed cable or USB probe alone is not a reason to open it.
 
 ## Last-resort hardware recovery when the controller will not boot
 

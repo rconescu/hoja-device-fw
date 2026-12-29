@@ -4,11 +4,26 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+import sys
 
 import launch
 
 
 class GuidedRecoveryTest(unittest.TestCase):
+    def test_booting_controller_never_reaches_hardware_menu_or_preflight(self):
+        for args in ([], ["--preflight"], ["--install-candidate"]):
+            with self.subTest(args=args), patch.object(sys, "argv", ["launch.py", *args]), \
+                 patch("builtins.input", return_value="BOOTING") as user_input, \
+                 patch.object(launch, "verify_kit"), \
+                 patch.object(launch, "preflight") as preflight, \
+                 patch.object(launch, "install_candidate") as install, \
+                 patch.object(launch, "check_volume") as rom:
+                launch.main()
+            user_input.assert_called_once()
+            preflight.assert_not_called()
+            install.assert_not_called()
+            rom.assert_not_called()
+
     @patch.object(launch.time, "sleep")
     @patch.object(launch, "StockUSB")
     @patch.object(launch, "check_firmware")

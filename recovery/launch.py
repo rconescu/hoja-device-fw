@@ -206,6 +206,12 @@ def main():
         offline_self_test()
     if options.verify_only or options.self_test:
         return
+    print("This launcher is for last-resort recovery when neither the normal firmware "
+          "nor the USB updater boots. If either starts, keep the case closed and "
+          "use the closed-case update/recovery workflow.")
+    if input("If neither boots, type NONBOOTING to continue: ").strip() != "NONBOOTING":
+        print("Stopped before any hardware-button instructions or device operations.")
+        return
     if options.preflight:
         return preflight()
     if options.install_candidate:
