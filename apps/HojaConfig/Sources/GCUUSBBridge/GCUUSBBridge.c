@@ -132,6 +132,9 @@ void gcu_usb_close(GCUUSBHandle *handle) {
 
 int gcu_usb_request_allowed(const uint8_t *data, int length) {
     if (!data) return 0;
+    if (length == 4 && data[0] == 0xB6 && data[1] == 1 &&
+        data[2] < 4)
+        return 1; // Opt-in saved-profile snapshot; part FF is metadata.
     if (length == 2 && data[0] == 0xB8 && data[1] <= 2)
         return 1; // Opt-in volatile diagnostic ring; no settings or flash write.
     if (length == 3 && data[0] == 0xB9 && data[1] == 1 && data[2] == 0)

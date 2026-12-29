@@ -24,6 +24,28 @@ struct HojaUSBBackupDocument: FileDocument {
     }
 }
 
+struct HojaUSBProfilesDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.data] }
+    let contents: Data
+
+    init(contents: Data) throws {
+        _ = try HojaPrivateProfilesBackup.decode(contents)
+        self.contents = contents
+    }
+
+    init(configuration: ReadConfiguration) throws {
+        guard let data = configuration.file.regularFileContents else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        _ = try HojaPrivateProfilesBackup.decode(data)
+        contents = data
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: contents)
+    }
+}
+
 struct HojaGripTraceDocument: FileDocument {
     static var readableContentTypes: [UTType] { [.json] }
     let contents: Data
@@ -79,6 +101,9 @@ struct HojaUSBReadView: View {
     @State private var traceDocument: HojaGripTraceDocument?
     @State private var exportingTrace = false
     @State private var traceExportStatus: String?
+    @State private var profilesDocument: HojaUSBProfilesDocument?
+    @State private var exportingProfiles = false
+    @State private var profilesExportStatus: String?
 
     private var canStartStickCalibration: Bool {
         guard let current = exportedCurrent,
@@ -158,6 +183,33 @@ struct HojaUSBReadView: View {
                     .disabled(client.busy || client.monitoring || client.restoring ||
                               client.calibratingIMU || client.testingHaptic ||
                               client.guidingCalibration || client.readingHardware)
+                Button("Read all saved profiles") { client.exportSavedProfiles() }
+                    .disabled(client.snapshot == nil || client.busy || client.monitoring ||
+                              client.restoring || client.calibratingIMU ||
+                              client.testingHaptic || client.guidingCalibration ||
+                              client.readingHardware)
+                if let archive = client.savedProfilesArchive {
+                    Button("Export private four-profile backup") {
+                        do {
+                            profilesDocument = try HojaUSBProfilesDocument(contents: archive)
+                            exportingProfiles = true
+                            profilesExportStatus = nil
+                        } catch {
+                            profilesExportStatus = "Saved profile archive failed integrity validation"
+                        }
+                    }
+                    .fileExporter(isPresented: $exportingProfiles,
+                                  document: profilesDocument, contentType: .data,
+                                  defaultFilename: "gcu-usb-private-profiles.hjpf") { outcome in
+                        switch outcome {
+                        case .success: profilesExportStatus = "Private profiles exported"
+                        case .failure: profilesExportStatus = "Private profiles export failed"
+                        }
+                    }
+                    Text("Owner-private file. Requires compatible optional firmware; no profile is switched or changed.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if let profilesExportStatus { Text(profilesExportStatus) }
                 if let profiles = client.profileInfo {
                     ForEach(Array(profiles.names.enumerated()), id: \.offset) { index, name in
                         LabeledContent("Slot \(index + 1)", value:

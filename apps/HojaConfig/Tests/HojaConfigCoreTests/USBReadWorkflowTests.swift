@@ -23,6 +23,12 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
     var poorStickTravel = false
     var settingsWrites: [Data] = []
     var padToUSBReport = false
+    var profileSnapshotEnabled = true
+    var mutateSecondProfilePass = false
+    var corruptProfilePadding = false
+    var changeSettingsDuringProfileRead = false
+    var profileSnapshotRequests = 0
+    var profileRecords = (0..<4).map { Data(repeating: UInt8($0 + 1), count: 65) }
     var blocks: [HojaConfigBlock: Data]
     var statics: [HojaStaticBlock: Data]
     private var readCount: [UInt8: Int] = [:]
@@ -84,6 +90,39 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
 
     func sendReadRequest(_ request: Data) throws {
         requests.append(request)
+        if request.count == 4 && request[0] == 0xB6 {
+            guard profileSnapshotEnabled, request[1] == 1, request[2] < 4 else {
+                throw HojaProtocolError.invalidState
+            }
+            profileSnapshotRequests += 1
+            if changeSettingsDuringProfileRead && profileSnapshotRequests == 32 {
+                blocks[.haptic]![1] ^= 1
+            }
+            var record = profileRecords[Int(request[2])]
+            if mutateSecondProfilePass && profileSnapshotRequests > 16 &&
+                request[2] == 0 { record[0] ^= 1 }
+            let crc = HojaProfileSnapshotReader.crc32(record)
+            let crcBytes = (0..<4).map { UInt8(truncatingIfNeeded: crc >> ($0 * 8)) }
+            let packet: Data
+            if request[3] == 0xFF {
+                packet = Data([0xB6, 1, request[2], 0xFF, 0,
+                               UInt8(record.count), 0] + crcBytes)
+            } else {
+                let start = Int(request[3]) * 32
+                guard start < record.count else { throw HojaProtocolError.invalidState }
+                let count = min(32, record.count - start)
+                packet = Data([0xB6, 1, request[2], request[3], 0,
+                               UInt8(count)] + crcBytes) + record[start..<(start + count)]
+            }
+            if padToUSBReport {
+                var padded = packet + Data(repeating: 0, count: 64 - packet.count)
+                if corruptProfilePadding { padded[63] = 1 }
+                replies.append(padded)
+            } else {
+                replies.append(packet)
+            }
+            return
+        }
         guard !rejectRequest, request.count == 2 else {
             throw HojaProtocolError.invalidState
         }
@@ -194,6 +233,44 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
 }
 
 final class USBReadWorkflowTests: XCTestCase {
+    func testReadOnlyUSBProfileExportMatchesTwoPassesAndSettingsEpoch() throws {
+        let usb = SimulatedUSB()
+        usb.padToUSBReport = true
+        let expected = try HojaUSBReadWorkflow.capture(from: usb).privateBackup
+        let archive = try HojaUSBProfileSnapshotWorkflow.capture(
+            from: usb, expectedSettings: expected)
+        let decoded = try HojaPrivateProfilesBackup.decode(archive)
+        XCTAssertEqual(decoded.records, usb.profileRecords)
+        XCTAssertEqual(decoded.deviceMAC, Data([2, 3, 4, 5, 6, 7]))
+        XCTAssertEqual(usb.profileSnapshotRequests, 32)
+        XCTAssertTrue(usb.settingsWrites.isEmpty)
+    }
+
+    func testReadOnlyUSBProfileExportFailsClosedOnChangedRecordsAndPadding() throws {
+        let changed = SimulatedUSB()
+        let expected = try HojaUSBReadWorkflow.capture(from: changed).privateBackup
+        changed.mutateSecondProfilePass = true
+        XCTAssertThrowsError(try HojaUSBProfileSnapshotWorkflow.capture(
+            from: changed, expectedSettings: expected))
+        let padded = SimulatedUSB()
+        padded.padToUSBReport = true
+        let paddedExpected = try HojaUSBReadWorkflow.capture(from: padded).privateBackup
+        padded.corruptProfilePadding = true
+        XCTAssertThrowsError(try HojaUSBProfileSnapshotWorkflow.capture(
+            from: padded, expectedSettings: paddedExpected))
+        let stale = SimulatedUSB()
+        XCTAssertThrowsError(try HojaUSBProfileSnapshotWorkflow.capture(
+            from: stale, expectedSettings: Data([1, 2, 3])))
+        XCTAssertTrue(changed.settingsWrites.isEmpty)
+        XCTAssertTrue(padded.settingsWrites.isEmpty)
+        XCTAssertTrue(stale.settingsWrites.isEmpty)
+        let changingSettings = SimulatedUSB()
+        let current = try HojaUSBReadWorkflow.capture(from: changingSettings).privateBackup
+        changingSettings.changeSettingsDuringProfileRead = true
+        XCTAssertThrowsError(try HojaUSBProfileSnapshotWorkflow.capture(
+            from: changingSettings, expectedSettings: current))
+        XCTAssertTrue(changingSettings.settingsWrites.isEmpty)
+    }
     func testPerModeMappingReadEditSaveRebootAndReadback() throws {
         let usb = SimulatedUSB()
         usb.padToUSBReport = true

@@ -13,6 +13,10 @@ final class USBBridgeGateTests: XCTestCase {
         for block in UInt8(0)...8 { XCTAssertTrue(allowed([1, block])) }
         for block in UInt8(0)...7 { XCTAssertTrue(allowed([3, block])) }
         for profile in UInt8(0)...3 { XCTAssertTrue(allowed([7, 0, profile])) }
+        for profile in UInt8(0)...3 {
+            XCTAssertTrue(allowed([0xB6, 1, profile, 0xFF]))
+            XCTAssertTrue(allowed([0xB6, 1, profile, 0]))
+        }
         XCTAssertTrue(allowed([5, 0, 254]))
         XCTAssertTrue(allowed([5, 0, 255]))
         XCTAssertTrue(allowed([0xB9, 1, 0]))
@@ -22,6 +26,8 @@ final class USBBridgeGateTests: XCTestCase {
                                     [7, 1, 0], [7, 2, 0], [7, 3, 0],
                                     [7, 0, 4], [7, 0, 0, 0],
                                     [5, 1, 254], [5, 0, 0], [5, 0, 253],
+                                    [0xB6, 2, 0, 0], [0xB6, 1, 4, 0],
+                                    [0xB6, 1, 0], [0xB6, 1, 0, 0, 0],
                                     [0xB9, 0, 0], [0xB9, 1, 1], [0xB9, 1],
                                     [0xB9, 1, 0, 0], [0xB8, 3], [0xB8, 0, 0]]
         for packet in forbidden {

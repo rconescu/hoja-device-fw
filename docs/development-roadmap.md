@@ -1,5 +1,14 @@
 # GC Ultimate V1 sequential development roadmap
 
+**Mac USB saved-profile export (2026-12-29):** The native USB page now has a
+read-only route to the opt-in B6 durable profile snapshots. It requires the
+current nine-block settings backup, reads all four records twice, checks each
+record checksum, rechecks the settings snapshot after transfer, and exports a
+device- and firmware-bound private `.hjpf` archive. The installed diagnostic
+does not expose B6, so this is source/simulation qualified only. See
+[USB profile export qualification](qualification/mac-usb-profile-export.md).
+No controller state was changed.
+
 **Opt-in startup profile shortcuts (2026-12-29):** The Mac Profiles page can
 read, edit and verify Capture + one D-pad direction shortcuts for the four
 fixed saved profiles on firmware explicitly built with

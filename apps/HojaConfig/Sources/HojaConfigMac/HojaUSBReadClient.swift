@@ -150,9 +150,12 @@ final class HojaUSBReadClient: ObservableObject {
 
     @Published private(set) var busy = false
     @Published private(set) var status = "Connect one GCU 1 to this Mac by USB in normal mode."
-    @Published private(set) var snapshot: HojaUSBReadSnapshot?
+    @Published private(set) var snapshot: HojaUSBReadSnapshot? {
+        didSet { savedProfilesArchive = nil }
+    }
     @Published private(set) var hardwareDetails: HojaUSBHardwareDetails?
     @Published private(set) var profileInfo: HojaUSBProfileInfo?
+    @Published private(set) var savedProfilesArchive: Data?
     @Published private(set) var readingHardware = false
     @Published private(set) var monitoring = false
     @Published private(set) var restoring = false
@@ -265,6 +268,37 @@ final class HojaUSBReadClient: ObservableObject {
                     self.status = info == nil ? "This firmware does not report ready profile records" :
                         "Four profile names and active slot matched on both reads"
                 case .failure(let error): self.status = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    func exportSavedProfiles() {
+        guard !busy && !monitoring && !restoring && !calibratingIMU &&
+              !testingHaptic && !guidingCalibration && !readingHardware,
+              let expected = snapshot?.privateBackup else { return }
+        busy = true
+        savedProfilesArchive = nil
+        status = "Reading four saved profile records twice without changing the controller…"
+        let makeTransport = makeSettingsTransport
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let outcome: Result<Data, Error> = Result {
+                try HojaUSBProfileSnapshotWorkflow.capture(
+                    from: makeTransport(), expectedSettings: expected)
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.busy = false
+                switch outcome {
+                case .success(let archive):
+                    guard self.snapshot?.privateBackup == expected else {
+                        self.status = "Controller snapshot changed; read settings again"
+                        return
+                    }
+                    self.savedProfilesArchive = archive
+                    self.status = "Four saved profiles matched on both reads; export the private archive"
+                case .failure:
+                    self.status = "Saved profile read failed or is unavailable on this firmware; no device data was changed"
                 }
             }
         }
