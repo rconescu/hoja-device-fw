@@ -1003,6 +1003,12 @@ The focused page now presents the required private backup export first, and
 the Mapping and Calibration categories link to native USB without requiring
 a pictured-control selection. Optional authenticated BLE editors remain.
 
+Mac notch parity continuation (2026-12-29): the existing guarded one-notch
+angle-map editor is now available through native USB for both sticks, with a
+physical/output angle plot, snap and distance controls. It uses the same
+bound archive and guarded save path. Source and simulated visual tests pass;
+full-map restructuring and physical GUI persistence remain open.
+
 Mac RGB parity continuation (2026-12-29): the USB settings page now offers
 native color swatches for the six fitted GC Ultimate V1 LED groups. It reuses
 the existing HHL RGB block editor and guarded backup/save/readback workflow;

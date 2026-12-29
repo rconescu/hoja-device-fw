@@ -7,6 +7,52 @@ import XCTest
 
 @MainActor
 final class USBPageRenderTests: XCTestCase {
+    func testFittedNotchEditorRendersFromValidatedMap() throws {
+        var blocks = Dictionary(uniqueKeysWithValues: HojaConfigBlock.allCases.map {
+            ($0, Data(repeating: 0, count: $0.byteCount))
+        })
+        blocks[.gamepad]!.replaceSubrange(2..<8, with: Data([1, 2, 3, 4, 5, 6]))
+        var analog = blocks[.analog]!
+        analog[0] = 0x13
+        analog[1] = 1
+        func put(_ value: Float, at offset: Int) {
+            withUnsafeBytes(of: value.bitPattern.littleEndian) {
+                analog.replaceSubrange(offset..<offset + 4, with: $0)
+            }
+        }
+        for base in [10, 346] {
+            for slot in 0..<8 {
+                let offset = base + slot * 21
+                put(Float(slot * 45), at: offset)
+                put(Float(slot * 45), at: offset + 4)
+                put(2.5, at: offset + 8)
+                put(2000, at: offset + 12)
+                put(2048, at: offset + 16)
+                analog[offset + 20] = 1
+            }
+        }
+        blocks[.analog] = analog
+        let firmware = HojaFirmwarePair(rp2040: 1798534803, esp32: 0xB005)
+        let archive = try HojaBoundConfigurationBackup(
+            firmware: firmware, blocks: blocks).encode()
+        var device = Data(repeating: 0, count: 802)
+        device.replaceSubrange(0..<5, with: Data("GCU 1".utf8))
+        let snapshot = HojaUSBReadSnapshot(
+            firmware: firmware,
+            device: try HojaDeviceCapabilities(device: device),
+            analog: try HojaAnalogHardwareCapabilities(staticBlock: Data([0])),
+            privateBackup: archive)
+        let left = try render(Form {
+            HojaUSBNotchSettingsView(snapshot: snapshot, canPrepare: false,
+                                     onTarget: { _, _ in })
+        }.formStyle(.grouped), name: "usb-left-notch-simulated")
+        let right = try render(Form {
+            HojaUSBNotchSettingsView(snapshot: snapshot, preferRightStick: true,
+                                     canPrepare: false, onTarget: { _, _ in })
+        }.formStyle(.grouped), name: "usb-c-stick-notch-simulated")
+        XCTAssertGreaterThan(left.count, 12_000)
+        XCTAssertGreaterThan(right.count, 12_000)
+    }
     func testFirmwareCenterShowsReadOnlyState() throws {
         try render(HojaInstallerPlanView(), name: "firmware-plan-only", height: 900)
     }

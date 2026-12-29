@@ -1580,6 +1580,18 @@ selection is optional. The optional authenticated BLE editors remain available
 for compatible future firmware. These are application changes only, with no
 physical GUI save/power-cycle acceptance yet.
 
+**Native USB notch editor (2026-12-29):** The existing source-qualified
+`HojaNotchSnapSnapshot` now drives a Mac USB editor for each fitted stick's
+validated notch slots. It displays physical versus output angle and the snap
+zone, edits output angle/distance and snap only, and hands its bound target to
+the existing backup-gated save transaction. The editor refuses incompatible
+or reordered maps instead of silently changing calibration points. Core
+validation and offscreen render tests pass; simulated previews at
+`docs/qualification/screenshots/mac-usb-left-notch-simulated.png` and
+`docs/qualification/screenshots/mac-usb-c-stick-notch-simulated.png` are not
+physical acceptance. Full-map creation/reordering remains outside this
+bounded editor, and no controller settings were changed.
+
 **Mac inactive profile duplication (2026-12-29):** The profile page can select
 the freshly exported current four-slot private archive as a source for an
 inactive-slot copy. It uses the existing bounded B7 SRAM staging, address and

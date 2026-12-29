@@ -311,6 +311,19 @@ struct HojaUSBReadView: View {
         }
     }
 
+    @ViewBuilder
+    private func notchSettings(_ snapshot: HojaUSBReadSnapshot) -> some View {
+        HojaUSBNotchSettingsView(
+            snapshot: snapshot, preferRightStick: studioSelection == .cStick,
+            canPrepare: canPrepareEdit(snapshot),
+            onTarget: { name, target in
+                pendingEditName = name
+                pendingEditTarget = target
+                confirmingSettingsEdit = true
+            })
+            .id(snapshot.privateBackup)
+    }
+
     var body: some View {
         Form {
             Section("Connected controller") {
@@ -354,6 +367,10 @@ struct HojaUSBReadView: View {
                             confirmingSettingsEdit = true
                         })
                         .id(snapshot.privateBackup)
+                    if studioSelection == nil || studioSelection == .leftStick ||
+                       studioSelection == .cStick {
+                        notchSettings(snapshot)
+                    }
                 }
             }
             Section("Hardware inventory") {
@@ -917,6 +934,7 @@ struct HojaUSBReadView: View {
                             confirmingSettingsEdit = true
                         })
                         .id(snapshot.privateBackup)
+                    notchSettings(snapshot)
                 }
                 HojaUSBSwitchMappingView(
                     snapshot: snapshot,
