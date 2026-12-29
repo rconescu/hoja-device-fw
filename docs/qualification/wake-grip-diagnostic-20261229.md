@@ -330,3 +330,11 @@ the existing HOJA updater, read the bootloader and private area, then returned
 to the original running pair with all nine settings blocks unchanged. No
 application, ESP32, pairing or private-flash write occurred. Installation
 still requires separate explicit owner authorization.
+
+The owner subsequently authorized one `1798534803` RP2040 application-only
+installation. The exact checked closed-case installer matched the fresh
+private backup, wrote the application once, verified its full readback, and
+confirmed unchanged bootloader and private top area. Normal USB reported
+`1798534803 / 0xB005` with all nine settings blocks unchanged. No ESP32 or
+pairing write occurred. The revised cue timing has not yet been physically
+observed during a failed wake; wake and Grip behavior remain unresolved.

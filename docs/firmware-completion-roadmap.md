@@ -238,6 +238,10 @@ ordering correction now retains a late startup cue for eight seconds after it
 is submitted to RGB; focused tests and the `1798534803` target build pass. This image
 is uninstalled. The actual failed wake gate and final menu GAP event remain
 unresolved, so neither behavioral fix can yet pass physical acceptance.
+The owner later authorized the checked `1798534803` app-only diagnostic. Its
+closed-case installation read back correctly, preserved the bootloader and
+private area, and reported `1798534803 / 0xB005` with all nine settings blocks
+unchanged. Wireless cue, wake and Grip evidence on this image is pending.
 
 FW-01 write gate: both the closed-case `--restore` path and the isolated
 private restore entry now require the device-bound flash-ID receipt before
