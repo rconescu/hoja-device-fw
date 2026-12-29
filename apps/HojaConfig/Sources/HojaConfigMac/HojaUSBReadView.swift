@@ -841,7 +841,7 @@ struct HojaUSBReadView: View {
                     snapshot: snapshot,
                     hardware: client.hardwareDetails,
                     canPrepare: exportedCurrent == snapshot.privateBackup &&
-                                !client.restoring && !client.calibratingIMU && !client.testingHaptic && !client.guidingCalibration && !client.busy,
+                                !client.restoring && !client.monitoring && !client.calibratingIMU && !client.testingHaptic && !client.guidingCalibration && !client.busy,
                     onTarget: { name, target in
                         pendingEditName = name
                         pendingEditTarget = target
@@ -851,7 +851,7 @@ struct HojaUSBReadView: View {
                 HojaUSBSwitchMappingView(
                     snapshot: snapshot,
                     canPrepare: exportedCurrent == snapshot.privateBackup &&
-                                !client.restoring && !client.calibratingIMU && !client.testingHaptic && !client.guidingCalibration && !client.busy,
+                                !client.restoring && !client.monitoring && !client.calibratingIMU && !client.testingHaptic && !client.guidingCalibration && !client.busy,
                     onTarget: { name, target in
                         pendingEditName = name
                         pendingEditTarget = target
@@ -861,7 +861,7 @@ struct HojaUSBReadView: View {
                 HojaUSBMotionSettingsView(
                     snapshot: snapshot,
                     canPrepare: exportedCurrent == snapshot.privateBackup &&
-                                !client.restoring && !client.calibratingIMU && !client.testingHaptic && !client.guidingCalibration && !client.busy,
+                                !client.restoring && !client.monitoring && !client.calibratingIMU && !client.testingHaptic && !client.guidingCalibration && !client.busy,
                     onTarget: { name, target in
                         pendingEditName = name
                         pendingEditTarget = target
@@ -873,7 +873,7 @@ struct HojaUSBReadView: View {
                         snapshot: snapshot, hardware: hardware,
                         preferredPhysicalCode: studioSelection?.gcuConfigurationInputCode,
                         canPrepare: exportedCurrent == snapshot.privateBackup &&
-                                    !client.restoring && !client.calibratingIMU && !client.testingHaptic && !client.guidingCalibration && !client.busy,
+                                    !client.restoring && !client.monitoring && !client.calibratingIMU && !client.testingHaptic && !client.guidingCalibration && !client.busy,
                         onTarget: { name, target in
                             pendingEditName = name
                             pendingEditTarget = target

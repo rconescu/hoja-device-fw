@@ -1,5 +1,10 @@
 # Persistent enhancement backlog and blocker ledger
 
+E07 USB editor availability: settings and mapping prepare controls now disable
+during a live USB input test. The transaction client already refused writes
+while monitoring; the UI now matches that guard instead of offering a button
+that cannot complete. No controller command was added.
+
 E07 digital mapping output ownership: the Mac picker now warns when another
 fitted digital input already uses the chosen output in the selected mode. It
 derives ownership once from the verified configuration snapshot and does not

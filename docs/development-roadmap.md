@@ -1549,3 +1549,8 @@ when another fitted input already uses the chosen output. It uses the
 verified in-memory configuration snapshot and permits intentional duplicates.
 A synthetic East/West conflict was reviewed in an offscreen render. No device
 command or persistent write is involved.
+
+**Mac live-test edit guard (2026-12-29):** The native USB settings and mapping
+prepare controls now disable while the existing live input monitor owns the
+USB connection. This matches the client transaction gate and avoids a
+confirmation that cannot execute. No controller write occurred.
