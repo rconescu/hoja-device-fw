@@ -1,5 +1,10 @@
 # Owner sequence for controlled physical evaluation
 
+**Historical plan, superseded for a booting controller.** The button-based
+ROM preflight below applies only if the GCU cannot boot. For an operational
+unit, use the [current closed-case rule](../firmware-completion-roadmap.md#scope-and-test-economy)
+and [owner procedure](closed-case-owner.md); keep the shell closed.
+
 1. Copy the standalone recovery folder and adjacent Private Calibration folder to a second local drive. Open **Recover.command** in the recovery or integrated package. Verify hashes and private backup format with **--self-test** if desired. Keep the existing controller firmware installed.
 2. Start menu **9** or **--preflight** if you want to verify recovery separately. On the original controller it reads the factory RP2040 and radio versions. Enter RPI-RP2 by holding SW15 while tapping SW14. Hold SW16 through the RAM-helper transition and ESP32 ROM flash-ID probe. The helper runs in RAM. If either ROM path fails, stop before writing firmware. Return to normal mode and confirm the original pair. [Owner recovery guide](recovery-owner.md)
 3. Record baseline settings and console behavior on original RP2040 **1752900969** and ESP32 **0xA02C**. Export current HHL configuration if available. Note sticks, triggers, gyro heading, low-battery behavior and Bluetooth reconnect before installing the candidate.

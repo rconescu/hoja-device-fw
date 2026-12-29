@@ -1,5 +1,12 @@
 # Physical acceptance plan
 
+**Historical plan, superseded for a booting controller.** This plan was
+written for the original firmware pair and asks for SW14/SW15/SW16 access.
+Do not follow those steps while the GCU boots. Use the
+[current closed-case rule](../firmware-completion-roadmap.md#scope-and-test-economy)
+and [owner procedure](closed-case-owner.md) instead. Hardware-button recovery
+is reserved for a controller that cannot boot.
+
 Begin with the original firmware. Keep a receipt of the console version, board model, USB mode and controller/radio version pair. Copy the local recovery folder and adjacent Private Calibration folder to a second local location. Use **Recover.command** self-test and check the private calibration archive offline. Leave all flash unchanged until the recovery paths pass.
 
 1. **RP2040 ROM.** Use SW15 and SW14 to enumerate the RPI-RP2 drive and use the kit's menu option **1**. Record whether opening the controller is needed.

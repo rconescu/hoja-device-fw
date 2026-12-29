@@ -1,5 +1,12 @@
 # Return-home installation and acceptance
 
+**Historical plan, superseded for a booting controller.** The installed pair
+and closed-case recovery workflow have since changed. Do not use the
+SW14/SW15/SW16 preflight below while the GCU boots. Follow the
+[current closed-case rule](../firmware-completion-roadmap.md#scope-and-test-economy)
+and [owner procedure](closed-case-owner.md). Hidden-button recovery is only
+for a controller that cannot boot.
+
 1. **Verify recovery before flashing.** Extract the current integrated and standalone archives or open the verified extracted folders. Keep the standalone recovery folder and its adjacent **Private Calibration** folder on a second drive. In Terminal, run `./Recover.command --self-test` in the recovery folder. Choose **9** or run `./Recover.command --preflight` on the original **1752900969 / 0xA02C** pair. Follow the SW15/SW14 instructions for RPI-RP2 and keep SW16 held through the RAM helper and ESP32 `flash_id` checks. Return to normal firmware and verify the original pair again. Stop the deployment if either ROM path fails. [Recovery guide](recovery-owner.md)
 2. **Record the installed stock baseline.** With a data cable, hold A on connection. Close HHL before opening the Mac diagnostic, then open a Terminal in the integrated package. Run `./Diagnose.command --out "$PWD/../stock-input.json"` and press HOME several times. Run `./Diagnose.command --sticks --out "$PWD/../stock-sticks.json"` while moving both sticks. This captures firmware versions, USB stream intervals, stock HOME transitions, motion, stick ranges and calibration fingerprints. The stock report has no live battery fields. Use the candidate stream for live percentage and charging telemetry. Save a private configuration and calibration backup before installing. Compare fingerprints only within the same firmware and calibration layout.
 3. **Record wireless and power behavior on stock.** On an awake Switch 2, test normal HOME and compatibility reconnection after controller restart and console resume. Record the handheld and docked cases with an already paired native controller as the positive control. Observe whether the R4K remains powered after ordinary idle versus deliberate Power/Mode shutdown, using the board rail only if accessible to a technician. Repeat at matched USB/console settings after the install.
