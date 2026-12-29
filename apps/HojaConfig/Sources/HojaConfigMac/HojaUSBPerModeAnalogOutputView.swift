@@ -7,6 +7,7 @@ struct HojaUSBPerModeAnalogOutputView: View {
     let mode: HojaRemapMode
     let canPrepare: Bool
     let onTarget: (String, Data) -> Void
+    @Binding var copiedSettings: HojaAnalogSettingsPreset?
     @State private var physicalCode: Int
     @State private var outputCode: Int
     @State private var behavior: HojaAnalogOutputBehavior
@@ -23,12 +24,14 @@ struct HojaUSBPerModeAnalogOutputView: View {
 
     init(snapshot: HojaUSBReadSnapshot, hardware: HojaUSBHardwareDetails,
          mode: HojaRemapMode, canPrepare: Bool,
-         onTarget: @escaping (String, Data) -> Void) {
+         onTarget: @escaping (String, Data) -> Void,
+         copiedSettings: Binding<HojaAnalogSettingsPreset?> = .constant(nil)) {
         self.snapshot = snapshot
         self.hardware = hardware
         self.mode = mode
         self.canPrepare = canPrepare
         self.onTarget = onTarget
+        _copiedSettings = copiedSettings
         let eligible = hardware.inputs.compactMap { input in
             try? HojaPerModeAnalogOutputRemapSnapshot(
                 archive: snapshot.privateBackup, device: snapshot.device,
@@ -121,6 +124,32 @@ struct HojaUSBPerModeAnalogOutputView: View {
                         .monospacedDigit().frame(width: 44, alignment: .trailing)
                 }
             }
+            HStack {
+                Button("Copy analog settings") {
+                    do {
+                        copiedSettings = try HojaAnalogSettingsPreset(
+                            mode: behavior.rawValue, threshold: threshold,
+                            staticOutput: staticOutput)
+                        error = nil
+                    } catch { self.error = "These analog settings cannot be copied" }
+                }
+                Button("Paste analog settings") {
+                    do {
+                        guard let copiedSettings else { return }
+                        let pasted = try copiedSettings.analogBehavior(
+                            minimumOutput: mode == .gamecube &&
+                                (outputCode == 12 || outputCode == 13) &&
+                                copiedSettings.mode != HojaAnalogOutputBehavior.passthrough.rawValue
+                                ? 784 : 0)
+                        behavior = pasted
+                        threshold = copiedSettings.threshold
+                        staticOutput = copiedSettings.staticOutput
+                        error = nil
+                    } catch { self.error = "Copied output level is unavailable for this destination" }
+                }.disabled(copiedSettings == nil || outputCode == -2)
+            }
+            Text("Copies behavior, activation and output level; the destination mapping stays selected.")
+                .font(.caption).foregroundStyle(.secondary)
             Button("Prepare analog routing") {
                 do {
                     let target = try current.targetArchive(

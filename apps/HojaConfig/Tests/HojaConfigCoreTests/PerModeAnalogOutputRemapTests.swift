@@ -119,4 +119,46 @@ final class PerModeAnalogOutputRemapTests: XCTestCase {
         XCTAssertTrue(upright.availableOutputs.contains { $0.code == 13 })
         XCTAssertFalse(upright.availableOutputs.contains { $0.code == 25 })
     }
+
+    func testCopiedAnalogBehaviorPreservesDestinationAndUnrelatedSettings() throws {
+        let (archive, device, hardware) = try fixture()
+        let source = try HojaPerModeAnalogOutputRemapSnapshot(
+            archive: archive, device: device, hardware: hardware,
+            mode: .gamecube, physicalCode: 11)
+        let editedSource = try source.targetArchive(output: 12, behavior: .rapid,
+                                                     threshold: 1024, staticOutput: 900)
+        let from = try HojaPerModeAnalogOutputRemapSnapshot(
+            archive: editedSource, device: device, hardware: hardware,
+            mode: .gamecube, physicalCode: 11)
+        let copied = try HojaAnalogSettingsPreset(
+            mode: try XCTUnwrap(from.currentBehavior).rawValue,
+            threshold: from.currentThreshold, staticOutput: from.currentStaticOutput)
+        let destination = try HojaPerModeAnalogOutputRemapSnapshot(
+            archive: editedSource, device: device, hardware: hardware,
+            mode: .switchPro, physicalCode: 27)
+        let behavior = try copied.analogBehavior(minimumOutput: 0)
+        let result = try destination.targetArchive(output: 18, behavior: behavior,
+                                                   threshold: copied.threshold,
+                                                   staticOutput: copied.staticOutput)
+        let before = try HojaBoundConfigurationBackup.decode(editedSource)
+        let after = try HojaBoundConfigurationBackup.decode(result)
+        for block in HojaConfigBlock.allCases where block != .input {
+            XCTAssertEqual(after.blocks[block], before.blocks[block])
+        }
+        let changed = zip(before.blocks[.input]!, after.blocks[.input]!).enumerated()
+            .compactMap { $0.element.0 == $0.element.1 ? nil : $0.offset }
+        let slot = 1 + HojaRemapMode.switchPro.rawValue * 180 + 27 * 5
+        XCTAssertTrue(changed.allSatisfy { (slot..<(slot + 5)).contains($0) })
+        let reopened = try HojaPerModeAnalogOutputRemapSnapshot(
+            archive: result, device: device, hardware: hardware,
+            mode: .switchPro, physicalCode: 27)
+        XCTAssertEqual(reopened.currentOutput, 18)
+        XCTAssertEqual(reopened.currentBehavior, .rapid)
+        XCTAssertEqual(reopened.currentThreshold, 1024)
+        XCTAssertEqual(reopened.currentStaticOutput, 900)
+        XCTAssertThrowsError(try copied.analogBehavior(minimumOutput: 901))
+        let full = try HojaAnalogSettingsPreset(mode: 2, threshold: 2048,
+                                                staticOutput: 4096)
+        XCTAssertThrowsError(try full.buttonBehavior())
+    }
 }

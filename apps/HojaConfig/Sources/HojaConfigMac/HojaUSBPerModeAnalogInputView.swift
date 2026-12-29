@@ -7,6 +7,7 @@ struct HojaUSBPerModeAnalogInputView: View {
     let mode: HojaRemapMode
     let canPrepare: Bool
     let onTarget: (String, Data) -> Void
+    @Binding var copiedSettings: HojaAnalogSettingsPreset?
     @State private var physicalCode: Int
     @State private var outputCode: Int
     @State private var behavior: HojaAnalogButtonBehavior
@@ -29,12 +30,14 @@ struct HojaUSBPerModeAnalogInputView: View {
 
     init(snapshot: HojaUSBReadSnapshot, hardware: HojaUSBHardwareDetails,
          mode: HojaRemapMode, canPrepare: Bool,
-         onTarget: @escaping (String, Data) -> Void) {
+         onTarget: @escaping (String, Data) -> Void,
+         copiedSettings: Binding<HojaAnalogSettingsPreset?> = .constant(nil)) {
         self.snapshot = snapshot
         self.hardware = hardware
         self.mode = mode
         self.canPrepare = canPrepare
         self.onTarget = onTarget
+        _copiedSettings = copiedSettings
         let eligible = hardware.inputs.compactMap { input in
             try? HojaPerModeAnalogButtonRemapSnapshot(
                 archive: snapshot.privateBackup, device: snapshot.device,
@@ -100,6 +103,26 @@ struct HojaUSBPerModeAnalogInputView: View {
                 Text("\(Int((Double(threshold) / 4095 * 100).rounded()))%")
                     .monospacedDigit().frame(width: 44, alignment: .trailing)
             }
+            HStack {
+                Button("Copy analog settings") {
+                    do {
+                        copiedSettings = try HojaAnalogSettingsPreset(
+                            mode: behavior.rawValue, threshold: threshold,
+                            staticOutput: current.currentStaticOutput)
+                        error = nil
+                    } catch { self.error = "These analog settings cannot be copied" }
+                }
+                Button("Paste analog settings") {
+                    do {
+                        guard let copiedSettings else { return }
+                        behavior = try copiedSettings.buttonBehavior()
+                        threshold = copiedSettings.threshold
+                        error = nil
+                    } catch { self.error = "Copied full-analog behavior cannot drive a button" }
+                }.disabled(copiedSettings == nil)
+            }
+            Text("Copies behavior and activation only; the destination mapping stays selected.")
+                .font(.caption).foregroundStyle(.secondary)
             Button("Prepare analog mapping") {
                 do {
                     let target = try current.targetArchive(

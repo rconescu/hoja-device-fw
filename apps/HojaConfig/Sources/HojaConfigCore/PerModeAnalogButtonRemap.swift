@@ -20,6 +20,7 @@ public struct HojaPerModeAnalogButtonRemapSnapshot: Sendable {
     public let availableOutputs: [HojaRemapOutput]
     public let currentBehavior: HojaAnalogButtonBehavior?
     public let currentThreshold: Int
+    public let currentStaticOutput: Int
 
     public init(archive: Data, device: HojaDeviceCapabilities,
                 hardware: HojaUSBHardwareDetails, mode: HojaRemapMode,
@@ -44,6 +45,7 @@ public struct HojaPerModeAnalogButtonRemapSnapshot: Sendable {
                                                   currentOutput: currentOutput)
         currentBehavior = HojaAnalogButtonBehavior(rawValue: block[offset] & 7)
         currentThreshold = Int(block[offset + 2]) | Int(block[offset + 3]) << 8
+        currentStaticOutput = Int(block[offset] >> 3) | Int(block[offset + 1]) << 5
     }
 
     public func targetArchive(output: Int, behavior: HojaAnalogButtonBehavior,

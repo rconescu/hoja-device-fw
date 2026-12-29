@@ -8,6 +8,7 @@ struct HojaUSBPerModeMappingView: View {
     let onTarget: (String, Data) -> Void
     let onReset: (HojaRemapMode) -> Void
     @State private var mode: HojaRemapMode = .switchPro
+    @State private var copiedAnalogSettings: HojaAnalogSettingsPreset?
 
     private var modes: [HojaRemapMode] {
         HojaRemapMode.allCases.filter {
@@ -33,11 +34,13 @@ struct HojaUSBPerModeMappingView: View {
                 .id(mode)
             HojaUSBPerModeAnalogInputView(snapshot: snapshot, hardware: hardware,
                                           mode: mode, canPrepare: canPrepare,
-                                          onTarget: onTarget)
+                                          onTarget: onTarget,
+                                          copiedSettings: $copiedAnalogSettings)
                 .id(mode)
             HojaUSBPerModeAnalogOutputView(snapshot: snapshot, hardware: hardware,
                                            mode: mode, canPrepare: canPrepare,
-                                           onTarget: onTarget)
+                                           onTarget: onTarget,
+                                           copiedSettings: $copiedAnalogSettings)
                 .id(mode)
             Text("Activation is limited to 3–97% travel. HOME and Power remain outside this editor. Other mappings use the manufacturer settings already on the device.")
                 .font(.caption).foregroundStyle(.secondary)

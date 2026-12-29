@@ -1440,3 +1440,14 @@ measurement. Core report tests and an offscreen image comparison confirm that
 travel changes the image while the click remains independent. A physical Mac
 GUI trigger sweep has not yet been performed. No controller setting or firmware
 was changed.
+
+**Mac analog mapping copy/paste (2026-12-29):** The native per-mode input
+editor can copy an analog draft's behavior, activation and fixed output level
+between compatible analog controls without copying its output destination.
+The copy remains app-local; it is not put on the system clipboard or written
+to the controller. Paste rejects full-analog behavior onto a button output and
+fixed levels below the GameCube trigger floor. A cross-mode archive test
+confirms that a prepared paste changes only the destination's five-byte slot
+and preserves other settings blocks. Actual save still uses the existing
+private-backup, guarded USB write and readback workflow. Physical GUI save and
+restart persistence remain unqualified.
