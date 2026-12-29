@@ -119,9 +119,11 @@ private final class SimulatedHostUSB: HojaUSBHostSelectionTransport,
         metadataWrites.append(request)
         switch request[2] {
         case 2:
+            if types[slot] != request[4] || confirmations[slot] == 0 {
+                confirmations[slot] = 1 // Owner assertion, not USB evidence.
+            }
             types[slot] = request[4]
             wakes[slot] = request[5]
-            confirmations[slot] = 2
         case 3: profiles[slot] = request[4]
         case 4:
             types[slot] = 0
@@ -225,6 +227,23 @@ final class USBHostReadWorkflowTests: XCTestCase {
         XCTAssertEqual(cleared[0].consoleType, 0)
         XCTAssertEqual(usb.metadataWrites.map { $0[2] }, [2, 3, 5, 4])
         XCTAssertTrue(usb.selections.isEmpty)
+    }
+
+    func testUnconfirmedHostBecomesOwnerClassifiedWithoutInventingUSBEvidence() throws {
+        let usb = SimulatedHostUSB()
+        usb.types[0] = 0
+        usb.wakes[0] = 0
+        usb.confirmations[0] = 0
+        let settings = try HojaUSBReadWorkflow.capture(from: usb)
+        let before = try HojaUSBHostReadWorkflow.capture(from: usb)
+        let after = try HojaUSBHostMetadataWorkflow.perform(
+            on: usb, expectedFirmware: settings.firmware,
+            expectedSettings: settings.privateBackup, expectedHosts: before,
+            change: .classification(index: 0, consoleType: 2, wake: 2))
+        XCTAssertEqual(after[0].consoleType, 2)
+        XCTAssertEqual(after[0].wake, 2)
+        XCTAssertEqual(after[0].confirmation, 1)
+        XCTAssertEqual(usb.metadataWrites.count, 1)
     }
 
     func testGuardedUSBHostMetadataFailsClosedBeforeAndAfterWrite() throws {

@@ -1,5 +1,16 @@
 # Persistent enhancement backlog and blocker ledger
 
+E07 mapping presentation: the Mac USB lower panel now presents one selected
+button/analog routing editor instead of four full forms at once. A controller
+selection opens its fitted digital or analog route; all four routes remain
+reachable in a segmented picker. Synthetic button and analog renders pass
+and were reviewed. This changes no mapping codec or controller state.
+
+E07 host simulation correction: the virtual USB controller now records an
+owner console classification as owner evidence rather than falsely claiming
+USB protocol evidence. A new unconfirmed-to-owner test and existing guarded
+workflow tests pass; no production firmware behavior changed.
+
 E07 Mac USB saved-console metadata editor: B1 read remains available without
 B2, while a new read-only B2 capability probe gates the optional editor. The
 native Mac page can set owner-confirmed console type, Switch 2 wake choice,

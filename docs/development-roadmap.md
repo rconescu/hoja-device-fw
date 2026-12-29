@@ -1534,3 +1534,12 @@ list preflight, durable ACK and double readback. A lost ACK stops without
 retry. Production C host tests, an opt-in RP2040 target build and stateful Mac
 client tests pass. Installed 1798534803 lacks the optional commands; physical
 GUI and restart acceptance remain outstanding. No device state changed.
+
+**Mac mapping presentation and host-fixture correction (2026-12-29):** The
+lower USB mapping panel now shows one selected button/analog route at a time,
+preserving all four editors and default reset. A photographed-control
+selection opens the fitted digital or analog route. Simulated button and
+analog screenshots were reviewed after the render test passed. Separately,
+the host virtual device now models owner classification as owner evidence;
+the unconfirmed-to-owner test passes. These changes do not alter the
+installed controller or its mappings. Physical GUI interaction remains open.

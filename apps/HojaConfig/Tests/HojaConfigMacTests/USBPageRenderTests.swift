@@ -114,15 +114,23 @@ final class USBPageRenderTests: XCTestCase {
                                       preferredPhysicalCode: 0,
                                       canPrepare: true, onTarget: { _, _ in },
                                       onReset: { _ in })
-        }.formStyle(.grouped), name: "usb-per-mode-mapping-simulated", height: 1260)
+        }.formStyle(.grouped), name: "usb-per-mode-mapping-simulated")
         let eastSelected = try render(Form {
             HojaUSBPerModeMappingView(snapshot: snapshot, hardware: hardware,
                                       preferredPhysicalCode: 1,
                                       canPrepare: true, onTarget: { _, _ in },
                                       onReset: { _ in })
-        }.formStyle(.grouped), name: "usb-per-mode-east-selected-simulated", height: 1260)
+        }.formStyle(.grouped), name: "usb-per-mode-east-selected-simulated")
         XCTAssertNotEqual(southSelected, eastSelected,
                           "Selecting a photographed control must change the USB editor")
+        let analogSelected = try render(Form {
+            HojaUSBPerModeMappingView(snapshot: snapshot, hardware: hardware,
+                                      preferredPhysicalCode: 11,
+                                      canPrepare: true, onTarget: { _, _ in },
+                                      onReset: { _ in })
+        }.formStyle(.grouped), name: "usb-per-mode-analog-selected-simulated", height: 760)
+        XCTAssertNotEqual(eastSelected, analogSelected,
+                          "An analog control must open its analog route")
         try render(Form {
             HojaUSBPerModeDigitalAnalogView(snapshot: snapshot, hardware: hardware,
                                             mode: .switchPro, canPrepare: true,

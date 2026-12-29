@@ -9,6 +9,7 @@ struct HojaUSBPerModeMappingView: View {
     let onTarget: (String, Data) -> Void
     let onReset: (HojaRemapMode) -> Void
     @State private var mode: HojaRemapMode = .switchPro
+    @State private var route = 0
     @State private var copiedAnalogSettings: HojaAnalogSettingsPreset?
 
     init(snapshot: HojaUSBReadSnapshot, hardware: HojaUSBHardwareDetails,
@@ -21,6 +22,9 @@ struct HojaUSBPerModeMappingView: View {
         self.canPrepare = canPrepare
         self.onTarget = onTarget
         self.onReset = onReset
+        _route = State(initialValue: hardware.inputs.first(where: {
+            $0.code == preferredPhysicalCode
+        }).map { $0.type == 1 ? 0 : 3 } ?? 0)
     }
 
     private var modes: [HojaRemapMode] {
@@ -37,30 +41,46 @@ struct HojaUSBPerModeMappingView: View {
             Button("Reset \(mode.title) mapping to controller defaults") {
                 onReset(mode)
             }.disabled(!canPrepare)
-            HojaUSBPerModeInputView(snapshot: snapshot, hardware: hardware,
-                                    mode: mode, canPrepare: canPrepare,
-                                    onTarget: onTarget,
-                                    preferredPhysicalCode: preferredPhysicalCode)
-                .id("\(mode.id)-\(preferredPhysicalCode ?? -1)")
-            HojaUSBPerModeDigitalAnalogView(snapshot: snapshot, hardware: hardware,
+            Picker("Input route", selection: $route) {
+                Text("Button").tag(0)
+                Text("Button → analog").tag(1)
+                Text("Analog → button").tag(2)
+                Text("Analog → analog").tag(3)
+            }
+            .pickerStyle(.segmented)
+            Group {
+                switch route {
+                case 1:
+                    HojaUSBPerModeDigitalAnalogView(snapshot: snapshot, hardware: hardware,
+                                                    mode: mode, canPrepare: canPrepare,
+                                                    onTarget: onTarget,
+                                                    preferredPhysicalCode: preferredPhysicalCode)
+                case 2:
+                    HojaUSBPerModeAnalogInputView(snapshot: snapshot, hardware: hardware,
+                                                  mode: mode, canPrepare: canPrepare,
+                                                  onTarget: onTarget,
+                                                  copiedSettings: $copiedAnalogSettings,
+                                                  preferredPhysicalCode: preferredPhysicalCode)
+                case 3:
+                    HojaUSBPerModeAnalogOutputView(snapshot: snapshot, hardware: hardware,
+                                                   mode: mode, canPrepare: canPrepare,
+                                                   onTarget: onTarget,
+                                                   copiedSettings: $copiedAnalogSettings,
+                                                   preferredPhysicalCode: preferredPhysicalCode)
+                default:
+                    HojaUSBPerModeInputView(snapshot: snapshot, hardware: hardware,
                                             mode: mode, canPrepare: canPrepare,
                                             onTarget: onTarget,
                                             preferredPhysicalCode: preferredPhysicalCode)
-                .id("\(mode.id)-\(preferredPhysicalCode ?? -1)")
-            HojaUSBPerModeAnalogInputView(snapshot: snapshot, hardware: hardware,
-                                          mode: mode, canPrepare: canPrepare,
-                                          onTarget: onTarget,
-                                          copiedSettings: $copiedAnalogSettings,
-                                          preferredPhysicalCode: preferredPhysicalCode)
-                .id("\(mode.id)-\(preferredPhysicalCode ?? -1)")
-            HojaUSBPerModeAnalogOutputView(snapshot: snapshot, hardware: hardware,
-                                           mode: mode, canPrepare: canPrepare,
-                                           onTarget: onTarget,
-                                           copiedSettings: $copiedAnalogSettings,
-                                           preferredPhysicalCode: preferredPhysicalCode)
-                .id("\(mode.id)-\(preferredPhysicalCode ?? -1)")
+                }
+            }
+            .id("\(mode.id)-\(route)-\(preferredPhysicalCode ?? -1)")
             Text("Activation is limited to 3–97% travel. HOME and Power remain outside this editor. Other mappings use the manufacturer settings already on the device.")
                 .font(.caption).foregroundStyle(.secondary)
+        }
+        .onChange(of: preferredPhysicalCode) { _, code in
+            guard let input = hardware.inputs.first(where: { $0.code == code }) else { return }
+            route = input.type == 1 ? 0 : 3
         }
     }
 }

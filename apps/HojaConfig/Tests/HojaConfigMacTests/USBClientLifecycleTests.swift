@@ -200,6 +200,9 @@ private final class StatefulUSBConnection: HojaUSBSettingsTransport,
         device.hostMetadataWrites.append(request)
         switch request[2] {
         case 2 where request.count == 12:
+            if device.hostType != request[4] || device.hostConfirmation == 0 {
+                device.hostConfirmation = 1
+            }
             device.hostType = request[4]
             device.hostWake = request[5]
         case 3 where request.count == 11: device.hostProfile = request[4]
