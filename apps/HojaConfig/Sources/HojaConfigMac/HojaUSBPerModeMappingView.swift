@@ -27,7 +27,11 @@ struct HojaUSBPerModeMappingView: View {
                                           mode: mode, canPrepare: canPrepare,
                                           onTarget: onTarget)
                 .id(mode)
-            Text("Analog-to-button activation is limited to 3–97% travel. Analog-to-analog routing, HOME and Power remain outside this editor. Other mappings use the manufacturer settings already on the device.")
+            HojaUSBPerModeAnalogOutputView(snapshot: snapshot, hardware: hardware,
+                                           mode: mode, canPrepare: canPrepare,
+                                           onTarget: onTarget)
+                .id(mode)
+            Text("Activation is limited to 3–97% travel. HOME and Power remain outside this editor. Other mappings use the manufacturer settings already on the device.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }

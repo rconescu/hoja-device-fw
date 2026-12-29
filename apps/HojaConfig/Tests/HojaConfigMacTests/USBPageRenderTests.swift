@@ -28,6 +28,11 @@ final class USBPageRenderTests: XCTestCase {
                                (8, 8), (9, 9), (18, 12), (19, 13)] {
             blocks[.input]![1 + code * 5 + 4] = UInt8(output)
         }
+        let analogSlot = 1 + 11 * 5
+        blocks[.input]![analogSlot] = 2
+        blocks[.input]![analogSlot + 2] = 0
+        blocks[.input]![analogSlot + 3] = 8
+        blocks[.input]![analogSlot + 4] = 18
         blocks[.analog]![0] = 0x13
         blocks[.analog]![692] = 88
         blocks[.analog]![693] = 2
@@ -80,7 +85,12 @@ final class USBPageRenderTests: XCTestCase {
         try render(Form {
             HojaUSBPerModeMappingView(snapshot: snapshot, hardware: hardware,
                                       canPrepare: true, onTarget: { _, _ in })
-        }.formStyle(.grouped), name: "usb-per-mode-mapping-simulated", height: 820)
+        }.formStyle(.grouped), name: "usb-per-mode-mapping-simulated", height: 1060)
+        try render(Form {
+            HojaUSBPerModeAnalogOutputView(snapshot: snapshot, hardware: hardware,
+                                           mode: .switchPro, canPrepare: true,
+                                           onTarget: { _, _ in })
+        }.formStyle(.grouped), name: "usb-analog-routing-simulated")
     }
 
     private func render<V: View>(_ content: V, name: String, height: CGFloat = 660) throws {

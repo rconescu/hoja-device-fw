@@ -778,6 +778,13 @@ the firmware's Switch and Wii flick outputs with an enum compile gate.
 Analog-to-analog and other advanced outputs remain app gaps supported by
 HHL Gamepad Config.
 
+Mac analog routing continuation: analog trigger/stick-direction inputs can now
+be prepared for analog output destinations with full analog, threshold or rapid
+behavior. The guarded settings transaction, per-mode byte-diff tests and
+manufacturer enum gate cover this source path. Physical save/readback/restart
+still require an authorized acceptance session. Digital-to-analog and advanced
+mapping remain HHL-app workflows.
+
 Native Mac app functional-parity audit: see the
 [capability matrix](../qualification/mac-app-capability-matrix.md). Current
 source has guarded fitted-trigger, snapback and optional axis inversion

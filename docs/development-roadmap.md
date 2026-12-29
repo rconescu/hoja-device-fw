@@ -1242,3 +1242,15 @@ a host compile gate checks the exact manufacturer enum values. Physical GUI
 save and power-cycle persistence remain unqualified. Analog-to-analog routing
 and other advanced outputs still use HHL Gamepad Config;
 this source increment does not change the installed controller.
+
+**Mac per-mode analog routing increment (2026-12-29):** The same guarded USB
+settings transaction now supports analog trigger/stick-direction sources to
+firmware analog destinations in the fitted modes. It exposes full analog,
+threshold, rapid trigger, output travel and activation travel. The catalog is
+pinned against the manufacturer's mapper output types and C enum compile
+checks. The GameCube analog-trigger resting minimum is enforced. Automated
+tests verify that each supported mode changes only the
+intended five-byte input slot, survives archive decode, and rejects unsupported
+hardware, firmware layout and unsafe values. The visual editor has a simulated
+render. Physical GUI save and power-cycle persistence remain outstanding; no
+controller setting or firmware has been written for this increment.
