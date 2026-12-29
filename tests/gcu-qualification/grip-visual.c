@@ -142,5 +142,23 @@ int main(void)
     gcu_grip_trace_note(GCU_GRIP_TRACE_HID_CHANNEL_CLOSE, 0, 20);
     gcu_grip_trace_visual_task(now_us + 750000);
     assert(emissions == 14 && last_code == 6);
+
+    // A startup failure may first reach the Bluetooth task after the old
+    // eight-second hold has elapsed. A timeout immediately after that task
+    // must not replace its queued RGB notification before a frame renders it.
+    gcu_grip_trace_init();
+    now_us = 1000;
+    gcu_grip_trace_note(GCU_GRIP_TRACE_WAKE_STAGE, GCU_WAKE_TRACE_RADIO_START, 0);
+    now_us += 9000000;
+    gcu_grip_trace_visual_task(now_us);
+    assert(emissions == 15 && last_code == 10);
+    now_us += 1000;
+    gcu_grip_trace_note(GCU_GRIP_TRACE_GAP_DISCONNECT, 0x08, 21);
+    gcu_grip_trace_visual_task(now_us + 750000);
+    assert(emissions == 15);
+    now_us += 8000000;
+    gcu_grip_trace_note(GCU_GRIP_TRACE_GAP_DISCONNECT, 0x08, 21);
+    gcu_grip_trace_visual_task(now_us + 750000);
+    assert(emissions == 16 && last_code == 3);
     return 0;
 }

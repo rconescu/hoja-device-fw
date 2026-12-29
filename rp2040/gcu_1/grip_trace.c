@@ -188,6 +188,12 @@ void gcu_grip_trace_visual_task(uint32_t now_us)
             elapsed >= _visual_wait_us && !_visual_shown) {
             emit = _visual_code;
             _visual_shown = true;
+            // Start the hold window when the cue is handed to RGB, not when
+            // the wake hook recorded it. A slow boot can exceed eight seconds
+            // before this task runs; the next Classic timeout must not replace
+            // the notification before an RGB frame actually displays it.
+            if (emit >= 8 && emit <= 11)
+                _visual_started_us = now_us;
         }
     }
     critical_section_exit(&_lock);

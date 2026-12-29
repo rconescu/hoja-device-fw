@@ -232,6 +232,12 @@ bootloader/private area, running `1798534802 / 0xB005` pair and all nine
 settings blocks. This image repairs diagnostic cue ordering and repeated
 peer-close display only; it does not implement wake or Grip behavior changes.
 The coordinated wireless observation remains the FW-02 decision gate.
+That observation repeated blue-once/white-only no-wake and purple then
+immediate Change Grip reconnect on `1798534802`. A second source-only visual
+ordering correction now retains a late startup cue for eight seconds after it
+is submitted to RGB; focused tests and the `1798534803` target build pass. This image
+is uninstalled. The actual failed wake gate and final menu GAP event remain
+unresolved, so neither behavioral fix can yet pass physical acceptance.
 
 FW-01 write gate: both the closed-case `--restore` path and the isolated
 private restore entry now require the device-bound flash-ID receipt before

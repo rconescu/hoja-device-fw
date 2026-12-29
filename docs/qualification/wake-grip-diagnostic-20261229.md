@@ -251,7 +251,7 @@ reference mismatch alone does not explain this failed start.
 The source-only classifier correction also permits a fresh purple cue after a
 new peer-first HID close on a reused ACL handle, without repeating the cue for
 the second channel close on the same link. Focused visual and concurrent ring
-tests pass. Neither correction is installed, and the actual menu GAP sequence
+tests passed at this source-only stage. The actual menu GAP sequence
 remains unknown. Do not enable automatic Grip shutdown from purple alone.
 
 An RP2040 source-only target build with the installed diagnostic flags and
@@ -261,7 +261,8 @@ the BIN SHA-256 is
 `16f6a0513454ea4c2f00e177056e926b30ae1165efd7d2928d684a2e224a1d60`.
 This build is a source rehearsal, not an authorized installation or a wake
 fix. A second clean build at the same epoch and flags produced a byte-identical
-UF2. The installed pair remains `1798534801 / 0xB005`.
+UF2. At that build checkpoint, the installed pair remained
+`1798534801 / 0xB005`.
 
 The uninstalled image and closed-case installer are preserved in the ignored
 owner-local `GCU-R4K-Wake-Grip-Diagnostic-1798534802` and
@@ -284,3 +285,28 @@ area remained unchanged. Normal USB then reported RP2040 `1798534802`, ESP32
 `0xB005`, and all nine settings blocks unchanged. No ESP32 or pairing write
 occurred. Wireless wake and Change Grip behavior on this image remain pending
 owner observation; this installation does not establish either defect is fixed.
+
+## Installed 1798534802 physical result and follow-up
+
+The owner repeated sleep/start and Change Grip observations on installed
+`1798534802 / 0xB005`. The failed wake still gave one blue blink followed by
+white, with no Switch screen wake; Change Grip still gave a purple blink and
+immediately reclaimed a player slot. Thus neither behavior changed. The
+first cue correction did not reveal the failed startup stage.
+
+Source review found a second ordering defect: a startup failure first shown
+after a slow boot was marked as displayed while its eight-second hold window
+still began at the original wake event. A subsequent Classic timeout could
+replace the notification before the RGB renderer displayed a frame. A
+source-only correction now starts the startup cue hold window when that cue
+is handed to the renderer. A focused test models this exact late-display,
+immediate-timeout order. This correction is **not installed**; the actual
+failed wake guard remains unknown. The Change Grip shutdown policy stays off.
+
+The source-only `1798534803` RP2040 target with unchanged diagnostic flags
+linked at 442,924 B FLASH and 135,020 B RAM. Its UF2 SHA-256 is
+`4b3aea284c20a4f4bdd3c340f4842b7b342c8fcea63053398192cfb2e125f12a`
+and BIN SHA-256 is
+`c460002453444a1e802d264427c33b4eec197332516dba86fa24a15032379da0`.
+Focused visual tests, including the late-display timeout case, and concurrent
+ring stress pass. This build has not been installed or physically qualified.
