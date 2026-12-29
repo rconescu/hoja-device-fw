@@ -151,8 +151,8 @@ promise that software can overcome a hardware limitation.
 
 | ID | Status | Evidence and next gate |
 | --- | --- | --- |
-| FW-01 | In progress | Normal USB verified installed `0006 / B005` and nine unchanged settings blocks. The owner-only capture now preserves the exact installed 32 KiB bootloader and 64 KiB private top; follow-up normal USB and backup integrity passed after a transient USB descriptor-settle error. The exact installed bootloader's update-request dispatch passed six RP2040 instruction-emulated cases, including invalid application, and the [supervised SRAM check](qualification/closed-case-physical-20261228.md) physically verified natural watchdog expiry into the installed USB updater and normal return. The uninstalled guard-enabled application is not thereby qualified. Closed-case ESP32 ROM flash-ID and two full 64 KiB software-entered RP2040 ROM reads passed, including normal return. The [application-only UF2/BIN gate](qualification/closed-case-app-image.md), [software-route pair backend and private resume path](qualification/closed-case-pair-backend.md), and [experimental software-entry private restore](qualification/closed-case-private-restore.md) pass offline; unified execution remains disabled pending physical resume and mixed-pair qualification. A default-off [startup-failure guard](qualification/boot-failure-containment.md) builds and passes host request tests but is not physically qualified for installation. Physical L/R shoulder + Plus entry reached the HOJA updater and ESP32 ROM respectively. The L-chord probe initially needed a second software reboot; its corrected release-confirmed route then passed entry, protected readback and first-reboot normal return physically. A separately authorized changed-sector restore/readback remains open. Hidden-switch operations are prohibited while the application boots; `hosts-v1` stays blocked. See [FW-01 qualification](qualification/fw-01-recovery-rebaseline.md). |
-| FW-02 | In progress | The installed `1798360006 / 0xB005` pair remains the protected wake control. The integrated source now retains its saved-default admission and yellow advertising cue, with focused offline tests and a reproducible five-second build. Repeated physical wake/reconnect and the actual Change Grip/Order disconnect event remain unverified; no new image was installed. |
+| FW-01 | In progress | Normal USB verified installed `0006 / B005` and nine unchanged settings blocks. The owner-only capture now preserves the exact installed 32 KiB bootloader and 64 KiB private top; follow-up normal USB and backup integrity passed after a transient USB descriptor-settle error. The exact installed bootloader's update-request dispatch passed six RP2040 instruction-emulated cases, including invalid application, and the [supervised SRAM check](qualification/closed-case-physical-20261228.md) physically verified natural watchdog expiry into the installed USB updater and normal return. The uninstalled guard-enabled application is not thereby qualified. Closed-case ESP32 ROM flash-ID and two full 64 KiB software-entered RP2040 ROM reads passed, including normal return. The [application-only UF2/BIN gate](qualification/closed-case-app-image.md), [software-route pair backend and private resume path](qualification/closed-case-pair-backend.md), and [experimental software-entry private restore](qualification/closed-case-private-restore.md) pass offline; unified execution remains disabled pending physical resume and mixed-pair qualification. A default-off [startup-failure guard](qualification/boot-failure-containment.md) builds and passes host request tests but is not physically qualified for installation. Physical L/R shoulder + Plus entry reached the HOJA updater and ESP32 ROM respectively. The L-chord probe initially needed a second software reboot; its corrected release-confirmed route then passed entry, protected readback and first-reboot normal return physically. The separately authorized 2026-12-29 changed-sector trial and full readback passed from the booting application software route; interruption and independent nonbooting recovery remain unverified. Hidden-switch operations are prohibited while the application boots; `hosts-v1` stays blocked. See [FW-01 qualification](qualification/fw-01-recovery-rebaseline.md). |
+| FW-02 | In progress | The installed `1798360006 / 0xB005` pair remains the protected wake control. The integrated source now retains its saved-default admission and yellow advertising cue, with focused offline tests and a reproducible five-second build. The owner observed one successful yellow wake/menu reconnect followed by one white-only failed wake; console Power then restored gameplay reconnection. Change Grip/Order reclaimed player 1. The actual console event is uncaptured; no new image was installed. |
 | FW-03 | In progress | A [source-only all-option rehearsal](qualification/integrated-source-rehearsal.md) built reproducibly within flash/RAM bounds and passed linked wake/reconnect cases. Comparison with the installed `0006` patch found and corrected two lost wake behaviors: saved-default admission and yellow after advertising enable. The corrected five-second build and affected tests pass offline. The pinned official HHL app passed 27 operations against combined production configuration handlers; a synthetic two-host record and optional RGB/turbo records survived its saves and resets byte for byte. The image remains uninstalled; private-record recovery, live HHL/configuration, two-console behavior, secure BLE and physical profile/LED/input acceptance are open. |
 | FW-04 | In progress | Isolated controller-only policy and hybrid link builds remain source-only. The closed-case ESP32 ROM fingerprint physically matched four CSB code entry points against both pinned Espressif ROM ELFs. A SRAM-only HCI probe on installed `0xB005` then reported standard Classic broadcast and synchronization-train command and feature support, with unchanged normal firmware return. Its exact tested UF2 is preserved in the ignored owner-local `GCU-R4K-NS1-Classic-Caps` directory with a checked SHA-256 manifest. A [standard HCI review](enhancement/switch1-wake-research.md) found that Truncated Page and broadcast-data commands alone do not expose the raw framing and subslot handoff described by the Switch 1 wake analysis. A minimal stock-BTDM pure-RAM ESP32 diagnostic also failed to link within IRAM, so that specific non-writing path is not viable. Neither result establishes a radio hardware limitation. Initialized controller layout, raw RF timing and wake/gameplay handoff remain unverified. No ESP32 backend or Switch 1 wake was installed. Do not substitute speculative code in the integrated image. |
 | FW-05 | Not started | Release only after earlier packages' decisions. |
@@ -161,26 +161,39 @@ FW-01 offline supplement: the production host serializer and RP2040 record
 pool passed a combined ASan/UBSan flash-simulation test across a modeled
 application-only replacement, including a torn host payload and a complete
 payload with an unwritten sector tail. See the
-[recovery evidence](qualification/fw-01-recovery-rebaseline.md). The physical
-changed-sector restore gate and `hosts-v1` install block remain open.
+[recovery evidence](qualification/fw-01-recovery-rebaseline.md). The bounded
+changed-sector restore passed physically; independent nonbooting recovery and
+the `hosts-v1` install gate remain open.
 
 FW-01 trial preparation: a source-only, fail-closed stale-sector trial now
 selects one older record with two other fallback copies, changes only its
 unused tail byte, and restores the exact original sector through the checked
 ROM backend. Synthetic interruption and exact-byte tests pass. The owner
-capture currently lacks the required device-bound flash-ID receipt; the
-packaged `--trial` route will refuse USB entry until a non-writing binding
-check is completed. The same closed-case launcher now prepares `--bind` for
-owner-supervised ROM reads, RAM-only flash ID and normal USB return. A physical
-trial needs separate flash authorization and
-does not yet close the recovery gate.
+capture received its owner-only device-bound flash-ID receipt through the
+physical `--bind` check. The closed-case launcher provides owner-supervised
+ROM reads, RAM-only flash ID and normal USB return. A bounded physical trial
+was then separately authorized and passed; the independent nonbooting recovery
+gate remains open.
+
+2026-12-29 physical supplement: the exact closed-case package completed a
+read-only device-bound `--bind` against the installed pair, returned to normal
+USB, and preserved all nine settings blocks. The package checksums and 205
+release-preflight tests passed after a macOS picotool argument-order fix. The
+receipt is owner-only. The binding made no controller write; see the
+[binding and Switch 2 session](qualification/closed-case-binding-20261229.md).
+The owner reproduced intermittent yellow-then-white versus white-only wake
+starts, and Change Grip/Order reclaiming player 1. The separately authorized
+one-sector trial then changed an older record's unused tail byte, read it
+back, restored the exact original sector, verified the full 64 KiB, and
+returned to unchanged normal firmware and settings. The Mac independently
+observed `GCU 1` afterward. Actual console event capture remains open.
 
 FW-01 write gate: both the closed-case `--restore` path and the isolated
 private restore entry now require the device-bound flash-ID receipt before
 any private-flash write. The closed-case launcher rejects an unbound capture
 before USB ROM entry; the entry rechecks the flash ID in ROM. Focused source
-tests pass. The existing capture remains unbound and no controller write was
-performed.
+tests pass. The capture is bound locally, and only the bounded, restored
+trial sector was written during the 2026-12-29 physical qualification.
 
 FW-04 interface check: the installed `0xB005` bridge offers serial link
 statistics and standard HCI, but no live CSB descriptor, clock or controller

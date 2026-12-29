@@ -9,9 +9,10 @@ Any physical restoration needs separate owner authorization.
 
 The same launcher also has an isolated `--trial` path to qualify one real
 sector restore. Both `--trial` and `--restore` require a private flash-ID
-receipt bound to the exact capture. The currently preserved 2026-12-28
-capture has no such receipt, so both routes stop before USB entry until a
-separately supervised, non-writing binding is completed. This also prevents
+receipt bound to the exact capture. The preserved 2026-12-28 capture received
+that receipt through a supervised, non-writing check on 2026-12-29; see the
+[physical session](closed-case-binding-20261229.md). An unbound capture still
+stops before USB entry. This also prevents
 an unbound backup from being restored onto another GCU-R4K with the same USB
 port. The launcher now offers `--bind --snapshot
 "/absolute/path/to/private-capture"`: it checks the running pair and nine
@@ -19,7 +20,8 @@ blocks, enters RP2040 BOOTSEL through the working application's USB command,
 double-reads the private top, reads flash ID through a RAM-only picotool
 helper, saves an owner-only receipt, and returns to normal USB. It performs
 no controller flash write. The owner must be present in case normal return
-needs an external Power-button cycle.
+needs an external Power-button cycle. This binding passed physically on
+2026-12-29.
 
 **Do not run `--trial` or `--restore` without separate explicit authorization
 for their private-flash writes.**
@@ -32,8 +34,9 @@ consent authorizes two exact images of that same 4 KiB sector: tail byte
 whole top area before restoring, and verifies both again afterward. A write
 or readback failure leaves ROM available with the private backup; it does not
 retry or reboot automatically. Successful restoration returns to normal USB
-and compares versions and all nine settings blocks. This is an offline-tested
-qualification route, **not** a physically verified recovery path yet.
+and compares versions and all nine settings blocks. The bounded `--trial`
+passed physically on 2026-12-29; interruption and a nonbooting RP2040 remain
+unverified.
 After the private receipt is bound and separate owner write authorization is
 given, its command shape is
 `./PrivateClosedCaseRestore.command --trial --snapshot "/absolute/path/to/private-capture"`.
@@ -65,6 +68,7 @@ only a last resort if the controller cannot boot.
 
 Source simulation covers a successful return, wrong Mac port, prewrite
 failure and interrupted-sector handling. The underlying restore sequence
-also has synthetic interrupted-write and readback tests. These results do
-not prove a physical private flash write, return after power loss, or
-restoration of real pairing data. The `hosts-v1` install gate stays closed.
+also has synthetic interrupted-write and readback tests. The physical trial
+proves one exact older-sector restoration from a booting application. It does
+not prove return after interrupted power, recovery from a nonbooting RP2040,
+or restoration of real pairing data. The `hosts-v1` install gate stays closed.

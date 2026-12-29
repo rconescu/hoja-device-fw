@@ -215,18 +215,21 @@ interrupted first and second writes, and no implicit retry. The verified
 owner capture satisfies the planner without exposing record bytes. The
 closed-case launcher defaults to a non-writing package plan and refuses both
 `--trial` and `--restore` before ROM entry when the private flash-ID receipt is absent. That
-receipt is absent from the current capture. A separate `--bind` route now
+receipt was absent before the physical 2026-12-29 binding. A separate `--bind`
+route now
 performs the required ROM double-read and RAM-only flash-ID check, writes the
 receipt only to the owner-local backup directory, then verifies normal USB.
-Its source tests pass; it has not been physically exercised. No trial or
-other flash write was run physically.
+Its source tests and physical binding pass. A separately authorized
+one-sector write/readback/exact-restore trial then passed, followed by full
+64 KiB comparison and unchanged normal firmware and nine settings blocks.
+See the [physical session](closed-case-binding-20261229.md). No firmware image
+was installed.
 
-**FW-01 status: physical restoration gate open.** The current application-
-dependent USB backup and radio ROM probe passed. Historical board-button
-BOOTSEL and ESP32 ROM entry evidence still needs a current independent
-restoration trial. A consented
-changed-sector private top-area restoration,
-full readback, reboot, nine-block comparison and legitimate pairing/host
-record verification must pass before enabling `hosts-v1` migration. A
-nonbooting RP2040 can still require board-button access. No persistent flash
-write is authorized by this package or by this report.
+**FW-01 status: bounded application-dependent restoration passed; full
+recovery gate open.** The current USB backup and radio ROM probe passed. The
+2026-12-29 consented changed-sector private trial passed exact restore, full
+64 KiB readback, reboot, and nine-block comparison. A physical interrupted
+write, independent restoration after a nonbooting RP2040, and legitimate
+pairing/host-record migration still require evidence before `hosts-v1`
+installation. A nonbooting RP2040 can still require board-button access.
+The completed trial does not authorize another persistent flash write.
