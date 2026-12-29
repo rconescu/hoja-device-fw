@@ -142,11 +142,14 @@ def main():
         if not args.boot_chord:
             pad.write(bytes((COMMAND, 0, 2)))
     if args.boot_chord:
-        print('Unplug USB, hold external ZR and Plus, and reconnect to the same Mac port. '
-              'Release both after CH340 appears. Keep the case closed.')
-        if input('Type READY after reconnecting; anything else cancels: ').strip() != 'READY':
+        print('After starting the USB watch, unplug USB, hold external ZR and Plus, '
+              'and reconnect to the same Mac port. Hold both until CH340 is detected. '
+              'Keep the case closed.')
+        if input('Type WATCH to start a 30-second USB watch; anything else cancels: ').strip() != 'WATCH':
             raise ValueError('Canceled before external-button radio probe')
-    wait_ch340(ch340, topology)
+    wait_ch340(ch340, topology, seconds=30 if args.boot_chord else 15)
+    if args.boot_chord:
+        print('Onboard CH340 detected. Release ZR and Plus.', flush=True)
     wrapper = package / 'tools/gcu-ch340-auto.py'
     python = kit / 'runtime/bin/python3.13'
     probe = subprocess.run(esptool_command(python, wrapper, kit, ['flash_id']),

@@ -106,15 +106,17 @@ def main():
         topology = pad.device.bus, tuple(pad.device.port_numbers or ())
     if not topology[1]:
         raise ValueError("Use a direct USB data cable on one Mac port")
-    print("Normal firmware verified. Unplug USB, hold external ZL and Plus, "
-          "then reconnect to the same Mac port. Release both after the updater appears.")
-    if input("Type READY after reconnecting; type anything else to cancel: ").strip() != "READY":
+    print("After starting the USB watch, unplug USB, hold external ZL and Plus, "
+          "and reconnect to the same Mac port. Hold both until this tool detects "
+          "GCU 1 Update. The case stays closed.")
+    if input("Type WATCH to start a 30-second USB watch; anything else cancels: ").strip() != "WATCH":
         raise ValueError("Canceled without changing the controller")
     try:
-        device = updater.wait_device(usb_backend(), topology)
+        device = updater.wait_device(usb_backend(), topology, timeout=30)
     except ValueError as error:
         raise ValueError("HOJA updater was not seen on the same port. Keep the case closed; "
                          "turn the controller off and reconnect normally holding A") from error
+    print("GCU 1 Update detected. Release ZL and Plus.", flush=True)
     complete_probe(updater.HojaLink(device), updater, preflight, root, manifest, before)
     print("External-button updater entry, protected flash readback and normal return passed. "
           "Firmware versions and all nine configuration blocks match.")
