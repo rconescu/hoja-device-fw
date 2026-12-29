@@ -101,6 +101,18 @@ purpose-built RAM probe or Switch 1 wake on the installed hardware. Any RAM
 probe still needs a checked image memory map and a closed-case ROM return
 procedure before a physical run.
 
+A separate [minimal pure-RAM controller probe](../../tests/gcu-qualification/ns1-wake/minimal-ram-probe/README.md)
+removed the bridge, I2C, battery monitoring and HLINK entirely. It still
+could not link after adding only stock BTDM controller initialization and
+three read-only controller-state pointer checks: `.iram0.text` required
+`0x47a32` bytes in the ESP32's `0x20000`-byte IRAM region, overflowing by
+168,844 bytes. Its source and the failed-link receipt are preserved; no
+ESP32 image was created or run. Thus simply trimming the existing ESP-IDF
+bridge is not a viable RAM-only initialized-controller probe. An alternate
+controller bootstrap or a separately authorized, recoverable flash-resident
+diagnostic would be a different engineering path, not a proven hardware
+limitation on Switch 1 wake.
+
 The source-tree `gcu-closed-shell-radio.py fingerprint` action now combines
 the already checked software ALTFLASH entry with the read-only ROM code
 fingerprint tool. It verifies the owner package, requires an operator to be
