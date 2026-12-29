@@ -1,5 +1,13 @@
 # Persistent enhancement backlog and blocker ledger
 
+E07 package source identity: the Mac firmware center now leaves its source
+selection unmatched when an attached controller's exact RP2040/ESP32 pair is
+absent from the chosen package. It disables planning in that state and asks
+for a matching package instead of displaying a different pair as current.
+Offline planning without an attached controller remains available. Core
+selection and Mac render tests pass; the unified installer write gate remains
+closed and no firmware operation occurred.
+
 E07 physical control picker: the Mac's controller header now has an explicit
 "Pick by pressing" action. It starts a bounded USB raw-input read, requires a
 neutral sample, selects one newly pressed graphic control or trigger past half

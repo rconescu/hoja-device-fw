@@ -72,6 +72,16 @@ public struct HojaInstallerPlan: Equatable, Sendable {
         return versions[source] == connected
     }
 
+    /// An attached controller must match an exact package pair before the
+    /// app can name it as the source. Offline planning may start with the
+    /// package's first pair, but a mismatch never silently falls back to it.
+    public static func suggestedSource(_ names: [String],
+                                       versions: [String: HojaFirmwarePair],
+                                       connected: HojaFirmwarePair?) -> String? {
+        guard let connected else { return names.first }
+        return names.first { versions[$0] == connected }
+    }
+
     private static func validName(_ name: String) -> Bool {
         guard let first = name.utf8.first, name.utf8.count <= 64,
               (first >= 65 && first <= 90) || (first >= 97 && first <= 122) ||

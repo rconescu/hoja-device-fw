@@ -1,5 +1,12 @@
 # GC Ultimate V1 sequential development roadmap
 
+**Mac firmware source matching (2026-12-29):** The package chooser no longer
+preselects a false current pair when USB readback finds a version combination
+missing from the chosen package. It shows an unmatched state and disables the
+read-only plan until a package containing that exact pair is chosen. The
+selection helper and Mac page render pass targeted tests. This does not
+enable the unified installer's unqualified write path or alter the controller.
+
 **Mac live physical selection (2026-12-29):** The controller-centric header
 adds an opt-in, 20-second USB "Pick by pressing" action. The same guarded
 live-input transport feeds a small edge detector: it waits for neutral,

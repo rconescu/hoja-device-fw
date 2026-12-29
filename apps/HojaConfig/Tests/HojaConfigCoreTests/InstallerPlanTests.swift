@@ -46,6 +46,15 @@ final class InstallerPlanTests: XCTestCase {
         XCTAssertFalse(HojaInstallerPlan.sourceMatchesConnected(
             "missing", versions: pairs,
             connected: .init(rp2040: 1798534803, esp32: 0xB005)))
+        XCTAssertEqual(HojaInstallerPlan.suggestedSource(
+            ["stock", "candidate"], versions: pairs,
+            connected: .init(rp2040: 1798534803, esp32: 0xB005)), "candidate")
+        XCTAssertNil(HojaInstallerPlan.suggestedSource(
+            ["stock", "candidate"], versions: pairs,
+            connected: .init(rp2040: 1798534804, esp32: 0xB005)))
+        XCTAssertEqual(HojaInstallerPlan.suggestedSource(
+            ["stock", "candidate"], versions: pairs,
+            connected: nil), "stock")
         let malformed = Data(#"{"hardware":"GCU-R4K","pairs":[{"name":"bad","rp2040":{"version":0},"esp32":{"version":"0xB005"}}]}"#.utf8)
         XCTAssertThrowsError(try HojaInstallerPlan.versionedPairs(in: malformed))
     }

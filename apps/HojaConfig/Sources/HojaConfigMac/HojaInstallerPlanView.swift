@@ -149,19 +149,26 @@ struct HojaInstallerPlanView: View {
                 if let package { Text(package.lastPathComponent) }
                 if !pairs.isEmpty {
                     Picker("Current firmware pair", selection: $source) {
+                        if source.isEmpty {
+                            Text("Connected pair is not in this package").tag("")
+                        }
                         ForEach(pairs, id: \.self) { Text($0).tag($0) }
                     }
+                    .disabled(usbClient.snapshot != nil && source.isEmpty)
                     Picker("Requested firmware pair", selection: $target) {
                         ForEach(pairs, id: \.self) { Text($0).tag($0) }
                     }
-                    if source == target {
+                    if source.isEmpty {
+                        Text("Choose a package containing the connected RP2040 and ESP32 versions before planning an update.")
+                            .foregroundStyle(.red)
+                    } else if source == target {
                         Text("This selects the installed pair. The current offline installer performs a read-only check and does not reinstall an identical image.")
                             .foregroundStyle(.secondary)
                     }
                     Text("Confirm the current firmware pair before continuing.")
                         .foregroundStyle(.secondary)
                     Button("Verify package and show read-only plan") { runPlan() }
-                        .disabled(running)
+                        .disabled(running || source.isEmpty)
                     Button("Open guided firmware update in Terminal") {
                         confirmingGuidedUpdate = true
                     }.disabled(!guidedUpdateReady)
@@ -245,9 +252,9 @@ struct HojaInstallerPlanView: View {
                 }
                 verifyingPostInstall = false
             }
-            guard let pair = snapshot?.firmware,
-                  let match = pairs.first(where: { versionedPairs[$0] == pair }) else { return }
-            source = match
+            guard let pair = snapshot?.firmware, !pairs.isEmpty else { return }
+            source = HojaInstallerPlan.suggestedSource(
+                pairs, versions: versionedPairs, connected: pair) ?? ""
             verifiedPlan = nil
             verifiedPackage = nil
         }
@@ -276,10 +283,9 @@ struct HojaInstallerPlanView: View {
         pairs = names
         versionedPairs = versions
         let installed = usbClient.snapshot?.firmware
-        source = installed.flatMap { pair in
-            names.first(where: { versions[$0] == pair })
-        } ?? names[0]
-        target = names.count > 1 ? names[1] : names[0]
+        source = HojaInstallerPlan.suggestedSource(
+            names, versions: versions, connected: installed) ?? ""
+        target = names.first(where: { $0 != source }) ?? names[0]
     }
 
     private func isDirectory(_ url: URL) -> Bool {
