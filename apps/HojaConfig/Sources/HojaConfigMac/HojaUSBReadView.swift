@@ -107,6 +107,13 @@ struct HojaUSBReadView: View {
                         "HD \(details.hapticHD ? "yes" : "no") · standard \(details.hapticSD ? "yes" : "no")")
                     LabeledContent("Radio", value:
                         "Classic \(details.bluetoothClassic ? "yes" : "no") · BLE \(details.bluetoothLE ? "yes" : "no")")
+                    LabeledContent("Radio module", value: details.wirelessPart)
+                    LabeledContent("Radio status", value: details.wirelessStatusDescription)
+                    if details.externalRadioUpdateSupported {
+                        LabeledContent("Radio firmware", value:
+                            details.radioVersion == 0 ? "Not reported" :
+                                "0x\(String(details.radioVersion, radix: 16, uppercase: true))")
+                    }
                     LabeledContent("Other links", value:
                         "Dongle \(details.dongle ? "yes" : "no") · Wii \(details.wii ? "yes" : "no")")
                     LabeledContent("RGB groups", value:

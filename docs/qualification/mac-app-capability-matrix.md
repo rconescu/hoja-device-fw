@@ -47,7 +47,7 @@ The ordinary per-mode mapping path now has a stateful USB lifecycle test coverin
 | Battery percentage / charging / charge complete | Y | Y | Y | — | — | Y | Y | P | Partial physical; USB report decoded, GUI visualization unverified |
 | PMIC / fuel-gauge detailed diagnostics | Y | Y | Y | — | — | Y | Y | P | Partial physical; USB static inventory reads parts/status codes, live charge transitions and GUI unverified |
 | Battery protection thresholds | — | — | — | — | — | — | Y | — | Unsupported as user setting; firmware safety limits must stay fixed |
-| Bluetooth module identity / link parameters | P | Y | Y | — | — | Y | Y | N | Partial; version and config-link info only |
+| Bluetooth module identity / link parameters | P | Y | Y | — | — | Y | Y | N | Partial; USB now shows public module part, startup response state, update support and firmware version. Live link parameters still absent |
 | Pairing key display/export | — | — | — | — | — | — | — | — | Intentionally unavailable; private records stay private |
 | Saved host metadata / preferred host / console generation | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; opt-in extension |
 | Wake strategy / reconnection preference editor | P | P | P | P | P | P | P | N | Partial; host priority/profile controls, no complete policy editor |

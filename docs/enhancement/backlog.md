@@ -823,6 +823,11 @@ Offline tests cover matching, wrong version/device, all changed blocks and
 corrupt archives. A controller that cannot enumerate still needs the
 independent recovery kit; physical GUI and install acceptance remain open.
 
+Mac public wireless inventory: the USB hardware page now shows the reported
+ESP32 module part, startup response state, update support and radio version
+from the manufacturer's static block. Live connection parameters remain a
+separate diagnostic gap. No private host address or key is displayed.
+
 Native Mac app functional-parity audit: see the
 [capability matrix](../qualification/mac-app-capability-matrix.md). Current
 source has guarded fitted-trigger, snapback and optional axis inversion

@@ -65,6 +65,8 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
         radio[26] = 0xB0
         radio[27] = 1
         radio[28] = 1
+        radio[24] = 1
+        radio[29] = 2
         var input = Data(repeating: 0, count: 360)
         input[0] = 1
         input.replaceSubrange(1..<6, with: Data("South".utf8))
@@ -294,6 +296,10 @@ final class USBReadWorkflowTests: XCTestCase {
         XCTAssertEqual(hardware.pmicStatus, 2)
         XCTAssertEqual(hardware.pmicDescription, "PMIC and battery pack detected")
         XCTAssertTrue(hardware.bluetoothLE)
+        XCTAssertEqual(hardware.wirelessPart, "ESP32")
+        XCTAssertEqual(hardware.wirelessStatusDescription, "Module responded at startup")
+        XCTAssertTrue(hardware.externalRadioUpdateSupported)
+        XCTAssertEqual(hardware.radioVersion, 0xB005)
         XCTAssertEqual(hardware.rgbGroups, ["Face"])
         XCTAssertEqual(usb.requests.map { $0[1] }, [1, 3, 4, 5, 6, 7])
         var bad = usb.statics[.rgb]!

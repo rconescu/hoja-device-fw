@@ -32,6 +32,10 @@ public struct HojaUSBHardwareDetails: Sendable {
     public let fuelGaugePart: String
     public let bluetoothClassic: Bool
     public let bluetoothLE: Bool
+    public let wirelessPart: String
+    public let wirelessStatus: UInt8
+    public let externalRadioUpdateSupported: Bool
+    public let radioVersion: UInt16
     public let dongle: Bool
     public let wii: Bool
     public let hostForget: Bool
@@ -60,6 +64,15 @@ public struct HojaUSBHardwareDetails: Sendable {
         case 1: "Fuel gauge not responding"
         case 2: "Fuel gauge responding"
         default: "Unknown fuel-gauge status \(fuelGaugeStatus)"
+        }
+    }
+
+    public var wirelessStatusDescription: String {
+        switch wirelessStatus {
+        case 0: "Not probed or unavailable"
+        case 1: "Module did not respond"
+        case 2: "Module responded at startup"
+        default: "Unknown wireless status \(wirelessStatus)"
         }
     }
 
@@ -95,8 +108,13 @@ public struct HojaUSBHardwareDetails: Sendable {
         pmicPart = label(battery.subdata(in: 27..<51))
         fuelGaugeStatus = battery[51]
         fuelGaugePart = label(battery.subdata(in: 52..<76))
+        let part = label(bluetooth.subdata(in: 0..<24))
+        wirelessPart = part == "N/A" || part == "~" || part.isEmpty ? "Unknown" : part
+        externalRadioUpdateSupported = bluetooth[24] != 0
+        radioVersion = UInt16(bluetooth[25]) | UInt16(bluetooth[26]) << 8
         bluetoothClassic = bluetooth[27] != 0
         bluetoothLE = bluetooth[28] != 0
+        wirelessStatus = bluetooth[29]
         dongle = bluetooth[54] != 0
         wii = bluetooth[55] != 0
         hostForget = bluetooth[56] != 0
