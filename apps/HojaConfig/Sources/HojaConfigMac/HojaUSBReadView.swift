@@ -28,6 +28,7 @@ struct HojaUSBReadView: View {
     @StateObject private var client = HojaUSBReadClient()
     @State private var document: HojaUSBBackupDocument?
     @State private var exporting = false
+    @State private var pendingBackup: Data?
     @State private var exportStatus: String?
     @State private var exportedCurrent: Data?
     @State private var importing = false
@@ -147,6 +148,7 @@ struct HojaUSBReadView: View {
                     guard let snapshot = client.snapshot else { return }
                     do {
                         document = try HojaUSBBackupDocument(contents: snapshot.privateBackup)
+                        pendingBackup = snapshot.privateBackup
                         exporting = true
                         exportStatus = nil
                     } catch {
@@ -159,12 +161,19 @@ struct HojaUSBReadView: View {
                               defaultFilename: "gcu-usb-private-settings.hjb2") { result in
                     switch result {
                     case .success:
-                        exportedCurrent = client.snapshot?.privateBackup
-                        exportStatus = "Private backup exported"
+                        if let pendingBackup,
+                           pendingBackup == client.snapshot?.privateBackup {
+                            exportedCurrent = pendingBackup
+                            exportStatus = "Private backup exported"
+                        } else {
+                            exportedCurrent = nil
+                            exportStatus = "Controller state changed; read and export a fresh backup"
+                        }
                     case .failure:
                         exportedCurrent = nil
                         exportStatus = "Backup export failed"
                     }
+                    pendingBackup = nil
                 }
                 if let exportStatus { Text(exportStatus) }
             }
