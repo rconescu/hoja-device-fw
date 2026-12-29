@@ -52,7 +52,7 @@ retain their intended semantics. No bootloader or flash layout is modified.
 The source-level request model passes a host C test under AddressSanitizer and
 UndefinedBehaviorSanitizer. Both flag-on and flag-off RP2040 target builds
 compile with the pinned SDK and existing wake prerequisites. The guarded
-build used 440,124 bytes of application FLASH and 132,944 bytes of RAM;
+build used 440,156 bytes of application FLASH and 132,944 bytes of RAM;
 the flag-off build used 439,916 and 132,940 bytes. This is **not target-binary
 execution or physical failover evidence**. The guard does not cover faults
 before `sys_hal_init`, failure after its first acknowledged pass, a later
