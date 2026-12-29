@@ -158,7 +158,7 @@ if [ "$bond_patch_mode" = 1 ]; then
 fi
 if [ "$grip_channel_mode" = ON ]; then
     trace_patch="$root/patches/floss/0006-grip-channel-trace.patch"
-    trace_expected=2b5ae89dc08472a26b5e464be0a8dd7a9087413dc5a408f66b9ac8db527b8cdc
+    trace_expected=7397872eff80fada229e34688aa5f569a97c83298febea62f709c6bb378b0724
     if [ "$(shasum -a 256 "$trace_patch" | cut -d ' ' -f 1)" != "$trace_expected" ]; then
         printf '%s\n' 'Pinned grip trace patch changed; review before building.' >&2
         exit 1

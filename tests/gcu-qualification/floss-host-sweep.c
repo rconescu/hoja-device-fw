@@ -42,14 +42,17 @@ static unsigned channel_close_count;
 static bool first_channel_control;
 static bool first_channel_local;
 static uint16_t first_channel_handle;
+static uint16_t first_channel_status;
 
-static void on_channel_close(bool control, bool local_teardown, uint16_t handle)
+static void on_channel_close(bool control, bool local_teardown,
+                             uint16_t handle, uint16_t close_status)
 {
     if (!channel_close_count)
     {
         first_channel_control = control;
         first_channel_local = local_teardown;
         first_channel_handle = handle;
+        first_channel_status = close_status;
     }
     ++channel_close_count;
 }
@@ -142,6 +145,7 @@ static void start(floss_transport_t *transport)
     first_channel_control = false;
     first_channel_local = false;
     first_channel_handle = 0;
+    first_channel_status = 0;
 #endif
     memset(&connected_host, 0, sizeof connected_host);
     floss_tc_hid_config(&config, 0);
@@ -299,6 +303,10 @@ static void assert_remote_disconnect_reason(uint8_t reason)
     ASSERT_EQ(gap_disconnect_handle, handle);
     ASSERT_EQ(hid_disconnect_count, 1);
     ASSERT_EQ(hid_disconnect_reason, reason);
+#if defined(GCU_FLOSS_GRIP_CHANNEL_TRACE)
+    ASSERT_TRUE(channel_close_count >= 1);
+    ASSERT_EQ(first_channel_status, reason);
+#endif
     ASSERT_FALSE(floss_hid_connected());
     ASSERT_NOT_NULL(floss_gap_bond_find(&floss_tc_host));
     floss_tc_assert_sim_clean();
@@ -332,6 +340,7 @@ TEST(remote_hid_channel_close_eventually_reports_a_link_reason)
     ASSERT_FALSE(first_channel_control); // interrupt PSM closed first
     ASSERT_FALSE(first_channel_local);   // FLOSS had not begun local teardown
     ASSERT_EQ(first_channel_handle, handle);
+    ASSERT_EQ(first_channel_status, FLOSS_L2CAP_STATUS_REMOTE_CLOSED);
 #endif
     ASSERT_EQ(gap_disconnect_count, 1);
     ASSERT_EQ(gap_disconnect_handle, handle);

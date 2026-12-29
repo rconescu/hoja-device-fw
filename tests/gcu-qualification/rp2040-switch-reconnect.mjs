@@ -41,6 +41,12 @@ const cases = [
     { name: 'stale virtual-cable unplug cannot stop a later session',
       virtualUnplugOnly: true },
   ] : [{ name: 'flag-off host termination retains existing grace policy', reason: 0x13, page: true }]),
+  ...(!gripShutdown && symbols.gcu_grip_trace_note !== undefined ? [
+    { name: 'trace explicit remote L2CAP close without changing reconnect policy',
+      channelClose: true, closeStatus: 0xff02, reason: 0x16, page: true, traceClose: 4 },
+    { name: 'trace ACL timeout close without changing reconnect policy',
+      channelClose: true, closeStatus: 0x08, reason: 0x08, page: true, traceClose: 8 },
+  ] : []),
   ...(!gripShutdown && symbols._bt_hal_on_control !== undefined
     ? [{ name: hostAuto ? 'flag-off virtual-cable unplug loses the exact bond'
                         : 'flag-off virtual-cable unplug retains the legacy page attempt',
@@ -160,7 +166,7 @@ for (const scenario of cases) {
     stub('_bt_hal_host_page', () => { ++pages; return 1; });
   }
 
-  function invoke(name, arg = 0, second = 0, third = 0) {
+  function invoke(name, arg = 0, second = 0, third = 0, fourth = 0) {
     const exitPc = 0x20041f80;
     core.PC = address(name) & ~1;
     core.SP = 0x20041f00;
@@ -168,6 +174,7 @@ for (const scenario of cases) {
     core.registers[0] = arg;
     core.registers[1] = second;
     core.registers[2] = third;
+    core.registers[3] = fourth;
     for (let step = 0; step < 20000; ++step) {
       if (core.PC === exitPc) return;
       const mock = stubs.get(core.PC);
@@ -203,9 +210,14 @@ for (const scenario of cases) {
   if (scenario.channelClose) {
     mcu.writeUint16(address('_wii_acl_handle'), 0x40);
     invoke('_bt_hal_on_channel_close', 0, Number(Boolean(scenario.localClose)),
-      scenario.staleHandle ? 0x41 : 0x40);
-    const expected = scenario.localClose || scenario.staleHandle ? 0xffff : 0x40;
-    assert.equal(mcu.readUint16(address('_grip_peer_channel_handle')), expected, scenario.name);
+      scenario.staleHandle ? 0x41 : 0x40, scenario.closeStatus ?? 0xff02);
+    if (gripShutdown) {
+      const expected = scenario.localClose || scenario.staleHandle ? 0xffff : 0x40;
+      assert.equal(mcu.readUint16(address('_grip_peer_channel_handle')), expected, scenario.name);
+    }
+    if (scenario.traceClose)
+      assert.ok(trace.some(([event, detail, aux]) =>
+        event === 9 && detail === scenario.traceClose && aux === 0x40), scenario.name);
   }
   if (scenario.suspend) {
     const timer = address('_switch_suspend_timer');

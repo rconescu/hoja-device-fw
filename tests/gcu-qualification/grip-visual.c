@@ -67,13 +67,13 @@ int main(void)
     now_us = 200;
     gcu_grip_trace_note(GCU_GRIP_TRACE_WAKE_STAGE, GCU_WAKE_TRACE_ADV_STARTED, 0);
     gcu_grip_trace_visual_task(now_us + 12000000);
-    assert(emissions == 5); // Yellow already marks enabled advertising.
+    assert(emissions == 6 && last_code == 18); // Post-window HCI success, separate from yellow.
 
     gcu_grip_trace_init();
     now_us = 300;
     gcu_grip_trace_note(GCU_GRIP_TRACE_WAKE_STAGE, GCU_WAKE_TRACE_ADV_ENABLE, 7);
     gcu_grip_trace_visual_task(now_us + 12000000);
-    assert(emissions == 6 && last_code == 10);
+    assert(emissions == 7 && last_code == 10);
 
     // A missed boot-mode selection gets a distinct cue even if Bluetooth
     // does not start until after the original eight-second display window.
@@ -81,20 +81,20 @@ int main(void)
     now_us = 400;
     gcu_grip_trace_note(GCU_GRIP_TRACE_WAKE_STAGE, GCU_WAKE_TRACE_MODE, 0);
     gcu_grip_trace_visual_task(now_us + 12000000);
-    assert(emissions == 7 && last_code == 11);
+    assert(emissions == 8 && last_code == 11);
 
     // A later GAP close is shown separately if purple was already displayed.
     gcu_grip_trace_init();
     now_us = 500;
     gcu_grip_trace_note(GCU_GRIP_TRACE_HID_CHANNEL_CLOSE, 0, 9);
     gcu_grip_trace_visual_task(now_us + 750000);
-    assert(emissions == 8 && last_code == 6);
+    assert(emissions == 9 && last_code == 6);
     now_us += 900000;
     gcu_grip_trace_note(GCU_GRIP_TRACE_GAP_DISCONNECT, 0x16, 9);
     gcu_grip_trace_visual_task(now_us + 1999999);
-    assert(emissions == 8); // Do not overwrite the earlier one-shot blink.
+    assert(emissions == 9); // Do not overwrite the earlier one-shot blink.
     gcu_grip_trace_visual_task(now_us + 2000000);
-    assert(emissions == 9 && last_code == 12);
+    assert(emissions == 10 && last_code == 12);
 
     // A different ACL handle must not be described as the same closure.
     gcu_grip_trace_init();
@@ -102,7 +102,7 @@ int main(void)
     gcu_grip_trace_note(GCU_GRIP_TRACE_HID_CHANNEL_CLOSE, 0, 9);
     gcu_grip_trace_note(GCU_GRIP_TRACE_GAP_DISCONNECT, 0x16, 10);
     gcu_grip_trace_visual_task(now_us + 750000);
-    assert(emissions == 10 && last_code == 6);
+    assert(emissions == 11 && last_code == 6);
 
     // A slow radio startup can exceed the link window before the Bluetooth
     // task first renders a cue. Preserve its first failure over a subsequent
@@ -113,17 +113,17 @@ int main(void)
     now_us += 9000000;
     gcu_grip_trace_note(GCU_GRIP_TRACE_GAP_DISCONNECT, 0x08, 15);
     gcu_grip_trace_visual_task(now_us + 750000);
-    assert(emissions == 11 && last_code == 8);
+    assert(emissions == 12 && last_code == 8);
 
-    // Advertising success has no failure cue, so its later Classic timeout
-    // retains the ordinary blue classification.
+    // Advertising success has an explicit post-window cue, so a later Classic
+    // timeout cannot masquerade as a failed wake admission.
     gcu_grip_trace_init();
     now_us = 800;
     gcu_grip_trace_note(GCU_GRIP_TRACE_WAKE_STAGE, GCU_WAKE_TRACE_ADV_STARTED, 0);
     now_us += 9000000;
     gcu_grip_trace_note(GCU_GRIP_TRACE_GAP_DISCONNECT, 0x08, 15);
     gcu_grip_trace_visual_task(now_us + 750000);
-    assert(emissions == 12 && last_code == 3);
+    assert(emissions == 13 && last_code == 18);
 
     // A second Change Grip disconnect can reuse the ACL handle before the
     // eight-second notification window expires. It deserves its own cue;
@@ -132,16 +132,16 @@ int main(void)
     now_us = 900;
     gcu_grip_trace_note(GCU_GRIP_TRACE_HID_CHANNEL_CLOSE, 0, 20);
     gcu_grip_trace_visual_task(now_us + 750000);
-    assert(emissions == 13 && last_code == 6);
+    assert(emissions == 14 && last_code == 6);
     now_us += 1000000;
     gcu_grip_trace_note(GCU_GRIP_TRACE_HID_CHANNEL_CLOSE, 1, 20);
     gcu_grip_trace_visual_task(now_us + 750000);
-    assert(emissions == 13);
+    assert(emissions == 14);
     gcu_grip_trace_note(GCU_GRIP_TRACE_GAP_DISCONNECT, 0x13, 20);
     now_us += 1000000;
     gcu_grip_trace_note(GCU_GRIP_TRACE_HID_CHANNEL_CLOSE, 0, 20);
     gcu_grip_trace_visual_task(now_us + 750000);
-    assert(emissions == 14 && last_code == 6);
+    assert(emissions == 15 && last_code == 6);
 
     // A startup failure may first reach the Bluetooth task after the old
     // eight-second hold has elapsed. A timeout immediately after that task
@@ -151,14 +151,55 @@ int main(void)
     gcu_grip_trace_note(GCU_GRIP_TRACE_WAKE_STAGE, GCU_WAKE_TRACE_RADIO_START, 0);
     now_us += 9000000;
     gcu_grip_trace_visual_task(now_us);
-    assert(emissions == 15 && last_code == 10);
+    assert(emissions == 16 && last_code == 10);
     now_us += 1000;
     gcu_grip_trace_note(GCU_GRIP_TRACE_GAP_DISCONNECT, 0x08, 21);
     gcu_grip_trace_visual_task(now_us + 750000);
-    assert(emissions == 15);
+    assert(emissions == 16);
     now_us += 8000000;
     gcu_grip_trace_note(GCU_GRIP_TRACE_GAP_DISCONNECT, 0x08, 21);
     gcu_grip_trace_visual_task(now_us + 750000);
-    assert(emissions == 16 && last_code == 3);
+    assert(emissions == 17 && last_code == 3);
+
+    // HCI advertising enable can succeed but a power-source change can cut
+    // the beacon short before the owner or a scanner sees yellow.
+    gcu_grip_trace_init();
+    now_us = 1100;
+    gcu_grip_trace_note(GCU_GRIP_TRACE_WAKE_STAGE, GCU_WAKE_TRACE_ADV_STARTED, 1);
+    gcu_grip_trace_visual_task(now_us + 9000000);
+    assert(emissions == 18 && last_code == 8);
+
+    // An explicit remote L2CAP Disconnect Request is distinct from an ACL
+    // loss that closes the same HID channel. Show both the origin and final
+    // GAP reason when the second event arrives after the first cue.
+    gcu_grip_trace_init();
+    now_us = 1200;
+    gcu_grip_trace_note(GCU_GRIP_TRACE_HID_CHANNEL_CLOSE, 4, 30);
+    gcu_grip_trace_visual_task(now_us + 750000);
+    assert(emissions == 19 && last_code == 17);
+    now_us += 1000000;
+    gcu_grip_trace_note(GCU_GRIP_TRACE_GAP_DISCONNECT, 0x13, 30);
+    gcu_grip_trace_visual_task(now_us + 2000000);
+    assert(emissions == 20 && last_code == 5);
+
+    // A link timeout with no explicit remote channel request stays purple,
+    // then yields a separate blue reason. If GAP arrived before the first
+    // blink, show its reason directly instead of hiding it under purple.
+    gcu_grip_trace_init();
+    now_us = 1300;
+    gcu_grip_trace_note(GCU_GRIP_TRACE_HID_CHANNEL_CLOSE, 8, 31);
+    gcu_grip_trace_visual_task(now_us + 750000);
+    assert(emissions == 21 && last_code == 6);
+    now_us += 1000000;
+    gcu_grip_trace_note(GCU_GRIP_TRACE_GAP_DISCONNECT, 0x08, 31);
+    gcu_grip_trace_visual_task(now_us + 2000000);
+    assert(emissions == 22 && last_code == 3);
+
+    gcu_grip_trace_init();
+    now_us = 1400;
+    gcu_grip_trace_note(GCU_GRIP_TRACE_HID_CHANNEL_CLOSE, 8, 32);
+    gcu_grip_trace_note(GCU_GRIP_TRACE_GAP_DISCONNECT, 0x08, 32);
+    gcu_grip_trace_visual_task(now_us + 750000);
+    assert(emissions == 23 && last_code == 3);
     return 0;
 }

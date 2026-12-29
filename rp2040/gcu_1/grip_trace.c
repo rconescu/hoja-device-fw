@@ -22,6 +22,8 @@ static void gcu_grip_trace_visual_emit(uint8_t code)
         case 10: color = COLOR_CYAN; break;  // startup radio/advertising gate
         case 11: color = COLOR_PINK; break;  // startup mode was ineligible
         case 12: color = (rgb_s){.r = 0x00, .g = 0xff, .b = 0x80}; break; // peer close, then local ACL close
+        case 17: color = COLOR_GREEN; break; // explicit remote L2CAP channel disconnect
+        case 18: color = COLOR_GREEN; break; // HCI accepted advertising through its full window
         default: break;                     // other reason
     }
     rgb_send_notification(color);
@@ -37,11 +39,16 @@ static bool _visual_shown;
 static uint16_t _peer_close_handle;
 static uint32_t _peer_close_us;
 
+static bool _startup_visual(uint8_t code)
+{
+    return (code >= 8 && code <= 11) || code == 18;
+}
+
 static uint8_t _visual_candidate(uint8_t event, uint8_t detail, uint16_t aux, uint32_t now_us)
 {
     if (event == GCU_GRIP_TRACE_WAKE_STAGE) {
         if (detail == GCU_WAKE_TRACE_ADV_STARTED)
-            return 0; // Yellow already marks enabled advertising.
+            return aux ? 8 : 18; // An early power abort can hide yellow.
         if (detail == GCU_WAKE_TRACE_MODE)
             return 11;
         if (detail == GCU_WAKE_TRACE_CLASSIC_BOND ||
@@ -60,7 +67,7 @@ static uint8_t _visual_candidate(uint8_t event, uint8_t detail, uint16_t aux, ui
     if (event == GCU_GRIP_TRACE_HID_CHANNEL_CLOSE && !(detail & 2u)) {
         _peer_close_handle = aux;
         _peer_close_us = now_us;
-        return 6;
+        return (detail & 4u) ? 17 : 6;
     }
     if (event == GCU_GRIP_TRACE_GAP_DISCONNECT && aux != 0xffffu &&
         aux == _peer_close_handle) {
@@ -150,18 +157,21 @@ void gcu_grip_trace_note(uint8_t event, uint8_t detail, uint16_t aux)
 #if defined(HOJA_GCU_R4K_GRIP_VISUAL) && HOJA_GCU_R4K_GRIP_VISUAL
     const bool new_peer_close = event == GCU_GRIP_TRACE_HID_CHANNEL_CLOSE &&
         !(detail & 2u) && aux != 0xffffu && aux != _peer_close_handle;
+    const bool matching_peer_gap = event == GCU_GRIP_TRACE_GAP_DISCONNECT &&
+        aux != 0xffffu && aux == _peer_close_handle;
     const uint8_t candidate = _visual_candidate(event, detail, aux, slot->time_us);
     if (candidate) {
         // The Bluetooth task may start only after a slow wake-radio attempt.
         // Do not replace an as-yet unseen startup failure with a later Classic
         // link timeout simply because the eight-second window elapsed.
-        const bool pending_startup = _visual_code >= 8 && !_visual_shown &&
+        const bool pending_startup = _startup_visual(_visual_code) && !_visual_shown &&
             event != GCU_GRIP_TRACE_WAKE_STAGE;
-        const bool followup = candidate == 12 && _visual_code == 6 && _visual_shown;
+        const bool followup = matching_peer_gap &&
+            (_visual_code == 6 || _visual_code == 17) && _visual_shown;
         if (pending_startup) {
             // Keep the admission result; later link events remain in the ring.
         } else if (!_visual_code || (uint32_t)(slot->time_us - _visual_started_us) >= VISUAL_HOLD_US ||
-            followup || (new_peer_close && _visual_shown)) {
+            followup || matching_peer_gap || new_peer_close) {
             _visual_started_us = slot->time_us;
             _visual_code = candidate;
             _visual_shown = false;
@@ -184,7 +194,7 @@ void gcu_grip_trace_visual_task(uint32_t now_us)
         // A failed startup can spend more than eight seconds waiting for the
         // bridge before the Bluetooth task first runs. Show its one-shot cue
         // on that first task pass; keep the existing eight-second link window.
-        if ((elapsed < VISUAL_HOLD_US || _visual_code >= 8) &&
+        if ((elapsed < VISUAL_HOLD_US || _startup_visual(_visual_code)) &&
             elapsed >= _visual_wait_us && !_visual_shown) {
             emit = _visual_code;
             _visual_shown = true;
@@ -192,7 +202,7 @@ void gcu_grip_trace_visual_task(uint32_t now_us)
             // the wake hook recorded it. A slow boot can exceed eight seconds
             // before this task runs; the next Classic timeout must not replace
             // the notification before an RGB frame actually displays it.
-            if (emit >= 8 && emit <= 11)
+            if (_startup_visual(emit))
                 _visual_started_us = now_us;
         }
     }

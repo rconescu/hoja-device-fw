@@ -242,6 +242,23 @@ The owner later authorized the checked `1798534803` app-only diagnostic. Its
 closed-case installation read back correctly, preserved the bootloader and
 private area, and reported `1798534803 / 0xB005` with all nine settings blocks
 unchanged. Wireless cue, wake and Grip evidence on this image is pending.
+The owner tested `1798534803`: failed wake remained blue-once then white,
+without a yellow or separate startup-failure cue; Change Grip produced purple
+on each entry but still immediately reconnected. The exact wake admission
+failure and final GAP reason remain unknown. The build includes and calls the
+strong wake hook after trace initialization, so an absent build symbol does
+not explain the observation. No Grip shutdown behavior is enabled.
+The owner confirmed ordinary Switch sleep on this installed image fades out
+without purple in a no-write comparison. However FLOSS can emit the same
+peer-first HID close for an explicit L2CAP Disconnect Request and an ACL link
+loss, so purple alone is not a safe shutdown discriminator. A source-only combined `1798534804`
+diagnostic now separates those close origins and shows the matching GAP
+reason, as well as HCI advertising completion versus an early power abort.
+Its affected FLOSS host, visual, compiled callback and target build tests
+pass, including 19 flag-off and 27 isolated shutdown-on compiled callback
+scenarios. It is uninstalled and not an accepted behavioral fix. The owner
+is away from the console; the GCU is attached to the Mac in normal USB mode
+for non-destructive checks only. No new persistent write is authorized.
 
 FW-01 write gate: both the closed-case `--restore` path and the isolated
 private restore entry now require the device-bound flash-ID receipt before

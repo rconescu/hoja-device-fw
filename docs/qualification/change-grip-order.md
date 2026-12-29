@@ -26,6 +26,26 @@ has been identified and offline negative controls pass.
 Nintendo guidance: [Joy-Con 2 Change Grip/Order](https://www.nintendo.com/en-gb/Support/Troubleshooting/How-to-Hold-the-Joy-Con-2-Controllers-2926033.html),
 [Switch 2 Pro Controller pairing](https://en-americas-support.nintendo.com/app/answers/detail/a_id/68209/).
 
+On installed `1798534803`, Change Grip produced purple on every entry and
+immediately reclaimed a player slot; ordinary Switch sleep showed only the
+normal fade in a separate no-write comparison. Source review narrowed the
+meaning of purple: FLOSS calls
+`floss_l2cap_on_link_down()` when an ACL link is lost and closes each live
+HID channel **before** it emits the final GAP event. That path can produce the
+same `local_teardown=false` channel callback as an explicit remote L2CAP
+Disconnect Request. Thus purple alone cannot safely identify Change Grip or
+justify power-off. The final GAP status and the channel-close origin must be
+distinguished; an RF timeout must retain its automatic reconnect path.
+
+An isolated, default-off diagnostic patch now carries the L2CAP close status
+into the existing HID callback and classifies explicit remote channel closure
+separately from ACL timeout. A simulated host remote Disconnect Request
+reported `FLOSS_L2CAP_STATUS_REMOTE_CLOSED`, then local ACL `0x16`; a simulated
+link timeout reported `0x08` on the channel and GAP. The nine FLOSS host
+cases, production callback emulation and visual classification tests pass.
+The physical Switch 2 menu's exact close origin remains unknown. No shutdown
+policy was enabled or installed from this source result.
+
 ## Isolated virtual-cable-unplug candidate
 
 The pinned FLOSS HID implementation also accepts a host-originated HID

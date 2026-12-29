@@ -6,7 +6,7 @@ diff --git a/include/floss/floss_hid.h b/include/floss/floss_hid.h
       */
      void (*on_connect_failed)(uint8_t reason, uint16_t channel_status);
 +    /** Diagnostic: an owned HID channel closed before the ACL reason is known. */
-+    void (*on_channel_close)(bool control, bool local_teardown, uint16_t handle);
++    void (*on_channel_close)(bool control, bool local_teardown, uint16_t handle, uint16_t close_status);
  } floss_hid_callbacks_t;
  
  /** Initialise. Call after floss_init(), before floss_start(). cfg and descriptor must stay valid. */
@@ -19,7 +19,31 @@ diff --git a/src/hid/floss_hid.c b/src/hid/floss_hid.c
          return; /* not ours (refused duplicate) or session already ended */
 +    }
 +    if (hid.cb->on_channel_close) {
-+        hid.cb->on_channel_close(is_ctrl, hid.local_teardown, ch->handle);
++        hid.cb->on_channel_close(is_ctrl, hid.local_teardown, ch->handle, ch->close_status);
      }
      *slot = NULL;
      if (is_ctrl) {
+
+diff --git a/include/floss/floss_l2cap.h b/include/floss/floss_l2cap.h
+--- a/include/floss/floss_l2cap.h
++++ b/include/floss/floss_l2cap.h
+@@ -96,6 +96,7 @@
+     uint16_t local_mtu;     /**< what we accept */
+     uint16_t remote_mtu;    /**< what the peer accepts (we never send more) */
+     uint16_t flush_timeout; /**< peer requested flush timeout (ms), 0xFFFF = infinite */
++    uint16_t close_status;  /**< close callback: remote L2CAP request or ACL reason */
+     bool initiator;         /**< we opened it */
+     uint8_t cfg_flags;      /**< internal: config handshake progress */
+     uint8_t sig_id;         /**< internal: identifier of our pending request */
+
+diff --git a/src/l2cap/floss_l2cap.c b/src/l2cap/floss_l2cap.c
+--- a/src/l2cap/floss_l2cap.c
++++ b/src/l2cap/floss_l2cap.c
+@@ -137,6 +137,7 @@
+     s->finishing = true;
+     s->wants_can_send = false;
+     chan->state = FLOSS_L2CAP_CLOSED;
++    chan->close_status = status;
+ 
+     const floss_l2cap_ops_t *ops = chan->ops;
+     if (s->opened || s->user_closing) {

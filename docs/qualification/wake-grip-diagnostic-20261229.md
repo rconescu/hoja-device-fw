@@ -338,3 +338,62 @@ confirmed unchanged bootloader and private top area. Normal USB reported
 `1798534803 / 0xB005` with all nine settings blocks unchanged. No ESP32 or
 pairing write occurred. The revised cue timing has not yet been physically
 observed during a failed wake; wake and Grip behavior remain unresolved.
+
+The owner then tested `1798534803` wirelessly. On the failed sleep/start,
+the Power LED blinked blue once and then white, with no yellow or separate
+pink/red/purple/cyan startup cue and no Switch screen wake. Change Grip/Order
+produced purple on **every** entry, followed by white blinking and immediate
+reconnection. The repeated peer-first HID close is therefore physically
+observable, but purple alone does not supply the final GAP reason or prove
+that a shutdown rule would be safe during unrelated link loss.
+
+In a separate no-write comparison on the same installed pair, ordinary
+Switch 2 sleep produced only the normal LED fade, with no purple blink.
+
+The target ELF contains the strong `cb_hoja_poweron_wake`, trace-init,
+trace-note and visual-task symbols; its device-init path calls the wake hook.
+Source order calls `gcu_grip_trace_init` before `boot_init` and the wake hook.
+Thus missing color is not explained by an absent build symbol or that basic
+initialization order. It still cannot distinguish a bypassed hook, a
+successfully enabled but very brief advertisement, another RGB overwrite,
+or a console/radio path that failed after HCI accepted advertising. A previous
+failed-start Mac scan on `1798534801` saw no addressed beacon; it does not
+prove RF absence on `1798534803`. No further image is authorized.
+
+## Source-only combined discriminator
+
+The wake hook records `ADV_STARTED` after HCI accepts advertising enable even
+if the power-source check then interrupts the advertising window. The
+installed visual classifier gave neither case a follow-up cue. A source-only
+diagnostic now shows a post-window green cue for completed HCI advertising
+and red when that window was interrupted. Yellow still marks the original
+advertising-enable event; white remains the Classic reconnect indication.
+These cues distinguish software stages, not verified RF packets or console
+reception.
+
+The same source-only build also distinguishes an explicit remote L2CAP HID
+channel close from an ACL link loss and shows the final GAP reason after a
+matching channel close. This is necessary because FLOSS produces a peer-first
+HID close on both paths. The nine-case FLOSS host model distinguished remote
+L2CAP closure from timeout, compiled RP2040 callback emulation preserved the
+installed reconnect policy while recording both classes, focused visual
+tests and concurrent trace stress passed, and a target build linked at
+443,836 B FLASH and 135,044 B RAM. The compiled flag-off target passed 19
+callback scenarios, including explicit remote L2CAP close and ACL timeout.
+An isolated shutdown-on target also built with the diagnostic visual flag
+off and passed 27 callback scenarios. That option remains off in the
+diagnostic and installed firmware; its simulated cases do not identify the
+Switch 2 menu event.
+The HAL callback change is preserved in personal library fork commit
+`17b571f`; the pinned FLOSS patch applies to the unchanged upstream FLOSS
+revision in an isolated build tree. Neither change modifies manufacturer
+upstream or the installed radio image.
+
+The `1798534804` UF2 SHA-256 is
+`9ce9791a97ed9d029a32994502819582bd7c7409793df6384bcc82e1ed2fa3d3`;
+BIN SHA-256 is
+`c086503763a016cf85ca41ec79ccdf1e6c5e96735fa66728ae715b8aa4cdbf9c`.
+An independent clean build at the same epoch and options produced identical
+UF2 and BIN hashes. The attached Mac still identifies a GCU 1 in normal USB
+mode; no mode switch or controller write was used for this source check.
+No `1798534804` image has been installed or authorized for installation.
