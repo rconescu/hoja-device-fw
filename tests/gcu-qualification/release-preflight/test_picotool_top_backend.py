@@ -69,8 +69,10 @@ class PicotoolBackendTests(unittest.TestCase):
             start, end = int(command[3], 16), int(command[4], 16)
             self.assertGreaterEqual(start, BACKEND.FLASH_BASE + BACKEND.TOP_OFFSET)
             self.assertLessEqual(end, BACKEND.FLASH_BASE + BACKEND.TOP_OFFSET + BACKEND.TOP_SIZE)
+            self.assertEqual(command[5], "-v")
+            self.assertEqual(command[7:9], ["-t", "bin"])
             at = start - BACKEND.FLASH_BASE - BACKEND.TOP_OFFSET
-            Path(command[5]).write_bytes(self.flash[at:at + end - start])
+            Path(command[6]).write_bytes(self.flash[at:at + end - start])
         elif command[1] == "load":
             offset = int(command[command.index("-o") + 1], 16)
             at = offset - BACKEND.FLASH_BASE - BACKEND.TOP_OFFSET
@@ -292,7 +294,7 @@ class PicotoolBackendTests(unittest.TestCase):
     def test_short_rom_read_revokes_pending_write(self):
         def short_read(command, **kwargs):
             if command[1] == "save":
-                Path(command[5]).write_bytes(b"short")
+                Path(command[6]).write_bytes(b"short")
                 return SimpleNamespace(returncode=0)
             return self.run_picotool(command, **kwargs)
 

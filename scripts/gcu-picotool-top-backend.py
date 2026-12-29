@@ -162,7 +162,7 @@ class PicotoolTopBackend:
         with tempfile.TemporaryDirectory(prefix="gcu-rom-read-") as directory:
             output = Path(directory) / "read.bin"
             self._run("save", "-r", hex(start), hex(start + length),
-                      str(output), "-t", "bin", "-v")
+                      "-v", str(output), "-t", "bin")
             data = output.read_bytes()
         if len(data) != length:
             self._write_authorized = False
