@@ -7,6 +7,7 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
                                    HojaUSBGuidedCalibrationTransport,
                                    HojaUSBMapperResetTransport,
                                    HojaUSBProfileRestoreTransport,
+                                   HojaUSBForgetHostTransport,
                                    HojaUSBFaceSequenceWriteTransport {
     var requests: [Data] = []
     var replies: [Data] = []
@@ -55,6 +56,9 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
     var activeProfile = 0
     var profileRestoreWrites: [Data] = []
     var loseProfileCommitAck = false
+    var forgetWrites: [Data] = []
+    var loseForgetAck = false
+    var corruptForgetOtherBlock = false
     private var stagedProfile: Data?
     private var stagedSlot = 0
     private var stagedToken = Data()
@@ -67,6 +71,7 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
             ($0, Data(repeating: UInt8($0.rawValue + 1), count: $0.byteCount))
         })
         blocks[.gamepad]!.replaceSubrange(2..<8, with: Data([2, 3, 4, 5, 6, 7]))
+        blocks[.gamepad]![0] = 0x14
         blocks[.haptic] = Data([0x11, 128, 1, 0, 0, 0, 0, 0])
         blocks[.imu]![0] = 0x14
         blocks[.hover]![0] = 0x15
@@ -102,6 +107,7 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
         radio[28] = 1
         radio[24] = 1
         radio[29] = 2
+        radio[56] = 1
         var input = Data(repeating: 0, count: 360)
         input[0] = 1
         input.replaceSubrange(1..<6, with: Data("South".utf8))
@@ -269,6 +275,22 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
         let reply = Data([0xB7, 1, op, 0, UInt8(slot), nextPart]) + request[4..<8]
         replies.append(padToUSBReport ?
                        reply + Data(repeating: 0, count: 54) : reply)
+    }
+
+    func sendForgetHostRequest(_ request: Data) throws {
+        guard request.count == 4, request.prefix(3) == Data([4, 0, 9]),
+              ([0, 6, 7] as [UInt8]).contains(request[3]) else {
+            throw HojaProtocolError.invalidState
+        }
+        forgetWrites.append(request)
+        let offset = request[3] == 0 ? 24 : request[3] == 6 ? 30 : 39
+        blocks[.gamepad]!.replaceSubrange(offset..<(offset + 6),
+                                          with: Data(repeating: 0, count: 6))
+        if corruptForgetOtherBlock { blocks[.haptic]![1] ^= 1 }
+        if !loseForgetAck {
+            let ack = Data([4, 0, 9, 1])
+            replies.append(padToUSBReport ? ack + Data(repeating: 0, count: 60) : ack)
+        }
     }
 
     func sendSettingsRequest(_ request: Data) throws {
@@ -935,6 +957,42 @@ final class USBReadWorkflowTests: XCTestCase {
                 XCTAssertEqual(error as? HojaUSBFaceSequenceWriteError, .uncertain)
             }
             XCTAssertEqual(usb.faceSequenceWrites.count, 1)
+        }
+    }
+
+    func testForgetLegacyHostOneCommandAndExactSettingsReadback() throws {
+        let usb = SimulatedUSB()
+        usb.padToUSBReport = true
+        let current = try HojaUSBReadWorkflow.capture(from: usb)
+        let result = try HojaUSBForgetHostWorkflow.perform(
+            host: .switchPro, exportedCurrentArchive: current.privateBackup, on: usb)
+        XCTAssertEqual(usb.forgetWrites, [Data([4, 0, 9, 0])])
+        let status = try HojaLegacyHostStatus(archive: result.privateBackup)
+        XCTAssertFalse(status.switchAddressSaved)
+        XCTAssertTrue(status.steamAddressSaved)
+        XCTAssertTrue(usb.settingsWrites.isEmpty)
+    }
+
+    func testForgetLegacyHostStaleBackupAndUncertainOutcomes() throws {
+        let stale = SimulatedUSB()
+        let old = try HojaUSBReadWorkflow.capture(from: stale)
+        stale.blocks[.haptic]![1] ^= 1
+        XCTAssertThrowsError(try HojaUSBForgetHostWorkflow.perform(
+            host: .switchPro, exportedCurrentArchive: old.privateBackup, on: stale)) {
+            XCTAssertEqual($0 as? HojaUSBForgetHostError, .preflight)
+        }
+        XCTAssertTrue(stale.forgetWrites.isEmpty)
+
+        for fault in 0..<2 {
+            let usb = SimulatedUSB()
+            let current = try HojaUSBReadWorkflow.capture(from: usb)
+            usb.loseForgetAck = fault == 0
+            usb.corruptForgetOtherBlock = fault == 1
+            XCTAssertThrowsError(try HojaUSBForgetHostWorkflow.perform(
+                host: .switchPro, exportedCurrentArchive: current.privateBackup, on: usb)) {
+                XCTAssertEqual($0 as? HojaUSBForgetHostError, .uncertain)
+            }
+            XCTAssertEqual(usb.forgetWrites.count, 1)
         }
     }
 }

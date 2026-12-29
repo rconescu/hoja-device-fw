@@ -25,6 +25,9 @@ int gcu_usb_write_imu_calibration(GCUUSBHandle *handle, const uint8_t *data, int
 // Bounded nonpersistent manufacturer motor self-test.
 int gcu_usb_haptic_test_allowed(const uint8_t *data, int length);
 int gcu_usb_write_haptic_test(GCUUSBHandle *handle, const uint8_t *data, int length);
+// Exact manufacturer forget-host command: Switch, Steam or Wii only.
+int gcu_usb_forget_host_allowed(const uint8_t *data, int length);
+int gcu_usb_write_forget_host(GCUUSBHandle *handle, const uint8_t *data, int length);
 // Exact start/finish commands for guided stick and trigger calibration.
 int gcu_usb_guided_calibration_allowed(const uint8_t *data, int length);
 int gcu_usb_write_guided_calibration(GCUUSBHandle *handle, const uint8_t *data, int length);

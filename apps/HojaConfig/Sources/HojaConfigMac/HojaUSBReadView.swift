@@ -198,6 +198,8 @@ struct HojaUSBReadView: View {
     @State private var hostPriorityChoice = 0
     @State private var pendingHostMetadata: HojaUSBHostMetadataChange?
     @State private var confirmingHostMetadata = false
+    @State private var pendingLegacyForget: HojaLegacyHost?
+    @State private var confirmingLegacyForget = false
     @State private var selectedFocusedInput = -1
     @State private var previewModeChoice = -1
 
@@ -303,7 +305,7 @@ struct HojaUSBReadView: View {
 
     private var privateBackupSection: some View {
         Section("Private settings backup") {
-            Text("The backup contains calibration, configuration and device-specific pairing information. Save it only to a private location. This export does not contain every separate saved host or profile record.")
+            Text("The backup contains calibration, configuration and saved host addresses. Save it privately. It does not contain the separate Switch link key, radio bond, native Switch 2 pairing record, or every saved host and profile record.")
                 .foregroundStyle(.secondary)
             Button("Export verified nine-block backup") {
                 guard let snapshot = client.snapshot else { return }
@@ -771,6 +773,33 @@ struct HojaUSBReadView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Saved consoles") {
+                if let backup = client.snapshot?.privateBackup,
+                   let legacy = try? HojaLegacyHostStatus(archive: backup) {
+                    LabeledContent("Switch legacy address", value:
+                        legacy.switchAddressSaved ? "Saved · bond unverified" : "Not saved")
+                    LabeledContent("Steam address", value:
+                        legacy.steamAddressSaved ? "Saved · bond unverified" : "Not saved")
+                    if client.hardwareDetails?.wii == true {
+                        LabeledContent("Wii address", value:
+                            legacy.wiiAddressSaved ? "Saved · bond unverified" : "Not saved")
+                    }
+                    Text("The nine-block settings export does not back up radio bonds or the separate Switch pairing key. Use the independent private recovery kit for full pairing preservation.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    if client.hardwareDetails?.hostForget == true {
+                        ForEach(HojaLegacyHost.allCases, id: \.rawValue) { host in
+                            let saved = host == .switchPro ? legacy.switchAddressSaved :
+                                host == .steam ? legacy.steamAddressSaved : legacy.wiiAddressSaved
+                            if saved && (host != .wii || client.hardwareDetails?.wii == true) {
+                                Button("Forget \(host.title) host…") {
+                                    pendingLegacyForget = host
+                                    confirmingLegacyForget = true
+                                }
+                                .disabled(client.busy || client.monitoring || client.restoring ||
+                                          exportedCurrent != backup)
+                            }
+                        }
+                    }
+                }
                 Button("Read saved console metadata") { client.readSavedHosts() }
                     .disabled(client.busy || client.monitoring || client.restoring ||
                               client.calibratingIMU || client.testingHaptic ||
@@ -1165,6 +1194,18 @@ struct HojaUSBReadView: View {
             }
         } message: {
             Text("The app rechecks firmware, the private settings backup and saved hosts before one address-guarded metadata write. If acknowledgement is lost, reconnect and read again before retrying. Pairing keys are unchanged.")
+        }
+        .confirmationDialog("Forget this saved wireless host?",
+                            isPresented: $confirmingLegacyForget) {
+            Button("Forget \(pendingLegacyForget?.title ?? "host") and verify", role: .destructive) {
+                guard let host = pendingLegacyForget,
+                      let current = exportedCurrent,
+                      current == client.snapshot?.privateBackup else { return }
+                client.forgetLegacyHost(host, exportedCurrentArchive: current)
+                pendingLegacyForget = nil
+            }
+        } message: {
+            Text("This removes the selected saved host and may delete its radio bond and Switch pairing key. The nine-block app backup cannot restore those secrets. Pair with that host again to use it. The app sends one command and verifies the stored address; an uncertain result is never retried automatically.")
         }
         .confirmationDialog("Change next wireless connection?",
                             isPresented: $confirmingHostSelection) {

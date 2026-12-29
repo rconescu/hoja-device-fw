@@ -27,6 +27,8 @@ final class StatefulUSBDevice: @unchecked Sendable {
     var hostConfirmation: UInt8 = 2
     var hostMetadataWrites: [Data] = []
     var loseHostAck = false
+    var forgetWrites: [Data] = []
+    var loseForgetAck = false
     var previewEnabled = false
     var previewCommands: [UInt8] = []
     var failMonitorAfterPreview = false
@@ -40,12 +42,17 @@ final class StatefulUSBDevice: @unchecked Sendable {
 
     init() {
         blocks[.gamepad]!.replaceSubrange(2..<8, with: Data([1, 2, 3, 4, 5, 6]))
+        blocks[.gamepad]![0] = 0x14
     }
 
     func connection() -> HojaUSBSettingsTransport { StatefulUSBConnection(device: self) }
+    func forgetConnection() -> HojaUSBForgetHostTransport {
+        StatefulUSBConnection(device: self)
+    }
 }
 
 private final class StatefulUSBConnection: HojaUSBSettingsTransport,
+                                           HojaUSBForgetHostTransport,
                                            HojaUSBFaceSequenceWriteTransport,
                                            HojaUSBHostMetadataTransport,
                                            HojaUSBMapperPreviewTransport {
@@ -134,6 +141,7 @@ private final class StatefulUSBConnection: HojaUSBSettingsTransport,
             radio.replaceSubrange(0..<5, with: Data("ESP32".utf8))
             radio[25] = 5
             radio[26] = 0xB0
+            radio[56] = 1
             bytes = radio
         case (3, 1):
             var input = Data(repeating: 0, count: 360)
@@ -261,6 +269,16 @@ private final class StatefulUSBConnection: HojaUSBSettingsTransport,
                            Data(repeating: 0, count: 59))
         }
     }
+
+    func sendForgetHostRequest(_ request: Data) throws {
+        guard request == Data([4, 0, 9, 0]) else {
+            throw HojaProtocolError.invalidState
+        }
+        device.forgetWrites.append(request)
+        device.blocks[.gamepad]!.replaceSubrange(24..<30,
+            with: Data(repeating: 0, count: 6))
+        if !device.loseForgetAck { replies.append(Data([4, 0, 9, 1])) }
+    }
 }
 
 @MainActor
@@ -279,6 +297,29 @@ final class USBClientLifecycleTests: XCTestCase {
             guard Date() < deadline else { throw HojaProtocolError.invalidState }
             try await Task.sleep(nanoseconds: 10_000_000)
         }
+    }
+
+    func testConfirmedForgetUsesClientCaptureAndClearsOneHost() async throws {
+        let device = StatefulUSBDevice()
+        device.blocks[.gamepad]!.replaceSubrange(24..<30,
+            with: Data([7, 8, 9, 10, 11, 12]))
+        let client = HojaUSBReadClient(
+            makeSettingsTransport: { device.connection() },
+            makeForgetHostTransport: { device.forgetConnection() })
+        client.capture()
+        try await waitUntilIdle(client)
+        client.readHardwareDetails()
+        while client.readingHardware { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertEqual(client.hardwareDetails?.hostForget, true)
+        guard let exported = client.snapshot?.privateBackup else {
+            return XCTFail("Expected a fresh device snapshot")
+        }
+        client.forgetLegacyHost(.switchPro, exportedCurrentArchive: exported)
+        try await waitUntilIdle(client)
+        XCTAssertEqual(device.forgetWrites, [Data([4, 0, 9, 0])])
+        XCTAssertEqual(try HojaLegacyHostStatus(archive:
+            XCTUnwrap(client.snapshot?.privateBackup)).switchAddressSaved, false)
+        XCTAssertTrue(client.status.contains("bond state"))
     }
 
     func testMappingPreviewClosesInSameUSBSession() async throws {

@@ -1,5 +1,18 @@
 # GC Ultimate V1 sequential development roadmap
 
+**Legacy host readback and guarded forget (2026-12-29):** The Mac Saved
+Consoles page shows whether manufacturer settings hold a Switch, Steam or Wii
+host address without showing it. It mirrors the FLOSS empty-address check.
+A stored address is not proof of a working bond. Source review confirmed that
+the nine-block `.hjb2` export does **not** contain the separate Switch link key,
+radio bond, native Switch 2 pairing record or all optional host records. A
+deliberately destructive, confirmed Forget control uses the manufacturer
+command only after a fresh export and recheck, then verifies the address and
+all nine blocks. A lost acknowledgment is never retried. It cannot verify or
+restore a deleted radio bond; re-pairing may be necessary. The independent
+private recovery kit remains the full preservation route. USB client and
+stateful simulator tests pass; physical GUI operation remains untested.
+
 **Manufacturer Switch display colors (2026-12-29):** The native USB settings
 page now edits the four manufacturer gamepad colors displayed by a Switch:
 body, buttons, left grip and right grip. It shows visual swatches, reads the

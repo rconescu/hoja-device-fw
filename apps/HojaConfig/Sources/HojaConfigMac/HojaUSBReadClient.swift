@@ -33,6 +33,7 @@ final class HojaUSBConnection: HojaUSBIMUCalibrationTransport,
                                HojaUSBFaceSequenceWriteTransport,
                                HojaUSBHostSelectionTransport,
                                HojaUSBHostMetadataTransport,
+                               HojaUSBForgetHostTransport,
                                HojaUSBMapperResetTransport,
                                HojaUSBMapperPreviewTransport {
     private let handle: OpaquePointer
@@ -113,6 +114,14 @@ final class HojaUSBConnection: HojaUSBIMUCalibrationTransport,
     func sendHostMetadataRequest(_ request: Data) throws {
         let result = request.withUnsafeBytes { raw in
             gcu_usb_write_host_metadata(handle,
+                raw.bindMemory(to: UInt8.self).baseAddress, Int32(request.count))
+        }
+        guard result == 0 else { throw HojaUSBError.settings }
+    }
+
+    func sendForgetHostRequest(_ request: Data) throws {
+        let result = request.withUnsafeBytes { raw in
+            gcu_usb_write_forget_host(handle,
                 raw.bindMemory(to: UInt8.self).baseAddress, Int32(request.count))
         }
         guard result == 0 else { throw HojaUSBError.settings }
@@ -200,14 +209,18 @@ final class HojaUSBReadClient: ObservableObject {
     // and ordinary nine-block restore use this seam.
     private let makeSettingsTransport: @Sendable () throws -> any HojaUSBSettingsTransport
     private let makeMapperResetTransport: @Sendable () throws -> any HojaUSBMapperResetTransport
+    private let makeForgetHostTransport: @Sendable () throws -> any HojaUSBForgetHostTransport
 
     init(makeSettingsTransport: @escaping @Sendable () throws -> any HojaUSBSettingsTransport = {
         try HojaUSBConnection()
     }, makeMapperResetTransport: @escaping @Sendable () throws -> any HojaUSBMapperResetTransport = {
         try HojaUSBConnection()
+    }, makeForgetHostTransport: @escaping @Sendable () throws -> any HojaUSBForgetHostTransport = {
+        try HojaUSBConnection()
     }) {
         self.makeSettingsTransport = makeSettingsTransport
         self.makeMapperResetTransport = makeMapperResetTransport
+        self.makeForgetHostTransport = makeForgetHostTransport
     }
 
     @Published private(set) var busy = false
@@ -627,6 +640,41 @@ final class HojaUSBReadClient: ObservableObject {
                     self.status = (error as? HojaUSBProfileRestoreError) == .preflight ?
                         "No profile restore began; read and export fresh private backups" :
                         "Restore outcome may have changed flash. Read both current backups before another action; do not retry automatically"
+                }
+            }
+        }
+    }
+
+    func forgetLegacyHost(_ host: HojaLegacyHost, exportedCurrentArchive: Data) {
+        guard !busy && !monitoring && !restoring && !calibratingIMU &&
+              !testingHaptic && !guidingCalibration && !readingHardware,
+              let snapshot, snapshot.privateBackup == exportedCurrentArchive,
+              hardwareDetails?.hostForget == true else { return }
+        busy = true
+        status = "Rechecking the current backup before forgetting one saved host…"
+        let makeTransport = makeForgetHostTransport
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let outcome: Result<HojaUSBReadSnapshot, Error> = Result {
+                let connection: any HojaUSBForgetHostTransport
+                do { connection = try makeTransport() }
+                catch { throw HojaUSBForgetHostError.preflight }
+                return try HojaUSBForgetHostWorkflow.perform(
+                    host: host, exportedCurrentArchive: exportedCurrentArchive,
+                    on: connection)
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.busy = false
+                self.savedHosts = nil
+                self.snapshot = nil
+                switch outcome {
+                case .success(let after):
+                    self.snapshot = after
+                    self.status = "\(host.title) address cleared and nine settings blocks verified. Radio bond state needs a fresh pairing check. Export a new backup."
+                case .failure(let error):
+                    self.status = (error as? HojaUSBForgetHostError) == .preflight ?
+                        "No forget command was sent. Read settings and export a fresh backup." :
+                        "Forget result is uncertain. Reconnect and read settings and pairing before any retry."
                 }
             }
         }
