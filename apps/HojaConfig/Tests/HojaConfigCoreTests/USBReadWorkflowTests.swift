@@ -163,7 +163,8 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
             let packet: Data
             if request[3] == 0xFF {
                 packet = Data([0xB6, 1, request[2], 0xFF, 0,
-                               UInt8(record.count), 0] + crcBytes)
+                               UInt8(truncatingIfNeeded: record.count),
+                               UInt8(truncatingIfNeeded: record.count >> 8)] + crcBytes)
             } else {
                 let start = Int(request[3]) * 32
                 guard start < record.count else { throw HojaProtocolError.invalidState }
@@ -237,7 +238,8 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
         var nextPart: UInt8 = 0
         if op == 0 {
             guard request.count == 18, slot != activeProfile,
-                  Int(request[8]) == profileRecords[slot].count else {
+                  Int(request[8]) | Int(request[9]) << 8 ==
+                      profileRecords[slot].count else {
                 throw HojaProtocolError.invalidState
             }
             stagedProfile = Data()
@@ -489,6 +491,63 @@ final class USBReadWorkflowTests: XCTestCase {
             exportedCurrentProfiles: lostCurrent, targetArchive: target,
             profile: 2, expectedInfo: lostInfo))
         XCTAssertEqual(lost.profileRecords[2], targetRecords[2])
+    }
+    func testPortablePresetUsesGuardedInactiveRestoreTransport() throws {
+        let usb = SimulatedUSB()
+        usb.padToUSBReport = true
+        var rgb = Data(repeating: 0, count: 258)
+        rgb[0] = 6
+        for (index, name) in ["L Stick", "A", "B", "X", "Y", "Power"].enumerated() {
+            rgb.replaceSubrange((1 + index * 8)..<(1 + index * 8 + name.utf8.count),
+                                with: name.utf8)
+        }
+        usb.statics[.rgb] = rgb
+        var record = Data(repeating: 0, count: 3_027)
+        record.replaceSubrange(0..<7, with: Data("Default".utf8))
+        for offset in [696, 698, 702, 704] { record[offset] = 100 }
+        for offset in [706, 708] {
+            record[offset] = 88
+            record[offset + 1] = 2
+        }
+        record[710] = 51
+        record[711] = 51
+        for offset in 713..<719 { record[offset] = 100 }
+        record[722] = 1
+        record[723] = 0x12
+        record[724] = 1
+        record[725] = 44
+        record[726] = 1
+        record[855] = 0
+        record[856] = 8
+        usb.profileRecords = Array(repeating: record, count: 4)
+        let settings = try HojaUSBReadWorkflow.capture(from: usb).privateBackup
+        let current = try HojaUSBProfileSnapshotWorkflow.capture(
+            from: usb, expectedSettings: settings)
+        let info = try XCTUnwrap(HojaUSBProfileInfoWorkflow.capture(from: usb))
+        let hardware = try HojaUSBHardwareWorkflow.capture(from: usb)
+        var foreignRecord = record
+        foreignRecord[727] = 0x5A
+        foreignRecord[100] = 0xA5 // Source calibration cannot cross.
+        foreignRecord[1000] = 0xA5 // Source mapping cannot cross.
+        let bound = try HojaPrivateProfilesBackup.decode(current)
+        let foreign = try HojaPrivateProfilesBackup(
+            firmware: bound.firmware,
+            deviceMAC: Data([9, 8, 7, 6, 5, 4]),
+            records: Array(repeating: foreignRecord, count: 4)).encode()
+        let preset = try HojaPortableProfilePreset.export(
+            current: foreign, source: 1, hardware: hardware)
+        let target = try HojaPortableProfilePreset.decode(preset).targetArchive(
+            current: current, destination: 2, hardware: hardware)
+        let saved = try HojaUSBProfileRestoreWorkflow.perform(
+            on: usb, expectedSettings: settings,
+            exportedCurrentProfiles: current, targetArchive: target,
+            profile: 2, expectedInfo: info)
+        let result = try HojaPrivateProfilesBackup.decode(saved)
+        XCTAssertEqual(result.records[2][727], 0x5A)
+        XCTAssertEqual(result.records[2][100], record[100])
+        XCTAssertEqual(result.records[2][1000], record[1000])
+        XCTAssertEqual(result.records[1], record)
+        XCTAssertTrue(usb.settingsWrites.isEmpty)
     }
     func testReadOnlyUSBProfileExportMatchesTwoPassesAndSettingsEpoch() throws {
         let usb = SimulatedUSB()

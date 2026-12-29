@@ -1,5 +1,18 @@
 # GC Ultimate V1 sequential development roadmap
 
+**Portable profile subset (2026-12-29):** The Mac USB profile page now offers
+a small `.hjpp` appearance-and-feel preset for same-firmware, same-hardware
+GC Ultimate V1 controllers. It is derived from the existing double-read
+private profile archive, and can be merged into one inactive destination slot
+through the existing guarded B7 restore. The portable file carries only
+validated stick tuning, motion sensitivity/mask, haptic strength, and six
+RGB colors/effect fields. It excludes the source MAC, pairing, physical stick
+calibration, mappings, profile name and unknown/reserved bytes. A production
+schema layout check and cross-controller merge/privacy tests pass. The
+installed firmware lacks B6/B7 and no physical write or app GUI restore was
+performed. Full cross-device mappings remain an open, separately validated
+profile-interchange gap.
+
 **Shared Mac USB controller identity (2026-12-29):** A read-only "Read USB"
 action is now visible below the controller on every page. The title area
 shows exact RP2040/ESP32 versions after the existing double-pass settings

@@ -47,6 +47,28 @@ struct HojaUSBProfilesDocument: FileDocument {
     }
 }
 
+struct HojaUSBPortableProfileDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.data] }
+    let contents: Data
+
+    init(contents: Data) throws {
+        _ = try HojaPortableProfilePreset.decode(contents)
+        self.contents = contents
+    }
+
+    init(configuration: ReadConfiguration) throws {
+        guard let data = configuration.file.regularFileContents else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        _ = try HojaPortableProfilePreset.decode(data)
+        contents = data
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: contents)
+    }
+}
+
 struct HojaUSBFaceSequenceDocument: FileDocument {
     static var readableContentTypes: [UTType] { [.data] }
     let contents: Data
@@ -157,9 +179,16 @@ struct HojaUSBReadView: View {
     @State private var importingProfiles = false
     @State private var importedProfiles: Data?
     @State private var preparedProfileTarget: Data?
+    @State private var preparedProfileDestination: Int?
     @State private var profileSourceChoice = 0
     @State private var profileRestoreChoice = 1
     @State private var confirmingProfileRestore = false
+    @State private var portableDocument: HojaUSBPortableProfileDocument?
+    @State private var exportingPortablePreset = false
+    @State private var importingPortablePreset = false
+    @State private var importedPortablePreset: Data?
+    @State private var portableSourceChoice = 0
+    @State private var portableDestinationChoice = 1
     @State private var selectedHostChoice = -1
     @State private var confirmingHostSelection = false
     @State private var hostEditSlot = 0
@@ -452,6 +481,75 @@ struct HojaUSBReadView: View {
                     if let info = client.profileInfo,
                        exportedCurrentProfiles == archive,
                        exportedCurrent == client.snapshot?.privateBackup {
+                        if let hardware = client.hardwareDetails {
+                            Picker("Portable preset source", selection: $portableSourceChoice) {
+                                ForEach(0..<4, id: \.self) { index in
+                                    Text("Slot \(index + 1) · \(info.names[index])").tag(index)
+                                }
+                            }
+                            Button("Export portable appearance and feel preset") {
+                                do {
+                                    let data = try HojaPortableProfilePreset.export(
+                                        current: archive, source: UInt8(portableSourceChoice),
+                                        hardware: hardware)
+                                    portableDocument = try HojaUSBPortableProfileDocument(contents: data)
+                                    exportingPortablePreset = true
+                                    profilesExportStatus = nil
+                                } catch {
+                                    profilesExportStatus = "Portable preset needs a supported saved-profile layout and values"
+                                }
+                            }.disabled(client.busy)
+                            .fileExporter(isPresented: $exportingPortablePreset,
+                                          document: portableDocument, contentType: .data,
+                                          defaultFilename: "gcu-portable-appearance-feel.hjpp") { outcome in
+                                if case .failure = outcome {
+                                    profilesExportStatus = "Portable preset export failed"
+                                }
+                            }
+                            Button("Choose portable preset from another GCU") {
+                                importingPortablePreset = true
+                            }.disabled(client.busy)
+                            if let importedPortablePreset {
+                                Picker("Inactive preset destination", selection: $portableDestinationChoice) {
+                                    ForEach((0..<4).filter { $0 != info.active }, id: \.self) { index in
+                                        Text("Slot \(index + 1) · \(info.names[index])").tag(index)
+                                    }
+                                }
+                                .onChange(of: portableDestinationChoice) { _, _ in
+                                    preparedProfileTarget = nil
+                                    preparedProfileDestination = nil
+                                }
+                                Button("Prepare portable preset restore") {
+                                    do {
+                                        guard portableDestinationChoice != info.active else {
+                                            throw HojaProtocolError.invalidState
+                                        }
+                                        preparedProfileTarget = try HojaPortableProfilePreset
+                                            .decode(importedPortablePreset).targetArchive(
+                                                current: archive,
+                                                destination: UInt8(portableDestinationChoice),
+                                                hardware: hardware)
+                                        profileRestoreChoice = portableDestinationChoice
+                                        preparedProfileDestination = portableDestinationChoice
+                                        profilesExportStatus = "Portable preset ready for inactive-slot review"
+                                    } catch {
+                                        preparedProfileTarget = nil
+                                        preparedProfileDestination = nil
+                                        profilesExportStatus = "Preset is incompatible, invalid, or makes no change"
+                                    }
+                                }.disabled(client.busy)
+                                if preparedProfileTarget != nil {
+                                    Button("Restore prepared inactive preset") {
+                                        confirmingProfileRestore = true
+                                    }.disabled(client.busy)
+                                }
+                            }
+                        } else {
+                            Text("Read hardware blocks before portable preset exchange")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Text("Portable preset copies tuning, motion, vibration and six RGB colors. It leaves calibration, mappings, pairing and slot names on the destination. The full private backup stays device-bound.")
+                            .font(.caption).foregroundStyle(.secondary)
                         Button("Choose previous four-profile backup") {
                             importingProfiles = true
                         }.disabled(client.busy)
@@ -468,6 +566,7 @@ struct HojaUSBReadView: View {
                             }
                             .onChange(of: profileSourceChoice) { _, _ in
                                 preparedProfileTarget = nil
+                                preparedProfileDestination = nil
                             }
                             Picker("Inactive destination slot", selection: $profileRestoreChoice) {
                                 ForEach((0..<4).filter { $0 != info.active }, id: \.self) { index in
@@ -476,6 +575,7 @@ struct HojaUSBReadView: View {
                             }
                             .onChange(of: profileRestoreChoice) { _, _ in
                                 preparedProfileTarget = nil
+                                preparedProfileDestination = nil
                             }
                             Button("Prepare inactive profile copy or restore") {
                                 do {
@@ -486,9 +586,11 @@ struct HojaUSBReadView: View {
                                         imported: importedProfiles, current: archive,
                                         source: UInt8(profileSourceChoice),
                                         destination: UInt8(profileRestoreChoice))
+                                    preparedProfileDestination = profileRestoreChoice
                                     profilesExportStatus = "One inactive slot is ready for review"
                                 } catch {
                                     preparedProfileTarget = nil
+                                    preparedProfileDestination = nil
                                     profilesExportStatus = "No valid change for this inactive slot"
                                 }
                             }.disabled(client.busy)
@@ -1159,11 +1261,41 @@ struct HojaUSBReadView: View {
                     imported: data, current: current)
                 importedProfiles = data
                 preparedProfileTarget = nil
+                preparedProfileDestination = nil
                 profilesExportStatus = "Previous profiles verified for this controller and firmware pair"
             } catch {
                 importedProfiles = nil
                 preparedProfileTarget = nil
+                preparedProfileDestination = nil
                 profilesExportStatus = "Previous profiles are invalid or belong to another controller or firmware pair"
+            }
+        }
+        .fileImporter(isPresented: $importingPortablePreset,
+                      allowedContentTypes: [.data], allowsMultipleSelection: false) { result in
+            do {
+                guard let url = try result.get().first,
+                      exportedCurrentProfiles == client.savedProfilesArchive,
+                      exportedCurrent == client.snapshot?.privateBackup,
+                      client.hardwareDetails != nil else {
+                    throw HojaProtocolError.invalidState
+                }
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                let values = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+                guard values.isRegularFile == true, values.fileSize == 136 else {
+                    throw HojaProtocolError.invalidLength
+                }
+                let bytes = try Data(contentsOf: url)
+                _ = try HojaPortableProfilePreset.decode(bytes)
+                importedPortablePreset = bytes
+                preparedProfileTarget = nil
+                preparedProfileDestination = nil
+                profilesExportStatus = "Portable preset loaded; choose an inactive destination"
+            } catch {
+                importedPortablePreset = nil
+                preparedProfileTarget = nil
+                preparedProfileDestination = nil
+                profilesExportStatus = "Portable preset is invalid or unavailable"
             }
         }
         .confirmationDialog("Restore inactive slot \(profileRestoreChoice + 1)?",
@@ -1172,6 +1304,7 @@ struct HojaUSBReadView: View {
                 guard let target = preparedProfileTarget,
                       let settings = exportedCurrent,
                       let profiles = exportedCurrentProfiles,
+                      preparedProfileDestination == profileRestoreChoice,
                       settings == client.snapshot?.privateBackup,
                       profiles == client.savedProfilesArchive else { return }
                 client.restoreSavedProfile(targetArchive: target,
