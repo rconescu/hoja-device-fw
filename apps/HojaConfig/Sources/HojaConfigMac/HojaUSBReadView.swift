@@ -237,8 +237,13 @@ struct HojaUSBReadView: View {
                         Button("Choose previous four-profile backup") {
                             importingProfiles = true
                         }.disabled(client.busy)
+                        Button("Use current profiles as copy source") {
+                            importedProfiles = archive
+                            preparedProfileTarget = nil
+                            profilesExportStatus = "Current exported profiles selected; choose a source and inactive destination"
+                        }.disabled(client.busy)
                         if importedProfiles != nil {
-                            Picker("Archived source slot", selection: $profileSourceChoice) {
+                            Picker("Source slot", selection: $profileSourceChoice) {
                                 ForEach(0..<4, id: \.self) { index in
                                     Text("Slot \(index + 1)").tag(index)
                                 }
@@ -254,7 +259,7 @@ struct HojaUSBReadView: View {
                             .onChange(of: profileRestoreChoice) { _, _ in
                                 preparedProfileTarget = nil
                             }
-                            Button("Prepare inactive profile restore") {
+                            Button("Prepare inactive profile copy or restore") {
                                 do {
                                     guard let importedProfiles else {
                                         throw HojaProtocolError.invalidState
@@ -325,7 +330,7 @@ struct HojaUSBReadView: View {
                                   client.monitoring || client.restoring ||
                                   client.guidingCalibration)
                 }
-                Text("Export the current private backup before switching, renaming or copying. USB copy can replace only the active, backed-up slot. The compatible configuration service or HHL app supports copying into an inactive slot.")
+                Text("Export the current private backup before switching, renaming or copying. The manufacturer USB copy command replaces only the active backed-up slot. Compatible optional firmware can copy into an inactive slot through guarded profile restore.")
                     .foregroundStyle(.secondary)
             }
             Section("Saved consoles") {

@@ -1483,3 +1483,12 @@ two selected face controls and the core test checks the physical code map. See
 `docs/qualification/screenshots/mac-usb-per-mode-east-selected-simulated.png`.
 The actual GUI selection, save and restart lifecycle still require physical
 acceptance; no controller settings were written.
+
+**Mac inactive profile duplication (2026-12-29):** The profile page can select
+the freshly exported current four-slot private archive as a source for an
+inactive-slot copy. It uses the existing bounded B7 SRAM staging, address and
+firmware binding, exported-backup comparison, acknowledgement and durable
+readback path. The destination keeps its name. A same-archive cross-slot test
+checks that only the chosen record changes. The installed diagnostic firmware
+does not expose B7; physical copying on compatible firmware and restart
+persistence remain unverified. No controller record was changed.

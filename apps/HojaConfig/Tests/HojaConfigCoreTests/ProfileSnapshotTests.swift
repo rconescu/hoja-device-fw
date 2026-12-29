@@ -124,6 +124,12 @@ final class ProfileSnapshotTests: XCTestCase {
         XCTAssertEqual(target.records[1].dropFirst(24), archived[2].dropFirst(24))
         XCTAssertEqual(target.records[0], live[0])
         XCTAssertEqual(target.records[2], live[2])
+        let copiedCurrent = try HojaPrivateProfilesBackup.importTarget(
+            imported: current, current: current, source: 2, destination: 1)
+        let copied = try HojaPrivateProfilesBackup.decode(copiedCurrent)
+        XCTAssertEqual(copied.records[1].prefix(24), live[1].prefix(24))
+        XCTAssertEqual(copied.records[1].dropFirst(24), live[2].dropFirst(24))
+        XCTAssertEqual(copied.records[2], live[2])
         _ = try HojaProfileRestoreTransaction(
             targetArchive: prepared, currentArchive: current,
             exportedCurrentArchive: current, firmware: pair,
