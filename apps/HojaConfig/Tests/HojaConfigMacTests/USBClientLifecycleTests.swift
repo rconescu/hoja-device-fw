@@ -202,6 +202,16 @@ final class USBClientLifecycleTests: XCTestCase {
         XCTAssertTrue(device.writes.isEmpty)
     }
 
+    func testMacHostReadFailsClosedOnFirmwareWithoutB1() async throws {
+        let device = StatefulUSBDevice()
+        let client = HojaUSBReadClient(makeSettingsTransport: { device.connection() })
+        client.readSavedHosts()
+        try await waitUntilIdle(client)
+        XCTAssertNil(client.savedHosts)
+        XCTAssertTrue(client.status.contains("unavailable"))
+        XCTAssertTrue(device.writes.isEmpty)
+    }
+
     func testMacInputMonitorPublishesAndStopsWithoutSettingsWrites() async throws {
         let device = StatefulUSBDevice()
         let client = HojaUSBReadClient(makeSettingsTransport: { device.connection() })

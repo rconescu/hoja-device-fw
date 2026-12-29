@@ -318,6 +318,21 @@ struct HojaUSBReadView: View {
                 Text("Export the current private backup before switching, renaming or copying. USB copy can replace only the active, backed-up slot. The compatible configuration service or HHL app supports copying into an inactive slot.")
                     .foregroundStyle(.secondary)
             }
+            Section("Saved consoles") {
+                Button("Read saved console metadata") { client.readSavedHosts() }
+                    .disabled(client.busy || client.monitoring || client.restoring ||
+                              client.calibratingIMU || client.testingHaptic ||
+                              client.guidingCalibration || client.readingHardware)
+                if let hosts = client.savedHosts {
+                    if hosts.isEmpty { Text("No saved console slots") }
+                    ForEach(hosts, id: \.index) { host in
+                        LabeledContent("Slot \(Int(host.index) + 1)", value:
+                            "\(host.consoleType == 2 ? "Switch 2" : host.consoleType == 1 ? "Switch 1" : "Unconfirmed") · wake \(host.wake == 2 ? "Switch 2" : host.wake == 1 ? "Switch 1 setting" : "off") · profile \(Int(host.profile ?? 0) + 1) · priority \(host.priority ?? 0)")
+                    }
+                    Text("Read-only metadata; console addresses and pairing keys are hidden. Host edits require compatible authenticated configuration firmware.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
             Section("Live input") {
                 Button("Start USB input test") {
                     client.monitorInputs()

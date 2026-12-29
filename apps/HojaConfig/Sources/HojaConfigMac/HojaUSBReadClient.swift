@@ -164,6 +164,7 @@ final class HojaUSBReadClient: ObservableObject {
     }
     @Published private(set) var hardwareDetails: HojaUSBHardwareDetails?
     @Published private(set) var profileInfo: HojaUSBProfileInfo?
+    @Published private(set) var savedHosts: [HojaConsoleHostInfo]?
     @Published private(set) var savedProfilesArchive: Data?
     @Published private(set) var readingHardware = false
     @Published private(set) var monitoring = false
@@ -190,6 +191,7 @@ final class HojaUSBReadClient: ObservableObject {
         busy = true
         snapshot = nil
         hardwareDetails = nil
+        savedHosts = nil
         gripTrace = nil
         status = "Reading firmware, hardware and all nine settings blocks twice…"
         let makeTransport = makeSettingsTransport
@@ -308,6 +310,31 @@ final class HojaUSBReadClient: ObservableObject {
                     self.status = "Four saved profiles matched on both reads; export the private archive"
                 case .failure:
                     self.status = "Saved profile read failed or is unavailable on this firmware; no device data was changed"
+                }
+            }
+        }
+    }
+
+    func readSavedHosts() {
+        guard !busy && !monitoring && !restoring && !calibratingIMU &&
+              !testingHaptic && !guidingCalibration && !readingHardware else { return }
+        busy = true
+        savedHosts = nil
+        status = "Reading saved console metadata twice…"
+        let makeTransport = makeSettingsTransport
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let outcome: Result<[HojaConsoleHostInfo], Error> = Result {
+                try HojaUSBHostReadWorkflow.capture(from: makeTransport())
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.busy = false
+                switch outcome {
+                case .success(let hosts):
+                    self.savedHosts = hosts
+                    self.status = "Saved console metadata matched on two reads"
+                case .failure:
+                    self.status = "Saved host metadata is unavailable or changed during read; no pairing data was modified"
                 }
             }
         }
