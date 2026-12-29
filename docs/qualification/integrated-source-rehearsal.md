@@ -85,8 +85,9 @@ with early RGB both enabled and disabled. They check a missed A sample,
 host/power exclusions, white-then-yellow order and no yellow on a rejected
 advertising attempt. The compiled RP2040 power-on hook passed its linked
 instruction test, including the saved-default case, with modeled external
-devices; the compiled reconnect callbacks passed 18 cases. Two independent
-all-option builds pinned `GCU_WAKE_WINDOW_MS=5000` to match the installed
+devices; the compiled reconnect callbacks passed 18 cases. One updated build
+and one fresh separate all-option build pinned `GCU_WAKE_WINDOW_MS=5000` to
+match the installed
 five-second behavior and produced the same UF2 SHA-256
 `dc4b8a47de5b86e868cc6786483bbbf62a8e9722e700e20cc319134966a4ef54`
 and BIN SHA-256
