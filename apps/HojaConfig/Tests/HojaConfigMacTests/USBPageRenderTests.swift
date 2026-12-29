@@ -83,6 +83,13 @@ final class USBPageRenderTests: XCTestCase {
         blocks[.gamepad]![45] = 0
         blocks[.gamepad]![46] = 1
         blocks[.gamepad]!.replaceSubrange(2..<8, with: Data([1, 2, 3, 4, 5, 6]))
+        for (offset, color) in zip([8, 12, 16, 20],
+                                   [0x00B3BC, 0xEEEEEE, 0x00A6B5, 0x0095A3] as [UInt32]) {
+            for byte in 0..<4 {
+                blocks[.gamepad]![offset + byte] =
+                    UInt8(truncatingIfNeeded: color >> (8 * byte))
+            }
+        }
         blocks[.hover]![146] = 1
         blocks[.input]![0] = 0x14
         for (code, output) in [(0, 0), (1, 2), (2, 1), (3, 3),
@@ -136,6 +143,10 @@ final class USBPageRenderTests: XCTestCase {
             HojaUSBQuickSettings(snapshot: snapshot, hardware: nil, canPrepare: true,
                                  onTarget: { _, _ in })
         }.formStyle(.grouped), name: "usb-settings-simulated")
+        try render(Form {
+            HojaUSBQuickSettings(snapshot: snapshot, hardware: nil, canPrepare: true,
+                                 onTarget: { _, _ in })
+        }.formStyle(.grouped), name: "usb-switch-menu-colors-simulated", height: 2200)
         try render(Form {
             HojaUSBSwitchMappingView(snapshot: snapshot, canPrepare: true,
                                      onTarget: { _, _ in })

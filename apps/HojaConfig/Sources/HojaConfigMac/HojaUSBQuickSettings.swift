@@ -35,6 +35,7 @@ struct HojaUSBQuickSettings: View {
     private let haptic: HojaHapticSnapshot?
     private let rgb: HojaBaseRGBSnapshot?
     private let modes: HojaDefaultModeSnapshot?
+    private let switchAppearance: HojaSwitchAppearanceSnapshot?
 
     @State private var triggerL: HojaFittedTriggerChoice
     @State private var triggerR: HojaFittedTriggerChoice
@@ -51,6 +52,7 @@ struct HojaUSBQuickSettings: View {
     @State private var rgbColors: [UInt32]
     @State private var wired: HojaDefaultMode
     @State private var wireless: HojaDefaultMode
+    @State private var switchColors: [UInt32]
     @State private var error: String?
 
     init(snapshot: HojaUSBReadSnapshot, hardware: HojaUSBHardwareDetails?, canPrepare: Bool,
@@ -68,6 +70,7 @@ struct HojaUSBQuickSettings: View {
         let haptic = try? HojaHapticSnapshot(archive: archive)
         let rgb = try? HojaBaseRGBSnapshot(archive: archive)
         let modes = try? HojaDefaultModeSnapshot(archive: archive)
+        let switchAppearance = try? HojaSwitchAppearanceSnapshot(archive: archive)
         self.trigger = trigger
         self.deadzone = deadzone
         self.curves = curves
@@ -75,6 +78,7 @@ struct HojaUSBQuickSettings: View {
         self.haptic = haptic
         self.rgb = rgb
         self.modes = modes
+        self.switchAppearance = switchAppearance
         _triggerL = State(initialValue: trigger?.left.choice ?? .automatic)
         _triggerR = State(initialValue: trigger?.right.choice ?? .automatic)
         _zones = State(initialValue: deadzone.map {
@@ -99,6 +103,8 @@ struct HojaUSBQuickSettings: View {
         _rgbColors = State(initialValue: rgb?.groupColors ?? GCULEDGroup.allCases.map(\.defaultHex))
         _wired = State(initialValue: modes?.settings.wired ?? .automatic)
         _wireless = State(initialValue: modes?.settings.wireless ?? .automatic)
+        _switchColors = State(initialValue: switchAppearance?.colors ??
+            [0x2D2D2D, 0xE6E6E6, 0xFFFFFF, 0xFFFFFF])
     }
 
     var body: some View {
@@ -249,6 +255,31 @@ struct HojaUSBQuickSettings: View {
                     prepare("Startup mode") {
                         try modes.targetArchive(HojaDefaultModeSettings(
                             wired: wired, wireless: wireless))
+                    }
+                }.disabled(!canPrepare)
+            }
+        }
+        if let switchAppearance {
+            Section("Switch menu appearance") {
+                HStack(spacing: 12) {
+                    ForEach(0..<4, id: \.self) { index in
+                        VStack(spacing: 4) {
+                            ColorPicker(["Body", "Buttons", "Left grip", "Right grip"][index],
+                                        selection: Binding(
+                                            get: { HojaUSBColorCodec.color(switchColors[index]) },
+                                            set: { switchColors[index] = HojaUSBColorCodec.rgb($0) }))
+                                .labelsHidden()
+                                .accessibilityLabel("Switch menu \(["body", "buttons", "left grip", "right grip"][index]) color")
+                            Text(["Body", "Buttons", "Left grip", "Right grip"][index])
+                                .font(.caption2)
+                        }.frame(maxWidth: .infinity)
+                    }
+                }
+                Text("Colors shown by the Switch. This does not recolor the shell or controller LEDs.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Button("Prepare Switch menu color change") {
+                    prepare("Switch menu colors") {
+                        try switchAppearance.targetArchive(colors: switchColors)
                     }
                 }.disabled(!canPrepare)
             }

@@ -1,5 +1,16 @@
 # GC Ultimate V1 sequential development roadmap
 
+**Manufacturer Switch display colors (2026-12-29):** The native USB settings
+page now edits the four manufacturer gamepad colors displayed by a Switch:
+body, buttons, left grip and right grip. It shows visual swatches, reads the
+exact HHL block, preserves every other byte (including private device MAC and
+pairing-related fields), and uses the existing fresh-backup guarded save and
+readback workflow. The pinned official HHL source, target C field layout and
+Switch output producers agree on these fields. Core tests, a C layout check,
+an [offscreen USB settings render](qualification/screenshots/mac-usb-switch-menu-colors-simulated.png)
+and signed Mac app build pass. The installed
+controller was not changed; physical GUI save/restart acceptance remains.
+
 **Portable profile subset (2026-12-29):** The Mac USB profile page now offers
 a small `.hjpp` appearance-and-feel preset for same-firmware, same-hardware
 GC Ultimate V1 controllers. It is derived from the existing double-read
