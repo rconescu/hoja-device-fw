@@ -188,6 +188,8 @@ nine-block snapshot was read from the running `1798534800 / 0xB005` pair
 into `Private Before 1798534801`. The exact packaged `probe` entered the
 installed updater, read its layout, bootloader and protected private area,
 then returned to normal with the original pair and all nine blocks unchanged.
+All nine blocks in that fresh snapshot match the private pre-`1798534800`
+snapshot byte for byte; no private bytes or hashes are published here.
 Neither processor was flashed by this probe.
 
 A separately authorized follow-up trial should compare at least three
