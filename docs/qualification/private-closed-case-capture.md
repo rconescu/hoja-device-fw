@@ -26,8 +26,11 @@ For a physical capture, choose a new folder directly inside `GCU-R4K-Local`:
 ```
 
 The backup contains private pairing and calibration data. Keep its directory
-owner-only and outside all public repositories and cloud sync. Preserve the
-`rp2040-top-64k.bin`, its `.sha256` sidecar, all `block-N.bin` files,
+owner-only and outside all public repositories and cloud sync. New captures
+also retain the exact installed bootloader in `rp2040-bootloader-32k.bin` with
+a `.sha256` sidecar. The earlier capture retained its hash only and remains
+valid for top-area and calibration comparison. Preserve the bootloader image,
+`rp2040-top-64k.bin`, both `.sha256` sidecars, all `block-N.bin` files,
 `manifest.json` and `recovery-capture.json` together. Do not rename files.
 The output is published only after its readback and file-integrity checks
 pass. An error after publication may mean normal-mode return was not verified;
@@ -38,6 +41,8 @@ updater. It **does not** prove immutable RP2040 BOOTSEL entry, ESP32 ROM entry,
 or that a damaged controller can restore this private area. The independent
 ROM paths were observed historically, but full private top-area erase/write,
 readback, reboot and restored pairing/calibration remain physically
-unqualified. A future restoration requires separate owner authorization,
-board-button access and the qualified ROM restore procedure. Keep the
-`hosts-v1` installation gate closed until that trial succeeds.
+unqualified. A future restoration requires separate owner authorization and
+the qualified ROM restore procedure. Use the software ROM entry route while
+the controller boots; never open a booting controller for this work. Board
+access is reserved for a controller that cannot boot. Keep the `hosts-v1`
+installation gate closed until the restoration trial succeeds.
