@@ -15,7 +15,10 @@ physically unqualified and the historical package lacks the new target
 metadata. Radio-changing mixed-pair recovery remains blocked. See the
 [pair backend evidence](../qualification/closed-case-pair-backend.md). A full
 private top-area ROM write/readback remains
-unqualified and needs separate flash authorization. These software paths do
+unqualified and needs separate flash authorization. The owner package now
+includes an experimental software-entry private restore wrapper whose exact
+package and interruption paths pass offline; it is not physically cleared
+for a sector write. These software paths do
 not prove recovery from nonbooting application firmware. See the
 [firmware roadmap](../firmware-completion-roadmap.md) and
 [FW-01 recovery evidence](../qualification/fw-01-recovery-rebaseline.md).
