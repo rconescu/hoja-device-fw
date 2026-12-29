@@ -1218,3 +1218,14 @@ build passed. See [telemetry protocol and limitations](qualification/mac-led-fra
 Physical USB/LED matching and gameplay timing remain unqualified. No firmware
 or settings were written to the controller. Continue the full application
 capability matrix; this increment does not close manufacturer parity.
+
+**Mac native USB profile-switch increment (2026-12-29):** The manufacturer's
+existing profile-switch command now has a separate exact USB mutation gate and
+Mac UI. A fresh exported nine-block backup and matching current USB read are
+required before the one command; a matching profile preflight, acknowledgement,
+double profile readback, firmware and device identity check, and double
+settings readback follow. Any uncertain result stops without an automatic
+retry. Stateful success/stale/malformed tests and the native gate tests pass.
+The physical app switch and power-cycle persistence remain outstanding; no
+controller settings were changed during development. Rename/copy on the
+installed USB firmware remain HHL-app workflows until separately qualified.

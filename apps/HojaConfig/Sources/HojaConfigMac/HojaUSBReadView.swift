@@ -47,6 +47,8 @@ struct HojaUSBReadView: View {
     @State private var confirmingIMUCalibration = false
     @State private var confirmingStickCalibration = false
     @State private var confirmingTriggerCalibration = false
+    @State private var profileSwitchTarget = 0
+    @State private var confirmingProfileSwitch = false
 
     private var canStartStickCalibration: Bool {
         guard let current = exportedCurrent,
@@ -124,8 +126,17 @@ struct HojaUSBReadView: View {
                         LabeledContent("Slot \(index + 1)", value:
                             "\(name.isEmpty ? "Unnamed" : name)\(index == profiles.active ? " · active" : "")")
                     }
+                    Picker("Activate profile", selection: $profileSwitchTarget) {
+                        ForEach(0..<profiles.names.count, id: \.self) { index in
+                            Text("\(index + 1) · \(profiles.names[index])").tag(index)
+                        }
+                    }
+                    Button("Switch to selected profile") { confirmingProfileSwitch = true }
+                        .disabled(exportedCurrent != client.snapshot?.privateBackup ||
+                                  profileSwitchTarget == profiles.active || client.busy ||
+                                  client.monitoring || client.restoring || client.guidingCalibration)
                 }
-                Text("Read-only on USB. Switching, renaming and copying still use the compatible configuration service or HHL Gamepad Config.")
+                Text("Export the current private backup before switching. Rename and copy still use the compatible configuration service or HHL Gamepad Config.")
                     .foregroundStyle(.secondary)
             }
             Section("Live input") {
@@ -345,6 +356,20 @@ struct HojaUSBReadView: View {
             importedTarget = nil
             changedBlocks = []
             pendingEditTarget = nil
+        }
+        .onReceive(client.$profileInfo) { info in
+            if let info { profileSwitchTarget = info.active }
+        }
+        .confirmationDialog("Activate profile \(profileSwitchTarget + 1)?",
+                            isPresented: $confirmingProfileSwitch) {
+            Button("Recheck, switch once and verify") {
+                guard let exportedCurrent,
+                      exportedCurrent == client.snapshot?.privateBackup else { return }
+                client.switchProfile(to: profileSwitchTarget,
+                                     exportedCurrentArchive: exportedCurrent)
+            }
+        } message: {
+            Text("The manufacturer saves the profile you leave. A lost acknowledgement has an uncertain result; the app will not retry automatically. Keep your exported private backup and read the controller again before another edit.")
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.data],
                       allowsMultipleSelection: false) { result in

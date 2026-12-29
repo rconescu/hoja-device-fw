@@ -8,6 +8,8 @@ Columns: **UI** functional control; **Tx** real firmware command path; **Rd** de
 
 The USB path also has a separate exact-command gate for guided stationary IMU calibration. It is source and simulated-transaction qualified only; no physical calibration command or save was sent from the Mac app.
 
+The manufacturer's four-slot PROFILE SWITCH now has a separate exact-command USB gate and Mac workflow. It requires a fresh exported private backup, rechecks the connected firmware and settings, sends one command, and compares both profile and settings readbacks. A lost acknowledgement is an uncertain outcome and is never retried automatically. This remains source and simulated-transaction qualified only; the installed controller has not received a profile-switch command from the Mac app.
+
 | Capability | UI | Tx | Rd | Ed | Sv | Err | QA | Hw | State / exact gap |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | --- |
 | Photographic front, seven housing renders, selectable appearance | Y | — | — | Y | Y | Y | Y | N | Awaiting physical visual validation; original app-local assets, front only |
@@ -47,7 +49,7 @@ The USB path also has a separate exact-command gate for guided stationary IMU ca
 | Pairing key display/export | — | — | — | — | — | — | — | — | Intentionally unavailable; private records stay private |
 | Saved host metadata / preferred host / console generation | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; opt-in extension |
 | Wake strategy / reconnection preference editor | P | P | P | P | P | P | P | N | Partial; host priority/profile controls, no complete policy editor |
-| Four on-controller profiles: read / switch / rename / copy | Y | Y | Y | Y | Y | Y | Y | P | Partial physical; native USB INFO read reported four slots on installed GCU, other operations still rely on opt-in BLE and lack physical GUI acceptance |
+| Four on-controller profiles: read / switch / rename / copy | Y | Y | Y | Y | Y | Y | Y | P | Partial physical; native USB INFO read reported four slots on installed GCU. USB switch now has a backup-bound source path, but no physical write test; rename/copy still rely on opt-in BLE |
 | Saved profile private backup / inactive restore | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; opt-in firmware required |
 | Arbitrary create / delete profile slots | — | — | — | — | — | — | — | — | Unsupported by fixed four-slot firmware schema |
 | Profile import / export | P | Y | Y | P | P | Y | Y | N | Partial; bounded archive and inactive restore, no flexible profile interchange |

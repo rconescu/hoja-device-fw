@@ -28,6 +28,9 @@ int gcu_usb_write_haptic_test(GCUUSBHandle *handle, const uint8_t *data, int len
 // Exact start/finish commands for guided stick and trigger calibration.
 int gcu_usb_guided_calibration_allowed(const uint8_t *data, int length);
 int gcu_usb_write_guided_calibration(GCUUSBHandle *handle, const uint8_t *data, int length);
+// Manufacturer's exact existing PROFILE SWITCH, isolated from the read gate.
+int gcu_usb_profile_switch_allowed(const uint8_t *data, int length);
+int gcu_usb_write_profile_switch(GCUUSBHandle *handle, const uint8_t *data, int length);
 int gcu_usb_read(GCUUSBHandle *handle, uint8_t *data, int capacity, int timeout_ms);
 
 #endif

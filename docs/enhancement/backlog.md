@@ -762,6 +762,13 @@ the protected installed firmware lacks the extension. Physical USB and LED
 matching require separate flash authorization. See
 [telemetry evidence](../qualification/mac-led-frame-telemetry.md).
 
+Mac USB profile-switch continuation: the manufacturer's PROFILE SWITCH has a
+source-qualified, backup-bound Mac path with an exact separate command gate,
+one attempt, double profile and settings readbacks, and uncertain-outcome
+handling. Physical GUI switch/persistence remain untested; no settings were
+written during this increment. USB rename/copy still need a safe profile
+archive for the protected firmware or owner use of HHL Gamepad Config.
+
 Native Mac app functional-parity audit: see the
 [capability matrix](../qualification/mac-app-capability-matrix.md). Current
 source has guarded fitted-trigger, snapback and optional axis inversion

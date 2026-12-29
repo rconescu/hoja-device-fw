@@ -45,6 +45,21 @@ final class USBBridgeGateTests: XCTestCase {
         }
     }
 
+    func testProfileSwitchHasItsOwnExactMutationGate() {
+        func allowedSwitch(_ bytes: [UInt8]) -> Bool {
+            bytes.withUnsafeBufferPointer {
+                gcu_usb_profile_switch_allowed($0.baseAddress, Int32($0.count)) != 0
+            }
+        }
+        for slot: UInt8 in 0...3 { XCTAssertTrue(allowedSwitch([7, 1, slot])) }
+        for packet: [UInt8] in [[7, 0, 0], [7, 2, 0], [7, 3, 0],
+                                [7, 1, 4], [7, 1], [7, 1, 0, 0],
+                                [4, 0, 255, 255], [0xB9, 1, 0]] {
+            XCTAssertFalse(allowedSwitch(packet))
+        }
+        XCTAssertFalse(allowed([7, 1, 0]))
+    }
+
     func testIMUCalibrationHasItsOwnExactCommandGate() {
         func allowed(_ bytes: [UInt8]) -> Bool {
             bytes.withUnsafeBufferPointer {

@@ -21,7 +21,8 @@ private enum HojaUSBError: LocalizedError {
 
 final class HojaUSBConnection: HojaUSBIMUCalibrationTransport,
                                HojaUSBHapticTestTransport,
-                               HojaUSBGuidedCalibrationTransport {
+                               HojaUSBGuidedCalibrationTransport,
+                               HojaUSBProfileSwitchTransport {
     private let handle: OpaquePointer
 
     init() throws {
@@ -47,6 +48,14 @@ final class HojaUSBConnection: HojaUSBIMUCalibrationTransport,
                           Int32(request.count))
         }
         guard result == 0 else { throw HojaUSBError.request }
+    }
+
+    func sendProfileSwitchRequest(_ request: Data) throws {
+        let result = request.withUnsafeBytes { raw in
+            gcu_usb_write_profile_switch(handle,
+                raw.bindMemory(to: UInt8.self).baseAddress, Int32(request.count))
+        }
+        guard result == 0 else { throw HojaUSBError.settings }
     }
 
     func receivePacket(timeoutMs: Int) throws -> Data? {
@@ -181,6 +190,58 @@ final class HojaUSBReadClient: ObservableObject {
                     self.status = info == nil ? "This firmware does not report ready profile records" :
                         "Four profile names and active slot matched on both reads"
                 case .failure(let error): self.status = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    func switchProfile(to target: Int, exportedCurrentArchive: Data) {
+        guard !busy && !monitoring && !restoring && !calibratingIMU &&
+              !testingHaptic && !guidingCalibration && !readingHardware,
+              let snapshot, let expected = profileInfo,
+              exportedCurrentArchive == snapshot.privateBackup,
+              (0..<4).contains(target), target != expected.active else { return }
+        busy = true
+        status = "Rechecking settings and profiles before one manufacturer profile switch…"
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let outcome: Result<(HojaUSBReadSnapshot, HojaUSBProfileInfo), Error> = Result {
+                let connection: HojaUSBConnection
+                do { connection = try HojaUSBConnection() }
+                catch { throw HojaUSBProfileSwitchError.preflight }
+                let fresh: HojaUSBReadSnapshot
+                do {
+                    fresh = try HojaUSBReadWorkflow.capture(from: connection)
+                    guard fresh.privateBackup == exportedCurrentArchive else {
+                        throw HojaProtocolError.invalidState
+                    }
+                } catch { throw HojaUSBProfileSwitchError.preflight }
+                let switched = try HojaUSBProfileSwitchWorkflow.perform(
+                    on: connection, expected: expected, target: target)
+                do {
+                    let after = try HojaUSBReadWorkflow.capture(from: connection)
+                    let beforeBinding = try HojaBoundConfigurationBackup.decode(fresh.privateBackup)
+                    let afterBinding = try HojaBoundConfigurationBackup.decode(after.privateBackup)
+                    guard after.firmware == fresh.firmware,
+                          afterBinding.deviceMAC == beforeBinding.deviceMAC else {
+                        throw HojaProtocolError.invalidState
+                    }
+                    return (after, switched)
+                } catch { throw HojaUSBProfileSwitchError.uncertain }
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.busy = false
+                switch outcome {
+                case .success(let value):
+                    self.snapshot = value.0
+                    self.profileInfo = value.1
+                    self.status = "Profile \(target + 1) active; names and settings passed two readbacks. Export a fresh backup before another edit."
+                case .failure(let error):
+                    self.profileInfo = nil
+                    self.snapshot = nil
+                    self.status = (error as? HojaUSBProfileSwitchError) == .preflight ?
+                        "No profile command was sent; preflight changed or failed. Read settings and profiles again and export a fresh private backup." :
+                        "Profile switch outcome is uncertain. Reconnect, read settings and profiles, and export a fresh private backup before any other edit."
                 }
             }
         }
