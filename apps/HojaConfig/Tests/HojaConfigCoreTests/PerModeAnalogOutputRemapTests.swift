@@ -41,7 +41,7 @@ final class PerModeAnalogOutputRemapTests: XCTestCase {
             let snapshot = try HojaPerModeAnalogOutputRemapSnapshot(
                 archive: archive, device: device, hardware: hardware,
                 mode: mode, physicalCode: 11)
-            let code = try XCTUnwrap(mode.analogOutputChoices.first?.code)
+            let code = try XCTUnwrap(snapshot.availableOutputs.first?.code)
             let target = try snapshot.targetArchive(output: code, behavior: .threshold,
                                                     threshold: 1024, staticOutput: 4096)
             let after = try HojaBoundConfigurationBackup.decode(target)
@@ -100,5 +100,23 @@ final class PerModeAnalogOutputRemapTests: XCTestCase {
         XCTAssertThrowsError(try HojaPerModeAnalogOutputRemapSnapshot(
             archive: old, device: oldDevice, hardware: oldHardware,
             mode: .switchPro, physicalCode: 11))
+    }
+
+    func testWiiAnalogDestinationsMatchSelectedExtensionFamily() throws {
+        let (archive, device, hardware) = try fixture()
+        let classic = try HojaPerModeAnalogOutputRemapSnapshot(
+            archive: archive, device: device, hardware: hardware,
+            mode: .wiiClassic, physicalCode: 11)
+        XCTAssertFalse(classic.availableOutputs.contains { $0.code == 13 })
+        XCTAssertTrue(classic.availableOutputs.contains { $0.code == 25 })
+        XCTAssertThrowsError(try classic.targetArchive(
+            output: 13, behavior: .passthrough, threshold: 2048, staticOutput: 4096))
+        XCTAssertTrue(HojaRemapMode.wiiClassic.availableAnalogOutputs(
+            currentOutput: 13).contains { $0.code == 13 })
+        let upright = try HojaPerModeAnalogOutputRemapSnapshot(
+            archive: archive, device: device, hardware: hardware,
+            mode: .wiiUpright, physicalCode: 11)
+        XCTAssertTrue(upright.availableOutputs.contains { $0.code == 13 })
+        XCTAssertFalse(upright.availableOutputs.contains { $0.code == 25 })
     }
 }

@@ -28,6 +28,18 @@ public extension HojaRemapMode {
             return HojaRemapOutput(code: code, title: String(parts[1]))
         }
     }
+
+
+    func availableAnalogOutputs(currentOutput: Int) -> [HojaRemapOutput] {
+        analogOutputChoices.filter { output in
+            if output.code == currentOutput { return true }
+            if self == .wiiClassic && (13...16).contains(output.code) { return false }
+            if (self == .wiiUpright || self == .wiiSideways)
+                && (output.code == 25 || output.code == 26 ||
+                    (32...39).contains(output.code)) { return false }
+            return true
+        }
+    }
 }
 
 public enum HojaAnalogOutputBehavior: UInt8, CaseIterable, Identifiable, Sendable {
@@ -48,6 +60,7 @@ public struct HojaPerModeAnalogOutputRemapSnapshot: Sendable {
     public let mode: HojaRemapMode
     public let physicalInput: HojaPhysicalInput
     public let currentOutput: Int
+    public let availableOutputs: [HojaRemapOutput]
     public let currentBehavior: HojaAnalogOutputBehavior?
     public let currentThreshold: Int
     public let currentStaticOutput: Int
@@ -71,6 +84,7 @@ public struct HojaPerModeAnalogOutputRemapSnapshot: Sendable {
         self.mode = mode
         physicalInput = physical
         currentOutput = Int(Int8(bitPattern: block[offset + 4]))
+        availableOutputs = mode.availableAnalogOutputs(currentOutput: currentOutput)
         currentBehavior = HojaAnalogOutputBehavior(rawValue: block[offset] & 7)
         currentThreshold = Int(block[offset + 2]) | Int(block[offset + 3]) << 8
         currentStaticOutput = Int(block[offset] >> 3) | Int(block[offset + 1]) << 5
@@ -80,7 +94,7 @@ public struct HojaPerModeAnalogOutputRemapSnapshot: Sendable {
                               threshold: Int, staticOutput: Int) throws -> Data {
         let minimumOutput = mode == .gamecube && (output == 12 || output == 13)
             && behavior != .passthrough ? 784 : 0
-        guard mode.analogOutputChoices.contains(where: { $0.code == output }),
+        guard availableOutputs.contains(where: { $0.code == output }),
               (128...3968).contains(threshold),
               (minimumOutput...4096).contains(staticOutput),
               var block = source.blocks[.input] else {

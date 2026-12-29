@@ -9,6 +9,13 @@ older firmware. Core version-boundary tests cover the two markers. Physical
 GUI write and power-cycle qualification remain open; installed firmware and
 settings were not changed.
 
+**Mac mapper fitted-output gate (2026-12-29):** The USB picker now offers only
+fitted SInput destinations and the matching Wii Nunchuk or Classic extension
+family for each mode. A previously stored output from another Wii family
+remains visible. Both button and analog destinations are validated by the
+same fitted lists used by the UI. Focused tests cover rejection and legacy
+readback. This does not qualify a physical mapping save.
+
 **Mac USB saved-console diagnostics and selection (2026-12-29):** The native USB page now
 reads optional B1 saved-host metadata twice and shows console type, wake
 policy, profile and priority without exposing addresses or keys. It can also

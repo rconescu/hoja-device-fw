@@ -44,7 +44,7 @@ final class PerModeDigitalAnalogRemapTests: XCTestCase {
                 archive: archive, device: device, hardware: hardware,
                 mode: mode, physicalCode: 0)
             XCTAssertEqual(snapshot.currentStaticOutput, 4095)
-            let output = try XCTUnwrap(mode.analogOutputChoices.first?.code)
+            let output = try XCTUnwrap(snapshot.availableOutputs.first?.code)
             let target = try snapshot.targetArchive(output: output, staticOutput: 4096)
             let updated = try HojaBoundConfigurationBackup.decode(target)
             for block in HojaConfigBlock.allCases where block != .input {

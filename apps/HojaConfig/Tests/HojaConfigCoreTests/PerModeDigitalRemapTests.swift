@@ -24,6 +24,7 @@ final class PerModeDigitalRemapTests: XCTestCase {
         device[708] = flags
         var input = Data(repeating: 0, count: 360)
         input[0] = 1
+        input[10] = 1
         input[200] = 1 // HOME is intentionally not editable.
         var bluetooth = Data(repeating: 0, count: 63)
         bluetooth[55] = wii ? 1 : 0
@@ -44,7 +45,7 @@ final class PerModeDigitalRemapTests: XCTestCase {
                 mode: mode, physicalCode: 0)
             XCTAssertEqual(snapshot.currentOutput, 0)
             XCTAssertEqual(try snapshot.targetArchive(output: 0), archive)
-            let desired = try XCTUnwrap(mode.outputChoices.last).code
+            let desired = try XCTUnwrap(snapshot.availableOutputs.last).code
             let target = try snapshot.targetArchive(output: desired)
             let updated = try HojaBoundConfigurationBackup.decode(target)
             for block in HojaConfigBlock.allCases where block != .input {
@@ -102,6 +103,31 @@ final class PerModeDigitalRemapTests: XCTestCase {
         XCTAssertFalse(gcOld.availableOutputs.contains { $0.code == 24 })
         XCTAssertThrowsError(try gcOld.targetArchive(output: 24))
         XCTAssertNoThrow(try gcOld.targetArchive(output: 0))
+    }
+
+    func testFittedSteamAndWiiFamilyOutputChoices() throws {
+        let (archive, device, hardware) = try fixture()
+        let steam = try HojaPerModeDigitalRemapSnapshot(
+            archive: archive, device: device, hardware: hardware,
+            mode: .steam, physicalCode: 0)
+        XCTAssertEqual(steam.availableOutputs.map(\.code), [0, 1, 20])
+        XCTAssertThrowsError(try steam.targetArchive(output: 37))
+        let classic = try HojaPerModeDigitalRemapSnapshot(
+            archive: archive, device: device, hardware: hardware,
+            mode: .wiiClassic, physicalCode: 0)
+        XCTAssertFalse(classic.availableOutputs.contains { $0.code == 11 })
+        XCTAssertTrue(classic.availableOutputs.contains { $0.code == 17 })
+        XCTAssertThrowsError(try classic.targetArchive(output: 50))
+        let retained = HojaRemapMode.wiiClassic.availableOutputs(
+            blocks: try HojaBoundConfigurationBackup.decode(archive).blocks,
+            hardware: hardware, currentOutput: 50)
+        XCTAssertTrue(retained.contains { $0.code == 50 })
+        let upright = try HojaPerModeDigitalRemapSnapshot(
+            archive: archive, device: device, hardware: hardware,
+            mode: .wiiUpright, physicalCode: 0)
+        XCTAssertTrue(upright.availableOutputs.contains { $0.code == 11 })
+        XCTAssertFalse(upright.availableOutputs.contains { $0.code == 17 })
+        XCTAssertThrowsError(try upright.targetArchive(output: 17))
     }
 
     func testAnalogDestinationCanReturnToDigitalWithoutChangingStaticOutput() throws {

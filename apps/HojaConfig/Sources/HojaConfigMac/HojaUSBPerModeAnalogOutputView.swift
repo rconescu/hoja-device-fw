@@ -37,16 +37,15 @@ struct HojaUSBPerModeAnalogOutputView: View {
         available = eligible.map(\.physicalInput)
         let first = eligible.first
         _physicalCode = State(initialValue: first?.physicalInput.code ?? -1)
-        _outputCode = State(initialValue: Self.editableOutput(first, mode: mode))
+        _outputCode = State(initialValue: Self.editableOutput(first))
         _behavior = State(initialValue: first?.currentBehavior ?? .passthrough)
         _threshold = State(initialValue: Self.safeThreshold(first?.currentThreshold))
         _staticOutput = State(initialValue: Self.safeStaticOutput(first?.currentStaticOutput))
     }
 
-    private static func editableOutput(_ value: HojaPerModeAnalogOutputRemapSnapshot?,
-                                       mode: HojaRemapMode) -> Int {
+    private static func editableOutput(_ value: HojaPerModeAnalogOutputRemapSnapshot?) -> Int {
         guard let value else { return -2 }
-        return mode.analogOutputChoices.contains(where: { $0.code == value.currentOutput })
+        return value.availableOutputs.contains(where: { $0.code == value.currentOutput })
             ? value.currentOutput : -2
     }
 
@@ -79,16 +78,16 @@ struct HojaUSBPerModeAnalogOutputView: View {
                 let selected = try? HojaPerModeAnalogOutputRemapSnapshot(
                     archive: snapshot.privateBackup, device: snapshot.device,
                     hardware: hardware, mode: mode, physicalCode: code)
-                outputCode = Self.editableOutput(selected, mode: mode)
+                outputCode = Self.editableOutput(selected)
                 behavior = selected?.currentBehavior ?? .passthrough
                 threshold = Self.safeThreshold(selected?.currentThreshold)
                 staticOutput = Self.safeStaticOutput(selected?.currentStaticOutput)
             }
-            Text("Current: \(mode.analogOutputChoices.first(where: { $0.code == current.currentOutput })?.title ?? "Button, disabled, or advanced")")
+            Text("Current: \(current.availableOutputs.first(where: { $0.code == current.currentOutput })?.title ?? "Button, disabled, or advanced")")
                 .font(.caption).foregroundStyle(.secondary)
             Picker("Analog destination", selection: $outputCode) {
                 Text("Choose analog destination").tag(-2)
-                ForEach(mode.analogOutputChoices) { output in
+                ForEach(current.availableOutputs) { output in
                     Text(output.title).tag(output.code)
                 }
             }

@@ -39,7 +39,9 @@ public struct HojaPerModeAnalogButtonRemapSnapshot: Sendable {
         physicalInput = physical
         slotOffset = offset
         currentOutput = Int(Int8(bitPattern: block[offset + 4]))
-        availableOutputs = mode.availableOutputs(blocks: source.blocks)
+        availableOutputs = mode.availableOutputs(blocks: source.blocks,
+                                                  hardware: hardware,
+                                                  currentOutput: currentOutput)
         currentBehavior = HojaAnalogButtonBehavior(rawValue: block[offset] & 7)
         currentThreshold = Int(block[offset + 2]) | Int(block[offset + 3]) << 8
     }

@@ -9,6 +9,7 @@ public struct HojaPerModeDigitalAnalogRemapSnapshot: Sendable {
     public let mode: HojaRemapMode
     public let physicalInput: HojaPhysicalInput
     public let currentOutput: Int
+    public let availableOutputs: [HojaRemapOutput]
     public let currentStaticOutput: Int
 
     public init(archive: Data, device: HojaDeviceCapabilities,
@@ -32,13 +33,14 @@ public struct HojaPerModeDigitalAnalogRemapSnapshot: Sendable {
         self.mode = mode
         physicalInput = physical
         currentOutput = Int(Int8(bitPattern: block[offset + 4]))
+        availableOutputs = mode.availableAnalogOutputs(currentOutput: currentOutput)
         currentStaticOutput = Int(block[offset] >> 3) | Int(block[offset + 1]) << 5
     }
 
     public func targetArchive(output: Int, staticOutput: Int) throws -> Data {
         let minimumOutput = mode == .gamecube && (output == 12 || output == 13)
             ? 784 : 0
-        guard mode.analogOutputChoices.contains(where: { $0.code == output }),
+        guard availableOutputs.contains(where: { $0.code == output }),
               (minimumOutput...4096).contains(staticOutput),
               var block = source.blocks[.input] else {
             throw HojaProtocolError.invalidState

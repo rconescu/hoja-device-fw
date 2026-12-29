@@ -46,6 +46,7 @@ final class PerModeAnalogButtonRemapTests: XCTestCase {
         device.replaceSubrange(0..<5, with: Data("GCU 1".utf8))
         device[708] = 7
         var input = Data(repeating: 0, count: 360)
+        input[0] = 1 // fitted A is a valid Steam destination
         input[110] = 2 // physical L analog travel
         input[270] = 3 // physical stick direction
         input[200] = 2 // HOME remains reserved even if misreported

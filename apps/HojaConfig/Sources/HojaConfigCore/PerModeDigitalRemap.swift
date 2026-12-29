@@ -64,8 +64,23 @@ public enum HojaRemapMode: Int, CaseIterable, Identifiable, Sendable {
     // Match HHL's published capability checks. A stored code can remain in a
     // backup after a firmware downgrade, but the editor must not offer a new
     // unsupported output or silently claim the old code will work.
-    public func availableOutputs(blocks: [HojaConfigBlock: Data]) -> [HojaRemapOutput] {
+    public func availableOutputs(blocks: [HojaConfigBlock: Data],
+                                 hardware: HojaUSBHardwareDetails,
+                                 currentOutput: Int) -> [HojaRemapOutput] {
         outputChoices.filter { output in
+            // HHL only offers fitted SInput outputs and the Wii extension
+            // family used by the selected mode. Keep a legacy stored code
+            // visible so changing another setting never hides its value.
+            if output.code != currentOutput {
+                if self == .steam && !hardware.inputs.contains(where: {
+                    $0.code == output.code && $0.type != 0
+                }) { return false }
+                if self == .wiiClassic && Self.wiiNunchukCodes.contains(output.code) {
+                    return false
+                }
+                if (self == .wiiUpright || self == .wiiSideways)
+                    && Self.wiiClassicCodes.contains(output.code) { return false }
+            }
             if self == .switchPro && (26...29).contains(output.code) {
                 return (blocks[.imu]?.first ?? 0) >= 0x13
             }
@@ -76,6 +91,9 @@ public enum HojaRemapMode: Int, CaseIterable, Identifiable, Sendable {
             return true
         }
     }
+
+    private static let wiiNunchukCodes = Set([11, 12, 50, 51, 52, 53])
+    private static let wiiClassicCodes = Set(Array(17...24) + Array(27...31))
 }
 
 public struct HojaRemapOutput: Identifiable, Equatable, Sendable {
@@ -113,7 +131,9 @@ public struct HojaPerModeDigitalRemapSnapshot: Sendable {
         self.mode = mode
         physicalInput = physical
         currentOutput = current
-        availableOutputs = mode.availableOutputs(blocks: source.blocks)
+        availableOutputs = mode.availableOutputs(blocks: source.blocks,
+                                                  hardware: hardware,
+                                                  currentOutput: current)
         self.outputOffset = outputOffset
     }
 
