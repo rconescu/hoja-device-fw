@@ -193,6 +193,20 @@ int gcu_usb_write_haptic_test(GCUUSBHandle *handle, const uint8_t *data, int len
     return result == 0 && written == length ? 0 : -1;
 }
 
+int gcu_usb_guided_calibration_allowed(const uint8_t *data, int length) {
+    if (!data || length != 4 || data[0] != 4 || data[3] != 0xff) return 0;
+    return (data[1] == 2 && (data[2] == 1 || data[2] == 2)) ||
+           (data[1] == 1 && (data[2] == 0x7f || data[2] == 0));
+}
+
+int gcu_usb_write_guided_calibration(GCUUSBHandle *handle, const uint8_t *data, int length) {
+    if (!handle || !gcu_usb_guided_calibration_allowed(data, length)) return -1;
+    int written = 0;
+    int result = libusb_bulk_transfer(handle->device, 0x02, (unsigned char *)data,
+                                      length, &written, 750);
+    return result == 0 && written == length ? 0 : -1;
+}
+
 int gcu_usb_read(GCUUSBHandle *handle, uint8_t *data, int capacity, int timeout_ms) {
     if (!handle || !data || capacity < 64 || capacity > 4096 ||
         timeout_ms < 1 || timeout_ms > 1000) return -1;

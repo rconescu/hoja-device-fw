@@ -2,7 +2,9 @@ import Foundation
 import XCTest
 @testable import HojaConfigCore
 
-private final class SimulatedUSB: HojaUSBIMUCalibrationTransport, HojaUSBHapticTestTransport {
+private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
+                                   HojaUSBHapticTestTransport,
+                                   HojaUSBGuidedCalibrationTransport {
     var requests: [Data] = []
     var replies: [Data] = []
     var corruptSecondPass = false
@@ -16,6 +18,9 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport, HojaUSBHapticT
     var imuCalibrationWrites: [Data] = []
     var wrongHapticReply = false
     var hapticWrites: [Data] = []
+    var guidedWrites: [Data] = []
+    var wrongGuidedReply = false
+    var poorStickTravel = false
     var settingsWrites: [Data] = []
     var padToUSBReport = false
     var blocks: [HojaConfigBlock: Data]
@@ -29,6 +34,26 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport, HojaUSBHapticT
         blocks[.gamepad]!.replaceSubrange(2..<8, with: Data([2, 3, 4, 5, 6, 7]))
         blocks[.haptic] = Data([0x11, 128, 1, 0, 0, 0, 0, 0])
         blocks[.imu]![0] = 0x14
+        blocks[.hover]![0] = 0x15
+        blocks[.hover]![1] = 1
+        blocks[.hover]![146] = 1
+        blocks[.hover]![147] = 1
+        blocks[.hover]![148] = 1
+        blocks[.analog]![0] = 0x13
+        blocks[.analog]![1] = 1
+        blocks[.analog]![696] = 61
+        blocks[.analog]![697] = 71
+        for base in [10, 346] {
+            for slot in 0..<16 {
+                let offset = base + slot * 21
+                blocks[.analog]![offset + 20] = 1
+                let bits = Float(1000).bitPattern
+                for byte in 0..<4 {
+                    blocks[.analog]![offset + 12 + byte] =
+                        UInt8(truncatingIfNeeded: bits >> (byte * 8))
+                }
+            }
+        }
         self.blocks = blocks
         var device = Data(repeating: 0, count: 802)
         device.replaceSubrange(0..<5, with: Data("GCU 1".utf8))
@@ -128,6 +153,40 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport, HojaUSBHapticT
         }
         hapticWrites.append(request)
         let ack = Data([4, 6, 1, wrongHapticReply ? 0 : 1])
+        replies.append(padToUSBReport ? ack + Data(repeating: 0, count: 60) : ack)
+    }
+
+    func sendGuidedCalibrationRequest(_ request: Data) throws {
+        guard request.count == 4, request[0] == 4, request[3] == 255,
+              (request[1] == 2 && (request[2] == 1 || request[2] == 2)) ||
+              (request[1] == 1 && (request[2] == 127 || request[2] == 0)) else {
+            throw HojaProtocolError.invalidState
+        }
+        guidedWrites.append(request)
+        if request == Data([4, 2, 2, 255]) {
+            blocks[.analog]![696] = 51
+            blocks[.analog]![697] = 51
+            for base in [10, 346] {
+                for slot in 0..<16 {
+                    let offset = base + slot * 21 + 12
+                    let bits = Float(poorStickTravel ? 300 : 1800).bitPattern
+                    for byte in 0..<4 {
+                        blocks[.analog]![offset + byte] =
+                            UInt8(truncatingIfNeeded: bits >> (byte * 8))
+                    }
+                }
+            }
+        }
+        if request == Data([4, 1, 0, 255]) {
+            for slot in [11, 13] {
+                let offset = 2 + slot * 4
+                blocks[.hover]![offset] = 200
+                blocks[.hover]![offset + 1] = 0
+                blocks[.hover]![offset + 2] = 216
+                blocks[.hover]![offset + 3] = 14
+            }
+        }
+        let ack = Data([4, request[1], request[2], wrongGuidedReply ? 0 : 1])
         replies.append(padToUSBReport ? ack + Data(repeating: 0, count: 60) : ack)
     }
 }
@@ -287,5 +346,50 @@ final class USBReadWorkflowTests: XCTestCase {
         let bad = SimulatedUSB()
         bad.wrongHapticReply = true
         XCTAssertThrowsError(try HojaUSBHapticTestWorkflow.run(using: bad))
+    }
+
+    func testGuidedStickAndTriggerCalibrationUseOneSessionAndOneSave() throws {
+        for kind in [HojaUSBGuidedCalibrationKind.sticks, .triggers] {
+            let usb = SimulatedUSB()
+            usb.padToUSBReport = true
+            let before = try HojaUSBReadWorkflow.capture(from: usb).privateBackup
+            let session = try HojaUSBGuidedCalibrationSession.start(
+                kind: kind, exportedCurrentArchive: before, using: usb)
+            XCTAssertEqual(usb.guidedWrites.count, 1)
+            XCTAssertTrue(usb.settingsWrites.isEmpty)
+            let result = try session.finish()
+            XCTAssertEqual(usb.guidedWrites.count, 2)
+            XCTAssertEqual(usb.settingsWrites.filter { $0 == HojaBlockWriter.saveAll }.count, 1)
+            let old = try HojaBoundConfigurationBackup.decode(before)
+            let updated = try HojaBoundConfigurationBackup.decode(result.privateBackup)
+            for block in HojaConfigBlock.allCases where
+                block != (kind == .sticks ? .analog : .hover) {
+                XCTAssertEqual(old.blocks[block], updated.blocks[block])
+            }
+        }
+    }
+
+    func testGuidedCalibrationRejectsStaleOrInsufficientSamplesBeforeSave() throws {
+        let stale = SimulatedUSB()
+        let archive = try HojaUSBReadWorkflow.capture(from: stale).privateBackup
+        stale.blocks[.haptic]![1] = 77
+        XCTAssertThrowsError(try HojaUSBGuidedCalibrationSession.start(
+            kind: .sticks, exportedCurrentArchive: archive, using: stale))
+        XCTAssertTrue(stale.guidedWrites.isEmpty)
+
+        let poor = SimulatedUSB()
+        poor.poorStickTravel = true
+        let current = try HojaUSBReadWorkflow.capture(from: poor).privateBackup
+        let session = try HojaUSBGuidedCalibrationSession.start(
+            kind: .sticks, exportedCurrentArchive: current, using: poor)
+        XCTAssertThrowsError(try session.finish())
+        XCTAssertFalse(poor.settingsWrites.contains(HojaBlockWriter.saveAll))
+
+        let bad = SimulatedUSB()
+        bad.wrongGuidedReply = true
+        let backup = try HojaUSBReadWorkflow.capture(from: bad).privateBackup
+        XCTAssertThrowsError(try HojaUSBGuidedCalibrationSession.start(
+            kind: .triggers, exportedCurrentArchive: backup, using: bad))
+        XCTAssertTrue(bad.settingsWrites.isEmpty)
     }
 }

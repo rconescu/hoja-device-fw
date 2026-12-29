@@ -19,7 +19,7 @@ public enum HojaUSBIMUCalibrationWorkflow {
         }
         try transport.sendIMUCalibrationRequest(command)
         try transaction.acceptCalibrationReply(
-            try reply(from: transport, command: 4, block: HojaConfigBlock.imu.rawValue,
+            try HojaUSBCommandReply.read(from: transport, command: 4, block: HojaConfigBlock.imu.rawValue,
                       action: 1, timeoutSeconds: 100))
         try transaction.acceptIMURead(
             try HojaUSBReadWorkflow.readBlock(.imu, from: transport))
@@ -30,7 +30,7 @@ public enum HojaUSBIMUCalibrationWorkflow {
         }
         try transport.sendSettingsRequest(save)
         try transaction.acceptSaveReply(
-            try reply(from: transport, command: 4, block: HojaConfigBlock.gamepad.rawValue,
+            try HojaUSBCommandReply.read(from: transport, command: 4, block: HojaConfigBlock.gamepad.rawValue,
                       action: 0xff, timeoutSeconds: 8))
         let verified = try HojaUSBReadWorkflow.capture(from: transport)
         let final = try HojaBoundConfigurationBackup.decode(verified.privateBackup).blocks
@@ -38,9 +38,12 @@ public enum HojaUSBIMUCalibrationWorkflow {
         return verified
     }
 
-    private static func reply(from transport: HojaUSBReadTransport, command: UInt8,
-                              block: UInt8, action: UInt8,
-                              timeoutSeconds: TimeInterval) throws -> Data {
+}
+
+enum HojaUSBCommandReply {
+    static func read(from transport: HojaUSBReadTransport, command: UInt8,
+                     block: UInt8, action: UInt8,
+                     timeoutSeconds: TimeInterval) throws -> Data {
         let deadline = Date().addingTimeInterval(timeoutSeconds)
         while Date() < deadline {
             guard let packet = try transport.receivePacket(timeoutMs: 1000) else { continue }

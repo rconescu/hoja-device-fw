@@ -19,7 +19,9 @@ private enum HojaUSBError: LocalizedError {
     }
 }
 
-final class HojaUSBConnection: HojaUSBIMUCalibrationTransport, HojaUSBHapticTestTransport {
+final class HojaUSBConnection: HojaUSBIMUCalibrationTransport,
+                               HojaUSBHapticTestTransport,
+                               HojaUSBGuidedCalibrationTransport {
     private let handle: OpaquePointer
 
     init() throws {
@@ -79,6 +81,14 @@ final class HojaUSBConnection: HojaUSBIMUCalibrationTransport, HojaUSBHapticTest
         }
         guard result == 0 else { throw HojaUSBError.settings }
     }
+
+    func sendGuidedCalibrationRequest(_ request: Data) throws {
+        let result = request.withUnsafeBytes { raw in
+            gcu_usb_write_guided_calibration(handle,
+                raw.bindMemory(to: UInt8.self).baseAddress, Int32(request.count))
+        }
+        guard result == 0 else { throw HojaUSBError.settings }
+    }
 }
 
 @MainActor
@@ -92,11 +102,18 @@ final class HojaUSBReadClient: ObservableObject {
     @Published private(set) var restoring = false
     @Published private(set) var calibratingIMU = false
     @Published private(set) var testingHaptic = false
+    @Published private(set) var guidingCalibration = false
+    @Published private(set) var finishingGuidedCalibration = false
+    @Published private(set) var guidedKind: HojaUSBGuidedCalibrationKind?
+    private var guidedSession: HojaUSBGuidedCalibrationSession?
+    var canFinishGuidedCalibration: Bool {
+        guidingCalibration && !finishingGuidedCalibration && guidedSession != nil
+    }
     @Published private(set) var liveInput: HojaLiveInputReport?
     @Published private(set) var reportRate: Int?
 
     func capture() {
-        guard !busy && !monitoring && !restoring && !calibratingIMU && !testingHaptic && !readingHardware else { return }
+        guard !busy && !monitoring && !restoring && !calibratingIMU && !testingHaptic && !guidingCalibration && !readingHardware else { return }
         busy = true
         snapshot = nil
         hardwareDetails = nil
@@ -120,7 +137,7 @@ final class HojaUSBReadClient: ObservableObject {
     }
 
     func readHardwareDetails() {
-        guard !busy && !monitoring && !restoring && !calibratingIMU && !testingHaptic && !readingHardware else { return }
+        guard !busy && !monitoring && !restoring && !calibratingIMU && !testingHaptic && !guidingCalibration && !readingHardware else { return }
         readingHardware = true
         hardwareDetails = nil
         status = "Reading manufacturer hardware capabilities…"
@@ -142,7 +159,7 @@ final class HojaUSBReadClient: ObservableObject {
     }
 
     func monitorForTwentySeconds() {
-        guard !busy && !monitoring && !restoring && !calibratingIMU && !testingHaptic && !readingHardware else { return }
+        guard !busy && !monitoring && !restoring && !calibratingIMU && !testingHaptic && !guidingCalibration && !readingHardware else { return }
         monitoring = true
         liveInput = nil
         reportRate = nil
@@ -189,7 +206,7 @@ final class HojaUSBReadClient: ObservableObject {
     }
 
     func restore(targetArchive: Data, exportedCurrentArchive: Data) {
-        guard !busy && !monitoring && !restoring && !calibratingIMU && !testingHaptic && !readingHardware,
+        guard !busy && !monitoring && !restoring && !calibratingIMU && !testingHaptic && !guidingCalibration && !readingHardware,
               snapshot?.privateBackup == exportedCurrentArchive else { return }
         restoring = true
         snapshot = nil // The read is stale as soon as staging begins.
@@ -216,7 +233,7 @@ final class HojaUSBReadClient: ObservableObject {
     }
 
     func calibrateIMU(exportedCurrentArchive: Data) {
-        guard !busy && !monitoring && !restoring && !calibratingIMU && !testingHaptic && !readingHardware,
+        guard !busy && !monitoring && !restoring && !calibratingIMU && !testingHaptic && !guidingCalibration && !readingHardware,
               snapshot?.privateBackup == exportedCurrentArchive else { return }
         calibratingIMU = true
         snapshot = nil
@@ -242,7 +259,7 @@ final class HojaUSBReadClient: ObservableObject {
     }
 
     func testHaptic() {
-        guard !busy && !monitoring && !restoring && !calibratingIMU && !testingHaptic &&
+        guard !busy && !monitoring && !restoring && !calibratingIMU && !testingHaptic && !guidingCalibration &&
               !readingHardware else { return }
         testingHaptic = true
         status = "Running the manufacturer's one-second motor test…"
@@ -259,5 +276,72 @@ final class HojaUSBReadClient: ObservableObject {
                 }
             }
         }
+    }
+
+    func startGuidedCalibration(kind: HojaUSBGuidedCalibrationKind,
+                                exportedCurrentArchive: Data) {
+        guard !busy && !monitoring && !restoring && !calibratingIMU &&
+              !testingHaptic && !guidingCalibration && !readingHardware,
+              snapshot?.privateBackup == exportedCurrentArchive else { return }
+        guidingCalibration = true
+        guidedKind = kind
+        snapshot = nil
+        status = "Rechecking the current settings and starting calibration…"
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let outcome: Result<HojaUSBGuidedCalibrationSession, Error> = Result {
+                try HojaUSBGuidedCalibrationSession.start(
+                    kind: kind, exportedCurrentArchive: exportedCurrentArchive,
+                    using: HojaUSBConnection())
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                switch outcome {
+                case .success(let session):
+                    self.guidedSession = session
+                    self.status = kind == .sticks ?
+                        "Roll both sticks around their edges three times, then select Finish." :
+                        "Fully squeeze and release both analog triggers three times, then select Finish."
+                case .failure:
+                    self.guidingCalibration = false
+                    self.guidedKind = nil
+                    self.status = "Calibration did not start safely. Power cycle the GCU if sampling began, then read settings again."
+                }
+            }
+        }
+    }
+
+    func finishGuidedCalibration() {
+        guard canFinishGuidedCalibration, let session = guidedSession else { return }
+        finishingGuidedCalibration = true
+        status = "Finishing calibration, checking samples and saving once…"
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let outcome: Result<HojaUSBReadSnapshot, Error> = Result {
+                try session.finish()
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.guidedSession = nil
+                self.guidedKind = nil
+                self.guidingCalibration = false
+                self.finishingGuidedCalibration = false
+                switch outcome {
+                case .success(let verified):
+                    self.snapshot = verified
+                    self.status = "Calibration saved and verified twice. Export a fresh private backup."
+                case .failure:
+                    self.snapshot = nil
+                    self.status = "Calibration outcome uncertain. Power cycle the GCU, then read and compare settings before retrying."
+                }
+            }
+        }
+    }
+
+    func abandonGuidedCalibration() {
+        guard canFinishGuidedCalibration else { return }
+        guidedSession = nil
+        guidedKind = nil
+        guidingCalibration = false
+        snapshot = nil
+        status = "Sampling abandoned without SAVE_ALL. Power cycle the GCU and read settings before trying again."
     }
 }

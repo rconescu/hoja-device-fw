@@ -41,6 +41,14 @@ The USB page can request the manufacturer's one-second motor pulse when the
 public hardware inventory reports a fitted vibration motor. That exact
 command has its own nonpersistent gate and acknowledgement check. It has not
 been physically actuated from this app.
+Both-stick and both-trigger calibration now have guided USB Start and Finish
+actions. The app keeps the same USB connection throughout sampling, checks
+the manufacturer-calculated values, preserves stick response curves, saves
+once and verifies all nine settings blocks twice. Start requires public input
+capabilities and a freshly exported private backup. Abandoning or losing USB
+requires an ordinary power cycle and a fresh read before retrying. The
+installed GCU passed a read-only layout check; the actual calibration workflow
+has not been run on it.
 The C bridge has no bootloader or firmware-write API.
 Do not commit the exported backup: it contains device-specific configuration,
 calibration and pairing data. The USB transport and double-read workflow passed

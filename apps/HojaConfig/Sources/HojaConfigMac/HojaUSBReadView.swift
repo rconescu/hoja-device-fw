@@ -38,6 +38,26 @@ struct HojaUSBReadView: View {
     @State private var pendingEditName = ""
     @State private var confirmingSettingsEdit = false
     @State private var confirmingIMUCalibration = false
+    @State private var confirmingStickCalibration = false
+    @State private var confirmingTriggerCalibration = false
+
+    private var canStartStickCalibration: Bool {
+        guard let current = exportedCurrent,
+              current == client.snapshot?.privateBackup,
+              let hardware = client.hardwareDetails,
+              hardware.inputs.contains(where: { $0.type == 3 }) else { return false }
+        return (try? HojaStickCalibration(currentArchive: current)) != nil
+    }
+
+    private var canStartTriggerCalibration: Bool {
+        guard let current = exportedCurrent,
+              current == client.snapshot?.privateBackup,
+              let hardware = client.hardwareDetails,
+              [11, 13].allSatisfy({ code in
+                  hardware.inputs.contains(where: { $0.code == code && $0.type == 2 })
+              }) else { return false }
+        return (try? HojaTriggerCalibration(currentArchive: current)) != nil
+    }
 
     var body: some View {
         Form {
@@ -45,7 +65,7 @@ struct HojaUSBReadView: View {
                 Text("Read the controller through its manufacturer USB configuration interface. Reading and live monitoring do not change persistent settings. A separate, confirmed restore action is available below.")
                     .foregroundStyle(.secondary)
                 Button("Read GCU 1 over USB") { client.capture() }
-                    .disabled(client.busy || client.monitoring || client.restoring || client.calibratingIMU || client.testingHaptic || client.readingHardware)
+                    .disabled(client.busy || client.monitoring || client.restoring || client.calibratingIMU || client.testingHaptic || client.guidingCalibration || client.readingHardware)
                 if client.busy { ProgressView("Reading two complete settings passes") }
                 Text(client.status)
                 if let snapshot = client.snapshot {
@@ -58,7 +78,7 @@ struct HojaUSBReadView: View {
             Section("Hardware inventory") {
                 Button("Read installed hardware capabilities") {
                     client.readHardwareDetails()
-                }.disabled(client.busy || client.monitoring || client.restoring || client.calibratingIMU || client.testingHaptic || client.readingHardware)
+                }.disabled(client.busy || client.monitoring || client.restoring || client.calibratingIMU || client.testingHaptic || client.guidingCalibration || client.readingHardware)
                 if client.readingHardware { ProgressView("Reading hardware blocks") }
                 if let details = client.hardwareDetails {
                     LabeledContent("Battery pack", value:
@@ -91,7 +111,7 @@ struct HojaUSBReadView: View {
                 Button("Monitor USB inputs for 20 seconds") {
                     client.monitorForTwentySeconds()
                 }
-                .disabled(client.busy || client.monitoring || client.restoring || client.calibratingIMU || client.testingHaptic || client.readingHardware)
+                .disabled(client.busy || client.monitoring || client.restoring || client.calibratingIMU || client.testingHaptic || client.guidingCalibration || client.readingHardware)
                 if client.monitoring { ProgressView("Listening to controller inputs") }
                 if let report = client.liveInput {
                     LabeledContent("Pressed controls", value:
@@ -115,7 +135,7 @@ struct HojaUSBReadView: View {
                     .disabled(client.hardwareDetails?.hapticHD != true &&
                               client.hardwareDetails?.hapticSD != true ||
                               client.busy || client.monitoring || client.restoring ||
-                              client.calibratingIMU || client.testingHaptic || client.readingHardware)
+                              client.calibratingIMU || client.testingHaptic || client.guidingCalibration || client.readingHardware)
                 if client.testingHaptic { ProgressView("Waiting for motor test acknowledgement") }
                 Text("One short manufacturer test pulse; no configuration is saved.")
                     .foregroundStyle(.secondary)
@@ -133,7 +153,7 @@ struct HojaUSBReadView: View {
                         exportStatus = "Backup failed integrity validation"
                     }
                 }
-                .disabled(client.snapshot == nil || client.busy || client.restoring || client.calibratingIMU || client.testingHaptic)
+                .disabled(client.snapshot == nil || client.busy || client.restoring || client.calibratingIMU || client.testingHaptic || client.guidingCalibration)
                 .fileExporter(isPresented: $exporting,
                               document: document, contentType: .data,
                               defaultFilename: "gcu-usb-private-settings.hjb2") { result in
@@ -158,18 +178,47 @@ struct HojaUSBReadView: View {
                           exportedCurrent != client.snapshot?.privateBackup ||
                           client.hardwareDetails?.gyro != true ||
                           client.busy || client.monitoring || client.restoring ||
-                          client.calibratingIMU || client.testingHaptic || client.readingHardware)
+                          client.calibratingIMU || client.testingHaptic || client.guidingCalibration || client.readingHardware)
                 if client.calibratingIMU { ProgressView("Calibrating and checking motion offsets") }
+            }
+            Section("Stick and trigger calibration") {
+                if client.guidingCalibration {
+                    Text(client.guidedKind == .sticks ?
+                         "Roll both sticks around their outer edges three times." :
+                         "Fully squeeze and release both analog triggers three times.")
+                    Button("Finish, check and save calibration") {
+                        client.finishGuidedCalibration()
+                    }.disabled(!client.canFinishGuidedCalibration)
+                    Button("Abandon without saving") {
+                        client.abandonGuidedCalibration()
+                    }.disabled(!client.canFinishGuidedCalibration)
+                    if client.finishingGuidedCalibration {
+                        ProgressView("Checking calibration and persistent settings")
+                    }
+                    Text("Keep the USB cable attached. If you abandon or disconnect, power cycle the controller before another attempt.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Button("Start both-stick calibration") {
+                        confirmingStickCalibration = true
+                    }.disabled(!canStartStickCalibration || client.busy || client.monitoring ||
+                               client.restoring || client.calibratingIMU || client.testingHaptic)
+                    Button("Start both-trigger calibration") {
+                        confirmingTriggerCalibration = true
+                    }.disabled(!canStartTriggerCalibration || client.busy || client.monitoring ||
+                               client.restoring || client.calibratingIMU || client.testingHaptic)
+                    Text("Export the current private backup first. The app keeps one USB connection open from Start through Finish and verifies the saved result before displaying it.")
+                        .foregroundStyle(.secondary)
+                }
             }
             Section("Restore saved settings") {
                 Text("Choose a prior backup from this same controller and firmware pair. The app rechecks every current settings block, stages only changed manufacturer blocks, saves once, then reads everything twice. A disconnect during the write has an uncertain outcome; read current settings before any retry.")
                     .foregroundStyle(.secondary)
                 Button("Choose previous private backup") { importing = true }
-                    .disabled(exportedCurrent == nil || client.restoring || client.calibratingIMU || client.testingHaptic || client.busy)
+                    .disabled(exportedCurrent == nil || client.restoring || client.calibratingIMU || client.testingHaptic || client.guidingCalibration || client.busy)
                 if !changedBlocks.isEmpty {
                     Text("Changed blocks: \(changedBlocks.map { String(describing: $0) }.joined(separator: ", "))")
                     Button("Restore selected settings backup") { confirmingRestore = true }
-                        .disabled(client.restoring || client.calibratingIMU || client.testingHaptic || client.busy ||
+                        .disabled(client.restoring || client.calibratingIMU || client.testingHaptic || client.guidingCalibration || client.busy ||
                                   exportedCurrent != client.snapshot?.privateBackup ||
                                   importedTarget == nil)
                 }
@@ -220,7 +269,7 @@ struct HojaUSBReadView: View {
                     snapshot: snapshot,
                     hardware: client.hardwareDetails,
                     canPrepare: exportedCurrent == snapshot.privateBackup &&
-                                !client.restoring && !client.calibratingIMU && !client.testingHaptic && !client.busy,
+                                !client.restoring && !client.calibratingIMU && !client.testingHaptic && !client.guidingCalibration && !client.busy,
                     onTarget: { name, target in
                         pendingEditName = name
                         pendingEditTarget = target
@@ -230,7 +279,7 @@ struct HojaUSBReadView: View {
                 HojaUSBSwitchMappingView(
                     snapshot: snapshot,
                     canPrepare: exportedCurrent == snapshot.privateBackup &&
-                                !client.restoring && !client.calibratingIMU && !client.testingHaptic && !client.busy,
+                                !client.restoring && !client.calibratingIMU && !client.testingHaptic && !client.guidingCalibration && !client.busy,
                     onTarget: { name, target in
                         pendingEditName = name
                         pendingEditTarget = target
@@ -240,7 +289,7 @@ struct HojaUSBReadView: View {
                 HojaUSBMotionSettingsView(
                     snapshot: snapshot,
                     canPrepare: exportedCurrent == snapshot.privateBackup &&
-                                !client.restoring && !client.calibratingIMU && !client.testingHaptic && !client.busy,
+                                !client.restoring && !client.calibratingIMU && !client.testingHaptic && !client.guidingCalibration && !client.busy,
                     onTarget: { name, target in
                         pendingEditName = name
                         pendingEditTarget = target
@@ -251,7 +300,7 @@ struct HojaUSBReadView: View {
                     HojaUSBPerModeMappingView(
                         snapshot: snapshot, hardware: hardware,
                         canPrepare: exportedCurrent == snapshot.privateBackup &&
-                                    !client.restoring && !client.calibratingIMU && !client.testingHaptic && !client.busy,
+                                    !client.restoring && !client.calibratingIMU && !client.testingHaptic && !client.guidingCalibration && !client.busy,
                         onTarget: { name, target in
                             pendingEditName = name
                             pendingEditTarget = target
@@ -327,6 +376,26 @@ struct HojaUSBReadView: View {
             }
         } message: {
             Text("Keep the GCU still and connected for up to 100 seconds. A disconnect or uncertain save needs a fresh settings read before any retry.")
+        }
+        .confirmationDialog("Start both-stick calibration?",
+                            isPresented: $confirmingStickCalibration) {
+            Button("Start sampling") {
+                guard canStartStickCalibration, let current = exportedCurrent else { return }
+                client.startGuidedCalibration(kind: .sticks,
+                                              exportedCurrentArchive: current)
+            }
+        } message: {
+            Text("Keep USB connected, then roll both sticks around their outer edges. Select Finish after three full rotations.")
+        }
+        .confirmationDialog("Start both-trigger calibration?",
+                            isPresented: $confirmingTriggerCalibration) {
+            Button("Start sampling") {
+                guard canStartTriggerCalibration, let current = exportedCurrent else { return }
+                client.startGuidedCalibration(kind: .triggers,
+                                              exportedCurrentArchive: current)
+            }
+        } message: {
+            Text("Keep USB connected, then fully squeeze and release both analog triggers three times. Select Finish afterward.")
         }
     }
 }

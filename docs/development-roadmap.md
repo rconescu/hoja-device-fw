@@ -1164,3 +1164,12 @@ the USB page only after the public hardware inventory identifies a motor.
 Its own C command gate permits the one nonpersistent pulse and rejects every
 other request. Simulated positive and negative replies and gate tests pass;
 the physical controller was not actuated.
+
+**Mac guided calibration increment:** The native USB page now runs the
+manufacturer's both-stick and both-trigger calibration state machines through
+one retained connection, with explicit Start/Finish and abandonment guidance.
+The exact four calibration commands have a separate C gate. Each workflow
+checks fresh settings, validates sampled values, saves once and verifies all
+nine blocks twice. Tests simulate success, stale backup and insufficient
+travel. The installed GCU passed a read-only layout check, but actual
+calibration and persistence still need a supervised physical GUI session.

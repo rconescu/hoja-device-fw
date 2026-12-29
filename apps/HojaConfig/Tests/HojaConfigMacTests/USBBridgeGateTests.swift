@@ -63,4 +63,21 @@ final class USBBridgeGateTests: XCTestCase {
             XCTAssertFalse(allowed(packet))
         }
     }
+
+    func testGuidedCalibrationGateAllowsOnlyStartAndFinish() {
+        func allowed(_ bytes: [UInt8]) -> Bool {
+            bytes.withUnsafeBufferPointer {
+                gcu_usb_guided_calibration_allowed($0.baseAddress, Int32($0.count)) != 0
+            }
+        }
+        for packet: [UInt8] in [[4, 2, 1, 255], [4, 2, 2, 255],
+                                [4, 1, 127, 255], [4, 1, 0, 255]] {
+            XCTAssertTrue(allowed(packet))
+        }
+        for packet: [UInt8] in [[4, 2, 3, 255], [4, 1, 1, 255],
+                                [4, 2, 1, 0], [4, 5, 1, 255],
+                                [4, 2, 1], [4, 2, 1, 255, 0]] {
+            XCTAssertFalse(allowed(packet))
+        }
+    }
 }

@@ -29,6 +29,8 @@ final class PhysicalUSBReadTests: XCTestCase {
         XCTAssertNotNil(try? HojaSwitchDigitalRemapSnapshot(
             archive: snapshot.privateBackup, input: .up))
         XCTAssertNotNil(try? HojaIMUSensitivitySnapshot(archive: snapshot.privateBackup))
+        XCTAssertNotNil(try? HojaStickCalibration(currentArchive: snapshot.privateBackup))
+        XCTAssertNotNil(try? HojaTriggerCalibration(currentArchive: snapshot.privateBackup))
         let hardware = try HojaUSBHardwareWorkflow.capture(from: transport)
         for mode in [HojaRemapMode.switchPro, .xinput, .gamecube, .steam] {
             XCTAssertNotNil(try? HojaPerModeDigitalRemapSnapshot(

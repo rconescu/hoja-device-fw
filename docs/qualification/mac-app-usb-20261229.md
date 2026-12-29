@@ -101,6 +101,18 @@ settings were compared in process memory and were not logged or published.
 - After this source increment, 154 core, 9 Mac and 4 Apple tests passed;
   four opt-in tests were skipped in the ordinary run. The signed macOS
   release bundle built. The connected controller was not sent a motor pulse.
+- Guided both-stick and both-trigger calibration now use one retained USB
+  connection from Start through Finish. A separate exact-command gate accepts
+  only the four manufacturer start/stop messages. The existing production
+  calibration state machines reject stale backups and insufficient or unstable
+  samples; stick response curves are restored before the single SAVE_ALL.
+  Stateful simulated sessions passed for both controls, including stale
+  backup and poor-travel failure injection. A read-only check confirmed the
+  installed GCU's input blocks satisfy the calibration layout prerequisites.
+  **No physical calibration start, stop or save was attempted.**
+- After guided calibration integration, 156 core, 10 Mac and 4 Apple tests
+  passed with four ordinary-run opt-in skips. The signed release bundle built
+  successfully. No controller firmware or settings were changed.
 - The signed release Mac bundle builds with a SHA-256-pinned libusb 1.0.30
   source archive. The bundle includes the libusb license and macOS 14
   deployment target. Offscreen screenshots cover Hardware, Sticks,
