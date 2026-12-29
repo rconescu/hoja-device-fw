@@ -405,3 +405,10 @@ ESP32 image. The installer defaults to a non-writing probe and retains the
 fresh-backup, version, protected-bootloader and private-area gates. Packaging
 and recovery integrity do not constitute authorization to install or a
 guarantee of recovery from a nonbooting application.
+The owner-local image `SHA256SUMS` file hashes to
+`df441374d1b8c43bc10ac6901ed45ee10aa7a144ef2ef62c43f3f888a27aaf71`;
+the installer `SHA256SUMS` file hashes to
+`77dd3ce1420fc9ccfc65b06393a02b2fd18be7f7f73f2180eaf80a2885e3c4e0`.
+Its source revision receipt pins installer `6773a3b`, image `5855f304`,
+library `17b571f`, and the unchanged recovery manifest. All 12 package and
+image entries, the recovery kit and 11 installer selection/readback tests pass.
