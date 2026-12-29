@@ -13,6 +13,13 @@ private final class StatefulUSBDevice: @unchecked Sendable {
     var failSave = false
     var faceSequenceEnabled = false
     var faceSequenceReads = 0
+    var faceSequenceWrites: [Data] = []
+    var loseFaceAck = false
+    var faceSequences = (0..<4).map { index in
+        index == 1 ? HojaFaceSequenceValue(triggerMask: 3,
+            steps: [.init(faceMask: 1, durationMs: 100)]) :
+            HojaFaceSequenceValue(triggerMask: 0, steps: [])
+    }
 
     init() {
         blocks[.gamepad]!.replaceSubrange(2..<8, with: Data([1, 2, 3, 4, 5, 6]))
@@ -21,7 +28,8 @@ private final class StatefulUSBDevice: @unchecked Sendable {
     func connection() -> HojaUSBSettingsTransport { StatefulUSBConnection(device: self) }
 }
 
-private final class StatefulUSBConnection: HojaUSBSettingsTransport {
+private final class StatefulUSBConnection: HojaUSBSettingsTransport,
+                                           HojaUSBFaceSequenceWriteTransport {
     private let device: StatefulUSBDevice
     private var replies: [Data] = []
     private var inputMode: UInt8?
@@ -37,10 +45,7 @@ private final class StatefulUSBConnection: HojaUSBSettingsTransport {
             }
             device.faceSequenceReads += 1
             let profile = request[3]
-            let value = profile == 1 ?
-                HojaFaceSequenceValue(triggerMask: 3,
-                    steps: [.init(faceMask: 1, durationMs: 100)]) :
-                HojaFaceSequenceValue(triggerMask: 0, steps: [])
+            let value = device.faceSequences[Int(profile)]
             let packet = try HojaFaceSequenceReply(profile: profile, value: value).encode()
             replies.append(packet + Data(repeating: 0, count: 64 - packet.count))
             return
@@ -132,6 +137,21 @@ private final class StatefulUSBConnection: HojaUSBSettingsTransport {
                   offset + length <= saved.count else { throw HojaProtocolError.invalidLength }
             saved.replaceSubrange(offset..<(offset + length), with: request.dropFirst(4))
             device.blocks[block] = saved
+        }
+    }
+
+    func sendFaceSequenceRequest(_ request: Data) throws {
+        guard device.faceSequenceEnabled, request.count == 40,
+              request.prefix(3) == Data([0xB5, 1, 1]),
+              (1...3).contains(request[3]) else { throw HojaProtocolError.invalidState }
+        let profile = request[3]
+        let value = try HojaFaceSequenceValue.decode(Data(request[4..<40]),
+                                                     profile: profile)
+        device.faceSequenceWrites.append(request)
+        device.faceSequences[Int(profile)] = value
+        if !device.loseFaceAck {
+            let ack = Data([0xB5, 1, 1, 0, profile])
+            replies.append(ack + Data(repeating: 0, count: 59))
         }
     }
 }
@@ -258,6 +278,40 @@ final class USBClientLifecycleTests: XCTestCase {
             .value.steps[0].durationMs, 100)
         XCTAssertEqual(device.faceSequenceReads, 8)
         XCTAssertTrue(device.writes.isEmpty)
+    }
+
+    func testMacClientFaceSequenceSaveAndUncertainAck() async throws {
+        let device = StatefulUSBDevice()
+        device.faceSequenceEnabled = true
+        let client = HojaUSBReadClient(makeSettingsTransport: { device.connection() })
+        client.capture()
+        try await waitUntilIdle(client)
+        let settings = try XCTUnwrap(client.snapshot?.privateBackup)
+        client.readFaceSequences()
+        try await waitUntilIdle(client)
+        let faces = try XCTUnwrap(client.faceSequenceArchive)
+        let next = HojaFaceSequenceValue(triggerMask: 5,
+            steps: [.init(faceMask: 4, durationMs: 120)])
+        client.updateFaceSequence(profile: 1, value: next,
+                                  exportedSettings: settings,
+                                  exportedFaceArchive: faces)
+        try await waitUntilIdle(client)
+        XCTAssertEqual(client.snapshot?.privateBackup, settings)
+        XCTAssertEqual(try HojaFaceSequenceBackup.decode(
+            XCTUnwrap(client.faceSequenceArchive)).replies[1].value, next)
+        XCTAssertEqual(device.faceSequenceWrites.count, 1)
+        XCTAssertTrue(device.writes.isEmpty)
+
+        let second = try XCTUnwrap(client.faceSequenceArchive)
+        device.loseFaceAck = true
+        client.updateFaceSequence(profile: 1,
+            value: HojaFaceSequenceValue(triggerMask: 3,
+                steps: [.init(faceMask: 2, durationMs: 100)]),
+            exportedSettings: settings, exportedFaceArchive: second)
+        try await waitUntilIdle(client)
+        XCTAssertNil(client.snapshot)
+        XCTAssertTrue(client.status.contains("uncertain"))
+        XCTAssertEqual(device.faceSequenceWrites.count, 2)
     }
 
     func testMacInputMonitorPublishesAndStopsWithoutSettingsWrites() async throws {

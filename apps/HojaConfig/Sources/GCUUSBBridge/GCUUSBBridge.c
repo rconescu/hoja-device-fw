@@ -243,6 +243,35 @@ int gcu_usb_write_host_selection(GCUUSBHandle *handle, const uint8_t *data, int 
     return result == 0 && written == length ? 0 : -1;
 }
 
+int gcu_usb_face_sequence_set_allowed(const uint8_t *data, int length) {
+    if (!data || length != 40 || data[0] != 0xB5 || data[1] != 1 ||
+        data[2] != 1 || data[3] < 1 || data[3] > 3 ||
+        data[6] != 0 || data[7] != 0) return 0;
+    int trigger = data[4];
+    int count = data[5];
+    if (count > 8 || (count == 0 ? trigger != 0 :
+        (trigger & ~0x0f) != 0 || __builtin_popcount((unsigned)trigger) != 2)) return 0;
+    int total = 0;
+    for (int i = 0; i < 8; i++) {
+        int at = 8 + 4 * i;
+        int duration = data[at + 2] | data[at + 3] << 8;
+        if (data[at + 1] != 0 || (data[at] & ~0x0f) != 0) return 0;
+        if (i < count) {
+            if (duration < 20 || duration > 500) return 0;
+            total += duration;
+        } else if (data[at] != 0 || duration != 0) return 0;
+    }
+    return total <= 2000;
+}
+
+int gcu_usb_write_face_sequence(GCUUSBHandle *handle, const uint8_t *data, int length) {
+    if (!handle || !gcu_usb_face_sequence_set_allowed(data, length)) return -1;
+    int written = 0;
+    int result = libusb_bulk_transfer(handle->device, 0x02, (unsigned char *)data,
+                                      length, &written, 750);
+    return result == 0 && written == length ? 0 : -1;
+}
+
 int gcu_usb_write(GCUUSBHandle *handle, const uint8_t *data, int length) {
     // Hard read-only gate: no settings, mode, bootloader or flash command.
     if (!handle || !gcu_usb_request_allowed(data, length)) return -1;

@@ -91,6 +91,12 @@ struct HojaGripTraceDocument: FileDocument {
     }
 }
 
+private struct HojaUSBFaceDraftStep: Identifiable {
+    let id = UUID()
+    var faceMask: Int
+    var durationMs: Int
+}
+
 struct HojaUSBReadView: View {
     @StateObject private var client: HojaUSBReadClient
     @Binding private var studioSelection: GCUVisualControl?
@@ -136,6 +142,13 @@ struct HojaUSBReadView: View {
     @State private var faceSequenceDocument: HojaUSBFaceSequenceDocument?
     @State private var exportingFaceSequences = false
     @State private var faceSequenceExportStatus: String?
+    @State private var exportedCurrentFaces: Data?
+    @State private var faceProfile = 1
+    @State private var loadedFaceProfile: Int?
+    @State private var faceEnabled = false
+    @State private var faceTriggerMask = 3
+    @State private var faceDraftSteps = [HojaUSBFaceDraftStep(faceMask: 1, durationMs: 100)]
+    @State private var confirmingFaceSequenceEdit = false
     @State private var exportedCurrentProfiles: Data?
     @State private var importingProfiles = false
     @State private var importedProfiles: Data?
@@ -163,6 +176,23 @@ struct HojaUSBReadView: View {
                   hardware.inputs.contains(where: { $0.code == code && $0.type == 2 })
               }) else { return false }
         return (try? HojaTriggerCalibration(currentArchive: current)) != nil
+    }
+
+    private func faceDraftValue() -> HojaFaceSequenceValue? {
+        let steps = faceEnabled ? faceDraftSteps.map {
+            HojaFaceSequenceStep(faceMask: UInt8($0.faceMask),
+                                 durationMs: UInt16($0.durationMs))
+        } : []
+        let value = HojaFaceSequenceValue(
+            triggerMask: faceEnabled ? UInt8(faceTriggerMask) : 0, steps: steps)
+        guard (try? value.encode(profile: UInt8(faceProfile))) != nil else { return nil }
+        return value
+    }
+
+    private func faceChordName(_ mask: Int) -> String {
+        ["A", "B", "X", "Y"].enumerated().compactMap {
+            mask & (1 << $0.offset) != 0 ? $0.element : nil
+        }.joined(separator: " + ")
     }
 
     var body: some View {
@@ -384,16 +414,95 @@ struct HojaUSBReadView: View {
                                   defaultFilename: "gcu-usb-face-sequences.gcsq") { outcome in
                         switch outcome {
                         case .success:
-                            faceSequenceExportStatus = archive == client.faceSequenceArchive ?
-                                "Private face sequences exported" :
-                                "Controller state changed; read sequences again"
+                            exportedCurrentFaces = archive == client.faceSequenceArchive ? archive : nil
+                            faceSequenceExportStatus = exportedCurrentFaces == nil ?
+                                "Controller state changed; read sequences again" :
+                                "Private face sequences exported"
                         case .failure:
+                            exportedCurrentFaces = nil
                             faceSequenceExportStatus = "Face-sequence export failed"
+                        }
+                    }
+                    Picker("Edit saved profile", selection: $faceProfile) {
+                        ForEach(1..<4, id: \.self) { index in
+                            Text("Profile \(index + 1)").tag(index)
+                        }
+                    }
+                    .onChange(of: faceProfile) { _, _ in loadedFaceProfile = nil }
+                    Button("Load face sequence into editor") {
+                        let value = saved.replies[faceProfile].value
+                        faceEnabled = !value.steps.isEmpty
+                        faceTriggerMask = value.steps.isEmpty ? 3 : Int(value.triggerMask)
+                        faceDraftSteps = value.steps.isEmpty ?
+                            [HojaUSBFaceDraftStep(faceMask: 1, durationMs: 100)] :
+                            value.steps.map { HojaUSBFaceDraftStep(
+                                faceMask: Int($0.faceMask), durationMs: Int($0.durationMs)) }
+                        loadedFaceProfile = faceProfile
+                    }
+                    if loadedFaceProfile == faceProfile {
+                        Toggle("Enable face sequence", isOn: $faceEnabled)
+                        if faceEnabled {
+                            Picker("Hold two face buttons", selection: $faceTriggerMask) {
+                                ForEach([3, 5, 6, 9, 10, 12], id: \.self) { mask in
+                                    Text(faceChordName(mask)).tag(mask)
+                                }
+                            }
+                            ForEach($faceDraftSteps) { $step in
+                                let number = (faceDraftSteps.firstIndex { $0.id == step.id } ?? 0) + 1
+                                HojaFaceStepEditor(number: number,
+                                                   faceMask: $step.faceMask,
+                                                   durationMs: $step.durationMs,
+                                                   canRemove: faceDraftSteps.count > 1,
+                                                   canMoveUp: number > 1,
+                                                   canMoveDown: number < faceDraftSteps.count,
+                                                   onRemove: {
+                                                       faceDraftSteps.removeAll { $0.id == step.id }
+                                                   }, onMoveUp: {
+                                                       guard let index = faceDraftSteps.firstIndex(where: { $0.id == step.id }),
+                                                             index > 0 else { return }
+                                                       faceDraftSteps.swapAt(index, index - 1)
+                                                   }, onMoveDown: {
+                                                       guard let index = faceDraftSteps.firstIndex(where: { $0.id == step.id }),
+                                                             index + 1 < faceDraftSteps.count else { return }
+                                                       faceDraftSteps.swapAt(index, index + 1)
+                                                   })
+                            }
+                            HojaFaceSequenceTimeline(steps: faceDraftSteps.map {
+                                (mask: $0.faceMask, durationMs: $0.durationMs)
+                            })
+                            Button("Add pause step") {
+                                faceDraftSteps.append(HojaUSBFaceDraftStep(faceMask: 0,
+                                                                           durationMs: 100))
+                            }.disabled(faceDraftSteps.count >= HojaFaceSequence.maximumSteps)
+                            Text("\(faceDraftSteps.reduce(0) { $0 + $1.durationMs }) / 2000 ms")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        let candidate = faceDraftValue()
+                        Button("Save and verify face sequence") {
+                            confirmingFaceSequenceEdit = true
+                        }
+                        .disabled(candidate == nil ||
+                                  candidate == saved.replies[faceProfile].value ||
+                                  exportedCurrentFaces != archive ||
+                                  exportedCurrent != client.snapshot?.privateBackup ||
+                                  client.busy || client.monitoring || client.restoring)
+                        .confirmationDialog("Save face sequence on the controller?",
+                                            isPresented: $confirmingFaceSequenceEdit) {
+                            Button("Write once and verify") {
+                                guard let candidate = faceDraftValue(),
+                                      let settings = exportedCurrent,
+                                      let faces = exportedCurrentFaces else { return }
+                                client.updateFaceSequence(profile: UInt8(faceProfile),
+                                    value: candidate, exportedSettings: settings,
+                                    exportedFaceArchive: faces)
+                            }
+                        } message: {
+                            Text("This changes persistent automation in one saved profile. The app rechecks both private backups, writes once and requires two matching readbacks. An uncertain result must be read before retrying.")
                         }
                     }
                 }
                 if let faceSequenceExportStatus { Text(faceSequenceExportStatus) }
-                Text("Read-only USB backup on compatible optional firmware. This does not enable or edit automation; profile 1 remains ordinary input.")
+                Text("Optional firmware only. Export both private backups before a saved edit. Profile 1 remains ordinary input; system buttons cannot be automated.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Saved consoles") {
@@ -741,6 +850,8 @@ struct HojaUSBReadView: View {
         .onReceive(client.$faceSequenceArchive) { _ in
             faceSequenceDocument = nil
             faceSequenceExportStatus = nil
+            exportedCurrentFaces = nil
+            loadedFaceProfile = nil
         }
         .onReceive(client.$profileInfo) { info in
             if let info {

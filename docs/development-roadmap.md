@@ -1,5 +1,16 @@
 # GC Ultimate V1 sequential development roadmap
 
+**Mac USB face-sequence editor (2026-12-29):** The native USB page now uses the
+shared visual face-step controls to edit one of profiles 2–4 on firmware that
+exposes B5. It requires fresh exported manufacturer settings and `.gcsq`
+backups, rechecks both over USB, sends one exact-gated B5 SET, checks its
+acknowledgement, then double-reads all four sequences and manufacturer settings.
+The first profile cannot be edited, system buttons are unavailable and lost
+acknowledgements stop with an uncertain outcome. Production bridge gate,
+stateful protocol and Mac-client tests pass. This optional feature is absent
+from installed `1798534803`, and the GUI save/restart lifecycle is physically
+unqualified. No controller setting was changed during development.
+
 **Mac USB face-sequence backup (2026-12-29):** The native USB page now reads
 the existing opt-in B5 face-sequence record for all four profiles twice through
 an exact read-only packet gate. It checks USB padding, parses the production
@@ -7,8 +18,9 @@ record format, verifies that both passes agree, and rechecks the nine-block
 settings snapshot before exporting the existing checksum-protected `.gcsq`
 archive. It fails closed on an unsupported firmware, changed record, changed
 settings or malformed reply. Core, bridge and stateful Mac-client tests pass.
-The installed diagnostic does not expose B5; this is not a physical read or a
-USB sequence editor. The controller firmware and settings were untouched.
+The installed diagnostic does not expose B5; this is not a physical read. The
+guarded USB sequence editor is documented above. The controller firmware and
+settings were untouched.
 
 **Mac face-sequence editor (2026-12-29):** The existing opt-in face-only
 automation workflow now has visual A/B/X/Y output controls for each step, a

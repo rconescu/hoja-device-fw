@@ -6,7 +6,8 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
                                    HojaUSBHapticTestTransport,
                                    HojaUSBGuidedCalibrationTransport,
                                    HojaUSBMapperResetTransport,
-                                   HojaUSBProfileRestoreTransport {
+                                   HojaUSBProfileRestoreTransport,
+                                   HojaUSBFaceSequenceWriteTransport {
     var requests: [Data] = []
     var replies: [Data] = []
     var corruptSecondPass = false
@@ -38,6 +39,14 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
     var mutateSecondFacePass = false
     var corruptFacePadding = false
     var changeSettingsDuringFaceRead = false
+    var faceSequenceWrites: [Data] = []
+    var loseFaceAck = false
+    var alterOtherFaceOnWrite = false
+    var faceSequences = (0..<4).map { index in
+        index == 1 ? HojaFaceSequenceValue(triggerMask: 3,
+            steps: [.init(faceMask: 1, durationMs: 100)]) :
+            HojaFaceSequenceValue(triggerMask: 0, steps: [])
+    }
     var profileRecords = (0..<4).map { index -> Data in
         let name = Data("Slot \(index + 1)".utf8)
         return name + Data(repeating: 0, count: 24 - name.count) +
@@ -117,10 +126,11 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
             let profile = request[3]
             let firstMask: UInt8 = mutateSecondFacePass && faceSequenceRequests > 4 &&
                 profile == 1 ? 2 : 1
-            let value = profile == 1 ?
-                HojaFaceSequenceValue(triggerMask: 3,
-                    steps: [.init(faceMask: firstMask, durationMs: 100)]) :
-                HojaFaceSequenceValue(triggerMask: 0, steps: [])
+            var value = faceSequences[Int(profile)]
+            if mutateSecondFacePass && faceSequenceRequests > 4 && profile == 1 {
+                value = HojaFaceSequenceValue(triggerMask: 3,
+                    steps: [.init(faceMask: firstMask, durationMs: 100)])
+            }
             let packet = try HojaFaceSequenceReply(profile: profile, value: value).encode()
             var reply = padToUSBReport ?
                 packet + Data(repeating: 0, count: 64 - packet.count) : packet
@@ -198,6 +208,24 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
 
     func receivePacket(timeoutMs: Int) throws -> Data? {
         replies.isEmpty ? nil : replies.removeFirst()
+    }
+
+    func sendFaceSequenceRequest(_ request: Data) throws {
+        guard request.count == 40, request.prefix(3) == Data([0xB5, 1, 1]),
+              (1...3).contains(request[3]) else { throw HojaProtocolError.invalidState }
+        let profile = request[3]
+        let value = try HojaFaceSequenceValue.decode(Data(request[4..<40]), profile: profile)
+        faceSequenceWrites.append(request)
+        faceSequences[Int(profile)] = value
+        if alterOtherFaceOnWrite {
+            faceSequences[2] = HojaFaceSequenceValue(triggerMask: 3,
+                steps: [.init(faceMask: 4, durationMs: 100)])
+        }
+        if !loseFaceAck {
+            let ack = Data([0xB5, 1, 1, 0, profile])
+            replies.append(padToUSBReport ?
+                           ack + Data(repeating: 0, count: 59) : ack)
+        }
     }
 
     func sendProfileRestoreRequest(_ request: Data) throws {
@@ -794,6 +822,60 @@ final class USBReadWorkflowTests: XCTestCase {
             XCTAssertThrowsError(try HojaUSBFaceSequenceReadWorkflow.capture(
                 from: usb, expectedSettings: current))
             XCTAssertTrue(usb.settingsWrites.isEmpty)
+        }
+    }
+
+    func testGuardedUSBFaceSequenceSaveAndDurableReadback() throws {
+        let usb = SimulatedUSB()
+        usb.padToUSBReport = true
+        let snapshot = try HojaUSBReadWorkflow.capture(from: usb)
+        let before = try HojaUSBFaceSequenceReadWorkflow.capture(
+            from: usb, expectedSettings: snapshot.privateBackup)
+        let next = HojaFaceSequenceValue(triggerMask: 5,
+            steps: [.init(faceMask: 4, durationMs: 120),
+                    .init(faceMask: 0, durationMs: 60)])
+        let after = try HojaUSBFaceSequenceWriteWorkflow.perform(
+            on: usb, expectedFirmware: snapshot.firmware,
+            expectedSettings: snapshot.privateBackup, exportedFaceArchive: before,
+            profile: 1, value: next)
+        let decoded = try HojaFaceSequenceBackup.decode(after)
+        XCTAssertEqual(decoded.replies[1].value, next)
+        XCTAssertEqual(decoded.replies[2].value,
+                       try HojaFaceSequenceBackup.decode(before).replies[2].value)
+        XCTAssertEqual(usb.faceSequenceWrites.count, 1)
+        XCTAssertTrue(usb.settingsWrites.isEmpty)
+    }
+
+    func testGuardedUSBFaceSequencePreflightAndUncertainSave() throws {
+        let stale = SimulatedUSB()
+        let snapshot = try HojaUSBReadWorkflow.capture(from: stale)
+        let before = try HojaUSBFaceSequenceReadWorkflow.capture(
+            from: stale, expectedSettings: snapshot.privateBackup)
+        let next = HojaFaceSequenceValue(triggerMask: 5,
+            steps: [.init(faceMask: 4, durationMs: 120)])
+        stale.blocks[.haptic]![1] ^= 1
+        XCTAssertThrowsError(try HojaUSBFaceSequenceWriteWorkflow.perform(
+            on: stale, expectedFirmware: snapshot.firmware,
+            expectedSettings: snapshot.privateBackup, exportedFaceArchive: before,
+            profile: 1, value: next)) { error in
+            XCTAssertEqual(error as? HojaUSBFaceSequenceWriteError, .preflight)
+        }
+        XCTAssertTrue(stale.faceSequenceWrites.isEmpty)
+
+        for fault in 0..<2 {
+            let usb = SimulatedUSB()
+            let current = try HojaUSBReadWorkflow.capture(from: usb)
+            let backup = try HojaUSBFaceSequenceReadWorkflow.capture(
+                from: usb, expectedSettings: current.privateBackup)
+            usb.loseFaceAck = fault == 0
+            usb.alterOtherFaceOnWrite = fault == 1
+            XCTAssertThrowsError(try HojaUSBFaceSequenceWriteWorkflow.perform(
+                on: usb, expectedFirmware: current.firmware,
+                expectedSettings: current.privateBackup, exportedFaceArchive: backup,
+                profile: 1, value: next)) { error in
+                XCTAssertEqual(error as? HojaUSBFaceSequenceWriteError, .uncertain)
+            }
+            XCTAssertEqual(usb.faceSequenceWrites.count, 1)
         }
     }
 }

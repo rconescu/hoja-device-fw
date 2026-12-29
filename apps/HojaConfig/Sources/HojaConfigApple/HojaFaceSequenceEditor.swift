@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Editor for the existing opt-in face-only sequence format. Delays are steps
 /// with no face output; system buttons cannot be added through this control.
-struct HojaFaceStepEditor: View {
+public struct HojaFaceStepEditor: View {
     let number: Int
     @Binding var faceMask: Int
     @Binding var durationMs: Int
@@ -13,7 +13,22 @@ struct HojaFaceStepEditor: View {
     let onMoveUp: () -> Void
     let onMoveDown: () -> Void
 
-    var body: some View {
+    public init(number: Int, faceMask: Binding<Int>, durationMs: Binding<Int>,
+                canRemove: Bool, canMoveUp: Bool, canMoveDown: Bool,
+                onRemove: @escaping () -> Void, onMoveUp: @escaping () -> Void,
+                onMoveDown: @escaping () -> Void) {
+        self.number = number
+        _faceMask = faceMask
+        _durationMs = durationMs
+        self.canRemove = canRemove
+        self.canMoveUp = canMoveUp
+        self.canMoveDown = canMoveDown
+        self.onRemove = onRemove
+        self.onMoveUp = onMoveUp
+        self.onMoveDown = onMoveDown
+    }
+
+    public var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("Step \(number)").font(.subheadline.weight(.semibold))
@@ -64,10 +79,14 @@ struct HojaFaceStepEditor: View {
     }
 }
 
-struct HojaFaceSequenceTimeline: View {
+public struct HojaFaceSequenceTimeline: View {
     let steps: [(mask: Int, durationMs: Int)]
 
-    var body: some View {
+    public init(steps: [(mask: Int, durationMs: Int)]) {
+        self.steps = steps
+    }
+
+    public var body: some View {
         GeometryReader { geometry in
             let total = max(1, steps.reduce(0) { $0 + $1.durationMs })
             let gaps = CGFloat(max(0, steps.count - 1)) * 3

@@ -1,12 +1,20 @@
 # Persistent enhancement backlog and blocker ledger
 
+E07 Mac USB face-sequence editor: the source now offers one guarded B5 edit for
+profiles 2–4 through the shared visual step UI. It requires both current
+private backups, sends one packet through a separate bounded C gate, and
+double-reads all four optional records plus the nine manufacturer settings
+blocks. A missing acknowledgement or changed unrelated profile stops without
+retry. Focused protocol, bridge and stateful Mac-client tests pass; the
+installed firmware has no B5 and the real GUI edit/restart remains a physical
+gate. No device write ran.
+
 E07 Mac USB face-sequence backup: the optional B5 record now has an exact
 read-only native USB route, two-pass record verification, before/after
 manufacturer settings check and existing `.gcsq` export. Stateful Mac-client,
 production gate and malformed/changed-record tests pass. The installed
-diagnostic lacks B5, so live GUI export remains unqualified. USB editing of
-the sequence remains open; the authenticated configuration editor retains its
-guarded write path. No controller write ran.
+diagnostic lacks B5, so live GUI export remains unqualified. The separate
+guarded USB edit is recorded above. No controller write ran.
 
 E07 Mac USB saved-console view and selection: the optional B1 host metadata route now has
 an exact read-only USB gate and a two-pass native Mac reader. The USB page

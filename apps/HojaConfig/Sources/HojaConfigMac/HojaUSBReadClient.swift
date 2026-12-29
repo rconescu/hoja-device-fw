@@ -26,6 +26,7 @@ final class HojaUSBConnection: HojaUSBIMUCalibrationTransport,
                                HojaUSBProfileRenameTransport,
                                HojaUSBProfileCopyTransport,
                                HojaUSBProfileRestoreTransport,
+                               HojaUSBFaceSequenceWriteTransport,
                                HojaUSBHostSelectionTransport,
                                HojaUSBMapperResetTransport {
     private let handle: OpaquePointer
@@ -82,6 +83,14 @@ final class HojaUSBConnection: HojaUSBIMUCalibrationTransport,
     func sendProfileRestoreRequest(_ request: Data) throws {
         let result = request.withUnsafeBytes { raw in
             gcu_usb_write_profile_restore(handle,
+                raw.bindMemory(to: UInt8.self).baseAddress, Int32(request.count))
+        }
+        guard result == 0 else { throw HojaUSBError.settings }
+    }
+
+    func sendFaceSequenceRequest(_ request: Data) throws {
+        let result = request.withUnsafeBytes { raw in
+            gcu_usb_write_face_sequence(handle,
                 raw.bindMemory(to: UInt8.self).baseAddress, Int32(request.count))
         }
         guard result == 0 else { throw HojaUSBError.settings }
@@ -393,6 +402,51 @@ final class HojaUSBReadClient: ObservableObject {
                     self.status = "Four face sequences matched on two USB reads; export the private archive"
                 case .failure:
                     self.status = "Face-sequence read failed or is unavailable on this firmware; no settings changed"
+                }
+            }
+        }
+    }
+
+    func updateFaceSequence(profile: UInt8, value: HojaFaceSequenceValue,
+                            exportedSettings: Data, exportedFaceArchive: Data) {
+        guard !busy && !monitoring && !restoring && !calibratingIMU &&
+              !testingHaptic && !guidingCalibration && !readingHardware,
+              let before = snapshot, before.privateBackup == exportedSettings,
+              faceSequenceArchive == exportedFaceArchive else { return }
+        busy = true
+        snapshot = nil
+        status = "Rechecking settings and face sequences before one guarded save…"
+        let makeTransport = makeSettingsTransport
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let outcome: Result<(HojaUSBReadSnapshot, Data), Error> = Result {
+                guard let connection = try makeTransport() as? HojaUSBFaceSequenceWriteTransport else {
+                    throw HojaUSBFaceSequenceWriteError.preflight
+                }
+                let saved = try HojaUSBFaceSequenceWriteWorkflow.perform(
+                    on: connection, expectedFirmware: before.firmware,
+                    expectedSettings: exportedSettings,
+                    exportedFaceArchive: exportedFaceArchive,
+                    profile: profile, value: value)
+                let after = try HojaUSBReadWorkflow.capture(from: connection)
+                guard after.privateBackup == exportedSettings,
+                      after.firmware == before.firmware else {
+                    throw HojaUSBFaceSequenceWriteError.uncertain
+                }
+                return (after, saved)
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.busy = false
+                switch outcome {
+                case .success(let result):
+                    self.snapshot = result.0
+                    self.faceSequenceArchive = result.1
+                    self.status = "Face sequence saved; all four profiles and settings passed two readbacks. Export fresh private backups."
+                case .failure(let error):
+                    self.snapshot = nil
+                    self.status = (error as? HojaUSBFaceSequenceWriteError) == .preflight ?
+                        "No sequence write was sent; preflight changed or failed. Read settings and sequences again." :
+                        "Sequence save outcome is uncertain. Reconnect and read settings and sequences before another edit."
                 }
             }
         }

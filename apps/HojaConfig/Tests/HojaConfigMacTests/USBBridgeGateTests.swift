@@ -46,6 +46,32 @@ final class USBBridgeGateTests: XCTestCase {
         }
     }
 
+    func testFaceSequenceMutationHasSeparateBoundedGate() {
+        func permitted(_ bytes: [UInt8]) -> Bool {
+            bytes.withUnsafeBufferPointer {
+                gcu_usb_face_sequence_set_allowed($0.baseAddress, Int32($0.count)) != 0
+            }
+        }
+        var value = [UInt8](repeating: 0, count: 40)
+        value[0...5] = [0xB5, 1, 1, 1, 3, 1]
+        value[8] = 1
+        value[10] = 100
+        XCTAssertTrue(permitted(value))
+        XCTAssertFalse(allowed(value))
+        var disabled = value
+        disabled[4] = 0
+        disabled[5] = 0
+        disabled[8] = 0
+        disabled[10] = 0
+        XCTAssertTrue(permitted(disabled))
+        for index in [0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 12, 39] {
+            var invalid = value
+            invalid[index] = index == 10 ? 1 : 0xFF
+            XCTAssertFalse(permitted(invalid), "Invalid byte at \(index) must be rejected")
+        }
+        XCTAssertFalse(permitted(Array(value.dropLast())))
+    }
+
     func testSeparateSettingsGateRejectsOtherCommandsAndOversizedChunks() {
         func allowedSettings(_ bytes: [UInt8]) -> Bool {
             bytes.withUnsafeBufferPointer {
