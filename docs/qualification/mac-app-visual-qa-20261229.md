@@ -28,6 +28,7 @@ colors and graphics; no 8BitDo artwork or layout was copied.
 | Apple client tests | Two tests, zero failures |
 | Running-app screens | Visually inspected all ten sidebar pages, including the firmware and independent-recovery entry points. Main labels no longer clip and navigation resets the page scroll position. |
 | Saved visual evidence | [Overview](screenshots/mac-overview-dark.png), [Sticks](screenshots/mac-sticks-dark.png) and [Lighting](screenshots/mac-lighting-dark.png) in dark appearance. |
+| Additional screen captures | [Controls](screenshots/mac-controls-dark.png) and [Consoles](screenshots/mac-consoles-dark.png). The remaining pages were inspected in the running app but their screenshot capture was interrupted when the Mac locked. |
 | Progressive disclosure | **Show guidance** reveals the longer explanations. **Saved profile tools** expands to show the existing rename, copy and restore controls. |
 | Appearance | Light and dark modes were selected in the running app and inspected on Overview, Sticks and Lighting. Appearance was returned to **System** afterward. |
 | Attached hardware | macOS still enumerated `GCU 1` over normal USB. No ROM entry or flash write was performed. |

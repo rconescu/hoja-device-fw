@@ -14,10 +14,11 @@ firmware remains the priority and iPhone development remains deferred. The
 running-app visual increment and its remaining live Bluetooth gate are in
 [macOS app visual qualification](qualification/mac-app-visual-qa-20261229.md).
 
-The physically installed reference is RP2040 `1798360006` with ESP32 `0xB005`,
-rechecked over normal USB on 2026-12-28. Its working Switch compatibility,
-battery display, manufacturer settings, private calibration and recovery
-images are protected. The Change Grip/Order candidate remains
+The physically installed pair is RP2040 diagnostic `1798534803` with ESP32
+`0xB005`, verified after its authorized installation. The earlier RP2040
+`1798360006 / 0xB005` pair remains a preserved known baseline. Working Switch
+compatibility, battery display, manufacturer settings, private calibration and
+recovery images are protected. The Change Grip/Order shutdown candidate remains
 disabled and uninstalled. No new firmware may be flashed without separate
 owner authorization.
 
@@ -263,10 +264,18 @@ loss, so purple alone is not a safe shutdown discriminator. A source-only combin
 diagnostic now separates those close origins and shows the matching GAP
 reason, as well as HCI advertising completion versus an early power abort.
 Its affected FLOSS host, visual, compiled callback and target build tests
-pass, including 19 flag-off and 27 isolated shutdown-on compiled callback
-scenarios. It is uninstalled and not an accepted behavioral fix. The owner
-is away from the console; the GCU is attached to the Mac in normal USB mode
-for non-destructive checks only. No new persistent write is authorized.
+pass, including 19 flag-off compiled callback scenarios. It is uninstalled
+and not an accepted behavioral fix.
+The isolated Grip shutdown branch now arms only for an explicit remote L2CAP
+channel close. Its compiled target passed 28 callback scenarios, including an
+ACL-loss negative control; the default-off target passed 19, and the pinned
+FLOSS host suite passed 9/9. This remains source-only and cannot establish
+the Switch menu's actual event or wake failure cause. The app's secondary
+visual increment builds and has 127 passing shared tests and two passing
+Apple client tests; live Bluetooth configuration is still unavailable on this
+Mac. The connected controller remains in normal USB mode on `4803 / B005`.
+The owner is away from the console, so no new physical wake or Grip trial is
+available. No new persistent write is authorized.
 
 FW-01 write gate: both the closed-case `--restore` path and the isolated
 private restore entry now require the device-bound flash-ID receipt before

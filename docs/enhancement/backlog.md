@@ -234,7 +234,7 @@ It covers failure progression to Wii/Steam without claiming live radio timing.
 
 For execution order, start with [docs/development-roadmap.md](../development-roadmap.md). This file retains the detailed evidence and blocker ledger. The owner has authorized continued offline development through the remaining backlog; persistent firmware writes still require separate authorization.
 
-Status values: `done`, `active`, `queued`, `physical`, `blocked`. Each item remains open until its listed evidence exists. Preserve the installed `1798360006 / 0xB005` pair and private settings; do not install this backlog's fixes without separate authorization.
+Status values: `done`, `active`, `queued`, `physical`, `blocked`. Each item remains open until its listed evidence exists. The currently installed diagnostic pair is `1798534803 / 0xB005`; preserve it, the earlier `1798360006 / 0xB005` baseline, and private settings. Do not install this backlog's fixes without separate authorization.
 
 Owner-observed E14 acceptance target: opening Switch 2 Change Grip/Order while
 the GCU is connected must let the GCU fade its LEDs and shut down, leaving the
