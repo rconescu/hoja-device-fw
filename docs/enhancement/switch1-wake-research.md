@@ -74,3 +74,13 @@ fingerprint and packager tests pass; the owner-local package has not been
 rebuilt from this source yet. The ROM fingerprint has **not** been taken from
 this unit. A matching digest would narrow the revision-specific code question
 but would not prove shared-memory layout, RF timing or Switch 1 wake.
+
+The owner-local `GCU-R4K-Enhancement-Installed-Hotfix-1798360005` installer
+was refreshed from committed source after adding the fingerprint action and
+external ZR + Plus read-only entry option. Its 54-file SHA-256 manifest passed,
+and both packaged `plan` paths verified the exact B005 image and recovery kit
+without contacting the controller. The original ALTFLASH path can enter the
+ESP32 ROM through a booting application's USB command; the button chord is a
+separate application-dependent path. Neither has yet yielded this unit's ROM
+code fingerprints. The next physical probe requires the owner present to
+power-cycle the controller back to normal mode, and it must remain non-writing.
