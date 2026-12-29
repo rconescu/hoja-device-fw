@@ -1,5 +1,11 @@
 # Persistent enhancement backlog and blocker ledger
 
+E07 digital mapping output ownership: the Mac picker now warns when another
+fitted digital input already uses the chosen output in the selected mode. It
+derives ownership once from the verified configuration snapshot and does not
+reject intentional duplicates. A synthetic East/West collision appears in
+the reviewed offscreen render. The feature sends no firmware command.
+
 E07 mapping presentation: the Mac USB lower panel now presents one selected
 button/analog routing editor instead of four full forms at once. A controller
 selection opens its fitted digital or analog route; all four routes remain

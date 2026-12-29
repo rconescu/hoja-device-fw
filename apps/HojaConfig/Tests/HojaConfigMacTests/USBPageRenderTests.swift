@@ -39,6 +39,8 @@ final class USBPageRenderTests: XCTestCase {
         blocks[.input]![1] = 0 // Digital South drives full analog output
         blocks[.input]![2] = 128
         blocks[.input]![5] = 18
+        blocks[.input]![1 + 1 * 5 + 4] = 0 // East and West share a synthetic output.
+        blocks[.input]![1 + 2 * 5 + 4] = 0
         blocks[.analog]![0] = 0x13
         blocks[.analog]![692] = 88
         blocks[.analog]![693] = 2
@@ -88,6 +90,8 @@ final class USBPageRenderTests: XCTestCase {
         inputStatic.replaceSubrange(1..<6, with: Data("South".utf8))
         inputStatic[10] = 1
         inputStatic.replaceSubrange(11..<15, with: Data("East".utf8))
+        inputStatic[20] = 1
+        inputStatic.replaceSubrange(21..<25, with: Data("West".utf8))
         inputStatic[110] = 2
         inputStatic.replaceSubrange(111..<119, with: Data("L travel".utf8))
         inputStatic[270] = 3

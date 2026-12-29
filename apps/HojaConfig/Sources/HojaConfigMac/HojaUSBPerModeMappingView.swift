@@ -97,6 +97,7 @@ private struct HojaUSBPerModeInputView: View {
     @State private var error: String?
 
     private let available: [HojaPhysicalInput]
+    private let outputOwners: [Int: [HojaPhysicalInput]]
 
     private static func editableOutput(_ output: Int,
                                        choices: [HojaRemapOutput]) -> Int {
@@ -133,6 +134,9 @@ private struct HojaUSBPerModeInputView: View {
                 hardware: hardware, mode: mode, physicalCode: input.code)
         }
         available = eligible.map(\.physicalInput)
+        outputOwners = Dictionary(grouping: eligible.filter { $0.currentOutput >= 0 },
+                                  by: \.currentOutput)
+            .mapValues { $0.map(\.physicalInput) }
         let first = eligible.first(where: { $0.physicalInput.code == preferredPhysicalCode }) ?? eligible.first
         _physicalCode = State(initialValue: first?.physicalInput.code ?? -1)
         _outputCode = State(initialValue: Self.editableOutput(
@@ -163,6 +167,13 @@ private struct HojaUSBPerModeInputView: View {
                 ForEach(current.availableOutputs) { output in
                     Text(output.title).tag(output.code)
                 }
+            }
+            let otherOwners = (outputOwners[outputCode] ?? []).filter {
+                $0.code != physicalCode
+            }
+            if !otherOwners.isEmpty {
+                Text("Also sent by \(otherOwners.map { $0.name.isEmpty ? "Input \($0.code)" : $0.name }.joined(separator: ", "))")
+                    .font(.caption).foregroundStyle(.orange)
             }
             Button("Prepare mapping change") {
                 do {

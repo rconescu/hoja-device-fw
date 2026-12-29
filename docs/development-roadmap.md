@@ -1543,3 +1543,9 @@ analog screenshots were reviewed after the render test passed. Separately,
 the host virtual device now models owner classification as owner evidence;
 the unconfirmed-to-owner test passes. These changes do not alter the
 installed controller or its mappings. Physical GUI interaction remains open.
+
+**Mac output ownership cue (2026-12-29):** The digital mapping picker warns
+when another fitted input already uses the chosen output. It uses the
+verified in-memory configuration snapshot and permits intentional duplicates.
+A synthetic East/West conflict was reviewed in an offscreen render. No device
+command or persistent write is involved.
