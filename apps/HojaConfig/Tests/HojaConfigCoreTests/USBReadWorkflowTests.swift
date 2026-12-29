@@ -5,6 +5,7 @@ import XCTest
 private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
                                    HojaUSBHapticTestTransport,
                                    HojaUSBGuidedCalibrationTransport,
+                                   HojaUSBMapperResetTransport,
                                    HojaUSBProfileRestoreTransport {
     var requests: [Data] = []
     var replies: [Data] = []
@@ -20,6 +21,9 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
     var wrongHapticReply = false
     var hapticWrites: [Data] = []
     var guidedWrites: [Data] = []
+    var mapperResetWrites: [Data] = []
+    var wrongMapperResetReply = false
+    var corruptMapperResetOtherMode = false
     var wrongGuidedReply = false
     var poorStickTravel = false
     var settingsWrites: [Data] = []
@@ -235,6 +239,25 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
         }
     }
 
+    func sendMapperResetRequest(_ request: Data) throws {
+        guard request.count == 4, request[0] == 4, request[1] == 8,
+              request[3] == 255, ([2, 3, 4, 5, 6, 7, 14, 15, 16] as [UInt8]).contains(request[2]) else {
+            throw HojaProtocolError.invalidState
+        }
+        mapperResetWrites.append(request)
+        let modeIndex: Int
+        switch request[2] {
+        case 14: modeIndex = 6
+        case 15: modeIndex = 7
+        case 16: modeIndex = 8
+        default: modeIndex = Int(request[2]) - 2
+        }
+        blocks[.input]![1 + modeIndex * 180] = 0
+        if request[2] >= 14 { blocks[.input]![1621] = 3 }
+        if corruptMapperResetOtherMode { blocks[.input]![2010] ^= 1 }
+        replies.append(Data([4, 8, request[2], wrongMapperResetReply ? 0 : 1]))
+    }
+
     func sendIMUCalibrationRequest(_ request: Data) throws {
         guard !rejectIMUCalibration, request == Data([4, 5, 1, 255]) else {
             throw HojaProtocolError.invalidState
@@ -291,6 +314,59 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
 }
 
 final class USBReadWorkflowTests: XCTestCase {
+    func testPerModeDefaultResetChecksScopeSaveAndReadback() throws {
+        for mode in HojaRemapMode.allCases {
+            let usb = SimulatedUSB()
+            usb.statics[.bluetooth]![55] = 1
+            let before = try HojaUSBReadWorkflow.capture(from: usb).privateBackup
+            let hardware = try HojaUSBHardwareDetails(
+                input: usb.statics[.input]!, haptic: usb.statics[.haptic]!,
+                imu: usb.statics[.imu]!, battery: usb.statics[.battery]!,
+                bluetooth: usb.statics[.bluetooth]!, rgb: usb.statics[.rgb]!)
+            let result = try HojaUSBMapperResetWorkflow.reset(
+                mode: mode, exportedCurrentArchive: before,
+                hardware: hardware, using: usb)
+            XCTAssertEqual(usb.mapperResetWrites.count, 1, mode.title)
+            XCTAssertEqual(usb.settingsWrites, [Data([4, 0, 255, 255])], mode.title)
+            XCTAssertNotEqual(result.privateBackup, before, mode.title)
+        }
+    }
+
+    func testMapperResetRejectsStaleBackupUnexpectedMutationAndBadAck() throws {
+        let source = SimulatedUSB()
+        let backup = try HojaUSBReadWorkflow.capture(from: source).privateBackup
+        let hardware = try HojaUSBHardwareDetails(
+            input: source.statics[.input]!, haptic: source.statics[.haptic]!,
+            imu: source.statics[.imu]!, battery: source.statics[.battery]!,
+            bluetooth: source.statics[.bluetooth]!, rgb: source.statics[.rgb]!)
+        let stale = SimulatedUSB()
+        stale.blocks[.input]![4] ^= 1
+        XCTAssertThrowsError(try HojaUSBMapperResetWorkflow.reset(
+            mode: .switchPro, exportedCurrentArchive: backup,
+            hardware: hardware, using: stale))
+        XCTAssertTrue(stale.mapperResetWrites.isEmpty)
+        let wrongScope = SimulatedUSB()
+        wrongScope.corruptMapperResetOtherMode = true
+        XCTAssertThrowsError(try HojaUSBMapperResetWorkflow.reset(
+            mode: .switchPro, exportedCurrentArchive: backup,
+            hardware: hardware, using: wrongScope))
+        XCTAssertTrue(wrongScope.settingsWrites.isEmpty)
+        let badAck = SimulatedUSB()
+        badAck.wrongMapperResetReply = true
+        XCTAssertThrowsError(try HojaUSBMapperResetWorkflow.reset(
+            mode: .switchPro, exportedCurrentArchive: backup,
+            hardware: hardware, using: badAck))
+        XCTAssertTrue(badAck.settingsWrites.isEmpty)
+
+        let alreadyDefault = SimulatedUSB()
+        alreadyDefault.blocks[.input]![1] = 0
+        let current = try HojaUSBReadWorkflow.capture(from: alreadyDefault).privateBackup
+        let unchanged = try HojaUSBMapperResetWorkflow.reset(
+            mode: .switchPro, exportedCurrentArchive: current,
+            hardware: hardware, using: alreadyDefault)
+        XCTAssertEqual(unchanged.privateBackup, current)
+        XCTAssertTrue(alreadyDefault.settingsWrites.isEmpty)
+    }
     func testGuardedInactiveProfileRestoreAndUncertainCommit() throws {
         let usb = SimulatedUSB()
         usb.padToUSBReport = true

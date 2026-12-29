@@ -6,6 +6,7 @@ struct HojaUSBPerModeMappingView: View {
     let hardware: HojaUSBHardwareDetails
     let canPrepare: Bool
     let onTarget: (String, Data) -> Void
+    let onReset: (HojaRemapMode) -> Void
     @State private var mode: HojaRemapMode = .switchPro
 
     private var modes: [HojaRemapMode] {
@@ -19,6 +20,9 @@ struct HojaUSBPerModeMappingView: View {
             Picker("Controller mode", selection: $mode) {
                 ForEach(modes) { item in Text(item.title).tag(item) }
             }
+            Button("Reset \(mode.title) mapping to controller defaults") {
+                onReset(mode)
+            }.disabled(!canPrepare)
             HojaUSBPerModeInputView(snapshot: snapshot, hardware: hardware,
                                     mode: mode, canPrepare: canPrepare,
                                     onTarget: onTarget)

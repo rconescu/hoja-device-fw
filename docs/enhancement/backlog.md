@@ -896,3 +896,14 @@ and physical acceptance.
 Follow with full per-mode HHL input editing and a physically tested
 read/edit/save/power-cycle lifecycle. The installed firmware and private
 controller data remain untouched by this app work.
+
+Mac mapper parity continuation (2026-12-29): the USB editor now covers all four
+ordinary source/destination directions, filters optional Switch and GameCube
+outputs by the manufacturer's configuration markers, and limits Steam and Wii
+destination lists to fitted hardware and the selected Wii extension family.
+An isolated, confirmed per-mode default reset reuses the manufacturer's own
+command and checks one-profile scope, SAVE_ALL and double readback. Its C
+packet gate never admits DEFAULT_ALL. Source, stateful USB and offscreen view
+tests pass; no physical Mac mapping save, reset or restart persistence has been
+qualified. Full advanced HHL mapping controls and a supervised GUI lifecycle
+remain outstanding.

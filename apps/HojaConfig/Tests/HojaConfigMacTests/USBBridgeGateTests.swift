@@ -57,6 +57,24 @@ final class USBBridgeGateTests: XCTestCase {
         }
     }
 
+    func testMapperResetGateOnlyPermitsOneManufacturerMode() {
+        func permitted(_ bytes: [UInt8]) -> Bool {
+            bytes.withUnsafeBufferPointer {
+                gcu_usb_mapper_reset_allowed($0.baseAddress, Int32($0.count)) != 0
+            }
+        }
+        for mode: UInt8 in [2, 3, 4, 5, 6, 7, 14, 15, 16] {
+            XCTAssertTrue(permitted([4, 8, mode, 255]))
+        }
+        for packet: [UInt8] in [[4, 8, 1, 255], [4, 8, 0, 255],
+                                [4, 8, 8, 255], [4, 8, 17, 255],
+                                [4, 8, 2, 0], [4, 7, 2, 255],
+                                [4, 8, 2], [4, 8, 2, 255, 0]] {
+            XCTAssertFalse(permitted(packet))
+            XCTAssertFalse(allowed(packet))
+        }
+    }
+
     func testProfileSwitchHasItsOwnExactMutationGate() {
         func allowedSwitch(_ bytes: [UInt8]) -> Bool {
             bytes.withUnsafeBufferPointer {

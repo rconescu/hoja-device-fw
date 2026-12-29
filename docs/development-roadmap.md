@@ -1,5 +1,17 @@
 # GC Ultimate V1 sequential development roadmap
 
+**Mac manufacturer per-mode reset (2026-12-29):** The USB mapping page can
+request the firmware's own default for one selected mode after a fresh private
+settings export and explicit confirmation. An isolated C packet gate rejects
+DEFAULT_ALL and every unrelated command. The workflow checks the exact
+preflight archive, command acknowledgement, two input-block reads, that only
+the selected 180-byte profile (and Wii version marker) changed, SAVE_ALL
+acknowledgement, then two complete final settings passes bound to the same
+device and firmware pair. An already-default mode skips the flash save.
+Stateful USB simulation and packet-gate tests pass; the controller has not
+received this command from the Mac app, so GUI and power-cycle persistence
+remain unqualified.
+
 **Mac per-mode mapper capability gate (2026-12-29):** The USB mapper now
 recognizes the production GameCube Switch 2 outputs and filters them using
 the input block's version marker. Switch motion-flick outputs require the

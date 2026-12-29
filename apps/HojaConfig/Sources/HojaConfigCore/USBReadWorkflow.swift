@@ -21,6 +21,10 @@ public protocol HojaUSBGuidedCalibrationTransport: HojaUSBSettingsTransport {
     func sendGuidedCalibrationRequest(_ request: Data) throws
 }
 
+public protocol HojaUSBMapperResetTransport: HojaUSBSettingsTransport {
+    func sendMapperResetRequest(_ request: Data) throws
+}
+
 public struct HojaUSBReadSnapshot: Sendable {
     public let firmware: HojaFirmwarePair
     public let device: HojaDeviceCapabilities

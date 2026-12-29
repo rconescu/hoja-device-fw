@@ -92,7 +92,8 @@ final class USBPageRenderTests: XCTestCase {
             rgb: Data(repeating: 0, count: 258))
         try render(Form {
             HojaUSBPerModeMappingView(snapshot: snapshot, hardware: hardware,
-                                      canPrepare: true, onTarget: { _, _ in })
+                                      canPrepare: true, onTarget: { _, _ in },
+                                      onReset: { _ in })
         }.formStyle(.grouped), name: "usb-per-mode-mapping-simulated", height: 1260)
         try render(Form {
             HojaUSBPerModeDigitalAnalogView(snapshot: snapshot, hardware: hardware,

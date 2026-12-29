@@ -88,6 +88,8 @@ struct HojaUSBReadView: View {
     @State private var pendingEditTarget: Data?
     @State private var pendingEditName = ""
     @State private var confirmingSettingsEdit = false
+    @State private var confirmingMapperReset = false
+    @State private var mapperResetMode: HojaRemapMode = .switchPro
     @State private var confirmingIMUCalibration = false
     @State private var confirmingStickCalibration = false
     @State private var confirmingTriggerCalibration = false
@@ -550,7 +552,7 @@ struct HojaUSBReadView: View {
                         LabeledContent("Trigger rumble", value:
                             haptic.settings.triggerRumble ? "Enabled" : "Disabled")
                     }
-                    Text("Values read from the controller. Editing remains in the guarded configuration service or official HHL application.")
+                    Text("Values read from the controller. Use Vibration below to prepare a guarded change, then confirm and verify it before saving.")
                         .foregroundStyle(.secondary)
                 }
                 HojaUSBQuickSettings(
@@ -593,6 +595,9 @@ struct HojaUSBReadView: View {
                             pendingEditName = name
                             pendingEditTarget = target
                             confirmingSettingsEdit = true
+                        }, onReset: { mode in
+                            mapperResetMode = mode
+                            confirmingMapperReset = true
                         })
                         .id(snapshot.privateBackup)
                 }
@@ -764,6 +769,17 @@ struct HojaUSBReadView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("The app rechecks the private backup, writes only the changed manufacturer block, saves once, then reads every settings block twice. A failed save needs a new read before retrying.")
+        }
+        .confirmationDialog("Reset \(mapperResetMode.title) mapping?",
+                            isPresented: $confirmingMapperReset) {
+            Button("Reset this mode and verify", role: .destructive) {
+                guard let current = exportedCurrent,
+                      current == client.snapshot?.privateBackup else { return }
+                client.resetMapping(mode: mapperResetMode,
+                                    exportedCurrentArchive: current)
+            }
+        } message: {
+            Text("Only this mode's input layout returns to the controller's defaults. The app requires your exported private backup, checks the changed bytes, saves once, and reads all settings twice. A failed save requires a fresh read before retrying.")
         }
         .confirmationDialog("Calibrate stationary motion sensors?",
                             isPresented: $confirmingIMUCalibration) {

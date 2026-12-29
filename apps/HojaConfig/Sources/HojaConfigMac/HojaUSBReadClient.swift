@@ -26,7 +26,8 @@ final class HojaUSBConnection: HojaUSBIMUCalibrationTransport,
                                HojaUSBProfileRenameTransport,
                                HojaUSBProfileCopyTransport,
                                HojaUSBProfileRestoreTransport,
-                               HojaUSBHostSelectionTransport {
+                               HojaUSBHostSelectionTransport,
+                               HojaUSBMapperResetTransport {
     private let handle: OpaquePointer
 
     init() throws {
@@ -111,6 +112,14 @@ final class HojaUSBConnection: HojaUSBIMUCalibrationTransport,
         guard result == 0 else { throw HojaUSBError.settings }
     }
 
+    func sendMapperResetRequest(_ request: Data) throws {
+        let result = request.withUnsafeBytes { raw in
+            gcu_usb_write_mapper_reset(handle,
+                raw.bindMemory(to: UInt8.self).baseAddress, Int32(request.count))
+        }
+        guard result == 0 else { throw HojaUSBError.settings }
+    }
+
     func sendIMUCalibrationRequest(_ request: Data) throws {
         let result = request.withUnsafeBytes { raw in
             gcu_usb_write_imu_calibration(handle,
@@ -159,11 +168,15 @@ final class HojaUSBReadClient: ObservableObject {
     // the same guarded libusb connection as before. Only capture and ordinary
     // nine-block restore use this seam.
     private let makeSettingsTransport: @Sendable () throws -> any HojaUSBSettingsTransport
+    private let makeMapperResetTransport: @Sendable () throws -> any HojaUSBMapperResetTransport
 
     init(makeSettingsTransport: @escaping @Sendable () throws -> any HojaUSBSettingsTransport = {
         try HojaUSBConnection()
+    }, makeMapperResetTransport: @escaping @Sendable () throws -> any HojaUSBMapperResetTransport = {
+        try HojaUSBConnection()
     }) {
         self.makeSettingsTransport = makeSettingsTransport
+        self.makeMapperResetTransport = makeMapperResetTransport
     }
 
     @Published private(set) var busy = false
@@ -709,6 +722,35 @@ final class HojaUSBReadClient: ObservableObject {
                     self.status = "Settings restored and verified twice. Reconnect the controller to check persistence after a power cycle."
                 case .failure:
                     self.status = "Settings outcome uncertain or preflight failed. Do not retry blindly; reconnect and read current settings first."
+                }
+            }
+        }
+    }
+
+    func resetMapping(mode: HojaRemapMode, exportedCurrentArchive: Data) {
+        guard !busy && !monitoring && !restoring && !calibratingIMU &&
+              !testingHaptic && !guidingCalibration && !readingHardware,
+              snapshot?.privateBackup == exportedCurrentArchive,
+              let hardware = hardwareDetails else { return }
+        restoring = true
+        snapshot = nil
+        status = "Rechecking and resetting only the \(mode.title) layout…"
+        let makeTransport = makeMapperResetTransport
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let outcome: Result<HojaUSBReadSnapshot, Error> = Result {
+                try HojaUSBMapperResetWorkflow.reset(
+                    mode: mode, exportedCurrentArchive: exportedCurrentArchive,
+                    hardware: hardware, using: makeTransport())
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.restoring = false
+                switch outcome {
+                case .success(let verified):
+                    self.snapshot = verified
+                    self.status = "\(mode.title) defaults verified. Export a fresh private backup."
+                case .failure:
+                    self.status = "Mapping reset outcome uncertain or preflight failed. Reconnect and read current settings before any retry."
                 }
             }
         }
