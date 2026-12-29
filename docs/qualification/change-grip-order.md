@@ -219,6 +219,23 @@ optional candidate before any Change Grip/Order fix is enabled. No diagnostic
 image has been installed.
 The notification group must be enabled in the manufacturer's RGB settings;
 otherwise an absent blink is inconclusive.
+An exact source-only rehearsal at `SOURCE_DATE_EPOCH=1798508688` combined
+the installed `1798360006` wake options (`GCU_RECONNECT_GRACE=ON`,
+`GCU_NS2_USB_ENROLL=ON`, `GCU_POWERON_WAKE=ON`,
+`GCU_WAKE_WINDOW_MS=5000`, `GCU_WAKE_EARLY_RGB=ON`) with
+`GCU_GRIP_TRACE=ON`, `GCU_GRIP_VISUAL=ON`, and
+`GCU_GRIP_SHUTDOWN=OFF`. The target linked at 441,540 B FLASH and
+135,008 B RAM; its UF2 SHA-256 is
+`5b70fd3ff00d9312f642b022b0c26404fc3a97510d9b3e58055ca145c6c105fb`.
+The trace/visual ASan/UBSan host test passed, as did 18 linked RP2040
+reconnect callback cases under instruction emulation. This is an isolated,
+uninstalled diagnostic image in the owner's local package
+`GCU-R4K-Local/GCU-R4K-Grip-Diagnostic-1798508688`. The local package
+contains the UF2, ELF, map, build log and SHA-256 manifest; it does not
+replace the protected installed firmware. The emulated callbacks do not
+model live Switch radio behavior. A blink is only a classification hint and
+cannot by itself authorize the shutdown policy; a missing blink is
+inconclusive if the board ships before 750 ms or RGB notification is disabled.
 ASan/UBSan covers the visual timing and priority classifier; ThreadSanitizer
 covers concurrent trace writers and a visual reader. The opt-in RP2040 target
 build at `SOURCE_DATE_EPOCH=1798360012` passes with UF2 SHA-256
