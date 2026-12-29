@@ -2,6 +2,7 @@
 
 import importlib.util
 from pathlib import Path
+import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
@@ -23,6 +24,14 @@ radio = load('gcu_closed_shell_radio', 'gcu-closed-shell-radio.py')
 
 
 class ClosedCaseRadioTests(unittest.TestCase):
+    def test_external_button_entry_cannot_start_radio_write(self):
+        with patch.object(sys, 'argv', ['radio.py', 'install', '--boot-chord',
+                                        '--root', '/missing']), \
+             patch.object(radio, 'load') as load:
+            with self.assertRaisesRegex(ValueError, 'read-only'):
+                radio.main()
+        load.assert_not_called()
+
     def test_installed_wake_repair_selects_its_verified_private_snapshot(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

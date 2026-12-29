@@ -86,7 +86,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=('plan', 'probe', 'fingerprint', 'install'))
     parser.add_argument('--root', required=True, type=Path)
+    parser.add_argument('--boot-chord', action='store_true',
+                        help='Use external ZR + Plus on USB startup instead of WebUSB ALTFLASH')
     args = parser.parse_args()
+    if args.boot_chord and args.action == 'install':
+        raise ValueError('External-button radio entry is read-only until separately qualified')
     root = args.root.resolve()
     kit = root / 'GCU-R4K-Recovery'
     package = root / 'GCU-R4K-Enhancement-Installed-Hotfix-1798360005'
@@ -105,7 +109,9 @@ def main():
         raise ValueError('Unexpected ESP32 flash layout')
     print('Verified B005 images, package and recovery kit; ESP32 write is not implied.')
     if args.action == 'plan':
-        print('Closed-case path: normal GCU USB -> RP2040 ALTFLASH -> onboard CH340'
+        entry = ('external ZR + Plus on USB startup' if args.boot_chord else
+                 'normal GCU USB -> RP2040 ALTFLASH')
+        print(f'Closed-case path: {entry} -> onboard CH340'
               ' -> ESP32 ROM. Return to normal mode requires an owner power cycle.')
         return
     if input('Are you present to power-cycle the GCU after the probe? Type READY: ').strip() != 'READY':
@@ -132,8 +138,14 @@ def main():
             saved = checked_backup(root, version, snapshot, preflight.CONFIG_SIZES)
             if first != saved:
                 raise ValueError('Private nine-block backup differs from attached controller')
-        print(f'RP2040 {version} and all nine blocks read; switching to onboard CH340.')
-        pad.write(bytes((COMMAND, 0, 2)))
+        print(f'RP2040 {version} and all nine blocks read; preparing onboard CH340.')
+        if not args.boot_chord:
+            pad.write(bytes((COMMAND, 0, 2)))
+    if args.boot_chord:
+        print('Unplug USB, hold external ZR and Plus, and reconnect to the same Mac port. '
+              'Release both after CH340 appears. Keep the case closed.')
+        if input('Type READY after reconnecting; anything else cancels: ').strip() != 'READY':
+            raise ValueError('Canceled before external-button radio probe')
     wait_ch340(ch340, topology)
     wrapper = package / 'tools/gcu-ch340-auto.py'
     python = kit / 'runtime/bin/python3.13'

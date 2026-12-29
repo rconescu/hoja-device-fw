@@ -67,6 +67,22 @@ owner authorization.
 | SW15 held during SW14 reset (RP2040 ROM) | Cable-only `GAMEPAD_CMD_RESET_TO_ROM_BOOTLOADER` | Same-port ROM entry, read-only record access and normal return passed on installed `0006`. This entry is application-dependent. |
 | SW16 radio upload | Cable-only `GAMEPAD_CMD_ENABLE_BLUETOOTH_UPLOAD` selects ALTFLASH/onboard CH340 | ESP32 ROM flash-ID and same-port normal return passed on installed `0006 / B005`. This entry is application-dependent. |
 
+The existing HHL board configuration supplies a second **external-button**
+entry route if WebUSB configuration stops working but the application still
+reaches its boot-input scan: hold **ZL + Plus** during startup for the HOJA
+USB updater, or **ZR + Plus** for ESP32 ALTFLASH. These are the board's
+`usb_bootloader_code` and `baseband_update_code` in `rp2040/gcu_1/main.c`.
+`hoja_init()` captures input before `boot_init()` checks the two chords, and
+the RP2040 target enables `hoja_use_bootloader`. The latest offline target
+ELF retains `boot_init` and `sys_hal_bootloader`; source inspection does not
+prove that either chord works on the installed controller. ZL + Plus enters
+the HOJA updater, **not** immutable RP2040 BOOTSEL ROM. Both chords depend on
+a running application and intact input scanning; neither replaces the
+application-independent ROM fallback for an application that cannot boot.
+Qualify each chord by a non-writing, same-port entry/return check before
+relying on it for an update. Never instruct hidden-switch access while the
+controller or its USB updater still boots.
+
 The complete release installer must offer these software routes first and
 fail closed on a wrong pair, USB port, image or private backup. It must verify
 normal return after every probe and image write. Never claim that software
