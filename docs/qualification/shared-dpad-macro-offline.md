@@ -85,3 +85,9 @@ source boundary and exact-record rollback under simulation. It does **not**
 implement V5, prove a full private-area restoration on the controller, or
 qualify an arbitrary all-mode macro schema. The 4808 firmware bytes and
 installed 4805 pair remain unchanged.
+
+An [isolated V5 codec candidate](macro-v5-isolated-codec.md) now covers the
+versioned wire layout, mode-scoped assignments, analog value validation and
+legacy V1–V4 decode under ASan/UBSan. It is deliberately outside the target
+firmware build; runtime playback, configuration transport and private-sector
+migration remain unimplemented.

@@ -1,0 +1,265 @@
+#include "v5_candidate.h"
+
+#include <string.h>
+
+enum { MAGIC = 0x51534546u, V5 = 5, OLD_BYTES = 152 };
+_Static_assert(INPUT_CODE_TP2 == INPUT_CODE_START + 7 && INPUT_CODE_MAX < 64,
+               "review protected input codes before extending macro V5");
+#define PROTECTED_OUTPUTS (UINT64_C(0xff) << INPUT_CODE_START)
+
+static uint16_t read16(const uint8_t *p) { return (uint16_t)p[0] | (uint16_t)p[1] << 8; }
+static uint32_t read32(const uint8_t *p) { return (uint32_t)read16(p) | (uint32_t)read16(p + 2) << 16; }
+static uint64_t read64(const uint8_t *p) { return (uint64_t)read32(p) | (uint64_t)read32(p + 4) << 32; }
+static void write16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
+static void write32(uint8_t *p, uint32_t v) { write16(p, (uint16_t)v); write16(p + 2, (uint16_t)(v >> 16)); }
+static void write64(uint8_t *p, uint64_t v) { write32(p, (uint32_t)v); write32(p + 4, (uint32_t)(v >> 32)); }
+
+static bool valid_legacy(const face_sequence_s legacy[4], uint16_t record_version)
+{
+    if (record_version < 1 || record_version > V5)
+        return false;
+    for (unsigned i = 0; i < 4; ++i)
+        if (!face_sequence_valid(&legacy[i], (uint8_t)i) ||
+            legacy[i].reserved > record_version)
+            return false;
+    return true;
+}
+
+static bool valid(const macro_v5_record_s *record, const macro_v5_mode_policy_s *policy)
+{
+    if (!record || !policy || record->count > MACRO_V5_ASSIGNMENTS ||
+        !valid_legacy(record->legacy, V5))
+        return false;
+    for (unsigned i = 0; i < record->count; ++i) {
+        const macro_v5_assignment_s *entry = &record->entries[i];
+        if (entry->profile == 0 || entry->profile >= 4 ||
+            entry->mode == 0 || entry->mode > MACRO_V5_MODES ||
+            entry->trigger_code >= INPUT_CODE_MAX ||
+            entry->count == 0 || entry->count > FACE_SEQUENCE_MAX_STEPS)
+            return false;
+        uint64_t digital = policy->digital[entry->mode - 1] & ~PROTECTED_OUTPUTS;
+        uint64_t analog = policy->analog[entry->mode - 1] & ~PROTECTED_OUTPUTS;
+        if (!(digital & (UINT64_C(1) << entry->trigger_code)))
+            return false;
+        for (unsigned j = 0; j < i; ++j)
+            if (record->entries[j].profile == entry->profile &&
+                record->entries[j].mode == entry->mode &&
+                record->entries[j].trigger_code == entry->trigger_code)
+                return false;
+        unsigned total_ms = 0;
+        for (unsigned j = 0; j < FACE_SEQUENCE_MAX_STEPS; ++j) {
+            const macro_v5_step_s *step = &entry->steps[j];
+            if (j >= entry->count) {
+                if (step->digital_mask || step->analog_code != 0xff ||
+                    step->analog_value || step->duration_ms)
+                    return false;
+                continue;
+            }
+            if (step->duration_ms < 20 || step->duration_ms > 500 ||
+                (step->digital_mask & ~digital) ||
+                ((step->digital_mask & (UINT64_C(1) << INPUT_CODE_UP)) &&
+                 (step->digital_mask & (UINT64_C(1) << INPUT_CODE_DOWN))) ||
+                ((step->digital_mask & (UINT64_C(1) << INPUT_CODE_LEFT)) &&
+                 (step->digital_mask & (UINT64_C(1) << INPUT_CODE_RIGHT))))
+                return false;
+            if (step->analog_code == 0xff) {
+                if (step->analog_value)
+                    return false;
+            } else if (step->analog_code >= INPUT_CODE_MAX ||
+                       !(analog & (UINT64_C(1) << step->analog_code)) ||
+                       step->analog_value > 4095)
+                return false;
+            total_ms += step->duration_ms;
+        }
+        if (total_ms > FACE_SEQUENCE_MAX_TOTAL_MS)
+            return false;
+    }
+    return true;
+}
+
+static void decode_legacy(const uint8_t *p, face_sequence_s legacy[4])
+{
+    for (unsigned i = 0; i < 4; ++i) {
+        face_sequence_s *s = &legacy[i];
+        s->trigger_mask = *p++;
+        s->count = *p++;
+        s->reserved = read16(p); p += 2;
+        for (unsigned j = 0; j < FACE_SEQUENCE_MAX_STEPS; ++j) {
+            s->steps[j].face_mask = *p++;
+            s->steps[j].reserved = *p++;
+            s->steps[j].duration_ms = read16(p); p += 2;
+        }
+    }
+}
+
+static void encode_legacy(uint8_t *p, const face_sequence_s legacy[4])
+{
+    for (unsigned i = 0; i < 4; ++i) {
+        const face_sequence_s *s = &legacy[i];
+        *p++ = s->trigger_mask;
+        *p++ = s->count;
+        write16(p, s->reserved); p += 2;
+        for (unsigned j = 0; j < FACE_SEQUENCE_MAX_STEPS; ++j) {
+            *p++ = s->steps[j].face_mask;
+            *p++ = s->steps[j].reserved;
+            write16(p, s->steps[j].duration_ms); p += 2;
+        }
+    }
+}
+
+bool macro_v5_decode(const uint8_t *bytes, size_t length,
+                     const macro_v5_mode_policy_s *policy, macro_v5_record_s *out)
+{
+    if (!bytes || !out || !policy || length < OLD_BYTES ||
+        read32(bytes) != MAGIC || read16(bytes + 6) != 0)
+        return false;
+    uint16_t version = read16(bytes + 4);
+    if (version < 1 || version > V5 ||
+        (version != V5 && length != OLD_BYTES) ||
+        (version == V5 && length < MACRO_V5_HEADER_BYTES))
+        return false;
+    macro_v5_record_s decoded = {0};
+    decode_legacy(bytes + 8, decoded.legacy);
+    if (!valid_legacy(decoded.legacy, version))
+        return false;
+    if (version == V5) {
+        decoded.count = bytes[OLD_BYTES];
+        if (decoded.count > MACRO_V5_ASSIGNMENTS || bytes[OLD_BYTES + 1] ||
+            bytes[OLD_BYTES + 2] || bytes[OLD_BYTES + 3] ||
+            length != MACRO_V5_HEADER_BYTES + (size_t)decoded.count * MACRO_V5_ENTRY_BYTES)
+            return false;
+        const uint8_t *p = bytes + MACRO_V5_HEADER_BYTES;
+        for (unsigned i = 0; i < decoded.count; ++i) {
+            macro_v5_assignment_s *entry = &decoded.entries[i];
+            entry->profile = *p++;
+            entry->mode = *p++;
+            entry->trigger_code = *p++;
+            entry->count = *p++;
+            for (unsigned j = 0; j < FACE_SEQUENCE_MAX_STEPS; ++j) {
+                macro_v5_step_s *step = &entry->steps[j];
+                step->digital_mask = read64(p); p += 8;
+                step->analog_code = *p++;
+                step->analog_value = read16(p); p += 2;
+                step->duration_ms = read16(p); p += 2;
+            }
+        }
+    }
+    if (!valid(&decoded, policy))
+        return false;
+    *out = decoded;
+    return true;
+}
+
+bool macro_v5_encode(const macro_v5_record_s *record,
+                     const macro_v5_mode_policy_s *policy,
+                     uint8_t *out, size_t capacity, size_t *written)
+{
+    if (!out || !written || !valid(record, policy))
+        return false;
+    size_t length = MACRO_V5_HEADER_BYTES + (size_t)record->count * MACRO_V5_ENTRY_BYTES;
+    if (capacity < length)
+        return false;
+    memset(out, 0, length);
+    write32(out, MAGIC);
+    write16(out + 4, V5);
+    encode_legacy(out + 8, record->legacy);
+    out[OLD_BYTES] = record->count;
+    uint8_t *p = out + MACRO_V5_HEADER_BYTES;
+    for (unsigned i = 0; i < record->count; ++i) {
+        const macro_v5_assignment_s *entry = &record->entries[i];
+        *p++ = entry->profile;
+        *p++ = entry->mode;
+        *p++ = entry->trigger_code;
+        *p++ = entry->count;
+        for (unsigned j = 0; j < FACE_SEQUENCE_MAX_STEPS; ++j) {
+            const macro_v5_step_s *step = &entry->steps[j];
+            write64(p, step->digital_mask); p += 8;
+            *p++ = step->analog_code;
+            write16(p, step->analog_value); p += 2;
+            write16(p, step->duration_ms); p += 2;
+        }
+    }
+    *written = length;
+    return true;
+}
+
+bool macro_v5_player_configure(macro_v5_player_s *player,
+                               const macro_v5_assignment_s *assignment,
+                               const macro_v5_mode_policy_s *policy)
+{
+    if (!player) return false;
+    memset(player, 0, sizeof(*player));
+    if (!assignment || !policy) return false;
+    macro_v5_record_s one = {.count = 1};
+    one.entries[0] = *assignment;
+    if (!valid(&one, policy)) return false;
+    player->assignment = *assignment;
+    player->configured = true;
+    return true;
+}
+
+void macro_v5_player_tick(macro_v5_player_s *player, uint8_t profile,
+                          uint8_t mode, bool connected, uint64_t now_us,
+                          mapper_input_s *mapped)
+{
+    if (!player || !mapped || !player->configured) return;
+    const macro_v5_assignment_s *entry = &player->assignment;
+    if (!connected || profile != entry->profile || mode != entry->mode ||
+        (player->connected && now_us < player->last_us)) {
+        player->connected = connected;
+        player->active = false;
+        player->consumed = false;
+        player->armed = false;
+        player->last_us = now_us;
+        return;
+    }
+    player->connected = true;
+    player->last_us = now_us;
+    unsigned trigger = entry->trigger_code;
+    if (!mapped->presses[trigger]) {
+        player->active = false;
+        player->consumed = false;
+        player->armed = true;
+        return;
+    }
+    for (unsigned code = 0; code < INPUT_CODE_MAX; ++code) {
+        if (code != trigger && (mapped->presses[code] || mapped->inputs[code])) {
+            player->active = false;
+            player->consumed = false;
+            player->armed = false;
+            return;
+        }
+    }
+    if (!player->active && !player->consumed && player->armed) {
+        player->started_us = now_us;
+        player->active = true;
+        player->consumed = true;
+        player->armed = false;
+    }
+    if (!player->consumed) return;
+
+    uint64_t elapsed_ms = (now_us - player->started_us) / 1000u;
+    const macro_v5_step_s *current = NULL;
+    unsigned end_ms = 0;
+    for (unsigned i = 0; i < entry->count; ++i) {
+        end_ms += entry->steps[i].duration_ms;
+        if (elapsed_ms < end_ms) {
+            current = &entry->steps[i];
+            break;
+        }
+    }
+    if (!current) player->active = false;
+    mapped->presses[trigger] = false;
+    mapped->inputs[trigger] = 0;
+    if (!current) return;
+    for (unsigned code = 0; code < INPUT_CODE_MAX; ++code) {
+        if (current->digital_mask & (UINT64_C(1) << code)) {
+            mapped->presses[code] = true;
+            mapped->inputs[code] = 4095;
+        }
+    }
+    if (current->analog_code != 0xff) {
+        mapped->inputs[current->analog_code] = current->analog_value;
+        mapped->presses[current->analog_code] = current->analog_value != 0;
+    }
+}

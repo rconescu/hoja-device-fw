@@ -23,6 +23,13 @@ not a deployment candidate. No controller flash or persistent setting write is
 authorized during this offline phase. Switch 1 wake and the iPhone app are
 outside this release scope; preserve their source and research.
 
+An [isolated V5 macro codec and player candidate](qualification/macro-v5-isolated-codec.md)
+provides a tested source foundation for mode-scoped digital/analog macros
+without changing either installed or staged firmware. Production integration,
+protocol and Mac editing remain actionable offline; private-record migration
+and deployment also require complete physical recovery qualification. This
+test-only candidate is not completed macro functionality.
+
 ## Incomplete application rows: exact next evidence
 
 The matrix covers the other 50 rows. For each row below, implementation and

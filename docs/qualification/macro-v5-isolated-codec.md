@@ -1,0 +1,46 @@
+# Isolated all-mode macro record candidate
+
+The current `1798534808` source rehearsal still uses the qualified B5 V1–V4
+record and bounded macro engine. The installed `1798534805` does not expose B5.
+This experiment is **not linked into either firmware image** and does not add
+a configuration command or a Mac control. It prepares the storage boundary
+needed before arbitrary, mode-specific and analog-output macros can exist.
+
+`tests/gcu-qualification/face-sequence/v5_candidate.[ch]` defines an explicit
+V5 wire format. The first eight bytes retain the FESQ magic, version and zero
+reserved field; the next 144 bytes retain all four 36-byte legacy profiles.
+The new suffix contains a count and at most eight assignments, each scoped to
+one profile, one explicit operating mode and one mapped input trigger. Each
+assignment contains at most eight timed steps with a 64-bit digital output
+mask and one 12-bit analog output value. The largest payload is 1,020 bytes,
+below the existing 4,076-byte record payload limit. The caller must supply
+reviewed per-mode digital and analog output masks; the codec never assumes
+that Wii, N64, GameCube and Switch share output meanings. System/recovery
+outputs, opposing D-pad directions, duplicate assignments, invalid values,
+malformed legacy data, oversize records and unknown versions fail closed.
+
+The sanitizer test decodes legacy V1–V4, round-trips the new format, fills all
+eight assignment slots, injects invalid fields and lengths, verifies that
+rejected encode/decode calls leave their destinations unchanged, and fuzzes
+10,000 single-bit mutations. The existing production V4 test separately
+proves that an unknown future record blocks a save without a flash write and
+that restoring the exact V4 record re-enables the old assignment. These are
+host-memory tests, not controller flash or radio tests.
+
+An isolated mapped-input player exercises one validated assignment. It starts
+only after a neutral trigger sample, suppresses the trigger while playing,
+cancels on another input or disconnect, does not retrigger while held, and
+requires a new release after a profile/mode change or clock regression. The
+test covers digital then analog output, completion, cancellation and
+disconnect. It does not yet prove integration with the production report
+schedulers or report-format serializers.
+
+Before production integration: review per-mode policies against every report
+serializer; integrate and benchmark the isolated player in the production
+input path, including dual-core profile handoff; add version-gated WebUSB and
+BLE commands and a Mac editor; test
+transactional V4-to-V5 migration, interrupted writes and exact V4 rollback
+through the production record store; then qualify full private-area recovery
+on the physical board. Existing V4 data must never be rewritten merely on
+read. Until those gates pass, keep this codec isolated and the 4808 bytes
+unchanged. No physical controller write was performed for this work.

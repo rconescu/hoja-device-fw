@@ -1,0 +1,73 @@
+#ifndef GCU_FACE_SEQUENCE_V5_CANDIDATE_H
+#define GCU_FACE_SEQUENCE_V5_CANDIDATE_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include "input/face_sequence.h"
+
+// Isolated schema experiment. This is not linked into controller firmware.
+// Modes are explicit so common input-code indices cannot be assumed to have
+// the same meaning on Switch, Wii, N64 and other transports.
+enum { MACRO_V5_MODES = 8, MACRO_V5_ASSIGNMENTS = 8,
+       MACRO_V5_STEP_BYTES = 13, MACRO_V5_ENTRY_BYTES = 4 + 8 * MACRO_V5_STEP_BYTES,
+       MACRO_V5_HEADER_BYTES = 8 + 4 * 36 + 4,
+       MACRO_V5_MAX_BYTES = MACRO_V5_HEADER_BYTES +
+                            MACRO_V5_ASSIGNMENTS * MACRO_V5_ENTRY_BYTES };
+
+typedef struct {
+    uint64_t digital_mask;
+    uint8_t analog_code; // 0xff means no analog output.
+    uint16_t analog_value; // 0 when analog_code is absent; otherwise 0..4095.
+    uint16_t duration_ms;
+} macro_v5_step_s;
+
+typedef struct {
+    uint8_t profile;
+    uint8_t mode; // 1..8; never infer a console from this number alone.
+    uint8_t trigger_code;
+    uint8_t count;
+    macro_v5_step_s steps[FACE_SEQUENCE_MAX_STEPS];
+} macro_v5_assignment_s;
+
+typedef struct {
+    face_sequence_s legacy[4]; // The exact V1..V4 profile payloads.
+    uint8_t count;
+    macro_v5_assignment_s entries[MACRO_V5_ASSIGNMENTS];
+} macro_v5_record_s;
+
+typedef struct {
+    uint64_t digital[MACRO_V5_MODES];
+    uint64_t analog[MACRO_V5_MODES];
+} macro_v5_mode_policy_s;
+
+typedef struct {
+    macro_v5_assignment_s assignment;
+    uint64_t started_us;
+    uint64_t last_us;
+    bool configured;
+    bool connected;
+    bool active;
+    bool consumed;
+    bool armed;
+} macro_v5_player_s;
+
+// Decode an existing V1..V4 record into SRAM or an experimental V5 payload.
+// The caller supplies separately reviewed, transport-specific output masks.
+// No function writes flash, activates a macro, or changes a device setting.
+bool macro_v5_decode(const uint8_t *bytes, size_t length,
+                     const macro_v5_mode_policy_s *policy, macro_v5_record_s *out);
+bool macro_v5_encode(const macro_v5_record_s *record,
+                     const macro_v5_mode_policy_s *policy,
+                     uint8_t *out, size_t capacity, size_t *written);
+
+// Experimental playback boundary. Configure once with a validated transport
+// policy, then tick with mapped logical outputs. No report or flash I/O.
+bool macro_v5_player_configure(macro_v5_player_s *player,
+                               const macro_v5_assignment_s *assignment,
+                               const macro_v5_mode_policy_s *policy);
+void macro_v5_player_tick(macro_v5_player_s *player, uint8_t profile,
+                          uint8_t mode, bool connected, uint64_t now_us,
+                          mapper_input_s *mapped);
+
+#endif

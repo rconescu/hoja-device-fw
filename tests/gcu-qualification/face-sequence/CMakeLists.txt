@@ -30,3 +30,10 @@ target_compile_definitions(gcu_face_sequence_host_fail PRIVATE HOJA_GCU_R4K_FACE
 target_include_directories(gcu_face_sequence_host_fail PRIVATE ../../../library/HOJA-LIB-RP2040/include)
 target_link_libraries(gcu_face_sequence_host_fail PRIVATE Threads::Threads)
 add_test(NAME gcu_face_sequence_host_fail COMMAND gcu_face_sequence_host_fail)
+add_executable(gcu_face_sequence_v5_candidate v5_candidate_test.c v5_candidate.c
+    ../../../library/HOJA-LIB-RP2040/src/input/face_sequence.c)
+target_compile_features(gcu_face_sequence_v5_candidate PRIVATE c_std_11)
+target_compile_options(gcu_face_sequence_v5_candidate PRIVATE -Wall -Wextra -Werror)
+target_include_directories(gcu_face_sequence_v5_candidate PRIVATE
+    ../../../library/HOJA-LIB-RP2040/include)
+add_test(NAME gcu_face_sequence_v5_candidate COMMAND gcu_face_sequence_v5_candidate)

@@ -4,6 +4,10 @@ The [offline completion checklist](offline-completion-checklist.md) is the
 current per-gap execution queue. The 69-row [Mac capability matrix](qualification/mac-app-capability-matrix.md)
 remains the source/protocol/UI/test/physical inventory; neither source coverage
 nor the 4808 full-option rehearsal is a release acceptance result. The
+[isolated V5 macro codec and player](qualification/macro-v5-isolated-codec.md)
+prepare a future all-mode storage/runtime path but are not linked into the
+release candidate; production protocol, Mac control and recovery migration
+remain incomplete. The
 [current requirement trace](qualification/leviathan-traceability-20261230.md)
 classifies the firmware and application requirements separately. The
 installer/private-restore fault harness now covers all prewrite gates, a
