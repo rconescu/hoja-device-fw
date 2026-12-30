@@ -207,14 +207,15 @@ work must not be called complete merely because it compiles.
   focused tests and the exact owner-local 4808 archived app pass. This does not
   enable installation or replace physical Mac/HHL qualification.
 - The Mac keychain currently lists Apple Development signing identities, but
-  no Developer ID Application identity. The owner-authorized Leviathan 0.2.2
+  no Developer ID Application identity. The owner-authorized Leviathan 0.2.3
   app was Apple Development signed, installed into `/Applications`, launched,
   and read the installed 4805/B005 controller over USB; prior signed app copies
   remain in local rollback archives. A distributable notarized Mac app still
   needs an appropriate distribution identity and notarization access. The
   CoreBluetooth client remained at `.unknown` / authorization `.notDetermined`
   on this Mac despite the Bluetooth adapter and visible Leviathan permission
-  toggle being on. Live BLE configuration remains unqualified; see the
+  toggle being on. A post-launch, user-triggered manager check also did not
+  receive a ready callback. Live BLE configuration remains unqualified; see the
   [traceability report](qualification/leviathan-traceability-20261230.md).
 - Added 50,000 deterministic malformed/boundary B2 frames to the production
   saved-host control harness. The queued handler retained a loadable record,

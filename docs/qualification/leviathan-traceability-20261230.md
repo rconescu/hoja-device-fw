@@ -89,11 +89,15 @@ that precise state instead of a generic radio-failure claim. This is an open
 Mac authorization/runtime integration defect; a live secure BLE configuration
 session and GUI BLE edits have not passed. No controller settings write, radio
 bond change or firmware flash was attempted during app qualification.
-The next app build adds explicit "Check Bluetooth access" actions for the
-normal and isolated secure BLE clients. They recreate a manager only after the
-application has launched and issue no scan or controller command. Their
-rendering and source compile passed; whether macOS grants authorization on
-this Mac remains a live GUI check.
+The installed Apple Development signed Leviathan 0.2.3 adds explicit "Check
+Bluetooth access" actions for the normal and isolated secure BLE clients.
+They recreate a manager only after application launch and issue no scan or
+controller command. The button appeared in the running app; clicking it and
+waiting through the bounded state check still yielded `.unknown` and
+authorization `.notDetermined`, with no ready callback. This is a concrete
+Mac Bluetooth authorization/runtime blocker for live BLE configuration, not
+evidence that the ESP32 radio lacks BLE or that installed 4805 offers the
+optional secure service. The USB path remained available.
 
 ## Measured completion denominators
 
