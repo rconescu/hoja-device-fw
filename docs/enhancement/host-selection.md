@@ -73,7 +73,9 @@ With `GCU_HOST_CAPTURE=ON`, the compiled GCU-R4K target links. The stateful virt
 4. Gate Switch 2 wake on matching native bond, matching Classic host/key and confirmed console type. A Switch 1 host cannot trigger the Switch 2 advertisement. Keep the current single-host wake path available while the multi-host feature is off.
 5. Qualify HHL reads, writes, calibration, pairing and forget after enabling the feature; compare power-cycle and failed-update behavior. HHL will continue to show its legacy pair, while the new app exposes secondary slots. Do not claim that HHL can edit secondary slots.
 
-The remaining live work is implementable offline, but it must be tested against the production callback and task boundaries before any experimental deployment. Physical multi-console and wake trials will still be required.
+Other callback and task interactions can still be source-tested before an
+experimental deployment. Physical multi-console and wake trials remain
+required; source tests cannot establish radio behavior.
 
 The production `transport_bt_forget_host` callback now has an extracted-body
 sanitizer test with a virtual durable ID 5 record. The test exposed that a
