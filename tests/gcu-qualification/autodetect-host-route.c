@@ -215,6 +215,20 @@ int main(void)
     gamepad.auto_wireless_order[3] = AUTO_HOST_STEAM;
     assert(start_auto() == CORE_REPORTFORMAT_WII);
 
+    // An unrelated flag bit must not make a stored Switch entry disappear.
+    // The production loader falls back to its known order instead.
+    reset();
+    secondary();
+    memset(gamepad.host_mac_switch, 0x42, 6);
+    memset(switchpair.link_key, 0x77, 16);
+    memset(gamepad.host_mac_wii, 0x22, 6);
+    gamepad.auto_order_version = AUTO_ORDER_VERSION;
+    gamepad.auto_wireless_order[0] = AUTO_HOST_SWITCH | 0x40;
+    gamepad.auto_wireless_order[1] = AUTO_HOST_WII;
+    gamepad.auto_wireless_order[2] = AUTO_HOST_DONGLE;
+    gamepad.auto_wireless_order[3] = AUTO_HOST_STEAM;
+    assert(start_auto() == CORE_REPORTFORMAT_SWPRO);
+
     reset();
     assert(start_auto() == CORE_REPORTFORMAT_SINPUT);
     assert(_phase == PHASE_DONE);

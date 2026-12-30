@@ -1,5 +1,21 @@
 # GC Ultimate V1 sequential development roadmap
 
+**Automatic wireless host order (2026-12-29):** Existing FLOSS firmware
+stores a four-entry Auto-on-battery search order with individual skip bits.
+The opt-in GCU build now advertises `AOR1` in public device static bytes
+717–720. The native Mac editor reorders the adapter and saved Switch, Wii
+and computer hosts, requiring four unique known entries and at least one
+enabled destination. It edits only gamepad bytes 48–51 through the guarded
+private-backup and final-read transaction; pairing identities stay intact.
+The firmware loader rejects corrupt extra flag bits and falls back to its
+known order. The production host-route regression and GCU 1 target build
+pass; the BIN contains exactly one `GID1AUC1AOR1` public marker (SHA-256
+`14d71d507f2e3bd801e89006bbff81ea46bd3f5400f9f863158eb81dc6b109dd`).
+Four focused Swift source/stateful USB tests and the signed Mac app build
+pass. Physical
+console selection, reconnect and GUI save remain open; installed firmware
+and settings are untouched.
+
 **Auto-on-USB computer preference (2026-12-29):** The GCU source firmware
 already implements byte 52 of the manufacturer gamepad block when Auto-order
 v1 is present. The optional build now advertises `AUC1` in public device

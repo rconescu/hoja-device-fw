@@ -8,6 +8,7 @@ public struct HojaDeviceCapabilities: Equatable, Sendable {
     public let snes: Bool
     public let lightingIdle: Bool
     public let autoUSBComputer: Bool
+    public let autoHostOrder: Bool
 
     public init(device: Data) throws {
         guard device.count == HojaStaticBlock.device.byteCount,
@@ -20,6 +21,7 @@ public struct HojaDeviceCapabilities: Equatable, Sendable {
         mechanicalTriggers = flags & 0x04 != 0
         lightingIdle = device.subdata(in: 709..<713) == Data("GID1".utf8)
         autoUSBComputer = device.subdata(in: 713..<717) == Data("AUC1".utf8)
+        autoHostOrder = device.subdata(in: 717..<721) == Data("AOR1".utf8)
     }
 }
 

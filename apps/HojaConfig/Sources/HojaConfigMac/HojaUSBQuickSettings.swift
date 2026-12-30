@@ -39,6 +39,7 @@ struct HojaUSBQuickSettings: View {
     private let lightingIdle: HojaLightingIdleSnapshot?
     private let webUSBPrompt: HojaWebUSBPromptSnapshot?
     private let autoUSBComputer: HojaAutoUSBComputerSnapshot?
+    private let autoHostOrder: HojaAutoHostOrderSnapshot?
 
     @State private var triggerL: HojaFittedTriggerChoice
     @State private var triggerR: HojaFittedTriggerChoice
@@ -59,6 +60,7 @@ struct HojaUSBQuickSettings: View {
     @State private var idleMinutes: Int
     @State private var webUSBPromptEnabled: Bool
     @State private var autoUSBMode: HojaDefaultMode
+    @State private var autoHostEntries: [HojaAutoHostEntry]
     @State private var error: String?
 
     init(snapshot: HojaUSBReadSnapshot, hardware: HojaUSBHardwareDetails?, canPrepare: Bool,
@@ -82,6 +84,8 @@ struct HojaUSBQuickSettings: View {
         let webUSBPrompt = try? HojaWebUSBPromptSnapshot(archive: archive)
         let autoUSBComputer = try? HojaAutoUSBComputerSnapshot(
             archive: archive, capabilities: snapshot.device)
+        let autoHostOrder = try? HojaAutoHostOrderSnapshot(
+            archive: archive, capabilities: snapshot.device)
         self.trigger = trigger
         self.deadzone = deadzone
         self.curves = curves
@@ -93,6 +97,7 @@ struct HojaUSBQuickSettings: View {
         self.lightingIdle = lightingIdle
         self.webUSBPrompt = webUSBPrompt
         self.autoUSBComputer = autoUSBComputer
+        self.autoHostOrder = autoHostOrder
         _triggerL = State(initialValue: trigger?.left.choice ?? .automatic)
         _triggerR = State(initialValue: trigger?.right.choice ?? .automatic)
         _zones = State(initialValue: deadzone.map {
@@ -122,6 +127,7 @@ struct HojaUSBQuickSettings: View {
         _idleMinutes = State(initialValue: lightingIdle?.minutes ?? 5)
         _webUSBPromptEnabled = State(initialValue: webUSBPrompt?.enabled ?? false)
         _autoUSBMode = State(initialValue: autoUSBComputer?.mode ?? .steamInput)
+        _autoHostEntries = State(initialValue: autoHostOrder?.entries ?? [])
     }
 
     var body: some View {
@@ -302,6 +308,37 @@ struct HojaUSBQuickSettings: View {
                     }
                 }.disabled(!canPrepare || autoUSBMode == autoUSBComputer.mode)
                 Text("Used only when the wired default is Auto and USB is connected to a computer. Choosing Switch Pro can change how a Mac recognizes the controller; hold A while reconnecting to reach configuration mode.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        if let autoHostOrder {
+            Section("Automatic wireless search") {
+                ForEach(autoHostEntries.indices, id: \.self) { index in
+                    HStack {
+                        Toggle(autoHostEntries[index].host.title,
+                               isOn: Binding(
+                                get: { autoHostEntries[index].enabled },
+                                set: { value in
+                                    autoHostEntries[index] = .init(
+                                        host: autoHostEntries[index].host,
+                                        enabled: value)
+                                }))
+                        Spacer()
+                        Button("Earlier", systemImage: "arrow.up") {
+                            autoHostEntries.swapAt(index, index - 1)
+                        }.disabled(index == 0)
+                        Button("Later", systemImage: "arrow.down") {
+                            autoHostEntries.swapAt(index, index + 1)
+                        }.disabled(index == autoHostEntries.count - 1)
+                    }
+                }
+                Button("Prepare wireless search change") {
+                    prepare("Automatic wireless search") {
+                        try autoHostOrder.targetArchive(entries: autoHostEntries)
+                    }
+                }.disabled(!canPrepare || autoHostEntries == autoHostOrder.entries ||
+                           !autoHostEntries.contains(where: \.enabled))
+                Text("Auto mode tries enabled saved hosts in this order. It does not change pairing records. Keep at least one destination enabled; a host without a saved pairing is skipped.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }

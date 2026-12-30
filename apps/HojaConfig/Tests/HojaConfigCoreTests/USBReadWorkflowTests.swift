@@ -841,6 +841,31 @@ final class USBReadWorkflowTests: XCTestCase {
             archive: after.privateBackup, capabilities: after.device).mode, .switchPro)
     }
 
+    func testAutoHostOrderGuardedSaveAndReadback() throws {
+        let usb = SimulatedUSB()
+        usb.padToUSBReport = true
+        usb.statics[.device]!.replaceSubrange(717..<721,
+                                               with: Data("AOR1".utf8))
+        usb.blocks[.gamepad]![47] = 1
+        usb.blocks[.gamepad]!.replaceSubrange(48..<52, with: Data([0, 1, 2, 3]))
+        let before = try HojaUSBReadWorkflow.capture(from: usb)
+        let editor = try HojaAutoHostOrderSnapshot(
+            archive: before.privateBackup, capabilities: before.device)
+        let target = try editor.targetArchive(entries: [
+            .init(host: .switchConsole, enabled: true),
+            .init(host: .dongle, enabled: false),
+            .init(host: .wii, enabled: true),
+            .init(host: .steam, enabled: true)
+        ])
+        let after = try HojaUSBSettingsWorkflow.restore(
+            targetArchive: target, exportedCurrentArchive: before.privateBackup, using: usb)
+        XCTAssertEqual(after.privateBackup, target)
+        XCTAssertEqual(usb.settingsWrites.last, HojaBlockWriter.saveAll)
+        XCTAssertEqual(try HojaAutoHostOrderSnapshot(
+            archive: after.privateBackup, capabilities: after.device).entries[0].host,
+            .switchConsole)
+    }
+
     func testGuardedIMUCalibrationChecksSaveAndAllFinalBlocks() throws {
         let usb = SimulatedUSB()
         usb.padToUSBReport = true

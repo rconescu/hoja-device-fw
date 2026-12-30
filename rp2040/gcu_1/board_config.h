@@ -33,6 +33,7 @@
 #define HOJA_SWITCH_WIRED_BATTERY           1
 #define HOJA_GCU_R4K_IDLE_POLICY             1
 #define HOJA_GCU_R4K_AUTO_USB_SETTING        1
+#define HOJA_GCU_R4K_AUTO_HOST_ORDER         1
 
 // USB mux (required for the ESP32).
 #define HOJA_USB_MUX_DRIVER         USB_MUX_DRIVER_PI3USB4000A
