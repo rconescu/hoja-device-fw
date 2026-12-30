@@ -8,7 +8,7 @@ Err, QA and Hw columns
 separately track source controls, protocol path, readback, validated editing,
 durable save, failures, automated tests and physical qualification. A `Y` in
 source columns does **not** mean the installed firmware exposes that option.
-The matrix's 88% UI and 94% row-level QA figures count a partial row as half;
+The matrix's 89% UI and 94% row-level QA figures count a partial row as half;
 they are neither finished-feature nor physical-qualification percentages.
 
 Protected installed pair: RP2040 `1798534805`, ESP32 `0xB005`. The uninstalled
@@ -26,7 +26,7 @@ work must not be called complete merely because it compiles.
 
 | Matrix capability | Next action and acceptance boundary | Lane |
 | --- | --- | --- |
-| Per-mode input remap: Switch | All 30 firmware output codes are covered by exactly one digital or analog Mac route. Fitted HHL capability gates remain. Test one official-app plus Mac round trip; do not write unsupported output codes. | Physical save |
+| Per-mode input remap: Switch | All 30 firmware output codes have exactly one digital or analog Mac route for fitted, nonreserved inputs. Fitted HHL capability gates remain. Test one official-app plus Mac round trip; do not write unsupported output codes. | Physical save |
 | Per-mode input remap: other modes | All firmware output codes have exactly one digital or analog Mac route for XInput, SNES, N64, GameCube, SInput and all Wii profiles. Verify a physical save per distinct codec rather than every cosmetic choice. | Physical save |
 | Stick angle/notch output map | Keep physical input calibration points immutable in the Mac editor; verify HHL's calibration workflow independently. Adding/removing measured physical points requires a separately justified, calibration-safe editor. | Physical calibration; optional offline editor only after evidence |
 | Gameplay input latency | Configuration USB arrival intervals are not gameplay latency. Measure input edge to report queue and radio/USB delivery using synchronized physical instrumentation; report console response separately. Never relabel the existing stream metric. | Physical instrumentation |

@@ -1972,3 +1972,12 @@ Wii/N64 paths retain their existing guard. The record schema is unchanged;
 the Mac reads `GFM1` and `GFM2` separately. Sanitizer, production mode-policy,
 Mac capability and full-option target build checks pass. Physical acceptance
 remains open; see [qualification](qualification/shared-dpad-macro-offline.md).
+
+**Mac mapping coverage reconciliation (2026-12-30):** The four guarded USB
+routes cover each fitted, nonreserved digital and analog input and every
+production output code exactly once across Switch, XInput, SNES, N64,
+GameCube, SInput and Wii profiles. Existing source tests cover route bounds,
+capability gates and guarded save; the USB-page render and per-mode suites
+pass. The matrix now marks source UI/edit coverage complete for these two
+rows while retaining unverified physical GUI save and HHL coexistence. The
+source UI bookkeeping is 89% (59/66); that is not end-to-end completion.

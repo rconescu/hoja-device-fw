@@ -32,7 +32,7 @@ automated-test and hardware-test row.
 | Unified installation and rollback | Read-only compatibility plan, owner kit and guarded source backend; Mac shows plan-only status | Fault-injection and exact package checks | Full private restore, mixed-pair recovery and interrupted physical update before enabling execution |
 | Independent recovery | RP2040 BOOTSEL, ESP32 ROM and owner-local recovery kit retained | Earlier read-only ROM routes and one bounded private-sector restoration trial | Nonbooting application-independent restoration and exact mixed-pair recovery remain unproved |
 
-The app's **88% UI** and **94% row-level QA** numbers count partial rows as
+The app's **89% UI** and **94% row-level QA** numbers count partial rows as
 half, not end-to-end completion. No Mac GUI edit/save/restart lifecycle has
 passed on the installed controller. Apple Development identities exist on the
 Mac, but the local `Leviathan.app` build is ad hoc signed and not a notarized

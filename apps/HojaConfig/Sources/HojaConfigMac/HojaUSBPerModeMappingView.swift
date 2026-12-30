@@ -75,7 +75,7 @@ struct HojaUSBPerModeMappingView: View {
                 }
             }
             .id("\(mode.id)-\(route)-\(preferredPhysicalCode ?? -1)")
-            Text("Activation is limited to 3–97% travel. HOME and Power remain outside this editor. Other mappings use the manufacturer settings already on the device.")
+            Text("Activation is limited to 3–97% travel. HOME, Power and controls not fitted to this controller remain outside this editor. Settings already on the device are preserved until you save a reviewed change.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .onChange(of: preferredPhysicalCode) { _, code in
