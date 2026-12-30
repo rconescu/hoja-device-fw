@@ -405,10 +405,24 @@ ESP32 image. The installer defaults to a non-writing probe and retains the
 fresh-backup, version, protected-bootloader and private-area gates. Packaging
 and recovery integrity do not constitute authorization to install or a
 guarantee of recovery from a nonbooting application.
+
+**Installer correction, 2026-12-29:** review of the exact staged launcher
+found that `select_release()` knew `1798534804`, but the CLI parser's
+`--release` choices omitted it. The source and owner-local copy now include
+the option. The owner-local installer checksum is
+`2865b10e9b870276dffcf26ffa35dc40cbd67147f2ef61ab807049f864947c14`;
+its `SHA256SUMS` was regenerated and verified. The receipt now pins installer
+source commit `01d5fb92` while retaining the original diagnostic image and
+library revisions. The CLI regression and 11
+other closed-case update tests pass. The exact packaged `probe` then verified
+the attached normal GCU, entered the existing HOJA updater, read protected
+bootloader and private flash, returned to the unchanged source firmware and
+matched all nine settings blocks. The probe made no flash write. This does
+not authorize installing `1798534804` or establish nonbooting recovery.
 The owner-local image `SHA256SUMS` file hashes to
 `df441374d1b8c43bc10ac6901ed45ee10aa7a144ef2ef62c43f3f888a27aaf71`;
 the installer `SHA256SUMS` file hashes to
-`77dd3ce1420fc9ccfc65b06393a02b2fd18be7f7f73f2180eaf80a2885e3c4e0`.
-Its source revision receipt pins installer `6773a3b`, image `5855f304`,
+`e8cf58b43244131d064115b73bd2bf205ff32b92a27dbb9819fa39720fdc05ad`.
+Its source revision receipt pins installer `01d5fb92`, image `5855f304`,
 library `17b571f`, and the unchanged recovery manifest. All 12 package and
 image entries, the recovery kit and 11 installer selection/readback tests pass.
