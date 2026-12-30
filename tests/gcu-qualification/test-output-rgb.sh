@@ -7,6 +7,13 @@ clang -std=c11 -O1 -g -pthread -fsanitize=address,undefined \
     "$root/tests/gcu-qualification/output-rgb-state.c" \
     "$root/rp2040/gcu_1/output_rgb_state.c" -o "$tmp/state"
 "$tmp/state"
+clang -std=c11 -O1 -g -pthread -fsanitize=address,undefined \
+    -I "$root/library/HOJA-LIB-RP2040/include" -I "$root/rp2040/gcu_1" \
+    "$root/tests/gcu-qualification/output-rgb-automation.c" \
+    "$root/library/HOJA-LIB-RP2040/src/input/turbo.c" \
+    "$root/library/HOJA-LIB-RP2040/src/input/face_sequence.c" \
+    "$root/rp2040/gcu_1/output_rgb_state.c" -o "$tmp/automation"
+"$tmp/automation"
 clang -std=c11 -O1 -g -pthread -fsanitize=thread \
     "$root/tests/gcu-qualification/output-rgb-state.c" \
     "$root/rp2040/gcu_1/output_rgb_state.c" -o "$tmp/state-tsan"

@@ -1,5 +1,24 @@
 # GCU-R4K firmware completion roadmap
 
+## Owner execution order, 2026-12-30
+
+Complete offline firmware implementation and automated qualification before
+the next coordinated Switch 2 console session. Keep the installed
+`1798534805 / 0xB005` diagnostic and its wake/Grip plan intact. E02/E14
+remain open, but their physical event evidence does not gate independent E15,
+E16, E17, E18, RGB, profile, installer, power or Mac application work. Do not
+change the wake or Grip policy speculatively. Defer Switch 1 wake until the
+remaining Switch 2 firmware is complete. No controller firmware or settings
+write is authorized by this ordering change.
+
+The next actionable source work is E17 integration coverage, then the E18
+programming gesture, transactional profile editing and shared Mac readback.
+E16 Power-plus-selector must preserve existing mode and recovery chords; a
+two-second hardware power latch needs later measurement. E15 Mac access must
+distinguish USB data from external power before any console-mode takeover.
+After offline implementation, prepare one integrated release and coordinate
+the physical tests in a single qualification phase.
+
 ## Current owner priority, 2026-12-29
 
 The owner's physical console evidence is **Switch 2 only**. Switch 1 wake

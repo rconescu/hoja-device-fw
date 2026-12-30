@@ -45,6 +45,12 @@ This is source-level coexistence evidence, not a physical HHL round trip.
   accepted output, repeated-report deduplication, release/re-press, dropped
   generation, two-core acceptance, disconnect, fade, zero channel and Power
   LED exclusion.
+- A combined production turbo/face-sequence test applies their actual output
+  engines, then admits the generated logical face reports to the lighting
+  state. It confirms repeated identical reports do not create new edges,
+  remapped logical B lights B, turbo release/re-press relights A, and each
+  bounded macro step lights B or X only while that output is active. This is
+  host integration, not a physical LED timing or current measurement.
 - Host ThreadSanitizer build/run of the state test and manufacturer RGB ABI
   layout check. A 20,000-report producer ran against concurrent reads under
   ThreadSanitizer without a reported data race.
