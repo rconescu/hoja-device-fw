@@ -12,7 +12,11 @@ known order. The production host-route regression and GCU 1 target build
 pass; the BIN contains exactly one `GID1AUC1AOR1` public marker (SHA-256
 `14d71d507f2e3bd801e89006bbff81ea46bd3f5400f9f863158eb81dc6b109dd`).
 Four focused Swift source/stateful USB tests and the signed Mac app build
-pass. Physical
+pass. An offscreen simulated configuration form was reviewed in both
+[light](qualification/screenshots/mac-usb-automatic-host-order-light-simulated.png)
+and [dark](qualification/screenshots/mac-usb-automatic-host-order-dark-simulated.png)
+appearances. These are lower-panel previews, not evidence of a connected
+controller or the full window. Physical
 console selection, reconnect and GUI save remain open; installed firmware
 and settings are untouched.
 

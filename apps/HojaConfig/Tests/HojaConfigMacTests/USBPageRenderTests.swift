@@ -82,6 +82,12 @@ final class USBPageRenderTests: XCTestCase {
         blocks[.gamepad]![1] = 0
         blocks[.gamepad]![45] = 0
         blocks[.gamepad]![46] = 1
+        blocks[.gamepad]![36] = 1
+        blocks[.gamepad]![47] = 1
+        blocks[.gamepad]!.replaceSubrange(48..<52, with: Data([0, 1, 2, 3]))
+        blocks[.gamepad]![52] = HojaDefaultMode.steamInput.rawValue
+        blocks[.gamepad]!.replaceSubrange(53..<64,
+            with: Data("GID1".utf8) + Data([44, 1, 211, 254, 0, 0, 0]))
         blocks[.gamepad]!.replaceSubrange(2..<8, with: Data([1, 2, 3, 4, 5, 6]))
         for (offset, color) in zip([8, 12, 16, 20],
                                    [0x00B3BC, 0xEEEEEE, 0x00A6B5, 0x0095A3] as [UInt32]) {
@@ -134,6 +140,7 @@ final class USBPageRenderTests: XCTestCase {
         var device = Data(repeating: 0, count: 802)
         device.replaceSubrange(0..<5, with: Data("GCU 1".utf8))
         device[708] = 0x07
+        device.replaceSubrange(709..<721, with: Data("GID1AUC1AOR1".utf8))
         let snapshot = HojaUSBReadSnapshot(
             firmware: firmware,
             device: try HojaDeviceCapabilities(device: device),
@@ -147,6 +154,16 @@ final class USBPageRenderTests: XCTestCase {
             HojaUSBQuickSettings(snapshot: snapshot, hardware: nil, canPrepare: true,
                                  onTarget: { _, _ in })
         }.formStyle(.grouped), name: "usb-switch-menu-colors-simulated", height: 2200)
+        try render(Form {
+            HojaUSBQuickSettings(snapshot: snapshot, hardware: nil, canPrepare: true,
+                                 onTarget: { _, _ in })
+        }.formStyle(.grouped).environment(\.colorScheme, .dark),
+                   name: "usb-automatic-host-order-dark-simulated", height: 2800)
+        try render(Form {
+            HojaUSBQuickSettings(snapshot: snapshot, hardware: nil, canPrepare: true,
+                                 onTarget: { _, _ in })
+        }.formStyle(.grouped).environment(\.colorScheme, .light),
+                   name: "usb-automatic-host-order-light-simulated", height: 2800)
         try render(Form {
             HojaUSBSwitchMappingView(snapshot: snapshot, canPrepare: true,
                                      onTarget: { _, _ in })
