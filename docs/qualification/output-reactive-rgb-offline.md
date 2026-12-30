@@ -115,9 +115,13 @@ This is source-level coexistence evidence, not a physical HHL round trip.
   `bluetooth_hal_floss.c` under ASan/UBSan. It confirms that accepted gameplay
   reports advance output lighting, a busy link does not, a configuration-app
   slot does not light a dropped prebuilt report, and the following slot builds
-  a fresh report. Existing production dongle configuration-session and RGB
-  host suites also pass. The fake peer models local queue admission only;
-  actual radio delivery and a full virtual dongle peer remain unqualified.
+  a fresh report. The fake peer now accepts the production report bytes and
+  compares its received state with the real `output_rgb_state.c` admission
+  and logical press edges. Repeated reports create no new edge, and a busy
+  slot leaves both the peer and RGB state unchanged. Existing production
+  dongle configuration-session and RGB host suites also pass. This models
+  local link-slot delivery; actual radio delivery and RF timing remain
+  unqualified.
 - Physical LED diffusion and current, turbo/macro pulse visibility, gameplay
   latency/jitter, HHL coexistence and profile-save persistence require a
   separately authorized installation and supervised test. Do not infer those

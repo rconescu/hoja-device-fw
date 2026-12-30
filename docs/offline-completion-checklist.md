@@ -98,3 +98,8 @@ work must not be called complete merely because it compiles.
   owner-local `Leviathan-Integrated-Source-Rehearsal-1798534807-rgb-priority`
   package passes all six file hashes and Mac ZIP integrity. It is explicitly
   marked **do not install** pending recovery and physical acceptance gates.
+- Expanded the production dongle link-slot host test from an acceptance stub
+  to the real output-RGB state machine and a fake peer receiving report bytes.
+  It verifies that dropped, busy and configuration slots do not create false
+  logical presses, while accepted repeated reports deduplicate. ASan/UBSan
+  pass. RF delivery and physical LED timing remain outside this model.
