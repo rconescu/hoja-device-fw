@@ -1,5 +1,25 @@
 # Leviathan unified package rehearsals
 
+## 4808 firmware with installed Leviathan 0.2.2 app
+
+The owner-local `Leviathan-Integrated-Source-Rehearsal-1798534808-app022`
+retains the exact previously built `1798534808 / 0xB005` firmware pair; the
+Core BIN SHA-256 remains
+`dcfa9696ea9a66dc8b9b05d733515c01f0e9d49990cd613e01747d9e72614ab8`.
+It now carries the Apple Development signed Mac app 0.2.2, which was installed
+and launched from `/Applications` with read-only USB recognition of the actual
+4805/B005 pair. The app source receipt is `dcedde3a`, while the firmware build
+receipt remains `19e7449a`; the packager verified that intervening changes
+did not alter RP2040 or ESP32 production source. The exact bundled app passed
+arm64, bundled-libusb, icon, source-receipt and code-signature checks.
+
+The matching owner-local `Leviathan-Integrated-Plan-1798534808-app022` binds
+the original recovery pair, installed 4805 pair and this uninstalled 4808
+pair. Its 55 listed files passed SHA-256 verification and its read-only unified
+plan passed. The existing host-record and installer execution gates remain
+closed. This is a current **offline rehearsal**, not a controller deployment
+authorization or a physically accepted release.
+
 ## 4808 same-pair reinstall planning supplement
 
 The owner-local `Leviathan-Integrated-Plan-1798534808-reinstall` binds the
