@@ -98,8 +98,13 @@ This is source-level coexistence evidence, not a physical HHL round trip.
   Its BIN SHA-256 is
   `c6125387ec7a1cf2ea7ed25de133ff7ddc33b8c1c6089554142e61bf8c32978f`.
   This is an offline test image, not the final release package.
-- The dongle link-slot admission path builds, but a full virtual dongle
-  peer and actual radio delivery remain unqualified.
+- The production dongle link-slot tick now runs in a host test extracted from
+  `bluetooth_hal_floss.c` under ASan/UBSan. It confirms that accepted gameplay
+  reports advance output lighting, a busy link does not, a configuration-app
+  slot does not light a dropped prebuilt report, and the following slot builds
+  a fresh report. Existing production dongle configuration-session and RGB
+  host suites also pass. The fake peer models local queue admission only;
+  actual radio delivery and a full virtual dongle peer remain unqualified.
 - Physical LED diffusion and current, turbo/macro pulse visibility, gameplay
   latency/jitter, HHL coexistence and profile-save persistence require a
   separately authorized installation and supervised test. Do not infer those

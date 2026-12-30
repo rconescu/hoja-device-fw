@@ -31,6 +31,9 @@ remaining Switch 2 firmware is complete. No controller firmware or settings
 write is authorized by this ordering change.
 
 E17 production turbo/macro-to-output-lighting integration coverage passes.
+The extracted production dongle tick also passes local queue-admission,
+busy-link and app-slot freshness tests under sanitizers; RF delivery remains
+physical and a full virtual dongle peer is still open.
 E18 now has off-by-default Plus/Minus programming for turbo, bounded macros,
 Switch remapping and safe RGB cues. This is source and virtual qualified but
 not installed or physically accepted. E16 now includes a versioned BA/2

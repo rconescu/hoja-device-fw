@@ -26,4 +26,5 @@ clang -std=c11 -O1 -g -fsanitize=address,undefined \
     "$root/rp2040/gcu_1/output_rgb_state.c" -o "$tmp/render"
 "$tmp/render"
 sh "$root/tests/gcu-qualification/test-base-rgb-layout.sh"
+sh "$root/tests/gcu-qualification/test-dongle-output-rgb.sh"
 printf 'Output-reactive RGB host qualification: pass\n'
