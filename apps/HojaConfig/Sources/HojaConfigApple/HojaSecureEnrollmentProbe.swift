@@ -36,6 +36,7 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     }
 
     @Published public private(set) var state: State = .unavailable
+    @Published public private(set) var isCheckingBluetooth = false
     @Published public private(set) var message: String?
     @Published public private(set) var closingError: String?
     @Published public private(set) var discovered: [UUID: String] = [:]
@@ -149,6 +150,27 @@ public final class HojaSecureEnrollmentProbe: NSObject, ObservableObject {
     public override init() {
         super.init()
         central = CBCentralManager(delegate: self, queue: .main)
+    }
+
+    // The opt-in diagnostic has its own manager. A user-triggered retry only
+    // checks macOS authorization; it does not open a radio connection.
+    public func checkBluetoothAccess() {
+        guard state == .unavailable, !isCheckingBluetooth,
+              peripheral == nil, closingPeripheral == nil else { return }
+        isCheckingBluetooth = true
+        message = "Waiting for macOS Bluetooth authorization…"
+        central.delegate = nil
+        central = CBCentralManager(delegate: self, queue: .main,
+                                   options: [CBCentralManagerOptionShowPowerAlertKey: false])
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
+            guard let self else { return }
+            self.isCheckingBluetooth = false
+            if self.central.state == .poweredOn {
+                self.centralManagerDidUpdateState(self.central)
+            } else if self.central.state == .unknown {
+                self.message = "Mac Bluetooth has not reported a ready state. Check Privacy & Security → Bluetooth."
+            }
+        }
     }
 
     public func scan(includeAllSettings: Bool = false, includeRGBRules: Bool = false,

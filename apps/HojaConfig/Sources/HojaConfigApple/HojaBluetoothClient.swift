@@ -20,6 +20,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         "Bluetooth disconnect did not finish; restart the app before reconnecting"
     @Published public private(set) var state: HojaConnectionState = .unavailable
     @Published public private(set) var availabilityMessage: String?
+    @Published public private(set) var isCheckingBluetooth = false
     @Published public private(set) var pairingCode: String?
     @Published public private(set) var pairingProgress: String?
     @Published public private(set) var lastError: String?
@@ -193,6 +194,23 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
                                                             afterInitialization: true)
         } else {
             centralManagerDidUpdateState(central)
+        }
+    }
+
+    // A user action after NSApplication launch gives macOS a fresh opportunity
+    // to request Bluetooth access. It never scans or contacts a controller.
+    public func checkBluetoothAccess() {
+        guard state == .unavailable, !isCheckingBluetooth,
+              peripheral == nil, disconnectingPeripheral == nil else { return }
+        isCheckingBluetooth = true
+        availabilityMessage = "Waiting for macOS Bluetooth authorization…"
+        central.delegate = nil
+        central = CBCentralManager(delegate: self, queue: .main,
+                                   options: [CBCentralManagerOptionShowPowerAlertKey: false])
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
+            guard let self else { return }
+            self.isCheckingBluetooth = false
+            self.refreshInitialAvailability()
         }
     }
 

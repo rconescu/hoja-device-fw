@@ -932,6 +932,8 @@ public struct HojaConfigView: View {
                 if client.state == .unavailable {
                     Text(client.availabilityMessage ?? "Bluetooth is unavailable. USB configuration remains available.")
                         .foregroundStyle(.secondary)
+                    Button("Check Bluetooth access") { client.checkBluetoothAccess() }
+                        .disabled(client.isCheckingBluetooth)
                 } else {
                     Text("Press Plus + Minus on the controller, then select Find controller.")
                         .foregroundStyle(.secondary)
@@ -959,6 +961,10 @@ public struct HojaConfigView: View {
             if visible(.diagnostics) {
             Section("Experimental secure BLE check") {
                 guidance("Only for an authorized opt-in firmware candidate. Hold HOME, Plus and Minus for two seconds, then scan. Ordinary checks are read-only; separately confirmed optional edits change settings.")
+                if secureProbe.state == .unavailable {
+                    Button("Check secure BLE access") { secureProbe.checkBluetoothAccess() }
+                        .disabled(secureProbe.isCheckingBluetooth)
+                }
                 guidance("For a six-digit Bluetooth code, enter 0=A, 1=B, 2=X, 3=Y, 4=Up, 5=Down, 6=Left, 7=Right, 8=L, 9=R. Release each button before the next digit. HOME cancels; entry expires after 25 seconds.")
                 guidance("Connecting may create a persistent Bluetooth bond. The protected installed firmware has no secure service.")
                 Text("Status: \(secureProbe.state.rawValue)")
