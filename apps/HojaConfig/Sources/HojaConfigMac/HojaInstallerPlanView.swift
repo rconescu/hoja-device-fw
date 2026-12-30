@@ -57,7 +57,7 @@ struct HojaInstallerPlanView: View {
                     Text("Connect the controller over USB to check the installed pair and export a private backup before a guided update.")
                         .foregroundStyle(.secondary)
                 }
-                Button("Export current private settings backup") {
+                Button("Export current nine-block settings backup") {
                     guard let snapshot = usbClient.snapshot else { return }
                     do {
                         backupDocument = try HojaUSBBackupDocument(
@@ -77,7 +77,7 @@ struct HojaInstallerPlanView: View {
                         if let pendingBackup,
                            pendingBackup == usbClient.snapshot?.privateBackup {
                             exportedCurrent = pendingBackup
-                            backupStatus = "Private settings backup exported for this exact current state"
+                            backupStatus = "Nine-block settings backup exported for this exact current state. Pairing keys and private radio records need the separate recovery kit."
                         } else {
                             exportedCurrent = nil
                             backupStatus = "Controller state changed; read and export a fresh backup"
@@ -180,7 +180,7 @@ struct HojaInstallerPlanView: View {
                     }.disabled(!guidedUpdateReady)
                 }
                 DisclosureGroup("How the guided update works") {
-                    Text("Read the connected pair and export its private settings backup. Verify the package without writing. The guided launcher remains unavailable while the unified installer's execution gate is closed. A separately qualified owner package may provide an authorized installation route. A nonbooting application may still require physical ROM access; the app cannot guarantee closed-case recovery.")
+                    Text("Read the connected pair and export its nine-block settings backup. Pairing keys and private radio records require the separate recovery kit. Verify the package without writing. The guided launcher remains unavailable while the unified installer's execution gate is closed. A separately qualified owner package may provide an authorized installation route. A nonbooting application may still require physical ROM access; the app cannot guarantee closed-case recovery.")
                         .foregroundStyle(.secondary)
                 }
             }
@@ -399,16 +399,14 @@ struct HojaInstallerPlanView: View {
                 let check = try HojaInstallerPlanRunner.runTrusted(package: package, plan: plan)
                 DispatchQueue.main.async {
                     running = false
-                    if !check.timedOut && check.exitCode == 0 {
+                    if case .readOnlyPlan = check.status {
                         verifiedPlan = plan
                         verifiedPackage = package
                         try? HojaInstallerPackageRecents().rememberVerified(package)
                         recentPackagePaths = HojaInstallerPackageRecents().paths
                         recentPackagePath = package.standardizedFileURL.path
                     }
-                    result = check.timedOut ? "Package check timed out.\n\(check.output)" :
-                        check.exitCode == 0 ? check.output :
-                        "Package check failed (exit \(check.exitCode)).\n\(check.output)"
+                    result = "\(check.status.summary)\n\(check.output)"
                 }
             } catch {
                 DispatchQueue.main.async {

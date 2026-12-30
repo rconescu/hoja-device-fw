@@ -7,6 +7,27 @@ final class InstallerPlanTests: XCTestCase {
     func testGuidedExecutionIsNotAdvertisedWhileInstallerRejectsExecute() {
         XCTAssertFalse(HojaInstallerPlanRunner.guidedExecutionAvailable)
     }
+
+    func testPlanStatusKeepsRecoveryGateDistinctFromPackageFailure() {
+        let hostGate = HojaInstallerPlanRunner.Result(
+            exitCode: 1, timedOut: false,
+            output: "Host database backup/restore is not qualified; no firmware transition is allowed")
+        XCTAssertEqual(hostGate.status.summary,
+                       "Installation blocked: full private host-record restoration needs physical qualification.")
+        let executionGate = HojaInstallerPlanRunner.Result(
+            exitCode: 1, timedOut: false,
+            output: "Unified execution is disabled pending physical closed-case resume and mixed-pair recovery qualification")
+        XCTAssertEqual(executionGate.status.summary,
+                       "Installation blocked: closed-case resume and mixed-pair recovery need physical qualification.")
+        let failed = HojaInstallerPlanRunner.Result(
+            exitCode: 1, timedOut: false, output: "Invalid checksum")
+        XCTAssertEqual(failed.status.summary,
+                       "Package check failed. Inspect the details before another attempt.")
+        let misleading = HojaInstallerPlanRunner.Result(
+            exitCode: 1, timedOut: false,
+            output: "Plan only. No controller operation requested.")
+        XCTAssertEqual(misleading.status.summary, failed.status.summary)
+    }
     #endif
     func testOnlyNamedReadOnlyPairArguments() throws {
         let manifest = Data(#"{"hardware":"GCU-R4K","pairs":[{"name":"installed-1798120004-b005"},{"name":"original-1752900969-a02c"}]}"#.utf8)
@@ -73,6 +94,8 @@ final class InstallerPlanTests: XCTestCase {
         let result = try HojaInstallerPlanRunner.run(package: directory, plan: plan,
                                                       timeout: 10)
         XCTAssertEqual(result.exitCode, 0)
+        XCTAssertEqual(result.status.summary,
+                       "Read-only compatibility plan verified. No controller operation occurred.")
         XCTAssertFalse(result.timedOut)
         XCTAssertTrue(result.output.hasPrefix("[Earlier checksum output omitted]"))
         XCTAssertTrue(result.output.contains("Plan only. No controller operation requested."))
@@ -93,6 +116,8 @@ final class InstallerPlanTests: XCTestCase {
         let result = try HojaInstallerPlanRunner.run(package: directory, plan: plan,
                                                       timeout: 0.2)
         XCTAssertTrue(result.timedOut)
+        XCTAssertEqual(result.status.summary,
+                       "Package check timed out. No installation was requested.")
         XCTAssertLessThan(Date().timeIntervalSince(start), 4)
     }
 
@@ -134,6 +159,8 @@ final class InstallerPlanTests: XCTestCase {
                                                                  plan: blocked)
             XCTAssertFalse(verdict.timedOut)
             XCTAssertNotEqual(verdict.exitCode, 0)
+            XCTAssertEqual(verdict.status.summary,
+                           "Installation blocked: full private host-record restoration needs physical qualification.")
             XCTAssertTrue(verdict.output.contains("Host database backup/restore is not qualified"),
                           verdict.output)
         }

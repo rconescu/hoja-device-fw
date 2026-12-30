@@ -43,7 +43,14 @@ def packaging_only_changes(changed: list[str]) -> bool:
                         "scripts/package-leviathan-unified-rehearsal.py") for name in changed)
 
 
-def checked_build_revision(build_revision: str, package_revision: str) -> str:
+def app_only_changes(changed: list[str]) -> bool:
+    return all(
+        name.startswith("apps/HojaConfig/") or packaging_only_changes([name])
+        for name in changed)
+
+
+def checked_build_revision(build_revision: str, package_revision: str,
+                           allowed_changes=packaging_only_changes) -> str:
     resolved = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--verify",
                                f"{build_revision}^{{commit}}"], check=True,
                               capture_output=True, text=True).stdout.strip()
@@ -52,9 +59,20 @@ def checked_build_revision(build_revision: str, package_revision: str) -> str:
     changed = subprocess.run(["git", "-C", str(ROOT), "diff", "--name-only",
                               resolved, package_revision], check=True,
                              capture_output=True, text=True).stdout.splitlines()
-    if not packaging_only_changes(changed):
-        raise ValueError("Production source changed after the RP2040 image was built")
+    if not allowed_changes(changed):
+        raise ValueError("Production source changed after the recorded build")
     return resolved
+
+
+def checked_app_revision(app: Path, package_revision: str) -> str:
+    receipt = app / "Contents/Resources/Leviathan-Source-Revision.txt"
+    if not receipt.is_file():
+        raise ValueError("Mac app lacks a clean source revision receipt")
+    source_revision = receipt.read_text().strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", source_revision):
+        raise ValueError("Mac app lacks a clean source revision receipt")
+    return checked_build_revision(source_revision, package_revision,
+                                  packaging_only_changes)
 
 
 def feature_flags(cache: Path, core_bin: Path, profile: str) -> dict[str, bool]:
@@ -111,7 +129,9 @@ def main() -> None:
     args = parser.parse_args()
     device_revision = revision(ROOT)
     library_revision = revision(ROOT / "library/HOJA-LIB-RP2040")
-    build_source_revision = checked_build_revision(args.build_source_revision, device_revision)
+    build_source_revision = checked_build_revision(
+        args.build_source_revision, device_revision, app_only_changes)
+    app_source_revision = checked_app_revision(args.app, device_revision)
     build_manifest = json.loads((args.core_bin.parent / "manifest.json").read_text())
     version = build_manifest["fw_version"]
     if build_manifest["checksum"] != digest(args.core_bin):
@@ -161,6 +181,7 @@ def main() -> None:
         "core_version": version,
         "wireless_version": "0xB005",
         "mac_app_version": app_info["CFBundleShortVersionString"],
+        "mac_app_source_revision": app_source_revision,
         "build_device_source_revision": build_source_revision,
         "package_source_revision": device_revision,
         "library_source_revision": library_revision,

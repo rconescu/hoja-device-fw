@@ -2,6 +2,7 @@
 
 import importlib.util
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 
@@ -21,6 +22,29 @@ class BuildProfileTests(unittest.TestCase):
         for path in ("rp2040/gcu_1/main.c", "library/HOJA-LIB-RP2040",
                      "apps/HojaConfig/Sources/HojaConfigApple/App.swift", "scripts/build-gcu-v1.sh"):
             self.assertFalse(PACKAGE.packaging_only_changes([path]))
+
+    def test_app_source_can_advance_without_rebuilding_unchanged_firmware(self):
+        self.assertTrue(PACKAGE.app_only_changes([
+            "apps/HojaConfig/Sources/HojaConfigMac/Installer.swift",
+            "apps/HojaConfig/build-mac-app.sh", "docs/qualification/release.md",
+        ]))
+        self.assertFalse(PACKAGE.app_only_changes([
+            "apps/HojaConfig/Sources/HojaConfigMac/Installer.swift",
+            "rp2040/gcu_1/main.c",
+        ]))
+        current = subprocess.check_output(["git", "rev-parse", "HEAD"],
+                                          cwd=SOURCE.parents[1], text=True).strip()
+        with tempfile.TemporaryDirectory() as directory:
+            app = Path(directory) / "Leviathan.app"
+            receipt = app / "Contents/Resources/Leviathan-Source-Revision.txt"
+            receipt.parent.mkdir(parents=True)
+            with self.assertRaisesRegex(ValueError, "clean source revision"):
+                PACKAGE.checked_app_revision(app, current)
+            receipt.write_text("UNCOMMITTED\n")
+            with self.assertRaisesRegex(ValueError, "clean source revision"):
+                PACKAGE.checked_app_revision(app, current)
+            receipt.write_text(current + "\n")
+            self.assertEqual(PACKAGE.checked_app_revision(app, current), current)
 
     def test_integrated_profile_requires_every_feature_and_disabled_experiments(self):
         with tempfile.TemporaryDirectory() as directory:

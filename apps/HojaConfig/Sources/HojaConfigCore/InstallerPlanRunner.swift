@@ -15,6 +15,41 @@ public enum HojaInstallerPlanRunner {
         public let exitCode: Int32
         public let timedOut: Bool
         public let output: String
+
+        public var status: Status {
+            if timedOut { return .timedOut }
+            if exitCode == 0 { return .readOnlyPlan }
+            if output.contains("Host database backup/restore is not qualified; no firmware transition is allowed") {
+                return .hostRecordRecoveryRequired
+            }
+            if output.contains("Unified execution is disabled pending physical closed-case resume") {
+                return .executionNotQualified
+            }
+            return .failed
+        }
+    }
+
+    public enum Status: Sendable {
+        case readOnlyPlan
+        case hostRecordRecoveryRequired
+        case executionNotQualified
+        case timedOut
+        case failed
+
+        public var summary: String {
+            switch self {
+            case .readOnlyPlan:
+                return "Read-only compatibility plan verified. No controller operation occurred."
+            case .hostRecordRecoveryRequired:
+                return "Installation blocked: full private host-record restoration needs physical qualification."
+            case .executionNotQualified:
+                return "Installation blocked: closed-case resume and mixed-pair recovery need physical qualification."
+            case .timedOut:
+                return "Package check timed out. No installation was requested."
+            case .failed:
+                return "Package check failed. Inspect the details before another attempt."
+            }
+        }
     }
 
     // The app executes only the exact source-packaged, plan-only launcher.

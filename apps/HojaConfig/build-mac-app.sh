@@ -38,6 +38,12 @@ cp "$package_dir/Sources/HojaConfigApple/Resources/Leviathan/Type/OFL.txt" \
 cp -R "$binary_dir/HojaConfig_HojaConfigApple.bundle" "$app_dir/Contents/Resources/"
 cp "$dependency/install/lib/libusb-1.0.0.dylib" "$app_dir/Contents/Frameworks/"
 cp "$dependency/source/libusb-1.0.30/COPYING" "$app_dir/Contents/Resources/libusb-LICENSE.txt"
+source_root="$package_dir/../.."
+if [ -z "$(git -C "$source_root" status --porcelain)" ]; then
+  git -C "$source_root" rev-parse HEAD > "$app_dir/Contents/Resources/Leviathan-Source-Revision.txt"
+else
+  printf 'UNCOMMITTED\n' > "$app_dir/Contents/Resources/Leviathan-Source-Revision.txt"
+fi
 linked_libusb=$(otool -L "$app_dir/Contents/MacOS/HojaConfigMac" | awk '/libusb-1.0.0.dylib/ {print $1; exit}')
 if [ -z "$linked_libusb" ]; then
   echo 'Mac app has no libusb dependency to bundle' >&2
