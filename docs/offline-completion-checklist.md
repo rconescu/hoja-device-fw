@@ -164,3 +164,10 @@ work must not be called complete merely because it compiles.
   passes all 55 hashes, three-pair preflight and Mac launcher tests, but its
   host-record and execution gates reject installation. HHL physical Forget
   Host behavior remains untested; 4805 stays installed.
+
+- Moved the one-off archived Mac app validation into the unified rehearsal
+  packager. For every 4808-or-newer candidate it now rejects unsafe ZIP paths,
+  missing resources, a changed upgrade identity/source receipt, missing arm64,
+  an external libusb link or a broken code signature before packaging. Three
+  focused tests and the exact owner-local 4808 archived app pass. This does not
+  enable installation or replace physical Mac/HHL qualification.
