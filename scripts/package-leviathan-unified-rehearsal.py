@@ -20,7 +20,24 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT / "GCU-R4K-Local"
 REQUIRED_RECORDS = ["hosts-v1", "rgb-v2", "turbo-v1", "sequence-v1"]
-REVIEWED_CORE_VERSIONS = {1798534807, 1798534808}
+REVIEWED_CORE_VERSIONS = {1798534807, 1798534808, 1798534809}
+
+
+def candidate_profile_allowed(manifest):
+    version = manifest.get("core_version")
+    status = manifest.get("deployment_status")
+    profile = manifest.get("build_profile")
+    if version in (1798534807, 1798534808):
+        return status == "OFFLINE_SOURCE_REHEARSAL_NOT_AUTHORIZED_FOR_INSTALLATION" and \
+            profile == "integrated-rehearsal"
+    if version != 1798534809 or status != "RECOVERY_AND_PHYSICAL_ACCEPTANCE_GATED" or \
+            profile != "integrated-physical-candidate":
+        return False
+    flags = manifest.get("build_options", {})
+    return all(flags.get(name) is True for name in
+               ("POWERON_WAKE", "GRIP_SHUTDOWN", "WAKE_EARLY_RGB")) and \
+        all(flags.get(name) is False for name in
+            ("NATIVE_WAKE", "GRIP_TRACE", "GRIP_VISUAL"))
 
 
 def module(filename, name):
@@ -115,9 +132,7 @@ def checked_candidate(path, packager):
     manifest_path = require_local(path / "Leviathan-manifest.json")
     manifest = json.loads(manifest_path.read_text())
     version = manifest.get("core_version")
-    if manifest.get("deployment_status") != \
-            "OFFLINE_SOURCE_REHEARSAL_NOT_AUTHORIZED_FOR_INSTALLATION" or \
-            manifest.get("build_profile") != "integrated-rehearsal" or \
+    if not candidate_profile_allowed(manifest) or \
             version not in REVIEWED_CORE_VERSIONS or \
             manifest.get("wireless_version") != "0xB005" or \
             manifest.get("wake_window_ms") != 9000:

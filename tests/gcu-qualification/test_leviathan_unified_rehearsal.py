@@ -14,6 +14,27 @@ SPEC.loader.exec_module(PACKAGE)
 
 
 class UnifiedRehearsalTests(unittest.TestCase):
+    def test_physical_candidate_is_recognized_but_remains_recovery_gated(self):
+        manifest = {
+            "core_version": 1798534809,
+            "deployment_status": "RECOVERY_AND_PHYSICAL_ACCEPTANCE_GATED",
+            "build_profile": "integrated-physical-candidate",
+            "build_options": {
+                "POWERON_WAKE": True, "GRIP_SHUTDOWN": True,
+                "WAKE_EARLY_RGB": True, "NATIVE_WAKE": False,
+                "GRIP_TRACE": False, "GRIP_VISUAL": False,
+            },
+        }
+        self.assertTrue(PACKAGE.candidate_profile_allowed(manifest))
+        for key, value in (("core_version", 1798534808),
+                           ("deployment_status", "READY"),
+                           ("build_profile", "integrated-rehearsal")):
+            changed = {**manifest, key: value}
+            self.assertFalse(PACKAGE.candidate_profile_allowed(changed))
+        for key in ("POWERON_WAKE", "GRIP_SHUTDOWN", "WAKE_EARLY_RGB"):
+            changed = {**manifest, "build_options": {**manifest["build_options"], key: False}}
+            self.assertFalse(PACKAGE.candidate_profile_allowed(changed))
+
     def test_rejects_unsafe_or_incomplete_mac_archive_before_extraction(self):
         with tempfile.TemporaryDirectory() as directory:
             archive = Path(directory) / "Leviathan-macOS.app.zip"
