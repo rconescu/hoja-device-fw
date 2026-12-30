@@ -8,7 +8,8 @@ import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 
 const [checkout, playwright, chrome, board, extensionCheck] = process.argv.slice(2);
-if (extensionCheck && !['--extension-retention', '--extension-retention-gid2'].includes(extensionCheck)) {
+if (extensionCheck && !['--extension-retention', '--extension-retention-gid2',
+                        '--extension-retention-startup'].includes(extensionCheck)) {
   throw new Error('Unknown virtual-controller option: ' + extensionCheck);
 }
 const { chromium } = await import(pathToFileURL(resolve(playwright)));
@@ -45,6 +46,15 @@ async function readExtension(command, tick) {
   const immediate = await transport(command);
   return [...immediate, ...(tick ? await transport('T') : [])];
 }
+async function readStartupConfiguration() {
+  const replies = await transport('R ba0200');
+  const reply = replies[0] ?? [];
+  if (replies.length !== 1 || reply.length !== 7 ||
+      Buffer.from(reply.slice(0, 4)).toString('hex') !== 'ba020000') {
+    throw new Error('BA/2 startup configuration read failed');
+  }
+  return reply.slice(4, 6); // HHL may change the active profile in byte 6.
+}
 try {
   await Promise.race([once(server.stdout, 'data'), once(server, 'exit').then(() => {
     throw new Error('Vendor server exited');
@@ -61,6 +71,12 @@ try {
     faceRecord[4] = 1; // Emit A for 100 ms.
     faceRecord[6] = 100;
     const faceSet = await readExtension('R b5040101' + faceRecord.toString('hex'), true);
+    if (extensionCheck === '--extension-retention-startup') {
+      const startupSet = await readExtension('R ba020100005000', true);
+      if (Buffer.from(startupSet[0] ?? []).toString('hex') !== 'ba020100500000') {
+        throw new Error('Could not initialize optional BA/2 startup selector');
+      }
+    }
     if (Buffer.from(rgbSet[0] ?? []).toString('hex') !== 'b401060023' ||
         Buffer.from(turboSet[0] ?? []).toString('hex') !== 'b301010001' ||
         Buffer.from(faceSet[0] ?? []).toString('hex') !== 'b504010001') {
@@ -72,6 +88,8 @@ try {
       turbo: await readExtension('R b30100', false),
       face: await readExtension('R b5040001', false),
       idle: await transport('i'),
+      ...(extensionCheck === '--extension-retention-startup'
+        ? { startup: await readStartupConfiguration() } : {}),
     };
     const hostHeader = await readExtension('R b101ff', false);
     const idleBytes = Buffer.from(extensionSnapshot.idle[0] ?? []).toString('hex');
@@ -81,6 +99,8 @@ try {
         Buffer.from(extensionSnapshot.turbo[0] ?? []).toString('hex').slice(16, 22) !== '013264' ||
         Buffer.from(extensionSnapshot.face[0] ?? []).toString('hex') !==
           'b504000001' + faceRecord.toString('hex') ||
+        (extensionCheck === '--extension-retention-startup' &&
+          Buffer.from(extensionSnapshot.startup).toString('hex') !== '5000') ||
         (extensionCheck === '--extension-retention-gid2' &&
           idleBytes !== '474944322c01d3fe0af500')) {
       throw new Error('Optional records were not readable before the HHL session');
@@ -265,11 +285,13 @@ try {
       turbo: await readExtension('R b30100', false),
       face: await readExtension('R b5040001', false),
       idle: await transport('i'),
+      ...(extensionCheck === '--extension-retention-startup'
+        ? { startup: await readStartupConfiguration() } : {}),
     };
     if (JSON.stringify(after) !== JSON.stringify(extensionSnapshot)) {
-      throw new Error('HHL settings saves changed optional host, RGB, turbo or face records');
+      throw new Error('HHL settings saves changed an optional host, RGB, turbo, face, idle or startup record');
     }
-    console.log('PASS HHL settings, calibration and 64 saves preserve optional host, RGB, turbo, face and idle records');
+    console.log('PASS HHL settings, calibration and 64 saves preserve optional host, RGB, turbo, face, idle and requested startup records');
   }
 } finally {
   if (browser) await browser.close();

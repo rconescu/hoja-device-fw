@@ -31,9 +31,18 @@ and UF2 SHA-256 is
 This is a source build `1798534807`, not an installation artifact. The
 production virtual test confirmed a BA/2 save, Capture-only selection,
 restart, and rejection of a legacy BA/1 write that would erase it. Physical
-Power-latch duration, Mac BLE communication and HHL coexistence remain open.
+Power-latch duration, Mac BLE communication and live HHL coexistence remain open.
 The feature source is committed on the personal library fork at `e4c21ef`;
 the parent repository pins that dependency.
+
+The pinned official HHL application also completed 27 browser-to-production-
+handler virtual operations plus a retention check with BA/2 enabled. Its
+calibration, backup/restore, profile switch and 64 sustained settings saves
+preserved the two startup-selector bytes along with the optional host, RGB,
+turbo, face and idle records. The first retention check incorrectly compared
+the active-profile byte, which HHL is allowed to change; the corrected check
+validates the BA/2 reply and compares only the two persisted selector bytes.
+This is manufacturer-app simulation, not physical USB qualification.
 
 This is an offline source increment. The installed RP2040 diagnostic and ESP32
 `0xB005` are untouched. No owner-facing firmware package includes this option.
