@@ -1,8 +1,8 @@
 # Leviathan release feature checklist
 
-Source checkpoint: device `c6d6b33c`, library `15b3d8b` (2026-12-30).
+Source checkpoint: device `ec97c232`, library `d6d0d5f` (2026-12-30).
 Protected installed controller: RP2040 `1798534805`, ESP32 `0xB005`.
-The integrated `1798534807` GFM2 cancellation-corrected package is an offline source rehearsal,
+The integrated `1798534808` host-forget-corrected package is an offline source rehearsal,
 **not authorized for installation**. In this table, *source* means compiled
 optional code exists; it does not mean the installed firmware exposes it.
 The [Mac application matrix](qualification/mac-app-capability-matrix.md)
@@ -29,7 +29,7 @@ automated-test and hardware-test row.
 | Power management | GID2 disconnected battery ship timer; manual shutdown and protection preserved | Sanitized task/restart tests | Current draw and console sleep timing before powered standby can be specified |
 | Input performance and report freshness | Scheduler/buffer corrections and optional automation engines | Link-map budget and targeted production benchmarks/tests | Input-edge-to-report and radio delivery timing on hardware |
 | Manufacturer configuration | Compatible protocol identifiers preserved, native Mac editors and HHL WebUSB coexistence | Pinned official app completed 28 virtual production-handler checks with optional records | Physical HHL and Mac read/edit/save/restart round trip |
-| Unified installation and rollback | Read-only three-pair 4805/4807/original compatibility package, owner kit and guarded source backend; Mac shows plan-only status | Exact 55-file package checks, 217 installer tests and trusted Mac plan-runner check | Full private restore, mixed-pair recovery and interrupted physical update before enabling execution |
+| Unified installation and rollback | Read-only three-pair 4805/4808/original compatibility package, owner kit and guarded source backend; Mac shows plan-only status | Exact 55-file package checks, 217 installer tests and trusted Mac plan-runner check | Full private restore, mixed-pair recovery and interrupted physical update before enabling execution |
 | Independent recovery | RP2040 BOOTSEL, ESP32 ROM and owner-local recovery kit retained | Earlier read-only ROM routes and one bounded private-sector restoration trial | Nonbooting application-independent restoration and exact mixed-pair recovery remain unproved |
 
 The app's **89% UI** and **94% row-level QA** numbers count partial rows as
@@ -43,6 +43,9 @@ binding an updated Mac app to its own clean source revision. Its read-only
 installer displays the host-record recovery blocker explicitly and its settings
 export is labeled as nine blocks, not a full pairing backup. See the
 [exact-package evidence](qualification/leviathan-unified-plan-20261230.md).
+The subsequent 4808 rehearsal corrects a production HHL host-forget failure
+path and preserves the 4807 package as an earlier checkpoint. Both are blocked
+from installation by the same physical recovery gate.
 
 The shortest release path is the [coordinated physical acceptance session](qualification/leviathan-release-acceptance.md): first collect the installed
 4805 wake/Grip trace without another flash, then implement only the evidenced

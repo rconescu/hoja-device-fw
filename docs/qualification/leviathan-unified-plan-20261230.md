@@ -64,3 +64,33 @@ RP2040 build, 55 package SHA-256 checks and the three-pair preflight passed.
 The exact packaged 4805-to-4807 plan stopped at the expected host-record gate
 before any controller operation. No controller flash or setting write occurred.
 The app is not notarized or physically GUI-qualified.
+
+## 4808 host-forget correction
+
+The newer owner-local `Leviathan-Integrated-Plan-1798534808-forget` contains
+RP2040 `1798534808` and the unchanged ESP32 `0xB005` bridge. It supersedes
+4807 for **offline source review only**; it is neither installed nor authorized
+for installation. The correction checks the patched FLOSS bond-forget result
+before the manufacturer Switch address and key are cleared. On a storage error
+the HHL pair remains for retry; a missing radio bond is accepted as already
+forgotten. The optional ID 5 host entry may already have been removed, which
+cannot restore wake permission or replace the still-saved HHL pair.
+
+The production callback plus virtual ID 5 flash passed six sanitizer-backed
+cases, including a failed ID 5 write, failed radio deletion and retry, absent
+or corrupt ID 5, and unsupported host mode. The existing host-route, WebUSB
+and 11 patched FLOSS suites passed. Two independent full-option target builds
+matched: BIN SHA-256
+`dcfa9696ea9a66dc8b9b05d733515c01f0e9d49990cd613e01747d9e72614ab8`;
+UF2 SHA-256
+`d9db02f653b87c04ecf3c8d20b06bffea61b239122fe9a60e168652abf5ed4b9`.
+The image links at 496,652 B application FLASH and 139,752 B primary RAM,
+eight FLASH bytes above the previous 4807 source image and no linked-RAM
+increase. Runtime cost and physical radio behavior were not measured.
+
+All 55 package hashes, the three-pair preflight, five focused packager tests
+and nine exact-package Mac plan tests passed. The actual 4805-to-4808 plan
+stopped at the host-record restoration gate; `--execute` stopped at the
+separate recovery qualification gate. Neither touched the controller. This
+does not qualify nonbooting restoration, HHL physical forget, Switch 2 repeated
+wake or Change Grip/Order.

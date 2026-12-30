@@ -2005,3 +2005,14 @@ source revision; the packager independently checks that revision and the RP2040
 build revision. The 55-file plan, source/package tests and exact gate rejection
 pass. No release or controller installation is authorized. The remaining
 physical wake/Grip and private recovery gates are unchanged.
+
+**Host-forget failure correction (2026-12-30):** A production callback test
+found that a failed FLOSS bond deletion could still clear the manufacturer
+Switch address/key. Library `d6d0d5f` now returns failure and retains those
+bytes for retry; the previously pinned Classic delete durability patch reports
+the storage error. Six callback/virtual-flash cases and affected radio/WebUSB
+tests pass. Two full-option 4808 builds match at BIN SHA-256
+`dcfa9696ea9a66dc8b9b05d733515c01f0e9d49990cd613e01747d9e72614ab8`.
+The owner-local `4808-forget` unified package verifies the exact image and
+recovery references but rejects all writes. The installed 4805 pair and
+physical wake/Grip and recovery gates remain unchanged.

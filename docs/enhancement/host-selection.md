@@ -75,6 +75,16 @@ With `GCU_HOST_CAPTURE=ON`, the compiled GCU-R4K target links. The stateful virt
 
 The remaining live work is implementable offline, but it must be tested against the production callback and task boundaries before any experimental deployment. Physical multi-console and wake trials will still be required.
 
+The production `transport_bt_forget_host` callback now has an extracted-body
+sanitizer test with a virtual durable ID 5 record. The test exposed that a
+patched FLOSS bond-delete storage error was ignored while the manufacturer
+Switch address/key were still cleared. Library `d6d0d5f` stops before that
+clear on an error other than `FLOSS_ERR_NOT_FOUND`; retry remains possible.
+Six callback cases pass, including ID 5 write failure, bond deletion failure
+and retry, absent/corrupt ID 5 and unsupported format. This qualifies the
+local ordering, not flash persistence on the physical controller or a live
+HHL browser Forget Host transaction.
+
 ## Optional owner controls (source-only)
 
 `GCU_HOST_CONTROL=ON` enables versioned command `0xB2` on the existing configuration transport. `SELECT` chooses an ID 5 slot or `0xFF` automatic; `CONFIRM` records an explicit owner choice of Switch 1 or Switch 2 and a matching or disabled wake strategy; `PROFILE` associates one of the four existing HHL profiles. A five-byte acknowledgement follows the deferred ID 5 write. Busy requests are rejected and failed writes retain the durable record. The command neither changes HHL's legacy pair nor changes the live reconnect or wake path.

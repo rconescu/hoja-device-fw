@@ -11,6 +11,14 @@ and the offline package profile check rejects a same-version default-feature
 image. The prior 4806 rehearsal remains preserved.
 See [release acceptance](../qualification/leviathan-release-acceptance.md).
 
+**Offline host-forget correction, 2026-12-30:** the later uninstalled 4808
+rehearsal checks the patched FLOSS bond-deletion result before clearing the
+manufacturer Switch pair. A failed storage deletion now leaves the HHL
+address/key intact for retry. Production callback and virtual ID 5 flash
+fault tests, affected protocol tests, two reproducible target builds and the
+read-only three-pair package pass. The installed 4805 pair is unchanged;
+physical HHL Forget Host and private recovery qualification remain open.
+
 **Product identity:** Leviathan is the custom firmware and app name for
 HandHeldLegend GC Ultimate V1 (GCU-R4K). This branding work does not change
 the installed `1798534805 / 0xB005` pair or close any physical qualification

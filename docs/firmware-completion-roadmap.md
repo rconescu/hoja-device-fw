@@ -3,7 +3,7 @@
 The [offline completion checklist](offline-completion-checklist.md) is the
 current per-gap execution queue. The 69-row [Mac capability matrix](qualification/mac-app-capability-matrix.md)
 remains the source/protocol/UI/test/physical inventory; neither source coverage
-nor the 4807 full-option rehearsal is a release acceptance result. The
+nor the 4808 full-option rehearsal is a release acceptance result. The
 installer/private-restore fault harness now covers all prewrite gates, a
 radio-only mixed-pair stop, post-consent flash drift and an interrupted
 sector readback. These are simulation results; installed 4805/0xB005 is
@@ -13,8 +13,8 @@ unchanged.
 connected controller confirmed installed RP2040 `1798534805` and ESP32
 `0xB005`. The Leviathan Mac USB transport read all nine manufacturer settings
 blocks and the public hardware/profile status without saving or flashing.
-The post-brand full-option `1798534807` build with Capture + Power profile
-selection reproduced its BIN/UF2 digests in two independent target builds; it
+The post-brand full-option `1798534808` build with Capture + Power profile
+selection and host-forget failure handling reproduced its BIN/UF2 digests in two independent target builds; it
 remains an **uninstalled source rehearsal**. Its package records
 the exact CMake feature profile, because the same numeric firmware version can
 also identify a default-feature image. The [coordinated physical acceptance

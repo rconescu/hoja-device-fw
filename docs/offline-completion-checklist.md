@@ -12,7 +12,7 @@ The matrix's 89% UI and 94% row-level QA figures count a partial row as half;
 they are neither finished-feature nor physical-qualification percentages.
 
 Protected installed pair: RP2040 `1798534805`, ESP32 `0xB005`. The uninstalled
-full-option `1798534807` pair is an [integrated source rehearsal](qualification/integrated-options-20261230.md),
+full-option `1798534808` pair is an [integrated source rehearsal](qualification/leviathan-unified-plan-20261230.md),
 not a deployment candidate. No controller flash or persistent setting write is
 authorized during this offline phase. Switch 1 wake and the iPhone app are
 outside this release scope; preserve their source and research.
@@ -50,13 +50,13 @@ work must not be called complete merely because it compiles.
 
 | Priority | Work | Current source evidence | Closure gate |
 | --- | --- | --- | --- |
-| 1 | Recovery, installer, optional private records | Closed-case paths and one changed-sector trial; exact 4807 package verifies offline. | Full private-area restore and mixed-pair recovery physically qualified before any `hosts-v1` deployment. |
+| 1 | Recovery, installer, optional private records | Closed-case paths and one changed-sector trial; exact 4808 package verifies offline. | Full private-area restore and mixed-pair recovery physically qualified before any `hosts-v1` deployment. |
 | 2 | Switch 2 repeated wake and Change Grip/Order | 4805 diagnostic installed; yellow wake and white reconnect cues preserved. | Coordinated [Session A](qualification/leviathan-release-acceptance.md) event evidence, then a targeted source correction and repeated physical acceptance. No speculative fix. |
 | 3 | E15 automatic Mac management | Normal USB discovery, guarded software mode switch and updater routes exist. | Cold no-A attach and wireless-running cable attach measured; preserve wired legacy modes and HHL descriptors. |
 | 4 | E16 startup and profiles | BA/2, durable last profile and virtual flash tests exist; PMIC supplies the nominal Power hold. | Actual Power timing, chord precedence, power-cycle persistence and Mac/HHL save. |
 | 5 | E17 RGB and E18 programming | Optional production engines, guarded Mac controls, sanitizers and target builds exist. | Integrated fault/regression tests, physical LED/current/timing, Plus/Minus usability and persistence. |
 | 6 | Multi-host, secure BLE and power/performance | B1/B2 host metadata, optional authenticated service, GID2 policy and report-freshness fixes exist. | Finish source security/compatibility boundaries; physical radio, battery current and latency evidence. |
-| 7 | Final integrated release | Deterministic 4807 source package exists but is explicitly uninstalled and not deployable. | After gates above, rebuild exact source, verify both maps, app/signature, HHL and recovery package; seek separate owner installation authorization. |
+| 7 | Final integrated release | Deterministic 4808 source package exists but is explicitly uninstalled and not deployable. | After gates above, rebuild exact source, verify both maps, app/signature, HHL and recovery package; seek separate owner installation authorization. |
 
 ## Work performed this offline continuation
 
@@ -154,3 +154,13 @@ work must not be called complete merely because it compiles.
   firmware builds, exact package hashes, preflight and expected plan rejection
   pass. It remains a read-only rehearsal; physical recovery and wake/Grip gates
   are unchanged.
+
+- Found that the production HHL Forget Host callback ignored a failed patched
+  FLOSS bond deletion and could still clear the saved manufacturer pair. It
+  now preserves the pair/key for retry on a radio storage error and accepts a
+  missing bond as already forgotten. Six production-callback/virtual-flash
+  cases, host routing, WebUSB, the patched FLOSS suite and two reproducible
+  full-option 4808 builds pass. The exact owner-local `4808-forget` package
+  passes all 55 hashes, three-pair preflight and Mac launcher tests, but its
+  host-record and execution gates reject installation. HHL physical Forget
+  Host behavior remains untested; 4805 stays installed.

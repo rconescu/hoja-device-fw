@@ -151,9 +151,9 @@ final class InstallerPlanTests: XCTestCase {
         XCTAssertFalse(result.timedOut)
         XCTAssertEqual(result.exitCode, 0, result.output)
         XCTAssertTrue(result.output.contains("Plan only. No controller operation requested."))
-        if names.contains("leviathan-rehearsal-1798534807-b005") {
+        if let rehearsal = names.first(where: { $0.hasPrefix("leviathan-rehearsal-") }) {
             let blocked = try HojaInstallerPlan(
-                source: source, target: "leviathan-rehearsal-1798534807-b005",
+                source: source, target: rehearsal,
                 available: names)
             let verdict = try HojaInstallerPlanRunner.runTrusted(package: package,
                                                                  plan: blocked)
