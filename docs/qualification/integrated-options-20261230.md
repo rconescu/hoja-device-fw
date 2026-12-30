@@ -80,6 +80,8 @@ version `1798534806` alone is insufficient to distinguish this image from a
 default-feature build. `scripts/package-leviathan-candidate.py` now requires
 the corresponding CMake cache and an explicit `integrated-rehearsal` profile;
 the package manifest records the feature flags and 9,000 ms wake window.
+The packaging commit is identified separately from the RP2040 build commit;
+only documentation, tests and the packager may change between those commits.
 These source and link checks are not physical qualification.
 Compared with the installed 4805 diagnostic's link map (444,396 B FLASH,
 135,044 B RAM), this all-option source costs 52,072 B FLASH and 4,704 B

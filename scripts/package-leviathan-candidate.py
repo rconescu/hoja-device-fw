@@ -36,6 +36,26 @@ def revision(path: Path) -> str:
                           check=True, capture_output=True, text=True).stdout.strip()
 
 
+def packaging_only_changes(changed: list[str]) -> bool:
+    return all(name.startswith("docs/") or name.startswith("tests/") or
+               name.startswith("apps/HojaConfig/Tests/") or
+               name == "scripts/package-leviathan-candidate.py" for name in changed)
+
+
+def checked_build_revision(build_revision: str, package_revision: str) -> str:
+    resolved = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--verify",
+                               f"{build_revision}^{{commit}}"], check=True,
+                              capture_output=True, text=True).stdout.strip()
+    subprocess.run(["git", "-C", str(ROOT), "merge-base", "--is-ancestor",
+                    resolved, package_revision], check=True)
+    changed = subprocess.run(["git", "-C", str(ROOT), "diff", "--name-only",
+                              resolved, package_revision], check=True,
+                             capture_output=True, text=True).stdout.splitlines()
+    if not packaging_only_changes(changed):
+        raise ValueError("Production source changed after the RP2040 image was built")
+    return resolved
+
+
 def feature_flags(cache: Path, core_bin: Path, profile: str) -> dict[str, bool]:
     expected = cache.resolve().parent.parent / "source/builds/gcu_1"
     if core_bin.resolve().parent != expected.resolve() or cache.name != "CMakeCache.txt":
@@ -82,12 +102,15 @@ def main() -> None:
     parser.add_argument("--wireless-bin", type=Path, required=True)
     parser.add_argument("--app", type=Path, required=True)
     parser.add_argument("--build-cache", type=Path, required=True)
+    parser.add_argument("--build-source-revision", required=True,
+                        help="Root commit from which the RP2040 binary was built")
     parser.add_argument("--profile", choices=("baseline", "integrated-rehearsal"),
                         required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     device_revision = revision(ROOT)
     library_revision = revision(ROOT / "library/HOJA-LIB-RP2040")
+    build_source_revision = checked_build_revision(args.build_source_revision, device_revision)
     build_manifest = json.loads((args.core_bin.parent / "manifest.json").read_text())
     version = build_manifest["fw_version"]
     if build_manifest["checksum"] != digest(args.core_bin):
@@ -137,7 +160,8 @@ def main() -> None:
         "core_version": version,
         "wireless_version": "0xB005",
         "mac_app_version": app_info["CFBundleShortVersionString"],
-        "device_source_revision": device_revision,
+        "build_device_source_revision": build_source_revision,
+        "package_source_revision": device_revision,
         "library_source_revision": library_revision,
         "files": {name: digest(output / name) for name in [*files, app_zip.name]},
         "recovery": "Existing owner-local GCU-R4K-Recovery kit remains separate and unchanged",

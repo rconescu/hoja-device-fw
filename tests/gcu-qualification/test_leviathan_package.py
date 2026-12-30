@@ -12,6 +12,16 @@ SPEC.loader.exec_module(PACKAGE)
 
 
 class BuildProfileTests(unittest.TestCase):
+    def test_build_revision_allows_only_packaging_side_changes(self):
+        self.assertTrue(PACKAGE.packaging_only_changes([
+            "docs/qualification/release.md", "tests/gcu-qualification/package.py",
+            "apps/HojaConfig/Tests/HojaConfigCoreTests/Identity.swift",
+            "scripts/package-leviathan-candidate.py",
+        ]))
+        for path in ("rp2040/gcu_1/main.c", "library/HOJA-LIB-RP2040",
+                     "apps/HojaConfig/Sources/HojaConfigApple/App.swift", "scripts/build-gcu-v1.sh"):
+            self.assertFalse(PACKAGE.packaging_only_changes([path]))
+
     def test_integrated_profile_requires_every_feature_and_disabled_experiments(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
