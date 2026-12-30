@@ -30,3 +30,18 @@ No duplicate production subsystem was removed in this audit. The existing
 mapped input pipeline, profile record store, RGB rule engine, WebUSB command
 handler and Bluetooth bridge are the reuse points for the new requirements.
 Removing them for nominal headroom would create mode and recovery risk.
+
+### Output path consolidation finding
+
+`mapper_get_input()` already applies mapping, turbo and the optional face
+sequence in that order. The current reactive animation calls
+`mapper_get_translated_input()`, which precedes those automation passes and
+therefore cannot satisfy output-reactive lighting. `core_switch.c` constructs
+the final Switch report through `ns_api_generate_inputreport`; USB reports
+are accepted at `usb_hal.c`'s `hhl_tusb_report_send`, and wireless reports use
+the FLOSS HID send path. The correct future producer is a small, nonblocking
+accepted-report transition event at those transport boundaries, consumed by
+the existing RGB task. Calling the mapper again from RGB would generate a
+different turbo/macro phase and add input work. An unchanged repeated report
+must produce no new press event. Multi-mode report layouts and hardware LED
+group mapping remain to be qualified before enabling this path.
