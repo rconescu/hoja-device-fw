@@ -1780,3 +1780,14 @@ as proof of an interrupted write or nonbooting recovery. Classification and
 offscreen firmware-page tests pass, and the signed Mac build passes. Actual
 interrupted-update detection, reviewed resume and physical GUI acceptance
 remain open. The unified write gate stays closed. No controller write occurred.
+
+**Mac USB stream timing diagnostics (2026-12-29):** The existing live input
+test now shows bounded recent Mac receive-interval statistics: minimum,
+median, 95th, 99th, worst and intervals over 20 ms. Monotonic timestamps
+are taken only for decoded manufacturer USB input reports; the first packet
+after a raw/stick mode switch has no interval. A low-sample warning appears
+until 100 intervals. Deterministic percentile/window tests, the stateful
+Mac client test and a reviewed offscreen dark-mode rendering pass. These
+numbers include Mac scheduling and are not gameplay or display latency.
+Physical USB timing and GUI behavior remain unverified; no firmware or
+controller settings changed.

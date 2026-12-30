@@ -25,6 +25,29 @@ struct HojaUSBBackupDocument: FileDocument {
     }
 }
 
+struct HojaUSBStreamTimingView: View {
+    let timing: HojaUSBStreamTimingSummary
+
+    var body: some View {
+        Group {
+            LabeledContent("USB receive intervals", value: "\(timing.samples) recent samples")
+            LabeledContent("Median / 95th / 99th",
+                           value: String(format: "%.1f / %.1f / %.1f ms",
+                                         timing.medianMs, timing.p95Ms, timing.p99Ms))
+            LabeledContent("Minimum / worst",
+                           value: String(format: "%.1f / %.1f ms",
+                                         timing.minimumMs, timing.worstMs))
+            LabeledContent("Gaps over 20 ms", value: "\(timing.gapsOver20Ms)")
+            if timing.samples < 100 {
+                Text("Keep the input test running to collect at least 100 intervals before comparing percentiles.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Text("Measured at the Mac on the USB configuration stream. Includes host scheduling and does not measure controller-to-console gameplay or display latency.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
 struct HojaUSBProfilesDocument: FileDocument {
     static var readableContentTypes: [UTType] { [.data] }
     let contents: Data
@@ -968,6 +991,9 @@ struct HojaUSBReadView: View {
                     }
                     Text("Diagnostic USB stream only; this is not an input-to-display latency measurement.")
                         .foregroundStyle(.secondary)
+                }
+                if let timing = client.streamTiming {
+                    HojaUSBStreamTimingView(timing: timing)
                 }
                 if let sticks = client.liveStickInput {
                     HojaStickTravelPlot(report: sticks)

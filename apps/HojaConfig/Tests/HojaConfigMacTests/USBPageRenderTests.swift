@@ -69,6 +69,17 @@ final class USBPageRenderTests: XCTestCase {
     func testFirmwareCenterShowsReadOnlyState() throws {
         try render(HojaInstallerPlanView(), name: "firmware-plan-only", height: 900)
     }
+    func testUSBStreamTimingRendersWithExplicitMeasurementBoundary() throws {
+        var timing = HojaUSBStreamTiming()
+        timing.note(arrivalUptime: 1, mode: 0)
+        timing.note(arrivalUptime: 1.004, mode: 0)
+        timing.note(arrivalUptime: 1.030, mode: 0)
+        let summary = try XCTUnwrap(timing.summary())
+        let png = try render(Form {
+            Section("USB input timing") { HojaUSBStreamTimingView(timing: summary) }
+        }.formStyle(.grouped), name: "usb-receive-timing-simulated", height: 480)
+        XCTAssertGreaterThan(png.count, 8_000)
+    }
     func testDisconnectedUSBAndFirmwarePagesRenderOffscreen() throws {
         try render(HojaUSBReadView(), name: "usb-disconnected")
         try render(HojaInstallerPlanView(), name: "firmware-disconnected")

@@ -692,6 +692,8 @@ final class USBClientLifecycleTests: XCTestCase {
         XCTAssertEqual(client.liveRawInput?.triggerTravel.first, 60)
         XCTAssertEqual(client.liveRawInput?.focusedValue, 2048)
         XCTAssertEqual(client.monitoredFocusCode, 11)
+        XCTAssertNotNil(client.streamTiming)
+        XCTAssertGreaterThan(client.streamTiming?.samples ?? 0, 0)
         client.stopInputMonitor()
         while client.monitoring {
             guard Date() < deadline else { throw HojaProtocolError.invalidState }

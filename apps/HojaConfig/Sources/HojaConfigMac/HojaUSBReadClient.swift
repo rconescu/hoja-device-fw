@@ -254,6 +254,7 @@ final class HojaUSBReadClient: ObservableObject {
     @Published private(set) var liveStickInput: HojaLiveInputReport?
     @Published private(set) var liveLEDFrame: HojaLEDFrame?
     @Published private(set) var reportRate: Int?
+    @Published private(set) var streamTiming: HojaUSBStreamTimingSummary?
     @Published private(set) var monitoredFocusCode: Int?
     @Published private(set) var monitoredPreviewMode: HojaRemapMode?
     @Published private(set) var gripTrace: HojaGripTrace?
@@ -891,6 +892,7 @@ final class HojaUSBReadClient: ObservableObject {
         liveStickInput = nil
         liveLEDFrame = nil
         reportRate = nil
+        streamTiming = nil
         monitoredFocusCode = focusedInputCode
         monitoredPreviewMode = previewMode
         status = previewMode.map { "Previewing \($0.title) mapping from the USB stream." } ??
@@ -933,6 +935,7 @@ final class HojaUSBReadClient: ObservableObject {
                 var mode = HojaLiveInputReport.Mode.raw
                 var reportCount = 0
                 var validCount = 0
+                var timing = HojaUSBStreamTiming()
                 while Date() < stop && !cancellation.isStopped {
                     if cancellation.isStopped { break }
                     if Date().timeIntervalSince(lastLEDRequest) >= 0.5 {
@@ -952,6 +955,8 @@ final class HojaUSBReadClient: ObservableObject {
                     }
                     guard packet.count == 64,
                           let report = try? HojaLiveInputReport(packet) else { continue }
+                    timing.note(arrivalUptime: ProcessInfo.processInfo.systemUptime,
+                                mode: report.mode.rawValue)
                     validCount += 1
                     reportCount += 1
                     if publishEveryRawReport && report.mode == .raw {
@@ -964,6 +969,7 @@ final class HojaUSBReadClient: ObservableObject {
                     let elapsed = Date().timeIntervalSince(lastPublish)
                     if elapsed >= 0.08 {
                         let rate = Int((Double(reportCount) / elapsed).rounded())
+                        let timingSummary = timing.summary()
                         DispatchQueue.main.async { [weak self] in
                             guard let self, self.monitoring,
                                   !cancellation.isStopped else { return }
@@ -971,6 +977,7 @@ final class HojaUSBReadClient: ObservableObject {
                             if report.mode == .raw { self.liveRawInput = report }
                             else { self.liveStickInput = report }
                             self.reportRate = rate
+                            self.streamTiming = timingSummary
                         }
                         lastPublish = Date()
                         reportCount = 0
