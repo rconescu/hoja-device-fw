@@ -6,6 +6,7 @@ public struct HojaDeviceCapabilities: Equatable, Sendable {
     public let mechanicalTriggers: Bool
     public let joybus: Bool
     public let snes: Bool
+    public let lightingIdle: Bool
 
     public init(device: Data) throws {
         guard device.count == HojaStaticBlock.device.byteCount,
@@ -16,6 +17,7 @@ public struct HojaDeviceCapabilities: Equatable, Sendable {
         snes = flags & 0x01 != 0
         joybus = flags & 0x02 != 0
         mechanicalTriggers = flags & 0x04 != 0
+        lightingIdle = device.subdata(in: 709..<713) == Data("GID1".utf8)
     }
 }
 

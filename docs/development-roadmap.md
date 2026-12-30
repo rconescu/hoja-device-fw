@@ -1,5 +1,19 @@
 # GC Ultimate V1 sequential development roadmap
 
+**Opt-in RGB idle timer (2026-12-29):** The optional source firmware can
+recognize `GID1` in the eleven reserved manufacturer gamepad bytes and use a
+validated 1–10 minute RGB inactivity timer. Blank reserved bytes gain a
+five-minute marker in RAM only; foreign nonblank bytes are preserved. The
+Mac editor appears only when both the public `GID1` capability and a valid
+settings marker are read from compatible firmware,
+and saves through the existing nine-block guarded transaction. The installed
+controller and the prior five-minute default are unchanged. This feature
+does not set controller shutdown, powered standby or battery cutoff. The
+standalone C layout/policy test, five focused Swift tests, signed Mac app
+build and GCU 1 target build pass (candidate BIN SHA-256
+`11e613f5105d68d9d768cce94364b6d890be1e7a8a553e88a44ca5b429a22073`).
+HHL round trip, power draw and physical behavior remain release gates.
+
 **Manufacturer runtime status in Mac diagnostics (2026-12-29):** The Mac USB
 page can request the existing GAMEPAD_CMD_STATUS and display the active
 transport, controller mode, input-hold state, tournament lock and reports

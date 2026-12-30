@@ -36,6 +36,7 @@ struct HojaUSBQuickSettings: View {
     private let rgb: HojaBaseRGBSnapshot?
     private let modes: HojaDefaultModeSnapshot?
     private let switchAppearance: HojaSwitchAppearanceSnapshot?
+    private let lightingIdle: HojaLightingIdleSnapshot?
 
     @State private var triggerL: HojaFittedTriggerChoice
     @State private var triggerR: HojaFittedTriggerChoice
@@ -53,6 +54,7 @@ struct HojaUSBQuickSettings: View {
     @State private var wired: HojaDefaultMode
     @State private var wireless: HojaDefaultMode
     @State private var switchColors: [UInt32]
+    @State private var idleMinutes: Int
     @State private var error: String?
 
     init(snapshot: HojaUSBReadSnapshot, hardware: HojaUSBHardwareDetails?, canPrepare: Bool,
@@ -71,6 +73,8 @@ struct HojaUSBQuickSettings: View {
         let rgb = try? HojaBaseRGBSnapshot(archive: archive)
         let modes = try? HojaDefaultModeSnapshot(archive: archive)
         let switchAppearance = try? HojaSwitchAppearanceSnapshot(archive: archive)
+        let lightingIdle = snapshot.device.lightingIdle
+            ? try? HojaLightingIdleSnapshot(archive: archive) : nil
         self.trigger = trigger
         self.deadzone = deadzone
         self.curves = curves
@@ -79,6 +83,7 @@ struct HojaUSBQuickSettings: View {
         self.rgb = rgb
         self.modes = modes
         self.switchAppearance = switchAppearance
+        self.lightingIdle = lightingIdle
         _triggerL = State(initialValue: trigger?.left.choice ?? .automatic)
         _triggerR = State(initialValue: trigger?.right.choice ?? .automatic)
         _zones = State(initialValue: deadzone.map {
@@ -105,6 +110,7 @@ struct HojaUSBQuickSettings: View {
         _wireless = State(initialValue: modes?.settings.wireless ?? .automatic)
         _switchColors = State(initialValue: switchAppearance?.colors ??
             [0x2D2D2D, 0xE6E6E6, 0xFFFFFF, 0xFFFFFF])
+        _idleMinutes = State(initialValue: lightingIdle?.minutes ?? 5)
     }
 
     var body: some View {
@@ -241,6 +247,22 @@ struct HojaUSBQuickSettings: View {
                             groupColors: rgbColors)
                     }
                 }.disabled(!canPrepare)
+            }
+        }
+        if let lightingIdle {
+            Section("Lighting inactivity") {
+                Slider(value: Binding(get: { Double(idleMinutes) },
+                                      set: { idleMinutes = Int($0) }),
+                       in: 1...10, step: 1) {
+                    Text("Dim idle lighting after \(idleMinutes) min")
+                }
+                Button("Prepare lighting timer change") {
+                    prepare("Lighting inactivity") {
+                        try lightingIdle.targetArchive(minutes: idleMinutes)
+                    }
+                }.disabled(!canPrepare || idleMinutes == lightingIdle.minutes)
+                Text("Available only when this firmware reports the GID1 setting. It changes the RGB idle transition, not controller shutdown, battery protection or powered standby.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
         if let modes {

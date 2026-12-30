@@ -27,6 +27,11 @@ final class TriggerHardwareEditTests: XCTestCase {
         XCTAssertThrowsError(try HojaDeviceCapabilities(device: Data(repeating: 0, count: 802)))
         XCTAssertTrue(try capabilities().mechanicalTriggers)
         XCTAssertFalse(try capabilities(0x03).mechanicalTriggers)
+        XCTAssertFalse(try capabilities().lightingIdle)
+        var advertised = Data(repeating: 0, count: HojaStaticBlock.device.byteCount)
+        advertised.replaceSubrange(0..<5, with: Data("GCU 1".utf8))
+        advertised.replaceSubrange(709..<713, with: Data("GID1".utf8))
+        XCTAssertTrue(try HojaDeviceCapabilities(device: advertised).lightingIdle)
         XCTAssertThrowsError(try HojaFittedTriggerSnapshot(archive: archive(),
                                                             capabilities: capabilities(0x03)))
         XCTAssertThrowsError(try HojaFittedTriggerSnapshot(archive: archive(version: 0xFF),

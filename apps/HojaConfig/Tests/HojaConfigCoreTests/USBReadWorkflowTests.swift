@@ -787,6 +787,21 @@ final class USBReadWorkflowTests: XCTestCase {
         XCTAssertEqual(badAck.settingsWrites.filter { $0 == HojaBlockWriter.saveAll }.count, 1)
     }
 
+    func testLightingIdleExtensionUsesExistingGuardedUSBSave() throws {
+        let usb = SimulatedUSB()
+        usb.padToUSBReport = true
+        usb.blocks[.gamepad]!.replaceSubrange(53..<64,
+            with: Data("GID1".utf8) + Data([44, 1, 211, 254, 0, 0, 0]))
+        let before = try HojaUSBReadWorkflow.capture(from: usb)
+        let editor = try HojaLightingIdleSnapshot(archive: before.privateBackup)
+        let target = try editor.targetArchive(minutes: 2)
+        let after = try HojaUSBSettingsWorkflow.restore(
+            targetArchive: target, exportedCurrentArchive: before.privateBackup, using: usb)
+        XCTAssertEqual(after.privateBackup, target)
+        XCTAssertEqual(usb.settingsWrites.last, HojaBlockWriter.saveAll)
+        XCTAssertEqual(try HojaLightingIdleSnapshot(archive: after.privateBackup).minutes, 2)
+    }
+
     func testGuardedIMUCalibrationChecksSaveAndAllFinalBlocks() throws {
         let usb = SimulatedUSB()
         usb.padToUSBReport = true

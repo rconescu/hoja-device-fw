@@ -31,6 +31,7 @@
 #define HOJA_FUELGAUGE_DRIVER              FUELGAUGE_DRIVER_ESP32
 #define HOJA_SWITCH_BATTERY_TELEMETRY       1
 #define HOJA_SWITCH_WIRED_BATTERY           1
+#define HOJA_GCU_R4K_IDLE_POLICY             1
 
 // USB mux (required for the ESP32).
 #define HOJA_USB_MUX_DRIVER         USB_MUX_DRIVER_PI3USB4000A
