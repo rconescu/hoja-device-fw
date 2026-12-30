@@ -1,5 +1,15 @@
 # GCU-R4K firmware resource inventory
 
+**2026-12-30 source-build update:** The normal, uninstalled source build now
+links 434,036 B flash and 131,100 B static RAM. The opt-in programming,
+turbo, single-face macro and Switch-only remap build links 450,924 B flash
+and 131,804 B static RAM (SHA-256
+`cded98e2fdcedaed1c66955a10bc5274e003aac4b9bfd47b8cb7a3a48e76ab21`).
+This is a 16,888 B flash and 704 B static RAM increment under identical
+build settings. Runtime stack/heap and report latency remain unmeasured.
+The actual installed pair is `1798534805 / 0xB005`; neither source image was
+flashed. The table below preserves the earlier 2026-12-29 B5-v2 snapshot.
+
 This is a source and linker audit of the **uninstalled**, opt-in GCU 1 build
 made after the B5 v2 macro increment (`GCU_FACE_SEQUENCE=ON`). It is not a
 measurement of the installed `1798534803 / 0xB005` pair. The source tree's
@@ -31,7 +41,7 @@ mapped input pipeline, profile record store, RGB rule engine, WebUSB command
 handler and Bluetooth bridge are the reuse points for the new requirements.
 Removing them for nominal headroom would create mode and recovery risk.
 
-### Output path consolidation finding
+### Historical output path consolidation finding
 
 `mapper_get_input()` already applies mapping, turbo and the optional face
 sequence in that order. The current reactive animation calls
@@ -45,3 +55,8 @@ the existing RGB task. Calling the mapper again from RGB would generate a
 different turbo/macro phase and add input work. An unchanged repeated report
 must produce no new press event. Multi-mode report layouts and hardware LED
 group mapping remain to be qualified before enabling this path.
+
+The optional accepted-report producer and RGB consumer have since been
+implemented and host-qualified; see
+[output-reactive RGB](output-reactive-rgb-offline.md). The preceding paragraph
+records the original design finding, not the current implementation status.

@@ -6,6 +6,7 @@
 #include <string.h>
 #include "input/programming_mode.h"
 #include "input/turbo_runtime.h"
+#include "utilities/profiles.h"
 
 static turbo_profile_s saved[TURBO_PROFILE_COUNT];
 static uint8_t active_profile = 2;
@@ -13,6 +14,12 @@ static unsigned writes;
 static bool storage_failure;
 
 uint8_t profiles_active_index(void) { return active_profile; }
+profiles_remap_result_t profiles_programming_remap(uint8_t profile,
+    uint8_t source, uint8_t target)
+{
+    (void)profile; (void)source; (void)target;
+    return PROFILES_REMAP_REJECTED;
+}
 bool turbo_runtime_get(turbo_profile_s out[TURBO_PROFILE_COUNT])
 {
     memcpy(out, saved, sizeof(saved));
@@ -56,7 +63,7 @@ int main(void)
     assert(programming_mode_task());
     assert(writes == 1 && saved[2].face_mask == 1 && saved[2].period_ms == 100);
     assert(programming_mode_take_result() == PROGRAMMING_MODE_RESULT_SAVED);
-    assert(programming_mode_take_visual_event() == PROGRAMMING_VISUAL_EVENT_SAVED);
+    assert(programming_mode_take_visual_event() == PROGRAMMING_VISUAL_EVENT_TURBO_ENABLED);
     assert(programming_mode_take_result() == PROGRAMMING_MODE_RESULT_NONE);
     assert(!programming_mode_task()); // Holding face does not repeat or wear flash.
     sample(3000440, false, false, -1);
@@ -92,6 +99,11 @@ int main(void)
     assert(programming_mode_take_result() == PROGRAMMING_MODE_RESULT_STORAGE_FAILED);
     assert(writes == 3 && saved[2].face_mask == (1u | TURBO_TOGGLE_MODE));
     storage_failure = false;
+    sample(3001160, false, false, -1);
+    sample(3001170, false, false, INPUT_CODE_SOUTH);
+    assert(programming_mode_task());
+    assert(programming_mode_take_visual_event() == PROGRAMMING_VISUAL_EVENT_TURBO_DISABLED);
+    assert(writes == 4 && saved[2].face_mask == 0u);
     sample(3001180, false, false, -1);
     sample(3001200, true, true, -1);
     sample(6001200, true, true, -1);

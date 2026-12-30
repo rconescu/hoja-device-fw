@@ -1,5 +1,16 @@
 # GC Ultimate V1 sequential development roadmap
 
+**Switch-only on-controller remapping (2026-12-30):** The opt-in programming
+build now accepts Capture plus a physical source for one second, then one
+target within three seconds. The settings task writes a single atomic active
+profile record through the existing manufacturer input block and board-default
+Switch map; reserved controls and other modes are untouched. Gesture tests
+pass ASan/UBSan and a stateful production-handler virtual-flash test covers
+restart persistence, no-op writes and torn-write rollback. Turbo enable and
+disable have separate RGB cues. The [graphical guide](qualification/on-controller-programming-guide.md)
+is a development reference; HHL interaction, LED appearance and input timing
+need physical qualification. The installed firmware remains unchanged.
+
 **On-controller V3 macro recording (2026-12-30):** The optional programming
 build now stages up to eight Switch-safe output steps from an L+face arming
 gesture; Capture commits through the existing settings-task record writer,

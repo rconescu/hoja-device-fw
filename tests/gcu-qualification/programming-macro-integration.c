@@ -6,6 +6,7 @@
 #include <string.h>
 #include "input/programming_mode.h"
 #include "input/face_sequence_runtime.h"
+#include "utilities/profiles.h"
 
 static face_sequence_s stored[FACE_SEQUENCE_PROFILE_COUNT];
 static uint8_t active_profile = 2;
@@ -13,6 +14,12 @@ static unsigned writes;
 static bool fail_save;
 
 uint8_t profiles_active_index(void) { return active_profile; }
+profiles_remap_result_t profiles_programming_remap(uint8_t profile,
+    uint8_t source, uint8_t target)
+{
+    (void)profile; (void)source; (void)target;
+    return PROFILES_REMAP_REJECTED;
+}
 bool face_sequence_runtime_get(face_sequence_s out[FACE_SEQUENCE_PROFILE_COUNT])
 {
     memcpy(out, stored, sizeof(stored));
@@ -136,6 +143,14 @@ int main(void)
     sample(35000200u, INPUT_CODE_RB, INPUT_CODE_SOUTH);
     assert(!programming_mode_task() && writes == 2);
     assert(programming_mode_take_result() == PROGRAMMING_MODE_RESULT_REJECTED);
+    assert(programming_mode_take_visual_event() == PROGRAMMING_VISUAL_EVENT_REJECTED);
+    active_profile = 2;
+    enter(36000000u);
+    sample(39000200u, INPUT_CODE_SHARE, INPUT_CODE_SOUTH);
+    sample(40000200u, INPUT_CODE_SHARE, INPUT_CODE_SOUTH);
+    sample(40000300u, -1, -1);
+    sample(40100300u, INPUT_CODE_RB, INPUT_CODE_SOUTH);
+    assert(!programming_mode_task() && writes == 2);
     assert(programming_mode_take_visual_event() == PROGRAMMING_VISUAL_EVENT_REJECTED);
     puts("PASS on-controller V3 record, cancel, profile guard and storage failure");
     return 0;

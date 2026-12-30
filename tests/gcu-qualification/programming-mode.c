@@ -5,6 +5,15 @@
 #include <stdint.h>
 #include <stdio.h>
 #include "input/programming_mode.h"
+#include "utilities/profiles.h"
+
+uint8_t profiles_active_index(void) { return 0; }
+profiles_remap_result_t profiles_programming_remap(uint8_t profile,
+    uint8_t source, uint8_t target)
+{
+    (void)profile; (void)source; (void)target;
+    return PROFILES_REMAP_REJECTED;
+}
 
 static mapper_input_s sample(bool plus, bool minus, bool home, uint32_t now)
 {

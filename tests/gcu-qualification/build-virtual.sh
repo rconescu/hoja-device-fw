@@ -44,6 +44,13 @@ if [ "${GCU_VIRTUAL_MAPPER:-0}" = 1 ]; then
   extra_flags="$extra_flags -DGCU_VIRTUAL_MAPPER=1"
   extra_sources="$extra_sources $lib/src/input/mapper.c"
 fi
+if [ "${GCU_VIRTUAL_PROGRAMMING:-0}" = 1 ]; then
+  if [ "${GCU_VIRTUAL_MAPPER:-0}" != 1 ]; then
+    echo 'Programming virtual build requires production mapper' >&2; exit 2
+  fi
+  extra_flags="$extra_flags -DHOJA_GCU_R4K_PROGRAMMING_MODE=1"
+  extra_sources="$extra_sources $lib/src/input/programming_chord.c $lib/src/input/programming_mode.c"
+fi
 mkdir -p "$build/pico" "$build/hardware/structs"
 printf "%s\n" "typedef volatile unsigned io_rw_32; extern struct { io_rw_32 scratch[8]; } *watchdog_hw;" > "$build/hardware/structs/watchdog.h"
 cat > "$build/pico/multicore.h" <<'STUB'

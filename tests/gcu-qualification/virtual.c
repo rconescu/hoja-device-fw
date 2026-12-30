@@ -45,6 +45,13 @@ static unsigned virtual_reboots;
 static unsigned virtual_hoja_bootloader;
 static unsigned virtual_rom_bootloader;
 static bool virtual_plugged = true;
+#if defined(HOJA_GCU_R4K_PROGRAMMING_MODE) && HOJA_GCU_R4K_PROGRAMMING_MODE
+const boot_info_s *boot_get_info(void)
+{
+    static const boot_info_s normal = {0};
+    return &normal;
+}
+#endif
 static bool virtual_remote_send(const uint8_t *data, uint16_t size)
 {
     (void)data;
@@ -308,6 +315,14 @@ int main(int argc, char **argv)
     virtual_hoja_config.defaults_switch.maps[1].output = SWITCH_CODE_UP;
     virtual_hoja_config.defaults_switch.maps[2].input = INPUT_CODE_RX_RIGHT;
     virtual_hoja_config.defaults_switch.maps[2].output = SWITCH_CODE_A;
+#if defined(HOJA_GCU_R4K_PROGRAMMING_MODE) && HOJA_GCU_R4K_PROGRAMMING_MODE
+    virtual_hoja_config.defaults_switch.maps[3].input = INPUT_CODE_SOUTH;
+    virtual_hoja_config.defaults_switch.maps[3].output = SWITCH_CODE_A;
+    virtual_hoja_config.defaults_switch.maps[4].input = INPUT_CODE_EAST;
+    virtual_hoja_config.defaults_switch.maps[4].output = SWITCH_CODE_X;
+    virtual_hoja_config.defaults_switch.maps[5].input = INPUT_CODE_WEST;
+    virtual_hoja_config.defaults_switch.maps[5].output = SWITCH_CODE_B;
+#endif
     virtual_hoja_config.defaults_gamecube.maps[0].input = INPUT_CODE_LT_ANALOG;
     virtual_hoja_config.defaults_gamecube.maps[0].output = GAMECUBE_CODE_L_ANALOG;
     virtual_hoja_config.defaults_xinput.maps[0].input = INPUT_CODE_LX_LEFT;
@@ -342,6 +357,20 @@ int main(int argc, char **argv)
     {
         switch (line[0])
         {
+#if defined(HOJA_GCU_R4K_PROGRAMMING_MODE) && HOJA_GCU_R4K_PROGRAMMING_MODE
+            case 'h':
+            {
+                unsigned source, target;
+                assert(sscanf(line + 2, "%u %u", &source, &target) == 2);
+                const unsigned before = writes;
+                const profiles_remap_result_t result = profiles_programming_remap(
+                    profiles_active_index(), (uint8_t)source, (uint8_t)target);
+                printf("remap %u %u %d %d\n", result, writes - before,
+                       input_config->input_profile_switch[source].output_code,
+                       input_config->input_profile_xinput[source].output_code);
+                break;
+            }
+#endif
             case 'R': packet(line + 2); break;
 #if defined(HOJA_GCU_R4K_STARTUP_PROFILES) && HOJA_GCU_R4K_STARTUP_PROFILES
             case 'z':
