@@ -49,7 +49,8 @@ active. Library `15b3d8b` starts the V3 cancellation scan at slot 4 while
 retaining slot 8 for V4, whose trigger sample already includes D-pad. A new
 production-code regression fails against the preceding library revision and
 passes after the correction. Three ASan/UBSan face-sequence tests, the
-production report-mode policy and eight serializer tests pass. Two independent
+production report-mode policy, eight serializer tests and the virtual B5
+persistence/fault test pass. Two independent
 full-option builds match: BIN SHA-256
 `60f604de2db2664ba0fcd7c076d6fce82a9eb13eb6b88a2c3914a34e46b5851f`,
 UF2 SHA-256
