@@ -95,3 +95,29 @@ The Mac workspace offscreen render suite passed 5/5 and its 1180-pixel,
 minimum-width and dark appearance images were reviewed. Those checks do not
 qualify physical GUI operation, radio timing, private top-area restoration,
 Switch 2 wake or Change Grip/Order.
+
+## Current 4807 source rehearsal
+
+With the versioned BA/2 Capture + Power profile selector and corresponding Mac
+editor, device source `e95eaf0c054f2d3f273aeeec8ddff2eba9358eec` and
+library source `e4c21efc65689597b457db84b3f7c9672753b6b8` built twice in
+independent directories using the same full-option flags as the 4806
+continuation and `SOURCE_DATE_EPOCH=1798534807`. Both builds produced a
+496,796 B BIN with SHA-256
+`fb251b52a434151329b1662ea6d10905fdb0efb8ba269e5ea97395c56b14768f`
+and a UF2 with SHA-256
+`b41fcd5c7ad322503e692dca7647c44ca7e1a0023bb15c49a9e210bb73cbf0e7`.
+The linker reports 139,752 B primary RAM. Relative to the 4806 source
+rehearsal, this adds 328 B application FLASH and 4 B linked primary RAM.
+Neither value establishes runtime stack, CPU, radio or latency headroom.
+
+The owner-local `Leviathan-Integrated-Source-Rehearsal-1798534807` package
+contains the exact RP2040 BIN/UF2, pinned ESP32 0xB005 bridge and signed Mac
+application. `SHA256SUMS` verifies all six package files, the app ZIP passes
+archive validation, and the manifest records `integrated-rehearsal`, 25
+enabled feature switches, three disabled experiments, 9,000 ms wake window,
+source revisions and the explicit **not authorized for installation** status.
+The previous 4806 package is retained as an earlier offline checkpoint. No
+physical firmware or settings were changed. The Switch 2 wake/Grip evidence,
+private `hosts-v1` recovery, all-option hardware acceptance and runtime
+resource measurements remain open.

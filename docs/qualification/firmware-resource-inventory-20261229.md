@@ -1,5 +1,13 @@
 # GCU-R4K firmware resource inventory
 
+**Current source checkpoint, 2026-12-30:** the full-option Leviathan
+`1798534807` rehearsal linked at 496,796 B application FLASH and 139,752 B
+primary RAM in two independent builds with matching BIN/UF2 digests. This is
+328 B FLASH and 4 B linked RAM beyond the prior 4806 rehearsal. The installed
+controller remains `1798534805 / 0xB005`. Dynamic heap/stack, radio queues,
+CPU busy time, LED current and end-to-end input latency are still unmeasured;
+the link numbers are not substitutes. See [exact build evidence](integrated-options-20261230.md).
+
 **2026-12-30 integrated-options rehearsal:** The full optional-source
 configuration now links at 491,164 B application FLASH and 137,644 B primary
 static/reserved RAM, with two independent BIN/UF2 hashes matching. See the

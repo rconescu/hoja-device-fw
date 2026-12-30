@@ -3,7 +3,7 @@
 This is the current **test plan**, not permission to install. The connected
 HandHeldLegend GC Ultimate V1 (GCU-R4K) was read on 2026-12-30 as RP2040
 `1798534805`, ESP32 `0xB005`. It remains the protected installed diagnostic.
-The full-option `1798534806` source image is uninstalled and not yet a
+The full-option `1798534807` source image is uninstalled and not yet a
 deployable release. Do not use a same-version default-feature image as its
 substitute; compare the package's profile, SHA-256 digests and both revisions.
 

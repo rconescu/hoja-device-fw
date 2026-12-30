@@ -6,8 +6,9 @@ profile INFO (four slots), and public 29-input/six-LED inventory. The branded
 Mac client recognized the retained `GCU 1` USB identity. This qualifies that
 read path only; it does not qualify GUI editing, automatic cold attach,
 wireless configuration, persistent profile writes, wake or Change Grip/Order.
-The full-option 4806 source image reproduced its prior hash, and the new
-offline package profile check rejects a same-version default-feature image.
+The full-option 4807 source image reproduced its hash in two target builds,
+and the offline package profile check rejects a same-version default-feature
+image. The prior 4806 rehearsal remains preserved.
 See [release acceptance](../qualification/leviathan-release-acceptance.md).
 
 **Product identity:** Leviathan is the custom firmware and app name for

@@ -4,8 +4,9 @@
 connected controller confirmed installed RP2040 `1798534805` and ESP32
 `0xB005`. The Leviathan Mac USB transport read all nine manufacturer settings
 blocks and the public hardware/profile status without saving or flashing.
-The post-brand full-option `1798534806` build reproduced its recorded BIN
-digest; it remains an **uninstalled source rehearsal**. Its package now records
+The post-brand full-option `1798534807` build with Capture + Power profile
+selection reproduced its BIN/UF2 digests in two independent target builds; it
+remains an **uninstalled source rehearsal**. Its package records
 the exact CMake feature profile, because the same numeric firmware version can
 also identify a default-feature image. The [coordinated physical acceptance
 sequence](qualification/leviathan-release-acceptance.md) begins with the
