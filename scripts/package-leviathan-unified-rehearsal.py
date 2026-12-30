@@ -52,23 +52,30 @@ def checked_app_archive(archive, manifest):
     """Verify the distributed app itself before admitting it to a pair package."""
     with zipfile.ZipFile(archive) as bundle:
         names = set()
+        extracted_names = set()
         total_size = 0
         for entry in bundle.infolist():
             name = entry.filename
             parts = Path(name).parts
-            if name in names or not parts or parts[0] not in ("Leviathan.app", "__MACOSX") or \
+            canonical = "/".join(parts) + ("/" if entry.is_dir() else "")
+            extracted = "/".join(parts).casefold()
+            if name in names or extracted in extracted_names or name != canonical or \
+                    not parts or parts[0] not in ("Leviathan.app", "__MACOSX") or \
                     name.startswith("/") or ".." in parts or "\\" in name:
                 raise ValueError("Mac app archive contains an unsafe or duplicate path")
             if parts[0] == "__MACOSX" and len(parts) > 1 and parts[1] != "Leviathan.app":
                 raise ValueError("Mac app archive contains an unexpected resource path")
             # An app bundle should contain only files and directories, never links.
             mode = (entry.external_attr >> 16) & 0o170000
-            if mode not in (0, 0o100000, 0o040000):
+            if mode not in (0, 0o100000, 0o040000) or \
+                    (mode == 0o040000 and not entry.is_dir()) or \
+                    (mode == 0o100000 and entry.is_dir()):
                 raise ValueError("Mac app archive contains a special file")
             total_size += entry.file_size
             if total_size > 512 * 1024 * 1024:
                 raise ValueError("Mac app archive exceeds the size budget")
             names.add(name)
+            extracted_names.add(extracted)
         required = {
             "Leviathan.app/Contents/Info.plist",
             "Leviathan.app/Contents/MacOS/HojaConfigMac",

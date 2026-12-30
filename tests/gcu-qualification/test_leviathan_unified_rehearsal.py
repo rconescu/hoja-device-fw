@@ -25,6 +25,14 @@ class UnifiedRehearsalTests(unittest.TestCase):
                 bundle.writestr("Leviathan.app/Contents/Info.plist", b"not a bundle")
             with self.assertRaisesRegex(ValueError, "lacks required bundle resources"):
                 PACKAGE.checked_app_archive(archive, {"mac_app_version": "1"})
+            for alias in ("Leviathan.app/Contents/./Info.plist",
+                          "Leviathan.app/Contents//Info.plist",
+                          "Leviathan.app/contents/Info.plist"):
+                with zipfile.ZipFile(archive, "w") as bundle:
+                    bundle.writestr("Leviathan.app/Contents/Info.plist", b"original")
+                    bundle.writestr(alias, b"replacement")
+                with self.assertRaisesRegex(ValueError, "unsafe or duplicate path"):
+                    PACKAGE.checked_app_archive(archive, {"mac_app_version": "1"})
 
     def test_pair_binding_keeps_baseline_and_declares_private_gate(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -107,8 +107,9 @@ notarized distribution signature.
 
 The unified rehearsal packager now repeats this exact archived-app check on
 every 4808-or-newer candidate before it creates an output directory. It rejects
-unsafe ZIP members, missing bundle resources, a changed source receipt or
-upgrade identity, an absent arm64 executable, an external libusb dependency,
+unsafe ZIP members, including extraction-path aliases, missing bundle
+resources, a changed source receipt or upgrade identity, an absent arm64
+executable, an external libusb dependency,
 and an invalid bundle signature. The previously packaged 4808 app passed the
 new gate. This is a packaging integrity check; the app remains ad hoc signed
 and requires distribution signing and notarization before a general release.
