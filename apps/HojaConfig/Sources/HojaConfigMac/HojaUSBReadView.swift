@@ -143,6 +143,11 @@ private struct HojaUSBFaceDraftStep: Identifiable {
 }
 
 struct HojaUSBReadView: View {
+    private var faceModeHelp: String {
+        client.snapshot?.device.faceMacrosOtherModes == true
+            ? "Face-only single-button sequences also work in GameCube, Slippi, SNES, XInput and Steam Input modes. D-pad, shoulder and trigger outputs remain Switch-only. System and recovery controls cannot be automated."
+            : "Extended outputs work only in Switch mode. HOME, Power, Plus, Minus, Capture and recovery controls cannot be automated. A manual non-trigger press cancels the sequence."
+    }
     @StateObject private var client: HojaUSBReadClient
     @Binding private var studioSelection: GCUVisualControl?
     private let controllerAction: HojaConfigPage?
@@ -755,7 +760,7 @@ struct HojaUSBReadView: View {
                                             }
                                         }
                                     }
-                                Text("Extended outputs work only in Switch mode. HOME, Power, Plus, Minus, Capture and recovery controls cannot be automated. A manual non-trigger press cancels the sequence.")
+                                Text(faceModeHelp)
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             if saved.replies[faceProfile].protocolVersion >= 3 {

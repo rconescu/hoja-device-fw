@@ -192,8 +192,21 @@ int main(void)
     face_sequence_apply_switch(&state, &single, 1, true, 87000, &mapped);
     assert(!state.active && !mapped.presses[2]);
     mapped = chord(0x01);
+    mapped.presses[INPUT_CODE_HOME] = false;
     face_sequence_apply(&state, &single, 1, true, 88000, &mapped);
-    assert(mapped.presses[0] && !mapped.presses[1]); // Legacy gameplay unchanged.
+    assert(!mapped.presses[0] && mapped.presses[1]);
+    // The same face-only V3 record works in the already-supported face-layout
+    // modes, while extended non-face output remains Switch-only.
+    face_sequence_s switch_only = single;
+    switch_only.steps[0].face_mask = 1u << 4;
+    face_sequence_reset(&state);
+    mapped = chord(0);
+    mapped.presses[INPUT_CODE_HOME] = false;
+    face_sequence_apply(&state, &switch_only, 1, true, 89000, &mapped);
+    mapped = chord(0x01);
+    mapped.presses[INPUT_CODE_HOME] = false;
+    face_sequence_apply(&state, &switch_only, 1, true, 90000, &mapped);
+    assert(mapped.presses[0] && !mapped.presses[4]);
     // V4 assigns an ordinary Switch button by index without changing the
     // 36-byte record. D-pad and shoulders can trigger; system inputs cannot.
     face_sequence_s button = {.trigger_mask = 8, .count = 1,

@@ -21,7 +21,9 @@ flowchart LR
 Every gesture requires a full release before the next gesture. The four face
 buttons are the physical A, X, B and Y positions. The macro recorder stores
 one Switch-only sequence per profile, at most eight steps over two seconds.
-Face triggers use V3; D-pad triggers use V4. The programming gesture does not
+Face triggers use V3; a face-only V3 recording also plays in compatible
+GameCube, Slippi, SNES, XInput and Steam Input modes on `GFM1` firmware.
+D-pad triggers use V4. The programming gesture does not
 assign macros to L/R or analog trigger stages; the V4 Mac editor can assign
 L/R after a private backup. Recording follows the physical source's current
 digital Switch mapping. If that source is mapped to an advanced or analog

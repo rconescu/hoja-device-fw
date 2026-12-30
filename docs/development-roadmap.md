@@ -1,5 +1,13 @@
 # GC Ultimate V1 sequential development roadmap
 
+**Face-only cross-mode macro source increment (2026-12-30):** The optional
+V3 single-face recorder can now replay face-only steps in the six modes with
+verified shared face slots. Non-face steps and V4 targets remain Switch-only.
+Production sanitizer/policy tests and two reproducible full-option builds
+pass; physical report, cancellation and lighting behavior remain unverified.
+See [qualification](qualification/face-macro-cross-mode.md). Installed 4805
+is unchanged.
+
 **Disconnected battery timeout source increment (2026-12-30):** An optional
 `GID2` extension reuses the manufacturer gamepad reserved bytes and adds a
 guarded, battery-only ship timer for disconnected inactivity. It allocates no

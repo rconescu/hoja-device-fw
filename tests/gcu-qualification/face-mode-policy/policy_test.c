@@ -46,6 +46,25 @@ static void check_mode(core_reportformat_t format, bool allowed)
            mapped.presses[1] == allowed &&
            mapped.presses[3] == !allowed);
     assert(mapped.presses[INPUT_CODE_HOME]);
+
+    // The production format gate and V3 runtime must agree for each mode.
+    face_sequence_s single = {.trigger_mask = 0x01, .count = 1,
+                              .reserved = FACE_SEQUENCE_SINGLE_TRIGGER_FORMAT,
+                              .steps = {{.face_mask = 0x02, .duration_ms = 100}}};
+    face_sequence_reset(&sequence_state);
+    mapped = physical(0);
+    mapped.presses[INPUT_CODE_HOME] = false;
+    if (format == CORE_REPORTFORMAT_SWPRO)
+        face_sequence_apply_switch(&sequence_state, &single, 1, allowed, 0, &mapped);
+    else
+        face_sequence_apply(&sequence_state, &single, 1, allowed, 0, &mapped);
+    mapped = physical(1);
+    mapped.presses[INPUT_CODE_HOME] = false;
+    if (format == CORE_REPORTFORMAT_SWPRO)
+        face_sequence_apply_switch(&sequence_state, &single, 1, allowed, 1000, &mapped);
+    else
+        face_sequence_apply(&sequence_state, &single, 1, allowed, 1000, &mapped);
+    assert(mapped.presses[0] == !allowed && mapped.presses[1] == allowed);
 }
 
 int main(void)

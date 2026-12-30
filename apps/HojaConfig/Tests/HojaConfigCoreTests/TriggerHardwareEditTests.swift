@@ -42,6 +42,9 @@ final class TriggerHardwareEditTests: XCTestCase {
         XCTAssertFalse(try HojaDeviceCapabilities(device: advertised).autoHostOrder)
         advertised.replaceSubrange(717..<721, with: Data("AOR1".utf8))
         XCTAssertTrue(try HojaDeviceCapabilities(device: advertised).autoHostOrder)
+        XCTAssertFalse(try HojaDeviceCapabilities(device: advertised).faceMacrosOtherModes)
+        advertised.replaceSubrange(725..<729, with: Data("GFM1".utf8))
+        XCTAssertTrue(try HojaDeviceCapabilities(device: advertised).faceMacrosOtherModes)
         XCTAssertThrowsError(try HojaFittedTriggerSnapshot(archive: archive(),
                                                             capabilities: capabilities(0x03)))
         XCTAssertThrowsError(try HojaFittedTriggerSnapshot(archive: archive(version: 0xFF),

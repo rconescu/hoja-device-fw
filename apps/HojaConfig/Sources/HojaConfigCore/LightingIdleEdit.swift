@@ -46,7 +46,7 @@ public struct HojaLightingIdleSnapshot: Sendable {
 
     public func targetArchive(minutes: Int, disconnectedShutdownMinutes: Int?) throws -> Data {
         guard (1...10).contains(minutes),
-              disconnectedShutdownMinutes.map { [0, 5, 10, 20, 30].contains($0) } ?? true,
+              disconnectedShutdownMinutes.map({ [0, 5, 10, 20, 30].contains($0) }) ?? true,
               var gamepad = source.blocks[.gamepad] else {
             throw HojaProtocolError.invalidState
         }
