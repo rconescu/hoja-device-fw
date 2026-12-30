@@ -79,12 +79,16 @@ on, but the app initially displayed a generic unavailable state; the source
 now distinguishes permission denial, radio-off, unsupported and transient
 states. A live secure BLE configuration session is still unverified, and the
 installed 4805 has not been shown to expose that optional service. The
-was refreshed with the qualified status correction, preserving a second
-rollback archive. The GUI remained at CoreBluetooth's `.unknown` state after
-launch despite the Mac adapter being on and the Leviathan Bluetooth privacy
-toggle enabled. A single manager reinitialization after three seconds and a
-final state check are prepared for the next app build. This tests an app-side
-initialization failure; it does not prove a live BLE session.
+was refreshed through signed Leviathan 0.2.2, preserving each previous version
+as a separate local rollback archive. Version 0.2.2 launched from
+`/Applications` with the expected source receipt and controller identity.
+CoreBluetooth remained at `.unknown`; its authorization API reported
+`.notDetermined` after the bounded wait, although macOS System Settings showed
+the Leviathan Bluetooth toggle on and the adapter was on. The app now displays
+that precise state instead of a generic radio-failure claim. This is an open
+Mac authorization/runtime integration defect; a live secure BLE configuration
+session and GUI BLE edits have not passed. No controller settings write, radio
+bond change or firmware flash was attempted during app qualification.
 
 ## Measured completion denominators
 

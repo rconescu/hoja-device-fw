@@ -21,6 +21,17 @@ The prior 4803 transport evidence in the paragraph above is historical. The
 same branded transport passed a new read-only check on installed 4805; GUI
 editing, persistence and cold no-button attach are still open.
 
+The owner-authorized Leviathan 0.2.2 app is now installed in `/Applications`
+with its original bundle identity and Apple Development signature. Its running
+GUI displayed the actual 4805/B005 pair, completed a matching two-pass USB
+settings read, and showed the public hardware inventory and AUC1/AOR1 controls.
+These are physical **read-only GUI** observations, not live BLE, edit/save or
+restart-persistence acceptance. The Mac Bluetooth adapter and System Settings
+permission toggle were on, but CoreBluetooth reported `.unknown` with
+authorization `.notDetermined`; the app now exposes this pending state rather
+than claiming radio incompatibility. The physical BLE configuration workflow
+remains open.
+
 The USB path also has a separate exact-command gate for guided stationary IMU calibration. It is source and simulated-transaction qualified only; no physical calibration command or save was sent from the Mac app.
 
 The manufacturer's four-slot PROFILE SWITCH now has a separate exact-command USB gate and Mac workflow. It requires a fresh exported private backup, rechecks the connected firmware and settings, sends one command, and compares both profile and settings readbacks. A lost acknowledgement is an uncertain outcome and is never retried automatically. This remains source and simulated-transaction qualified only; the installed controller has not received a profile-switch command from the Mac app.
