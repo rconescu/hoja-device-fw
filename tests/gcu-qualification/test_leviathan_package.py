@@ -27,6 +27,8 @@ class BuildProfileTests(unittest.TestCase):
         self.assertTrue(PACKAGE.app_only_changes([
             "apps/HojaConfig/Sources/HojaConfigMac/Installer.swift",
             "apps/HojaConfig/build-mac-app.sh", "docs/qualification/release.md",
+            "scripts/gcu-release-plan.py", "scripts/gcu-unified-installer.py",
+            "scripts/gcu-owner-update.py",
         ]))
         self.assertFalse(PACKAGE.app_only_changes([
             "apps/HojaConfig/Sources/HojaConfigMac/Installer.swift",

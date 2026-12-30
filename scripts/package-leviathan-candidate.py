@@ -44,8 +44,11 @@ def packaging_only_changes(changed: list[str]) -> bool:
 
 
 def app_only_changes(changed: list[str]) -> bool:
+    installer_only = {"scripts/gcu-release-plan.py", "scripts/gcu-unified-installer.py",
+                      "scripts/gcu-owner-update.py"}
     return all(
-        name.startswith("apps/HojaConfig/") or packaging_only_changes([name])
+        name.startswith("apps/HojaConfig/") or name in installer_only or
+        packaging_only_changes([name])
         for name in changed)
 
 

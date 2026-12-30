@@ -5,23 +5,27 @@ import Foundation
 public struct HojaInstallerPlan: Equatable, Sendable {
     public let source: String
     public let target: String
+    public let reinstall: Bool
 
-    public init(source: String, target: String, available: [String]) throws {
+    public init(source: String, target: String, available: [String],
+                reinstall: Bool = false) throws {
         guard available.contains(source), available.contains(target),
-              Self.validName(source), Self.validName(target) else {
+              Self.validName(source), Self.validName(target),
+              !reinstall || source == target else {
             throw HojaProtocolError.invalidState
         }
         self.source = source
         self.target = target
+        self.reinstall = reinstall
     }
 
     public var arguments: [String] {
-        ["--from-pair", source, "--to-pair", target]
+        ["--from-pair", source, "--to-pair", target] + (reinstall ? ["--reinstall"] : [])
     }
 
-    // The packaged owner launcher rejects identical source/target selections;
-    // its planner reports no processor write for that case.
-    public var requestsFirmwareChange: Bool { source != target }
+    // An identical pair is a read-only check unless the owner explicitly
+    // requests a two-processor reinstall plan. Execution remains separately gated.
+    public var requestsFirmwareChange: Bool { source != target || reinstall }
 
     public static func availablePairs(in data: Data) throws -> [String] {
         guard data.count <= 256 * 1024,

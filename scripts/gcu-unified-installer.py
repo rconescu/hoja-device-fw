@@ -530,6 +530,8 @@ def main():
     parser.add_argument("--manifest", required=True, type=Path)
     parser.add_argument("--from-pair", required=True)
     parser.add_argument("--to-pair", required=True)
+    parser.add_argument("--reinstall", action="store_true",
+                        help="Plan an explicit same-pair rewrite of both processors; execution remains disabled")
     parser.add_argument("--private-backup", type=Path)
     actions = parser.add_mutually_exclusive_group()
     actions.add_argument("--execute", action="store_true", help="Disabled pending closed-case recovery qualification")
@@ -549,7 +551,8 @@ def main():
     preflight.require(args.manifest.is_file() and not args.manifest.is_symlink(), "Missing manifest")
     manifest = json.loads(args.manifest.read_text())
     preflight.verify_manifest(root, manifest)
-    plan = plan_module.transition_plan(manifest, args.from_pair, args.to_pair)
+    plan = plan_module.transition_plan(manifest, args.from_pair, args.to_pair,
+                                       reinstall=args.reinstall)
     print(json.dumps(plan, indent=2))
     if not args.execute and not args.resume_rp2040:
         print("Plan only. No controller operation requested.")

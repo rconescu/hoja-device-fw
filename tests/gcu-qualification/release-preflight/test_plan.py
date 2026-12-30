@@ -56,8 +56,38 @@ class PlanTests(unittest.TestCase):
     def test_same_pair_has_no_write(self):
         plan = PLAN.transition_plan(self.manifest, "candidate", "candidate")
         self.assertFalse(plan["rp2040_write_required"] or plan["radio_write_required"])
+        self.assertFalse(plan["reinstall_requested"])
         self.assertEqual(plan["on_failure"], [])
         self.assertFalse(plan["automatic_execution_available"])
+
+    def test_explicit_same_pair_reinstall_plans_both_writes_and_recovery(self):
+        plan = PLAN.transition_plan(self.manifest, "candidate", "candidate", reinstall=True)
+        stages = [step["stage"] for step in plan["steps"]]
+        self.assertTrue(plan["reinstall_requested"])
+        self.assertTrue(plan["rp2040_write_required"] and plan["radio_write_required"])
+        self.assertLess(stages.index("esp32-write"), stages.index("rp2040-write"))
+        self.assertEqual([step["after"] for step in plan["on_failure"]],
+                         ["esp32-write", "rp2040-write"])
+        self.assertFalse(plan["automatic_execution_available"])
+        with self.assertRaisesRegex(ValueError, "Reinstall requires the same"):
+            PLAN.transition_plan(self.manifest, "original", "candidate", reinstall=True)
+
+    def test_reinstall_interruption_tracks_each_processor_even_with_same_hashes(self):
+        plan = PLAN.interrupted_recovery_plan(
+            self.manifest, "candidate", "candidate", "rp2040-write", reinstall=True)
+        self.assertTrue(plan["reinstall_requested"])
+        self.assertTrue(plan["esp32_may_need_restore"])
+        self.assertTrue(plan["rp2040_may_need_restore"])
+        self.assertFalse(plan["automatic_resume_available"] or
+                         plan["automatic_rollback_available"])
+        with self.assertRaisesRegex(ValueError, "distinct pairs or explicitly"):
+            PLAN.interrupted_recovery_plan(self.manifest, "candidate", "candidate",
+                                           "rp2040-write")
+
+    def test_host_record_gate_also_blocks_same_pair_reinstall(self):
+        self.manifest["pairs"][1]["optional_records"] = ["hosts-v1"]
+        with self.assertRaisesRegex(ValueError, "Host database"):
+            PLAN.transition_plan(self.manifest, "candidate", "candidate", reinstall=True)
 
     def test_unknown_pair_is_rejected(self):
         with self.assertRaises(ValueError):

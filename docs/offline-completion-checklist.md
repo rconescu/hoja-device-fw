@@ -40,7 +40,7 @@ work must not be called complete merely because it compiles.
 | Factory/stock restoration | Retain independent kit as the recovery authority; integrate progress only after exact full private-data and mixed-pair physical recovery gates pass. | Physical prerequisite |
 | RP2040 guided installation | Read-only plan works. Keep execute disabled until independent recovery and private restore gates pass; then qualify one exact package and post-install pair/settings comparison. | Physical prerequisite |
 | ESP32 guided installation | Same, including interrupted radio write and compatible RP2040 handoff. | Physical prerequisite |
-| Downgrade/reinstall/history | History and plans are read-only. Real execution depends on both processor recovery gates; same-version reinstall needs an explicit write plan, not a false no-op success. | Physical prerequisite |
+| Downgrade/reinstall/history | History and plans are read-only. The new explicit same-pair reinstall plan includes both writes and rollback stages; ordinary same-pair selection remains no-write. Real execution depends on host-record and both-processor recovery gates. | Physical prerequisite |
 | Nonbooting ROM recovery | Prior independent ROM access evidence is retained. A booting application's software ROM request does not prove recovery after both applications fail. | Physical prerequisite |
 | Interrupted update/resume | Descriptor state is only a warning. Keep reviewed standalone-kit resume and no automatic retry until exact interrupted physical install can be recovered. | Physical prerequisite |
 | Reset/error history | B8 volatile trace exports; it clears on power loss. A durable history requires a separately budgeted, wear-safe design; never imply the volatile trace survived reset. | Offline design only if justified |
@@ -59,6 +59,18 @@ work must not be called complete merely because it compiles.
 | 7 | Final integrated release | Deterministic 4808 source package exists but is explicitly uninstalled and not deployable. | After gates above, rebuild exact source, verify both maps, app/signature, HHL and recovery package; seek separate owner installation authorization. |
 
 ## Work performed this offline continuation
+
+- Closed the offline same-pair planner gap: `--reinstall` is explicit and
+  valid only when source and target name the same verified pair. It plans
+  both processor writes, keeps the radio-before-Core order, and includes
+  interrupted-stage recovery for both. The ordinary same-pair selection
+  still plans no write. The Mac firmware page exposes a guarded read-only
+  reinstall choice; the owner launcher requires the separate word
+  `REINSTALL`. Existing packages without the new planner reject that option,
+  and `hosts-v1` plus unified execution gates remain closed. Focused Python
+  and Swift tests passed: 221 installer/preflight cases (five optional skips),
+  344 Mac app cases (six optional skips), and three candidate-packager cases.
+  No controller operation was performed.
 
 - Extended the linked RP2040 reconnect emulator to execute the production
   RGB console-context setter and reader instead of stubbing the setter. A

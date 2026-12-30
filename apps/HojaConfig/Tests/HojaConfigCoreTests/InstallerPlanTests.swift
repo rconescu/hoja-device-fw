@@ -37,6 +37,13 @@ final class InstallerPlanTests: XCTestCase {
         XCTAssertTrue(plan.requestsFirmwareChange)
         let samePair = try HojaInstallerPlan(source: names[0], target: names[0], available: names)
         XCTAssertFalse(samePair.requestsFirmwareChange)
+        let reinstall = try HojaInstallerPlan(source: names[0], target: names[0],
+                                              available: names, reinstall: true)
+        XCTAssertTrue(reinstall.requestsFirmwareChange)
+        XCTAssertEqual(reinstall.arguments,
+                       ["--from-pair", names[0], "--to-pair", names[0], "--reinstall"])
+        XCTAssertThrowsError(try HojaInstallerPlan(source: names[0], target: names[1],
+                                                    available: names, reinstall: true))
         XCTAssertFalse(plan.arguments.contains("--execute"))
         XCTAssertThrowsError(try HojaInstallerPlan(source: "unlisted", target: names[1],
                                                    available: names))

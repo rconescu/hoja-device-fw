@@ -17,6 +17,7 @@ struct HojaInstallerPlanView: View {
     @StateObject private var usbClient: HojaUSBReadClient
     @State private var source = ""
     @State private var target = ""
+    @State private var reinstall = false
     @State private var running = false
     @State private var result = "Choose the offline enhancement package."
     @State private var verifiedPlan: HojaInstallerPlan?
@@ -141,7 +142,7 @@ struct HojaInstallerPlanView: View {
                                 Spacer()
                                 if let available {
                                     Button("Select package pair") { target = available }
-                                        .disabled(running || source == available)
+                                        .disabled(running)
                                 } else {
                                     Text("Not in this package")
                                         .font(.caption).foregroundStyle(.secondary)
@@ -168,8 +169,11 @@ struct HojaInstallerPlanView: View {
                         Text("Choose a package containing the connected RP2040 and ESP32 versions before planning an update.")
                             .foregroundStyle(.red)
                     } else if source == target {
-                        Text("This selects the installed pair. The current offline installer performs a read-only check and does not reinstall an identical image.")
-                            .foregroundStyle(.secondary)
+                        Toggle("Plan reinstall of both processors", isOn: $reinstall)
+                        Text(reinstall ?
+                             "A newly packaged updater will show deliberate writes of both verified images and recovery stages. Older packages reject this request. Installation remains blocked until independent recovery is qualified and separately authorized." :
+                             "This selects the installed pair for a read-only check. No image rewrite is planned.")
+                            .foregroundStyle(reinstall ? .orange : .secondary)
                     }
                     Text("Confirm the current firmware pair before continuing.")
                         .foregroundStyle(.secondary)
@@ -299,6 +303,7 @@ struct HojaInstallerPlanView: View {
         source = HojaInstallerPlan.suggestedSource(
             names, versions: versions, connected: installed) ?? ""
         target = names.first(where: { $0 != source }) ?? names[0]
+        reinstall = false
     }
 
     private func isDirectory(_ url: URL) -> Bool {
@@ -320,6 +325,7 @@ struct HojaInstallerPlanView: View {
               !running, let package, package == verifiedPackage,
               let verifiedPlan, verifiedPlan.source == source,
               verifiedPlan.target == target,
+              verifiedPlan.reinstall == (source == target && reinstall),
               verifiedPlan.requestsFirmwareChange else { return false }
         guard HojaInstallerPlan.sourceMatchesConnected(
             source, versions: versionedPairs,
@@ -379,7 +385,8 @@ struct HojaInstallerPlanView: View {
 
     private func runPlan() {
         guard let package, let plan = try? HojaInstallerPlan(
-            source: source, target: target, available: pairs),
+            source: source, target: target, available: pairs,
+            reinstall: source == target && reinstall),
               HojaInstallerPlan.sourceMatchesConnected(
                 source, versions: versionedPairs,
                 connected: usbClient.snapshot?.firmware),

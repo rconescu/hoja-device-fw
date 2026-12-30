@@ -25,10 +25,12 @@ def image_hashes(pair):
             tuple(part["image"]["sha256"] for part in pair["esp32"]["segments"]))
 
 
-def transition_plan(manifest, source_name, target_name):
+def transition_plan(manifest, source_name, target_name, *, reinstall=False):
     pairs = {pair["name"]: pair for pair in manifest["pairs"]}
     if source_name not in pairs or target_name not in pairs:
         raise ValueError("Both source and target must name a verified compatibility pair")
+    if reinstall and source_name != target_name:
+        raise ValueError("Reinstall requires the same verified source and target pair")
     source, target = pairs[source_name], pairs[target_name]
     if "hosts-v1" in source.get("optional_records", []) or \
             "hosts-v1" in target.get("optional_records", []):
@@ -42,8 +44,8 @@ def transition_plan(manifest, source_name, target_name):
         raise ValueError("Target record ID capacity cannot preserve source optional records")
     old_rp, old_radio = image_hashes(source)
     new_rp, new_radio = image_hashes(target)
-    radio_changed = old_radio != new_radio
-    rp_changed = old_rp != new_rp
+    radio_changed = old_radio != new_radio or reinstall
+    rp_changed = old_rp != new_rp or reinstall
     on_failure = []
     steps = [
         {"stage": "identify", "action": "Read hardware identity and both running versions; require the selected source pair"},
@@ -73,6 +75,7 @@ def transition_plan(manifest, source_name, target_name):
     return {"schema": 1, "hardware": manifest["hardware"], "from": source_name,
             "to": target_name, "radio_write_required": radio_changed,
             "rp2040_write_required": rp_changed,
+            "reinstall_requested": reinstall,
             "source_optional_records": source.get("optional_records", []),
             "target_optional_records": target.get("optional_records", []),
             "target_record_id_count": target_count, "steps": steps,
@@ -80,16 +83,18 @@ def transition_plan(manifest, source_name, target_name):
             "automatic_execution_available": False}
 
 
-def interrupted_recovery_plan(manifest, source_name, target_name, stopped_stage):
+def interrupted_recovery_plan(manifest, source_name, target_name, stopped_stage, *, reinstall=False):
     """Review-only rollback map for a stopped transition; never resumes a write."""
     pairs = {pair["name"]: pair for pair in manifest["pairs"]}
-    if source_name not in pairs or target_name not in pairs or source_name == target_name:
-        raise ValueError("Select two distinct verified compatibility pairs")
+    if source_name not in pairs or target_name not in pairs or \
+            (source_name == target_name and not reinstall) or \
+            (source_name != target_name and reinstall):
+        raise ValueError("Select distinct pairs or explicitly request reinstall of one verified pair")
     source, target = pairs[source_name], pairs[target_name]
     source_rp, source_radio = image_hashes(source)
     target_rp, target_radio = image_hashes(target)
-    radio_changed = source_radio != target_radio
-    rp_changed = source_rp != target_rp
+    radio_changed = source_radio != target_radio or reinstall
+    rp_changed = source_rp != target_rp or reinstall
     stages = ["identify", "backup", "recovery"]
     if radio_changed:
         stages.extend(("esp32-rom", "esp32-consent", "esp32-write"))
@@ -111,6 +116,7 @@ def interrupted_recovery_plan(manifest, source_name, target_name, stopped_stage)
     private_record_gate = "hosts-v1" in source.get("optional_records", []) or \
         "hosts-v1" in target.get("optional_records", [])
     return {"schema": 1, "hardware": "GCU-R4K", "from": source_name, "to": target_name,
+            "reinstall_requested": reinstall,
             "stopped_stage": stopped_stage, "esp32_may_need_restore": radio_at_risk,
             "rp2040_may_need_restore": rp_at_risk, "source_rp2040_image": source["rp2040"]["image"] if rp_at_risk else None,
             "source_esp32_segments": source["esp32"]["segments"] if radio_at_risk else [],
@@ -124,6 +130,8 @@ def main():
     parser.add_argument("--manifest", required=True, type=Path)
     parser.add_argument("--from-pair", required=True)
     parser.add_argument("--to-pair", required=True)
+    parser.add_argument("--reinstall", action="store_true",
+                        help="Read-only plan to deliberately rewrite both processors with one verified pair")
     parser.add_argument("--stopped-stage", help="Show a read-only rollback plan for an interrupted stage")
     args = parser.parse_args()
     preflight = load_preflight()
@@ -136,9 +144,10 @@ def main():
     preflight.verify_manifest(root, manifest)
     if args.stopped_stage:
         plan = interrupted_recovery_plan(manifest, args.from_pair, args.to_pair,
-                                         args.stopped_stage)
+                                         args.stopped_stage, reinstall=args.reinstall)
     else:
-        plan = transition_plan(manifest, args.from_pair, args.to_pair)
+        plan = transition_plan(manifest, args.from_pair, args.to_pair,
+                               reinstall=args.reinstall)
     print(json.dumps(plan, indent=2))
 
 

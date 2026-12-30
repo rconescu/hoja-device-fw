@@ -45,11 +45,13 @@ def choose(label, names):
     return names[int(answer) - 1]
 
 
-def run_installer(package, source, target, backup=None):
+def run_installer(package, source, target, backup=None, *, reinstall=False):
     launcher = package / "Installer.command"
     if launcher.is_symlink() or not launcher.is_file():
         raise ValueError("The packaged installer is missing")
     command = ["/bin/zsh", str(launcher), "--from-pair", source, "--to-pair", target]
+    if reinstall:
+        command.append("--reinstall")
     if backup is not None:
         command.extend(("--private-backup", str(backup), "--execute"))
     return subprocess.run(command, check=False).returncode
@@ -77,10 +79,12 @@ def main(argv=None):
     print("GCU-R4K guided update. Keep the standalone recovery kit available.")
     source = choose("Currently installed firmware pair", names)
     target = choose("Firmware pair to install", names)
-    if source == target:
-        raise ValueError("Source and target are the same")
+    reinstall = source == target
+    if reinstall and input("Type REINSTALL to plan a deliberate rewrite of both processors, "
+                           "or press Return to cancel: ").strip() != "REINSTALL":
+        raise ValueError("Canceled before a same-pair reinstall plan")
     print(f"\nChecking {source} -> {target} without writing either processor...", flush=True)
-    if run_installer(package, source, target):
+    if run_installer(package, source, target, reinstall=reinstall):
         raise ValueError("The installer rejected this pair or package; no update started")
     if input("\nType UPDATE to begin guided recovery checks and installation, "
              "or press Return to stop: ").strip() != "UPDATE":
@@ -89,7 +93,7 @@ def main(argv=None):
     backup = private_backup_path()
     print("The installer will verify both ROM routes before requesting separate "
           "write authorization for each processor.", flush=True)
-    if run_installer(package, source, target, backup):
+    if run_installer(package, source, target, backup, reinstall=reinstall):
         raise ValueError("The guided installer stopped; consult its last stage and the recovery kit")
 
 

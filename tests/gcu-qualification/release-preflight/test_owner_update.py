@@ -47,6 +47,19 @@ class OwnerUpdateTests(unittest.TestCase):
             self.assertEqual(log.read_text().splitlines(), [
                 "--from-pair installed --to-pair enhanced"])
 
+    def test_same_pair_requires_separate_reinstall_word_and_stays_plan_only(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            package = self.make_package(directory)
+            log = directory / "calls"
+            canceled = self.run_helper(package, "1\n1\n\n", log)
+            self.assertNotEqual(canceled.returncode, 0)
+            self.assertFalse(log.exists())
+            planned = self.run_helper(package, "1\n1\nREINSTALL\n\n", log)
+            self.assertEqual(planned.returncode, 0, planned.stderr)
+            self.assertEqual(log.read_text().splitlines(), [
+                "--from-pair installed --to-pair installed --reinstall"])
+
     def test_failed_plan_stops_before_owner_update_prompt(self):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
