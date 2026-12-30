@@ -60,6 +60,20 @@ work must not be called complete merely because it compiles.
 
 ## Work performed this offline continuation
 
+- Extended the linked RP2040 reconnect emulator to execute the production
+  RGB console-context setter and reader instead of stubbing the setter. A
+  current `GCU_RECONNECT_GRACE=ON`, `GCU_RGB_RULES=ON` target build passed 12
+  session-close cases with `--rgb-context` requiring the RGB symbols. The
+  exact full-option 4808 source profile reproduced its earlier BIN hash and
+  passed 20 cases; the legacy non-RGB binary passed 18 existing cases. This
+  closes the modeled disconnect-to-lighting-context wiring check. A second
+  compiled-target test exercised the production radio task: modeled fault
+  and pairing context reached RGB rules and cleared after expiry/exit.
+  The extracted HID callback and patched FLOSS simulator passed seven host
+  cases, including confirmed Switch 2 profile/RGB selection, secondary
+  Switch 1 RGB selection and changed-key rejection. Physical LED behavior,
+  real host choice and input timing remain open.
+
 - Fixed the E15–E18 backlog table so the E16 continuation is outside its rows.
 - Expanded the production installer/restore state-machine fault harness to
   cover every prewrite gate, a radio-only mixed pair after RP2040 prewrite

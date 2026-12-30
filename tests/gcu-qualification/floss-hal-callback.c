@@ -11,6 +11,7 @@
 #define HOJA_GCU_R4K_HOST_AUTO 1
 #define HOJA_GCU_R4K_HOST_SLOT_GUARD 1
 #define HOJA_GCU_R4K_HOST_PROFILE 1
+#define HOJA_GCU_R4K_RGB_RULES 1
 #define HOJA_GCU_R4K_POWERON_WAKE 1
 #define CORE_REPORTFORMAT_SWPRO 1
 #define CORE_REPORTFORMAT_SINPUT 2
@@ -35,6 +36,7 @@ static unsigned auto_completions;
 static bool auto_calling, auto_connected;
 static unsigned profile_cancels, manual_profiles, host_profiles;
 static uint8_t last_host_profile;
+static console_type_t last_rgb_console;
 static ns_usbpair_s last_usb_pair;
 static bool _host_sweeping, _host_canceling, _host_last_valid;
 static bool _pairing_mode, _mode_wii, _wii_page_pending, _wii_fresh_acl;
@@ -74,6 +76,8 @@ static void profiles_cancel_host_profile(void) { ++profile_cancels; }
 static void profiles_queue_manual_profile(void) { ++manual_profiles; }
 static void profiles_queue_host_profile(uint8_t profile)
 { ++host_profiles; last_host_profile = profile; }
+static void rgb_rules_set_console_type(console_type_t type)
+{ last_rgb_console = type; }
 static void ns_api_hook_set_usbpair(ns_usbpair_s pair) { last_usb_pair = pair; ++usb_pair_writes; }
 static void _bt_hal_addr_to_hoja(const floss_addr_t *addr, uint8_t *mac)
 { for (unsigned i = 0; i < 6; ++i) mac[i] = addr->b[5u - i]; }
@@ -116,6 +120,7 @@ static void reset_app(void)
     auto_calling = auto_connected = false;
     profile_cancels = manual_profiles = host_profiles = 0;
     last_host_profile = 0xFF;
+    last_rgb_console = CONSOLE_TYPE_UNKNOWN;
     memset(&last_usb_pair, 0, sizeof last_usb_pair);
     current_reportformat = CORE_REPORTFORMAT_SWPRO;
 }
@@ -154,6 +159,7 @@ TEST(undurable_pair_cannot_replace_manufacturer_pair)
     ASSERT_EQ(profile_cancels, 1);
     ASSERT_EQ(manual_profiles, 1);
     ASSERT_EQ(host_profiles, 0);
+    ASSERT_EQ(last_rgb_console, CONSOLE_TYPE_UNKNOWN);
     floss_tc_assert_sim_clean();
 }
 
@@ -240,6 +246,39 @@ TEST(changed_legacy_key_cannot_select_connected_host)
     ASSERT_FALSE(_host_last_valid);
     ASSERT_EQ(config_writes, 0);
     ASSERT_EQ(host_profiles, 0);
+    ASSERT_EQ(last_rgb_console, CONSOLE_TYPE_UNKNOWN);
+    floss_tc_assert_sim_clean();
+}
+
+TEST(confirmed_switch2_bond_sets_profile_and_rgb_context)
+{
+    start();
+    uint16_t h = floss_tc_host_connect();
+    floss_tc_host_pair(h);
+    floss_sim_chan_t *control, *interrupt;
+    floss_tc_hid_open(h, &control, &interrupt);
+    uint8_t saved_mac[6], saved_key[16];
+    memcpy(saved_mac, gamepad.host_mac_switch, 6);
+    memcpy(saved_key, last_usb_pair.link_key, 16);
+    start();
+    memcpy(gamepad.host_mac_switch, saved_mac, 6);
+    memcpy(switchpair.link_key, saved_key, 16);
+    host_record.magic = 0x54534F48u;
+    host_record.version = 1;
+    host_record.count = 1;
+    host_record.selected = CONSOLE_HOSTS_AUTO;
+    memcpy(host_record.hosts[0].host_mac, saved_mac, 6);
+    memcpy(host_record.hosts[0].link_key, saved_key, 16);
+    host_record.hosts[0].console_type = CONSOLE_TYPE_SWITCH_2;
+    host_record.hosts[0].confirmation = CONSOLE_CONFIRM_OWNER;
+    host_record.hosts[0].profile = 2;
+    (void)floss_tc_hid_session(&control, &interrupt);
+    ASSERT_EQ(hid_connects, 1);
+    ASSERT_TRUE(_host_last_valid);
+    ASSERT_EQ(host_profiles, 1);
+    ASSERT_EQ(last_host_profile, 2);
+    ASSERT_EQ(last_rgb_console, CONSOLE_TYPE_SWITCH_2);
+    ASSERT_EQ(config_writes, 0);
     floss_tc_assert_sim_clean();
 }
 
@@ -280,6 +319,7 @@ TEST(inbound_secondary_does_not_inherit_outbound_identity_or_overwrite_hhl)
     ASSERT_EQ(manual_profiles, 1);
     ASSERT_EQ(host_profiles, 1);
     ASSERT_EQ(last_host_profile, 2);
+    ASSERT_EQ(last_rgb_console, CONSOLE_TYPE_SWITCH_1);
     floss_tc_assert_sim_clean();
 }
 
@@ -307,6 +347,7 @@ static const floss_test_case_t tests[] = {
     TEST_CASE(durable_pair_then_restart_selects_exact_peer),
     TEST_CASE(undurable_pair_cannot_replace_sinput_or_wii_host),
     TEST_CASE(changed_legacy_key_cannot_select_connected_host),
+    TEST_CASE(confirmed_switch2_bond_sets_profile_and_rgb_context),
     TEST_CASE(inbound_secondary_does_not_inherit_outbound_identity_or_overwrite_hhl),
     TEST_CASE(auto_switch_call_completes_once_on_hid_connection),
 };

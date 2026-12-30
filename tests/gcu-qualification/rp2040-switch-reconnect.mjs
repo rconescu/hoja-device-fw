@@ -17,6 +17,10 @@ const symbols = Object.fromEntries(execFileSync('arm-none-eabi-nm', [elf], { enc
   }));
 const nativeStandby = symbols._native_standby_pending !== undefined;
 const hostAuto = symbols._host_last_valid !== undefined;
+const rgbContext = symbols.rgb_rules_set_console_type !== undefined &&
+  symbols.rgb_rules_live_context !== undefined;
+if (process.argv.includes('--rgb-context'))
+  assert.ok(rgbContext, 'RGB console-context functions missing from target binary');
 
 const cases = [
   { name: 'saved Switch host is paged', page: true },
@@ -154,8 +158,6 @@ for (const scenario of cases) {
     });
   if (symbols.profiles_cancel_host_profile !== undefined)
     stub('profiles_cancel_host_profile', () => 0);
-  if (symbols.rgb_rules_set_console_type !== undefined)
-    stub('rgb_rules_set_console_type', () => 0);
   if (hostAuto) {
     // The full multi-host build requires its last connected host and an exact
     // bond. Other fixtures exercise that matcher; isolate reconnect policy here.
@@ -200,6 +202,13 @@ for (const scenario of cases) {
   if (!scenario.missingBond) mcu.writeUint8(switchPairBlock + 1, 0xa5);
   writeFlag('_connected', true);
   writeFlag('_shutdown_pending', Boolean(scenario.manualShutdown));
+  if (rgbContext && !scenario.virtualUnplugOnly) {
+    // Run the linked RGB rules engine, then verify that the production radio
+    // callback clears its console context on session teardown.
+    invoke('rgb_rules_set_console_type', 2); // CONSOLE_TYPE_SWITCH_2
+    invoke('rgb_rules_live_context');
+    assert.equal(core.registers[0] & (1 << 10), 1 << 10, scenario.name);
+  }
   if (scenario.virtualUnplugOnly) {
     writeFlag('_connected', false);
     invoke('_bt_hal_on_control', 5);
@@ -287,6 +296,10 @@ for (const scenario of cases) {
         event === 4 && detail === 0x13 && aux === 0x40), scenario.name);
   }
   assert.equal(flag('_connected'), false, scenario.name);
+  if (rgbContext) {
+    invoke('rgb_rules_live_context');
+    assert.equal(core.registers[0] & (1 << 10), 0, `${scenario.name}: RGB console context`);
+  }
   if (scenario.noGrace) {
     assert.equal(flag('_switch_resume_active'), false, scenario.name);
     assert.equal(flag('_shutdown_pending'), true, scenario.name);

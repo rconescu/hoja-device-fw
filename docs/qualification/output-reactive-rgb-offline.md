@@ -55,6 +55,40 @@ This is source-level coexistence evidence, not a physical HHL round trip.
 
 ## Qualification performed
 
+- A current `GCU_RECONNECT_GRACE=ON`, `GCU_RGB_RULES=ON` RP2040 target
+  build at epoch `1798534808` passed 12 compiled-callback emulation cases.
+  The emulator executes the linked RGB context setter and reader and the
+  production Bluetooth disconnect callback; each session close clears a
+  simulated Switch 2 lighting context. Run
+  `rp2040-switch-reconnect.mjs` against that build with `--rgb-context` to
+  require the RGB symbols rather than silently skipping this assertion.
+  The focused build used 439,756 / 978,944 B application FLASH and
+  131,376 / 262,144 B linked RAM. This covers callback wiring, not real LED
+  output, radio behavior or the complete full-option build.
+- The same assertion passed 20 linked-callback cases in the current
+  full-option `1798534808` source profile, including guarded host routing,
+  suspend and stale-link variants. Its BIN SHA-256 remains
+  `dcfa9696ea9a66dc8b9b05d733515c01f0e9d49990cd613e01747d9e72614ab8`,
+  matching the prior reproducible source rehearsal; the link map remains
+  496,652 B FLASH / 139,752 B primary RAM. A legacy binary without RGB
+  rules still passed its existing 18 cases, while `--rgb-context` correctly
+  rejected that binary. The new test adds no firmware code or controller write.
+- A second compiled-target callback test runs the production Bluetooth task
+  on the same full-option image. With modeled radio fault and pairing events,
+  it confirms the RGB fault and pairing context bits appear, then clear after
+  the three-second fault window and pairing exit. The stack bring-up is
+  intercepted below the task; no ESP32 instruction execution or RF exchange
+  is modeled. Run `rp2040-rgb-radio-events.mjs` with the rp2040js module,
+  boot ROM, matching UF2 and ELF, in that order. It passed on the exact
+  full-option 4808 source image.
+- The source-extracted production HID connection callback ran against the
+  patched FLOSS simulator and real console-host matcher in seven focused
+  cases. It routes an explicitly confirmed exact Switch 2 bond to both its
+  saved profile and Switch 2 RGB context, a confirmed secondary Switch 1
+  bond to the Switch 1 context, and a changed legacy key to unknown with no
+  host profile. This validates the HAL event wiring with simulated bonds;
+  actual Switch identity and LED behavior still require physical tests.
+
 - Host ASan/UBSan state and render tests: valid/invalid record, staged versus
   accepted output, repeated-report deduplication, release/re-press, dropped
   generation, two-core acceptance, disconnect, fade, zero channel and Power
