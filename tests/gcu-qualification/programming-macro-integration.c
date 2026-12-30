@@ -12,6 +12,8 @@ static face_sequence_s stored[FACE_SEQUENCE_PROFILE_COUNT];
 static uint8_t active_profile = 2;
 static unsigned writes;
 static bool fail_save;
+static uint8_t mapped_output[8] = {0, 1, 2, 3, 4, 5, 6, 7};
+static bool mapping_available = true;
 
 uint8_t profiles_active_index(void) { return active_profile; }
 profiles_remap_result_t profiles_programming_remap(uint8_t profile,
@@ -19,6 +21,14 @@ profiles_remap_result_t profiles_programming_remap(uint8_t profile,
 {
     (void)profile; (void)source; (void)target;
     return PROFILES_REMAP_REJECTED;
+}
+bool profiles_programming_macro_trigger(uint8_t profile, uint8_t source,
+    uint8_t *output_bit)
+{
+    if (!mapping_available || profile != active_profile || source >= 8u)
+        return false;
+    *output_bit = mapped_output[source];
+    return true;
 }
 bool face_sequence_runtime_get(face_sequence_s out[FACE_SEQUENCE_PROFILE_COUNT])
 {
@@ -161,15 +171,23 @@ int main(void)
     assert(face == 0xffu); // No false face-button selection cue.
     sample(46100300u, INPUT_CODE_EAST, -1);
     sample(46200300u, INPUT_CODE_SHARE, -1);
+    mapped_output[INPUT_CODE_UP] = 8; // Remapped physical Up now sends L.
     assert(programming_mode_task());
     assert(writes == 3 && stored[2].reserved == FACE_SEQUENCE_BUTTON_TRIGGER_FORMAT);
-    assert(stored[2].trigger_mask == 4 && face_sequence_valid(&stored[2], 2));
+    assert(stored[2].trigger_mask == 8 && face_sequence_valid(&stored[2], 2));
     assert(programming_mode_take_result() == PROGRAMMING_MODE_RESULT_SAVED);
     enter(47000000u);
     sample(50000200u, INPUT_CODE_RB, INPUT_CODE_UP);
     sample(51000200u, INPUT_CODE_RB, INPUT_CODE_UP);
     assert(programming_mode_task() && writes == 4 && stored[2].count == 0);
     assert(programming_mode_take_result() == PROGRAMMING_MODE_RESULT_SAVED);
+    enter(52000000u);
+    begin_record(55000200u);
+    sample(56100300u, INPUT_CODE_EAST, -1);
+    sample(56200300u, INPUT_CODE_SHARE, -1);
+    mapping_available = false; // Advanced or unknown route fails before write.
+    assert(programming_mode_task() && writes == 4);
+    assert(programming_mode_take_result() == PROGRAMMING_MODE_RESULT_REJECTED);
     puts("PASS on-controller V3/V4 record, cancel, profile guard and storage failure");
     return 0;
 }

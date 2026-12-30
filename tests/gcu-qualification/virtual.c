@@ -370,6 +370,16 @@ int main(int argc, char **argv)
                        input_config->input_profile_xinput[source].output_code);
                 break;
             }
+            case 'j':
+            {
+                unsigned source;
+                assert(sscanf(line + 2, "%u", &source) == 1);
+                uint8_t output = 0xffu;
+                bool allowed = profiles_programming_macro_trigger(
+                    profiles_active_index(), (uint8_t)source, &output);
+                printf("macro-trigger %u %u\n", allowed ? 1u : 0u, output);
+                break;
+            }
 #endif
             case 'R': packet(line + 2); break;
 #if defined(HOJA_GCU_R4K_STARTUP_PROFILES) && HOJA_GCU_R4K_STARTUP_PROFILES

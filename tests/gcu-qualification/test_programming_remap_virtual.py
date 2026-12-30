@@ -42,6 +42,25 @@ class ProgrammingRemapVirtualTests(unittest.TestCase):
             ])
             self.assertEqual(run("h 0 2\n"), ["remap 1 0 1 -1"])
 
+    def test_macro_trigger_uses_durable_switch_output_and_rejects_reserved(self):
+        with tempfile.TemporaryDirectory() as directory:
+            binary = Path(directory) / "controller"
+            flash = Path(directory) / "flash"
+            subprocess.run(
+                ["sh", "tests/gcu-qualification/build-virtual.sh", str(binary)],
+                cwd=ROOT,
+                env={**os.environ, "GCU_VIRTUAL_MAPPER": "1",
+                     "GCU_VIRTUAL_PROGRAMMING": "1"},
+                check=True, capture_output=True, text=True,
+            )
+            result = subprocess.run(
+                [str(binary), str(flash)], input="j 0\nh 0 1\nj 0\nj 18\n",
+                cwd=ROOT, check=True, capture_output=True, text=True,
+            )
+            lines = [line for line in result.stdout.splitlines() if line != "."]
+            self.assertEqual(lines, ["macro-trigger 1 0", "remap 1 1 2 -1",
+                                     "macro-trigger 1 2", "macro-trigger 0 255"])
+
 
 if __name__ == "__main__":
     unittest.main()

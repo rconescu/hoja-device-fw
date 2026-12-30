@@ -30,6 +30,8 @@ remains unchanged. This is not all-mode macro support, and installed 4805
 does not expose B5. The on-controller recorder now accepts D-pad targets and
 clear gestures through the same bounded V4 record. See
 [V4 qualification](../qualification/switch-macro-v4.md).
+The settings-core save resolves the physical programming target to its
+post-mapper Switch output and rejects ambiguous routes before writing.
 
 The [resource inventory](../qualification/firmware-resource-inventory-20261229.md)
 contains measured link-time RP2040 numbers and explicit runtime/ESP32

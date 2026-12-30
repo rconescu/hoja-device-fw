@@ -12,6 +12,10 @@ The on-controller recorder now also accepts L + D-pad to assign one V4
 sequence and R + D-pad to clear it. Seven sanitizer checks and two matching
 full-option builds pass at 495,244 B FLASH and 139,740 B RAM; physical gesture
 usability remains unverified.
+The settings-core save now resolves a physical programming target through the
+current Switch mapping; advanced or analog routes fail without writing. A
+production virtual-profile test and seven sanitizer checks pass. The final
+two-build source rehearsal links at 495,428 B FLASH and 139,740 B RAM.
 
 **E17 NES/SNES source increment (2026-12-30):** The optional RGB path now
 samples the PIO shift register's actual loaded word on each complete console

@@ -23,7 +23,9 @@ buttons are the physical A, X, B and Y positions. The macro recorder stores
 one Switch-only sequence per profile, at most eight steps over two seconds.
 Face triggers use V3; D-pad triggers use V4. The programming gesture does not
 assign macros to L/R or analog trigger stages; the V4 Mac editor can assign
-L/R after a private backup.
+L/R after a private backup. Recording follows the physical source's current
+digital Switch mapping. If that source is mapped to an advanced or analog
+output, the controller rejects the save and keeps the prior sequence.
 The remap editor changes only the active profile's Switch button mapping; it
 does not alter HOME, Power, Plus, Minus, Capture, analog triggers or other
 controller modes. Selecting the same physical source as target restores that

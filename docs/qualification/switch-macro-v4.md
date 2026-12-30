@@ -51,3 +51,19 @@ BIN SHA-256
 UF2 SHA-256
 `128cb9c160513d3dc38fde34da765481667a845288648e6feb77ab971b2b94a7`.
 This remains source-only; no controller firmware or settings write occurred.
+
+The later mapping audit found that on-controller recording selected a physical
+button but playback observed a post-mapper Switch input. At the settings-core
+save boundary, the recorder now resolves that physical face/D-pad source to
+its current digital Switch output. It can convert a V3 face assignment to V4
+when the source is remapped to D-pad or L/R. Unknown, analog or advanced
+mappings reject the edit without writing the sequence record. Clearing a
+sequence remains possible even after a mapping changes. The production
+programming sanitizer suite passed 7/7 checks, and the virtual production
+profile writer passed 2/2 tests, including remap readback and reserved-input
+rejection. Two full-option builds matched at 495,428 B FLASH and 139,740 B
+RAM, BIN SHA-256
+`2f3b91b81314efe221a40375a94b0eee92933b74ed2dda266ec3b0b08ce064b2`,
+UF2 SHA-256
+`ced5225a8a9ef7f0c3ac69fb0f5885c8dd13194105f667dc25a8a3eb3de1bb9f`.
+There was no physical write or console test.
