@@ -2,11 +2,12 @@
 
 **Output-reactive RGB source increment (2026-12-29):** E17 now has an
 opt-in GCU-R4K implementation for USB, Classic Bluetooth and polled
-GameCube/N64 reports, plus a capability-gated Mac editor. The renderer
+GameCube/N64 reports, a source-built dongle link-slot path, plus a
+capability-gated Mac editor. The renderer
 preserves manufacturer lighting and critical status priorities. Host
 sanitizers, guarded-save tests, the full Swift suite and target builds pass;
 see [offline qualification](qualification/output-reactive-rgb-offline.md).
-NES/SNES shift-bus and dongle acceptance, physical light/current and
+NES/SNES shift-bus and dongle peer acceptance, physical light/current and
 gameplay timing remain open. Installed 1798534805 / 0xB005 is unchanged.
 The coordinated Switch 2 wake/Grip diagnostic remains the top physical
 priority when the owner is available.

@@ -2,8 +2,8 @@
 
 Status: source-only opt-in increment. The installed `1798534805 / 0xB005`
 pair and all private settings are unchanged. This is not a deployment image.
-The library implementation is committed as `c05c6a1` on the personal
-`gcu-v1-enhancements` branch.
+The library implementation is committed as `c05c6a1`, with the dongle
+link-slot extension at `ca200c2`, on the personal `gcu-v1-enhancements` branch.
 
 The GCU-R4K board defines six fitted LED groups: left stick (four pixels),
 A, B, X, Y, and Power. The output overlay touches only the first five;
@@ -14,8 +14,10 @@ definition, so output feedback cannot light those controls independently.
 `HOJA_GCU_R4K_OUTPUT_RGB` is OFF by default. With it ON, generated output
 reports stage the mapped logical A/B/X/Y/left-stick state after the existing
 profile mapper and optional turbo/face-sequence processing. Successful USB
-and Classic FLOSS report queue admission publishes the state. GameCube and
-N64 Joybus publish the actual snapshot queued on a console poll. Identical
+and Classic FLOSS report queue admission publishes the state. The FLOSS
+dongle path publishes only a built gameplay report accepted into its link
+slot, not a report displaced by configuration traffic. GameCube and N64
+Joybus publish the actual snapshot queued on a console poll. Identical
 reports do not create another press edge; release and later re-press do.
 The renderer adds 5–25% to the manufacturer's post-brightness RGB frame and
 fades over 50–500 ms. It uses integer arithmetic and runs in the RGB task,
@@ -55,15 +57,15 @@ This is source-level coexistence evidence, not a physical HHL round trip.
 - RP2040 opt-in and feature-disabled builds link with the same source and
   flags, differing only in `GCU_OUTPUT_RGB`. With RGB rules disabled, the
   feature-off build uses 440,652 B FLASH / 132,944 B RAM; the feature-on
-  build uses 442,996 B FLASH / 132,976 B RAM. The measured link-time cost is
-  2,344 B FLASH and 32 B static RAM. With both optional RGB systems on, the
-  target uses 447,180 B FLASH / 133,228 B RAM. Dynamic heap, RGB current
+  build uses 443,012 B FLASH / 132,976 B RAM. The measured link-time cost is
+  2,360 B FLASH and 32 B static RAM. With both optional RGB systems on, the
+  target uses 447,196 B FLASH / 133,228 B RAM. Dynamic heap, RGB current
   and physical input timing were not measured.
   Two independent opt-in builds with `SOURCE_DATE_EPOCH=1798534806` produced
   the same UF2 SHA-256
-  `4b7afb6c5089a540ab4e36458d480911558642a87abfcc5952dc4dcb2849ad25`
+  `417445adc8d1e4fcebaaebb9a66819cd4e547946f4f6470fd0f1e092620b5472`
   and BIN SHA-256
-  `c87f1be402c234ad472b124dc19ad2f9cf0bcf1ad287fe2de55661567ee84206`.
+  `0eca295ad8da0a44e6f544d55e0dd8d1ee48980530fba8363c5fdb23317c33e0`.
   These source-test artifacts have not been packaged or approved for flashing.
 - The pinned HHL `rgbConfig_s` buffer-backed setter was executed locally with
   synthetic `GOR1` reserved bytes. Changing mode and brightness retained
@@ -73,8 +75,13 @@ This is source-level coexistence evidence, not a physical HHL round trip.
 
 - The acceptance point is a local transport queue or Joybus PIO reply, not an
   RF acknowledgment or proof that a console acted on the input.
-- NES/SNES shift-bus and dongle outputs do not yet publish accepted RGB
-  transitions. The existing manufacturer RGB animations still operate.
+- NES/SNES shift-bus output does not yet publish accepted RGB transitions.
+  The PIO shift register can reuse an earlier word when its FIFO is empty;
+  the current CPU-side next-word value is not an exact observation of the
+  word the console sampled. The existing manufacturer RGB animations still
+  operate.
+- The dongle link-slot admission path builds, but a full virtual dongle
+  peer and actual radio delivery remain unqualified.
 - Physical LED diffusion and current, turbo/macro pulse visibility, gameplay
   latency/jitter, HHL coexistence and profile-save persistence require a
   separately authorized installation and supervised test. Do not infer those
