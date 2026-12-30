@@ -40,6 +40,32 @@ standalone recovery kit is separate. Physical gameplay, cancellation and LED
 response remain unverified. No installed firmware or controller setting
 changed for this increment.
 
+## V3 shared-layout cancellation correction
+
+The cross-mode audit found that V3 face-triggered playback did not sample
+D-pad inputs as triggers, and the shared-layout cancellation scan began at
+slot 8. Pressing a physical D-pad direction could therefore leave that macro
+active. Library `15b3d8b` starts the V3 cancellation scan at slot 4 while
+retaining slot 8 for V4, whose trigger sample already includes D-pad. A new
+production-code regression fails against the preceding library revision and
+passes after the correction. Three ASan/UBSan face-sequence tests, the
+production report-mode policy and eight serializer tests pass. Two independent
+full-option builds match: BIN SHA-256
+`60f604de2db2664ba0fcd7c076d6fce82a9eb13eb6b88a2c3914a34e46b5851f`,
+UF2 SHA-256
+`bda477e6a541d9a889c96caa3cfd7316dd675b992cc7153281e111f937050e3f`.
+Application FLASH is 496,644 / 978,944 B and linked primary RAM is
+139,752 / 262,144 B. This is a 16-byte FLASH increase from the prior GFM2
+build, with no linked-RAM change.
+
+The newer owner-local
+`GCU-R4K-Local/Leviathan-Integrated-Source-Rehearsal-1798534807-gfm2-cancel`
+package contains this corrected image, ESP32 `0xB005` and the latest Mac app.
+Its six package hashes and ZIP integrity pass. It supersedes the earlier
+`gfm2-final` rehearsal for offline review and remains **not authorized for
+installation**. Physical macro cancellation in every supported mode remains
+unverified.
+
 The current B5 store contains one 36-byte sequence per saved profile. A
 single Switch-indexed mask cannot express arbitrary N64/Wii outputs or
 several mode-specific macros without a versioned storage change. That is a

@@ -128,3 +128,10 @@ work must not be called complete merely because it compiles.
   remains unchanged; physical gameplay and cancellation are unverified. The
   updated owner-local integrated rehearsal package passes all six hashes and
   ZIP integrity, but is marked do not install.
+
+- Audited shared-layout V3 cancellation and fixed a D-pad edge that could
+  leave a face-triggered sequence active. The new assertion fails on the prior
+  library and passes with the fix; three sanitizer tests, report-mode policy,
+  eight serializer tests and two reproducible full-option builds pass. The
+  `gfm2-cancel` owner-local package supersedes `gfm2-final` for offline review;
+  it has six verified hashes and an intact app ZIP, but remains uninstalled.

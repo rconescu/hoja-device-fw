@@ -1,8 +1,8 @@
 # Leviathan release feature checklist
 
-Source checkpoint: device `68fd6de6`, library `4311ffab` (2026-12-30).
+Source checkpoint: device `cf016ebf`, library `15b3d8b` (2026-12-30).
 Protected installed controller: RP2040 `1798534805`, ESP32 `0xB005`.
-The integrated `1798534807` GFM2 package is an offline source rehearsal,
+The integrated `1798534807` GFM2 cancellation-corrected package is an offline source rehearsal,
 **not authorized for installation**. In this table, *source* means compiled
 optional code exists; it does not mean the installed firmware exposes it.
 The [Mac application matrix](qualification/mac-app-capability-matrix.md)

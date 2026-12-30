@@ -1981,3 +1981,11 @@ capability gates and guarded save; the USB-page render and per-mode suites
 pass. The matrix now marks source UI/edit coverage complete for these two
 rows while retaining unverified physical GUI save and HHL coexistence. The
 source UI bookkeeping is 89% (59/66); that is not end-to-end completion.
+
+**GFM2 shared-layout cancellation correction (2026-12-30):** V3 face-triggered
+macro playback now cancels on a physical D-pad input in the shared report
+layouts. The production assertion fails against the prior library and passes
+with library `15b3d8b`. Sanitizer, mode-policy and serializer checks pass;
+two full-option RP2040 builds match. The owner-local `gfm2-cancel` package
+verifies all six hashes and Mac ZIP integrity and remains an uninstalled
+offline rehearsal. No physical controller state changed.
