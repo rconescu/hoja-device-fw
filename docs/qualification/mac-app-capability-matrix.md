@@ -21,7 +21,7 @@ The prior 4803 transport evidence in the paragraph above is historical. The
 same branded transport passed a new read-only check on installed 4805; GUI
 editing, persistence and cold no-button attach are still open.
 
-The owner-authorized Leviathan 0.2.3 app is now installed in `/Applications`
+The owner-authorized Leviathan 0.2.4 app is now installed in `/Applications`
 with its original bundle identity and Apple Development signature. Its running
 GUI displayed the actual 4805/B005 pair, completed a matching two-pass USB
 settings read, and showed the public hardware inventory and AUC1/AOR1 controls.

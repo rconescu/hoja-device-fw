@@ -21,8 +21,97 @@ static void unused_steps(macro_v5_assignment_s *entry)
         entry->steps[i].analog_code = 0xff;
 }
 
+static void report_format_guard_tests(void)
+{
+    // Every mode has a different serializer code space. Even an overbroad
+    // caller policy must not admit its system controls as triggers or outputs.
+    const uint8_t system_codes[MACRO_V5_MODES] = {
+        SWITCH_CODE_HOME, XINPUT_CODE_GUIDE, GAMECUBE_CODE_START,
+        GAMECUBE_CODE_START, N64_CODE_START, SNES_CODE_START,
+        SINPUT_CODE_GUIDE, WII_CODE_HOME, WII_CODE_CC_HOME,
+        WII_CODE_HOME
+    };
+    const uint8_t up_codes[MACRO_V5_MODES] = {
+        SWITCH_CODE_UP, XINPUT_CODE_UP, GAMECUBE_CODE_UP,
+        GAMECUBE_CODE_UP, N64_CODE_UP, SNES_CODE_UP,
+        SINPUT_CODE_UP, WII_CODE_UP, WII_CODE_CC_UP,
+        WII_CODE_UP
+    };
+    const uint8_t down_codes[MACRO_V5_MODES] = {
+        SWITCH_CODE_DOWN, XINPUT_CODE_DOWN, GAMECUBE_CODE_DOWN,
+        GAMECUBE_CODE_DOWN, N64_CODE_DOWN, SNES_CODE_DOWN,
+        SINPUT_CODE_DOWN, WII_CODE_DOWN, WII_CODE_CC_DOWN,
+        WII_CODE_DOWN
+    };
+    macro_v5_mode_policy_s policy = {0};
+    macro_v5_record_s record = {.count = 1};
+    macro_v5_assignment_s *entry = &record.entries[0];
+    entry->profile = 1;
+    entry->trigger_code = 0;
+    entry->count = 1;
+    unused_steps(entry);
+    entry->steps[0].duration_ms = 100;
+    uint8_t wire[MACRO_V5_MAX_BYTES];
+    size_t written = 0;
+    for (uint8_t mode = 1; mode <= MACRO_V5_MODES; ++mode) {
+        entry->mode = mode;
+        policy.digital[mode - 1] = UINT64_MAX;
+        policy.analog[mode - 1] = UINT64_MAX;
+        entry->steps[0].digital_mask = UINT64_C(1) << 1; // Ordinary B/East.
+        assert(macro_v5_encode(&record, &policy, wire, sizeof(wire), &written));
+        entry->steps[0].digital_mask = UINT64_C(1) << system_codes[mode - 1];
+        assert(!macro_v5_encode(&record, &policy, wire, sizeof(wire), &written));
+        entry->steps[0].digital_mask = 0;
+        entry->steps[0].analog_code = system_codes[mode - 1];
+        entry->steps[0].analog_value = 100;
+        assert(!macro_v5_encode(&record, &policy, wire, sizeof(wire), &written));
+        entry->steps[0].analog_code = 1; // Digital-only in every mode.
+        assert(!macro_v5_encode(&record, &policy, wire, sizeof(wire), &written));
+        entry->steps[0].analog_code = 0xff;
+        entry->steps[0].analog_value = 0;
+        entry->trigger_code = system_codes[mode - 1];
+        assert(!macro_v5_encode(&record, &policy, wire, sizeof(wire), &written));
+        entry->trigger_code = 0;
+        entry->steps[0].digital_mask = (UINT64_C(1) << up_codes[mode - 1]) |
+                                       (UINT64_C(1) << down_codes[mode - 1]);
+        assert(!macro_v5_encode(&record, &policy, wire, sizeof(wire), &written));
+        entry->steps[0].digital_mask = 0;
+        entry->trigger_code = 63;
+        assert(!macro_v5_encode(&record, &policy, wire, sizeof(wire), &written));
+        entry->trigger_code = 0;
+        entry->steps[0].analog_code = 63;
+        assert(!macro_v5_encode(&record, &policy, wire, sizeof(wire), &written));
+        entry->steps[0].analog_code = 0xff;
+    }
+    // Wii output indices extend beyond the physical INPUT_CODE_MAX enum.
+    // Playback must emit them and observe other high-index input for cancel.
+    _Static_assert((int)WII_CODE_CC_RY_DOWN >= (int)INPUT_CODE_MAX &&
+                   (int)WII_CODE_POINTER_RIGHT >= (int)INPUT_CODE_MAX,
+                   "update high-index Wii playback test");
+    entry->mode = MACRO_V5_MODE_WII_CLASSIC;
+    policy.digital[entry->mode - 1] &= ~(UINT64_C(1) << WII_CODE_CC_RY_DOWN);
+    entry->steps[0].digital_mask = 0;
+    entry->steps[0].analog_code = WII_CODE_CC_RY_DOWN;
+    entry->steps[0].analog_value = 1024;
+    assert(macro_v5_encode(&record, &policy, wire, sizeof(wire), &written));
+    macro_v5_player_s player = {0};
+    assert(macro_v5_player_configure(&player, entry, &policy));
+    mapper_input_s mapped = {0};
+    macro_v5_player_tick(&player, 1, entry->mode, true, 0, &mapped);
+    mapped.presses[0] = true;
+    macro_v5_player_tick(&player, 1, entry->mode, true, 1000, &mapped);
+    assert(mapped.inputs[WII_CODE_CC_RY_DOWN] == 1024);
+    memset(&mapped, 0, sizeof(mapped));
+    mapped.presses[0] = true;
+    mapped.inputs[WII_CODE_POINTER_RIGHT] = 2000;
+    macro_v5_player_tick(&player, 1, entry->mode, true, 2000, &mapped);
+    assert(mapped.inputs[WII_CODE_CC_RY_DOWN] == 0 &&
+           mapped.inputs[WII_CODE_POINTER_RIGHT] == 2000);
+}
+
 int main(void)
 {
+    report_format_guard_tests();
     assert(MACRO_V5_MAX_BYTES < RECORD_HAL_PAYLOAD_MAX_LEN);
     macro_v5_mode_policy_s policy = {0};
     policy.digital[MACRO_V5_MODE_WII_NUNCHUK - 1] = (UINT64_C(1) << INPUT_CODE_SOUTH) |
@@ -102,8 +191,8 @@ int main(void)
     migrated.entries[1] = migrated.entries[0];
     assert(!macro_v5_encode(&migrated, &policy, wire, sizeof(wire), &size));
     migrated.count = 1;
-    entry->steps[0].digital_mask = UINT64_C(1) << INPUT_CODE_HOME;
-    policy.digital[MACRO_V5_MODE_WII_NUNCHUK - 1] |= UINT64_C(1) << INPUT_CODE_HOME;
+    entry->steps[0].digital_mask = UINT64_C(1) << WII_CODE_HOME;
+    policy.digital[MACRO_V5_MODE_WII_NUNCHUK - 1] |= UINT64_C(1) << WII_CODE_HOME;
     assert(!macro_v5_encode(&migrated, &policy, wire, sizeof(wire), &size));
     entry->steps[0].digital_mask = (UINT64_C(1) << INPUT_CODE_UP) |
                                     (UINT64_C(1) << INPUT_CODE_DOWN);
@@ -120,6 +209,8 @@ int main(void)
     for (unsigned i = 0; i < full.count; ++i) {
         full.entries[i] = migrated.entries[0];
         full.entries[i].mode = (uint8_t)(i + 1);
+        full.entries[i].steps[1].analog_code = 0xff;
+        full.entries[i].steps[1].analog_value = 0;
         policy.digital[i] = policy.digital[MACRO_V5_MODE_WII_NUNCHUK - 1];
         policy.analog[i] = policy.analog[MACRO_V5_MODE_WII_NUNCHUK - 1];
     }

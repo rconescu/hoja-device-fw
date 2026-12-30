@@ -23,10 +23,20 @@ SInput and all three Wii layouts (Nunchuk, Classic, Sideways). Compile-time
 assertions bind their IDs to the actual report-format enum so a future enum
 change cannot silently reinterpret a saved assignment.
 
+A validator review found that the first isolated draft used physical Switch
+input indices to protect system controls in every mode. Wii HOME, XInput
+Guide, N64 Start and GameCube Start occupy different report indices. The
+codec now rejects mode-specific system controls as triggers and outputs,
+checks each mode's code-space bounds and D-pad pairs, and observes all 64
+mapped indices during playback. Sanitizer tests cover high-index Wii analog
+output and cancellation. Per-mode *allowed* output masks still require review
+against every production serializer before linking this codec into firmware.
+
 The sanitizer test decodes legacy V1–V4, round-trips the new format, fills all
 eight assignment slots, injects invalid fields and lengths, verifies that
 rejected encode/decode calls leave their destinations unchanged, and fuzzes
-10,000 single-bit mutations. The existing production V4 test separately
+10,000 single-bit mutations. It also rejects system controls and opposing
+D-pad directions under all ten mode IDs. The existing production V4 test separately
 proves that an unknown future record blocks a save without a flash write and
 that restoring the exact V4 record re-enables the old assignment. These are
 host-memory tests, not controller flash or radio tests.

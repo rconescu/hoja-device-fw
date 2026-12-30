@@ -78,7 +78,7 @@ Firmware plan/write controls remained disabled. The Mac Bluetooth adapter was
 on, but the app initially displayed a generic unavailable state; the source
 now distinguishes permission denial, radio-off, unsupported and transient
 states. A live secure BLE configuration session is still unverified, and the
-installed 4805 has not been shown to expose that optional service. The
+installed 4805 has not been shown to expose that optional service. The app
 was refreshed through signed Leviathan 0.2.2, preserving each previous version
 as a separate local rollback archive. Version 0.2.2 launched from
 `/Applications` with the expected source receipt and controller identity.
@@ -123,7 +123,7 @@ in the "fully implemented" count; its separate fraction remains visible.
 | Complete recovery acceptance | 0/2 (0%) | Both ROM paths read-only, one sector restored | Full private-area restore and mixed-pair recovery absent | Both required write/recovery proofs must pass before the installer gate opens. |
 
 The current Mac test run passed 61 Mac tests (five opt-in physical tests
-skipped), 275 shared-core tests (two owner-only tests skipped), and 10 Apple
+skipped), 275 shared-core tests (two owner-only tests skipped), and 12 Apple
 render tests. The five physical USB tests were run separately with their
 explicit non-writing opt-in and passed. No controller settings save or flash
 was made. The automated firmware counts reuse prior unaffected target and

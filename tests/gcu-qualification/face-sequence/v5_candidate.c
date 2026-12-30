@@ -2,6 +2,7 @@
 
 #include <string.h>
 #include "hoja_shared_types.h"
+#include "input_shared_types.h"
 
 enum { MAGIC = 0x51534546u, V5 = 5, OLD_BYTES = 152 };
 _Static_assert(INPUT_CODE_TP2 == INPUT_CODE_START + 7 && INPUT_CODE_MAX < 64,
@@ -16,7 +17,92 @@ _Static_assert(MACRO_V5_MODE_SWPRO == CORE_REPORTFORMAT_SWPRO + 1 &&
                MACRO_V5_MODE_WII_NUNCHUK == CORE_REPORTFORMAT_WII + 1 &&
                MACRO_V5_MODE_WII_SIDEWAYS == MACRO_V5_MODE_WII_NUNCHUK + WII_PROFILE_MAX - 1,
                "review report-format policy before extending macro V5");
-#define PROTECTED_OUTPUTS (UINT64_C(0xff) << INPUT_CODE_START)
+#define BIT(code) (UINT64_C(1) << (code))
+_Static_assert(WII_CODE_MAX <= 64 && SINPUT_CODE_MAX <= 64 &&
+               GAMECUBE_CODE_MAX <= 64, "macro V5 masks need a wider type");
+
+// These are report-format indices, not physical INPUT_CODE_* indices. A
+// caller-supplied output policy must never be able to admit system buttons.
+static uint64_t protected_outputs(uint8_t mode)
+{
+    switch (mode) {
+        case MACRO_V5_MODE_SWPRO:
+            return BIT(SWITCH_CODE_PLUS) | BIT(SWITCH_CODE_MINUS) |
+                   BIT(SWITCH_CODE_HOME) | BIT(SWITCH_CODE_CAPTURE);
+        case MACRO_V5_MODE_XINPUT:
+            return BIT(XINPUT_CODE_START) | BIT(XINPUT_CODE_BACK) |
+                   BIT(XINPUT_CODE_GUIDE);
+        case MACRO_V5_MODE_SLIPPI:
+        case MACRO_V5_MODE_GAMECUBE:
+            return BIT(GAMECUBE_CODE_START) | BIT(GAMECUBE_CODE_MINUS) |
+                   BIT(GAMECUBE_CODE_HOME) | BIT(GAMECUBE_CODE_CAPTURE);
+        case MACRO_V5_MODE_N64:
+            return BIT(N64_CODE_START);
+        case MACRO_V5_MODE_SNES:
+            return BIT(SNES_CODE_START) | BIT(SNES_CODE_SELECT);
+        case MACRO_V5_MODE_SINPUT:
+            return BIT(SINPUT_CODE_START) | BIT(SINPUT_CODE_SELECT) |
+                   BIT(SINPUT_CODE_GUIDE) | BIT(SINPUT_CODE_SHARE) |
+                   BIT(SINPUT_CODE_MISC_3) | BIT(SINPUT_CODE_MISC_4) |
+                   BIT(SINPUT_CODE_TP_1) | BIT(SINPUT_CODE_TP_2);
+        case MACRO_V5_MODE_WII_NUNCHUK:
+        case MACRO_V5_MODE_WII_CLASSIC:
+        case MACRO_V5_MODE_WII_SIDEWAYS:
+            return BIT(WII_CODE_PLUS) | BIT(WII_CODE_MINUS) |
+                   BIT(WII_CODE_HOME) | BIT(WII_CODE_CC_PLUS) |
+                   BIT(WII_CODE_CC_MINUS) | BIT(WII_CODE_CC_HOME) |
+                   BIT(WII_CODE_EXTENSION_TOGGLE) |
+                   BIT(WII_CODE_POINTER_RECENTER);
+        default:
+            return UINT64_MAX;
+    }
+}
+
+static unsigned mode_output_count(uint8_t mode)
+{
+    switch (mode) {
+        case MACRO_V5_MODE_SWPRO: return SWITCH_CODE_MAX;
+        case MACRO_V5_MODE_XINPUT: return XINPUT_CODE_MAX;
+        case MACRO_V5_MODE_SLIPPI:
+        case MACRO_V5_MODE_GAMECUBE: return GAMECUBE_CODE_MAX;
+        case MACRO_V5_MODE_N64: return N64_CODE_MAX;
+        case MACRO_V5_MODE_SNES: return SNES_CODE_MAX;
+        case MACRO_V5_MODE_SINPUT: return SINPUT_CODE_MAX;
+        case MACRO_V5_MODE_WII_NUNCHUK:
+        case MACRO_V5_MODE_WII_CLASSIC:
+        case MACRO_V5_MODE_WII_SIDEWAYS: return WII_CODE_MAX;
+        default: return 0;
+    }
+}
+
+static bool opposing_dpad(uint8_t mode, uint64_t mask)
+{
+    unsigned up, down, left, right;
+    switch (mode) {
+        case MACRO_V5_MODE_SWPRO:
+        case MACRO_V5_MODE_XINPUT:
+        case MACRO_V5_MODE_SLIPPI:
+        case MACRO_V5_MODE_GAMECUBE:
+        case MACRO_V5_MODE_SNES:
+        case MACRO_V5_MODE_SINPUT:
+            up = 4; down = 5; left = 6; right = 7; break;
+        case MACRO_V5_MODE_N64:
+            up = N64_CODE_UP; down = N64_CODE_DOWN;
+            left = N64_CODE_LEFT; right = N64_CODE_RIGHT; break;
+        case MACRO_V5_MODE_WII_NUNCHUK:
+        case MACRO_V5_MODE_WII_CLASSIC:
+        case MACRO_V5_MODE_WII_SIDEWAYS:
+            if (((mask & BIT(WII_CODE_UP)) && (mask & BIT(WII_CODE_DOWN))) ||
+                ((mask & BIT(WII_CODE_LEFT)) && (mask & BIT(WII_CODE_RIGHT))))
+                return true;
+            up = WII_CODE_CC_UP; down = WII_CODE_CC_DOWN;
+            left = WII_CODE_CC_LEFT; right = WII_CODE_CC_RIGHT; break;
+        default:
+            return true;
+    }
+    return ((mask & BIT(up)) && (mask & BIT(down))) ||
+           ((mask & BIT(left)) && (mask & BIT(right)));
+}
 
 static uint16_t read16(const uint8_t *p) { return (uint16_t)p[0] | (uint16_t)p[1] << 8; }
 static uint32_t read32(const uint8_t *p) { return (uint32_t)read16(p) | (uint32_t)read16(p + 2) << 16; }
@@ -45,11 +131,12 @@ static bool valid(const macro_v5_record_s *record, const macro_v5_mode_policy_s 
         const macro_v5_assignment_s *entry = &record->entries[i];
         if (entry->profile == 0 || entry->profile >= 4 ||
             entry->mode == 0 || entry->mode > MACRO_V5_MODES ||
-            entry->trigger_code >= INPUT_CODE_MAX ||
+            entry->trigger_code >= mode_output_count(entry->mode) ||
             entry->count == 0 || entry->count > FACE_SEQUENCE_MAX_STEPS)
             return false;
-        uint64_t digital = policy->digital[entry->mode - 1] & ~PROTECTED_OUTPUTS;
-        uint64_t analog = policy->analog[entry->mode - 1] & ~PROTECTED_OUTPUTS;
+        const uint64_t protected = protected_outputs(entry->mode);
+        uint64_t digital = policy->digital[entry->mode - 1] & ~protected;
+        uint64_t analog = policy->analog[entry->mode - 1] & ~protected;
         if (!(digital & (UINT64_C(1) << entry->trigger_code)))
             return false;
         for (unsigned j = 0; j < i; ++j)
@@ -68,15 +155,13 @@ static bool valid(const macro_v5_record_s *record, const macro_v5_mode_policy_s 
             }
             if (step->duration_ms < 20 || step->duration_ms > 500 ||
                 (step->digital_mask & ~digital) ||
-                ((step->digital_mask & (UINT64_C(1) << INPUT_CODE_UP)) &&
-                 (step->digital_mask & (UINT64_C(1) << INPUT_CODE_DOWN))) ||
-                ((step->digital_mask & (UINT64_C(1) << INPUT_CODE_LEFT)) &&
-                 (step->digital_mask & (UINT64_C(1) << INPUT_CODE_RIGHT))))
+                opposing_dpad(entry->mode, step->digital_mask))
                 return false;
             if (step->analog_code == 0xff) {
                 if (step->analog_value)
                     return false;
-            } else if (step->analog_code >= INPUT_CODE_MAX ||
+            } else if (step->analog_code >= mode_output_count(entry->mode) ||
+                       (digital & BIT(step->analog_code)) ||
                        !(analog & (UINT64_C(1) << step->analog_code)) ||
                        step->analog_value > 4095)
                 return false;
@@ -233,7 +318,7 @@ void macro_v5_player_tick(macro_v5_player_s *player, uint8_t profile,
         player->armed = true;
         return;
     }
-    for (unsigned code = 0; code < INPUT_CODE_MAX; ++code) {
+    for (unsigned code = 0; code < 64; ++code) {
         if (code != trigger && (mapped->presses[code] || mapped->inputs[code])) {
             player->active = false;
             player->consumed = false;
@@ -263,7 +348,7 @@ void macro_v5_player_tick(macro_v5_player_s *player, uint8_t profile,
     mapped->presses[trigger] = false;
     mapped->inputs[trigger] = 0;
     if (!current) return;
-    for (unsigned code = 0; code < INPUT_CODE_MAX; ++code) {
+    for (unsigned code = 0; code < 64; ++code) {
         if (current->digital_mask & (UINT64_C(1) << code)) {
             mapped->presses[code] = true;
             mapped->inputs[code] = 4095;
