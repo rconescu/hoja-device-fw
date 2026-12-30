@@ -72,6 +72,14 @@ live HHL recognition, secure BLE coexistence, radio timing, or private host
 record restoration. Those gates remain open. The synthetic bonds in this test
 are fixture data; no private identity or key was read into the virtual app.
 
+The later V4 macro and programming-mode combination uses the same test with
+`GCU_VIRTUAL_PROGRAMMING=1` added to the virtual build environment. The
+virtual build includes the production recorder and turbo-edit handler when
+those optional features are enabled. The pinned official app again passed all
+27 operations; a non-default V4 sequence, RGB, turbo and synthetic host
+records remained unchanged through the HHL save/restart workload. This is a
+production-handler virtual test, not physical manufacturer-app acceptance.
+
 ## Installed wake behavior restored to the integrated source
 
 A comparison with the exact installed `1798360006` repair patch exposed two

@@ -50,6 +50,12 @@ if [ "${GCU_VIRTUAL_PROGRAMMING:-0}" = 1 ]; then
   fi
   extra_flags="$extra_flags -DHOJA_GCU_R4K_PROGRAMMING_MODE=1"
   extra_sources="$extra_sources $lib/src/input/programming_chord.c $lib/src/input/programming_mode.c"
+  if [ "${GCU_VIRTUAL_TURBO:-0}" = 1 ]; then
+    extra_sources="$extra_sources $lib/src/input/programming_turbo_edit.c"
+  fi
+  if [ "${GCU_VIRTUAL_FACE_SEQUENCE:-0}" = 1 ]; then
+    extra_sources="$extra_sources $lib/src/input/programming_recorder.c"
+  fi
 fi
 mkdir -p "$build/pico" "$build/hardware/structs"
 printf "%s\n" "typedef volatile unsigned io_rw_32; extern struct { io_rw_32 scratch[8]; } *watchdog_hw;" > "$build/hardware/structs/watchdog.h"

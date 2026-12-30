@@ -67,3 +67,14 @@ RAM, BIN SHA-256
 UF2 SHA-256
 `ced5225a8a9ef7f0c3ac69fb0f5885c8dd13194105f667dc25a8a3eb3de1bb9f`.
 There was no physical write or console test.
+
+The pinned official HHL Gamepad Config app at source `811c6e0` subsequently
+passed its 27 browser-to-production-handler virtual checks with programming
+mode, the production mapper, turbo, V4 sequences, RGB and host/profile options
+enabled together. The fixture stored a non-default V4 sequence before the HHL
+session. Calibration, mapping reset, backup restore, 64 saves across record
+wrap and simulated restart preserved that sequence and the other optional
+records byte-for-byte. The virtual build and browser test are reproducible with
+the command in [the integrated rehearsal](integrated-source-rehearsal.md).
+This establishes source-level coexistence, not live HHL USB or console
+acceptance. The installed controller was unchanged.

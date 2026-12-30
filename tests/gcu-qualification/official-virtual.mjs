@@ -54,20 +54,31 @@ try {
     await transport('G');
     const rgbSet = await readExtension('R b4010623', true);
     const turboSet = await readExtension('R b301010101326400', true);
+    const faceRecord = Buffer.alloc(36);
+    faceRecord[0] = 0; // Mapped Switch A output triggers V4 playback.
+    faceRecord[1] = 1;
+    faceRecord[2] = 4;
+    faceRecord[4] = 1; // Emit A for 100 ms.
+    faceRecord[6] = 100;
+    const faceSet = await readExtension('R b5040101' + faceRecord.toString('hex'), true);
     if (Buffer.from(rgbSet[0] ?? []).toString('hex') !== 'b401060023' ||
-        Buffer.from(turboSet[0] ?? []).toString('hex') !== 'b301010001') {
-      throw new Error('Could not initialize optional RGB and turbo records');
+        Buffer.from(turboSet[0] ?? []).toString('hex') !== 'b301010001' ||
+        Buffer.from(faceSet[0] ?? []).toString('hex') !== 'b504010001') {
+      throw new Error('Could not initialize optional RGB, turbo and face records');
     }
     extensionSnapshot = {
       hosts: await transport('O'),
       rgb: await readExtension('R b40105', true),
       turbo: await readExtension('R b30100', false),
+      face: await readExtension('R b5040001', false),
     };
     const hostHeader = await readExtension('R b101ff', false);
     if (extensionSnapshot.hosts.length !== 1 || extensionSnapshot.hosts[0].length !== 120 ||
         Buffer.from(hostHeader[0] ?? []).toString('hex').slice(0, 10) !== 'b1010002ff' ||
         Buffer.from(extensionSnapshot.rgb[0] ?? []).toString('hex') !== 'b401050023' ||
-        Buffer.from(extensionSnapshot.turbo[0] ?? []).toString('hex').slice(16, 22) !== '013264') {
+        Buffer.from(extensionSnapshot.turbo[0] ?? []).toString('hex').slice(16, 22) !== '013264' ||
+        Buffer.from(extensionSnapshot.face[0] ?? []).toString('hex') !==
+          'b504000001' + faceRecord.toString('hex')) {
       throw new Error('Optional records were not readable before the HHL session');
     }
   }
@@ -248,11 +259,12 @@ try {
       hosts: await transport('O'),
       rgb: await readExtension('R b40105', true),
       turbo: await readExtension('R b30100', false),
+      face: await readExtension('R b5040001', false),
     };
     if (JSON.stringify(after) !== JSON.stringify(extensionSnapshot)) {
-      throw new Error('HHL settings saves changed optional host, RGB or turbo records');
+      throw new Error('HHL settings saves changed optional host, RGB, turbo or face records');
     }
-    console.log('PASS HHL settings, calibration and 64 saves preserve optional host, RGB and turbo records');
+    console.log('PASS HHL settings, calibration and 64 saves preserve optional host, RGB, turbo and face records');
   }
 } finally {
   if (browser) await browser.close();
