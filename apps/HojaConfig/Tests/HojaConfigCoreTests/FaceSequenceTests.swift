@@ -126,4 +126,38 @@ final class FaceSequenceTests: XCTestCase {
         XCTAssertEqual(try edit.acceptRead(reply), try HojaFaceSequence.read(profile: 1, version: 2))
         XCTAssertNil(try edit.acceptRead(reply))
     }
+
+    func testSingleFaceTriggerRequiresV3AndRoundTrips() throws {
+        let macro = HojaFaceSequenceValue(triggerMask: 1, steps: [
+            .init(outputMask: 1 << 8, durationMs: 80),
+            .init(outputMask: 1 << 2, durationMs: 80),
+        ], extended: true, singleTrigger: true)
+        let bytes = try macro.encode(profile: 1)
+        XCTAssertEqual(bytes[2], 3)
+        XCTAssertEqual(try HojaFaceSequenceValue.decode(bytes, profile: 1), macro)
+        XCTAssertEqual(try HojaFaceSequence.set(profile: 1, value: macro).prefix(4),
+                       Data([0xB5, 3, 1, 1]))
+        XCTAssertThrowsError(try HojaFaceSequenceValue(triggerMask: 3,
+            steps: macro.steps, extended: true, singleTrigger: true).encode(profile: 1))
+        let v2 = (0..<4).map {
+            HojaFaceSequenceReply(profile: UInt8($0), value: off, protocolVersion: 2)
+        }
+        XCTAssertThrowsError(try HojaFaceSequenceEdit(profile: 1, value: macro,
+            current: v2, backup: HojaFaceSequenceBackup.encode(rp2040: 1, esp32: 2,
+                replies: v2), rp2040: 1, esp32: 2))
+        let v3 = (0..<4).map {
+            HojaFaceSequenceReply(profile: UInt8($0), value: off, protocolVersion: 3)
+        }
+        let backup = try HojaFaceSequenceBackup.encode(rp2040: 1, esp32: 2, replies: v3)
+        XCTAssertEqual(backup[4], 3)
+        XCTAssertEqual(try HojaFaceSequenceBackup.decode(backup).replies, v3)
+        var edit = try HojaFaceSequenceEdit(profile: 1, value: macro,
+            current: v3, backup: backup, rp2040: 1, esp32: 2)
+        XCTAssertEqual(try edit.acceptAck(Data([0xB5, 3, 1, 0, 1])),
+                       try HojaFaceSequence.read(profile: 1, version: 3))
+        let reply = try HojaFaceSequenceReply(profile: 1, value: macro,
+                                               protocolVersion: 3).encode()
+        XCTAssertEqual(try edit.acceptRead(reply), try HojaFaceSequence.read(profile: 1, version: 3))
+        XCTAssertNil(try edit.acceptRead(reply))
+    }
 }

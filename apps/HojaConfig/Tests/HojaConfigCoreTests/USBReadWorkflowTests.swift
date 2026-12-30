@@ -37,6 +37,7 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
     var profileSnapshotRequests = 0
     var faceSequenceEnabled = true
     var faceSequenceV2Enabled = false
+    var faceSequenceV3Enabled = false
     var faceSequenceRequests = 0
     var mutateSecondFacePass = false
     var corruptFacePadding = false
@@ -129,15 +130,22 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
     func sendReadRequest(_ request: Data) throws {
         requests.append(request)
         if request.count == 4 && request[0] == 0xB5 {
+            if request[1] == 3 && request[2] == 0 && request[3] == 0 &&
+                !faceSequenceV3Enabled {
+                replies.append(Data([0xB5, 3, 0, 1, 0]) +
+                               Data(repeating: 0, count: 59))
+                return
+            }
             if request[1] == 2 && request[2] == 0 && request[3] == 0 {
                 if !faceSequenceV2Enabled {
-                    replies.append(Data([0xB5, 1, 0, 1, 0]) +
+                    replies.append(Data([0xB5, 2, 0, 1, 0]) +
                                    Data(repeating: 0, count: 59))
                     return
                 }
             }
             guard faceSequenceEnabled, (request[1] == 1 ||
-                  (request[1] == 2 && faceSequenceV2Enabled)), request[2] == 0,
+                  (request[1] == 2 && faceSequenceV2Enabled) ||
+                  (request[1] == 3 && faceSequenceV3Enabled)), request[2] == 0,
                   request[3] < 4 else { throw HojaProtocolError.invalidState }
             faceSequenceRequests += 1
             let profile = request[3]
@@ -230,7 +238,9 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
     }
 
     func sendFaceSequenceRequest(_ request: Data) throws {
-        guard request.count == 40, request.prefix(3) == Data([0xB5, 1, 1]),
+        guard request.count == 40, request[0] == 0xB5, request[2] == 1,
+              (request[1] == 1 || (request[1] == 2 && faceSequenceV2Enabled) ||
+               (request[1] == 3 && faceSequenceV3Enabled)),
               (1...3).contains(request[3]) else { throw HojaProtocolError.invalidState }
         let profile = request[3]
         let value = try HojaFaceSequenceValue.decode(Data(request[4..<40]), profile: profile)
@@ -241,7 +251,7 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
                 steps: [.init(faceMask: 4, durationMs: 100)])
         }
         if !loseFaceAck {
-            let ack = Data([0xB5, 1, 1, 0, profile])
+            let ack = Data([0xB5, request[1], 1, 0, profile])
             replies.append(padToUSBReport ?
                            ack + Data(repeating: 0, count: 59) : ack)
         }
@@ -989,7 +999,7 @@ final class USBReadWorkflowTests: XCTestCase {
         XCTAssertEqual(decoded.replies.count, 4)
         XCTAssertEqual(decoded.replies[1].value.steps[0].faceMask, 1)
         XCTAssertEqual(usb.faceSequenceRequests, 8)
-        XCTAssertEqual(usb.requests.filter { $0.first == 0xB5 }.count, 9)
+        XCTAssertEqual(usb.requests.filter { $0.first == 0xB5 }.count, 10)
         XCTAssertTrue(usb.settingsWrites.isEmpty)
     }
 
@@ -1006,6 +1016,24 @@ final class USBReadWorkflowTests: XCTestCase {
         XCTAssertEqual(archive[4], 2)
         XCTAssertEqual(saved.replies[1].value.steps[0].outputMask, 1 << 8)
         XCTAssertEqual(saved.replies[1].protocolVersion, 2)
+        XCTAssertTrue(usb.settingsWrites.isEmpty)
+    }
+
+    func testSingleButtonMacroReadUsesV3WithoutSettingsWrite() throws {
+        let usb = SimulatedUSB()
+        usb.faceSequenceV2Enabled = true
+        usb.faceSequenceV3Enabled = true
+        usb.padToUSBReport = true
+        usb.faceSequences[1] = HojaFaceSequenceValue(triggerMask: 1,
+            steps: [.init(outputMask: 1 << 8, durationMs: 80)],
+            extended: true, singleTrigger: true)
+        let current = try HojaUSBReadWorkflow.capture(from: usb).privateBackup
+        let archive = try HojaUSBFaceSequenceReadWorkflow.capture(
+            from: usb, expectedSettings: current)
+        let saved = try HojaFaceSequenceBackup.decode(archive)
+        XCTAssertEqual(archive[4], 3)
+        XCTAssertEqual(saved.replies[1].value.triggerMask, 1)
+        XCTAssertTrue(saved.replies[1].value.singleTrigger)
         XCTAssertTrue(usb.settingsWrites.isEmpty)
     }
 
@@ -1044,6 +1072,28 @@ final class USBReadWorkflowTests: XCTestCase {
         XCTAssertEqual(decoded.replies[2].value,
                        try HojaFaceSequenceBackup.decode(before).replies[2].value)
         XCTAssertEqual(usb.faceSequenceWrites.count, 1)
+        XCTAssertTrue(usb.settingsWrites.isEmpty)
+    }
+
+    func testGuardedSingleButtonV3SaveAndReadback() throws {
+        let usb = SimulatedUSB()
+        usb.faceSequenceV2Enabled = true
+        usb.faceSequenceV3Enabled = true
+        usb.padToUSBReport = true
+        let snapshot = try HojaUSBReadWorkflow.capture(from: usb)
+        let before = try HojaUSBFaceSequenceReadWorkflow.capture(
+            from: usb, expectedSettings: snapshot.privateBackup)
+        let macro = HojaFaceSequenceValue(triggerMask: 1,
+            steps: [.init(outputMask: 1 << 8, durationMs: 80),
+                    .init(outputMask: 1 << 2, durationMs: 100)],
+            extended: true, singleTrigger: true)
+        let after = try HojaUSBFaceSequenceWriteWorkflow.perform(
+            on: usb, expectedFirmware: snapshot.firmware,
+            expectedSettings: snapshot.privateBackup, exportedFaceArchive: before,
+            profile: 1, value: macro)
+        XCTAssertEqual(usb.faceSequenceWrites.count, 1)
+        XCTAssertEqual(usb.faceSequenceWrites[0][1], 3)
+        XCTAssertEqual(try HojaFaceSequenceBackup.decode(after).replies[1].value, macro)
         XCTAssertTrue(usb.settingsWrites.isEmpty)
     }
 

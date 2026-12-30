@@ -196,6 +196,7 @@ struct HojaUSBReadView: View {
     @State private var loadedFaceProfile: Int?
     @State private var faceEnabled = false
     @State private var faceExtended = false
+    @State private var faceSingleTrigger = false
     @State private var faceTriggerMask = 3
     @State private var faceDraftSteps = [HojaUSBFaceDraftStep(faceMask: 1, durationMs: 100)]
     @State private var confirmingFaceSequenceEdit = false
@@ -261,7 +262,8 @@ struct HojaUSBReadView: View {
         } : []
         let value = HojaFaceSequenceValue(
             triggerMask: faceEnabled ? UInt8(faceTriggerMask) : 0, steps: steps,
-            extended: faceEnabled && faceExtended)
+            extended: faceEnabled && faceExtended,
+            singleTrigger: faceEnabled && faceSingleTrigger)
         guard (try? value.encode(profile: UInt8(faceProfile))) != nil else { return nil }
         return value
     }
@@ -725,6 +727,7 @@ struct HojaUSBReadView: View {
                         let value = saved.replies[faceProfile].value
                         faceEnabled = !value.steps.isEmpty
                         faceExtended = value.extended
+                        faceSingleTrigger = value.singleTrigger
                         faceTriggerMask = value.steps.isEmpty ? 3 : Int(value.triggerMask)
                         faceDraftSteps = value.steps.isEmpty ?
                             [HojaUSBFaceDraftStep(faceMask: 1, durationMs: 100)] :
@@ -735,10 +738,12 @@ struct HojaUSBReadView: View {
                     if loadedFaceProfile == faceProfile {
                         Toggle("Enable face sequence", isOn: $faceEnabled)
                         if faceEnabled {
-                            if saved.replies[faceProfile].protocolVersion == 2 {
+                            if saved.replies[faceProfile].protocolVersion >= 2 {
                                 Toggle("Switch buttons and D-pad", isOn: $faceExtended)
                                     .onChange(of: faceExtended) { _, enabled in
                                         if !enabled {
+                                            faceSingleTrigger = false
+                                            faceTriggerMask = 3
                                             for index in faceDraftSteps.indices {
                                                 faceDraftSteps[index].faceMask &= 0x0f
                                             }
@@ -747,8 +752,21 @@ struct HojaUSBReadView: View {
                                 Text("Extended outputs work only in Switch mode. HOME, Power, Plus, Minus, Capture and recovery controls cannot be automated. A manual non-trigger press cancels the sequence.")
                                     .font(.caption).foregroundStyle(.secondary)
                             }
-                            Picker("Hold two face buttons", selection: $faceTriggerMask) {
-                                ForEach([3, 5, 6, 9, 10, 12], id: \.self) { mask in
+                            if saved.replies[faceProfile].protocolVersion >= 3 {
+                                Toggle("Assign to one face button", isOn: $faceSingleTrigger)
+                                    .onChange(of: faceSingleTrigger) { _, enabled in
+                                        if enabled {
+                                            faceExtended = true
+                                            faceTriggerMask = 1
+                                        } else {
+                                            faceTriggerMask = 3
+                                        }
+                                    }
+                            }
+                            Picker(faceSingleTrigger ? "Hold face button" : "Hold two face buttons",
+                                   selection: $faceTriggerMask) {
+                                ForEach(faceSingleTrigger ? [1, 2, 4, 8] : [3, 5, 6, 9, 10, 12],
+                                        id: \.self) { mask in
                                     Text(faceChordName(mask)).tag(mask)
                                 }
                             }

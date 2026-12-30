@@ -11,8 +11,11 @@ change the wake or Grip policy speculatively. Defer Switch 1 wake until the
 remaining Switch 2 firmware is complete. No controller firmware or settings
 write is authorized by this ordering change.
 
-The next actionable source work is E17 integration coverage, then the E18
-programming gesture, transactional profile editing and shared Mac readback.
+E17 production turbo/macro-to-output-lighting integration coverage passes.
+E18 now has an off-by-default Plus/Minus gesture and turbo editor, plus an
+optional V3 single-face macro assignment shared with the Mac app. Its next
+actionable work is on-controller macro recording, remapping and safe RGB
+feedback; none of this is installed or release-qualified yet.
 E16 Power-plus-selector must preserve existing mode and recovery chords; a
 two-second hardware power latch needs later measurement. E15 Mac access must
 distinguish USB data from external power before any console-mode takeover.

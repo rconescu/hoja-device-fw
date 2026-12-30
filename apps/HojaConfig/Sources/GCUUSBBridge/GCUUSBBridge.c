@@ -186,7 +186,7 @@ int gcu_usb_request_allowed(const uint8_t *data, int length) {
     if (length == 4 && data[0] == 0xB2 && data[1] == 1 &&
         data[2] == 0 && data[3] == 0xFF)
         return 1; // Read-only probe for the separate optional B2 handler.
-    if (length == 4 && data[0] == 0xB5 && (data[1] == 1 || data[1] == 2) &&
+    if (length == 4 && data[0] == 0xB5 && data[1] >= 1 && data[1] <= 3 &&
         data[2] == 0 && data[3] < 4)
         return 1; // Opt-in face-sequence read only; SET uses a separate command.
     if (length == 3 && data[0] == 0xB1 && data[1] == 1 &&
@@ -323,21 +323,23 @@ int gcu_usb_write_host_metadata(GCUUSBHandle *handle, const uint8_t *data, int l
 
 int gcu_usb_face_sequence_set_allowed(const uint8_t *data, int length) {
     if (!data || length != 40 || data[0] != 0xB5 ||
-        (data[1] != 1 && data[1] != 2) ||
+        (data[1] < 1 || data[1] > 3) ||
         data[2] != 1 || data[3] < 1 || data[3] > 3 ||
-        (data[6] != 0 && !(data[1] == 2 && data[6] == 2)) ||
+        (data[6] != 0 && !(data[1] >= 2 && data[6] == 2) &&
+         !(data[1] == 3 && data[6] == 3)) ||
         data[7] != 0) return 0;
     int trigger = data[4];
     int count = data[5];
     if (count > 8 || (count == 0 ? trigger != 0 || data[6] != 0 :
-        (trigger & ~0x0f) != 0 || __builtin_popcount((unsigned)trigger) != 2)) return 0;
+        (trigger & ~0x0f) != 0 || __builtin_popcount((unsigned)trigger) !=
+        (data[6] == 3 ? 1 : 2))) return 0;
     int total = 0;
     for (int i = 0; i < 8; i++) {
         int at = 8 + 4 * i;
         int duration = data[at + 2] | data[at + 3] << 8;
         int output = data[at] | data[at + 1] << 8;
         if (i < count) {
-            if (data[6] == 2) {
+            if (data[6] >= 2) {
                 if ((output & ~0x0fff) || (output & 0x30) == 0x30 ||
                     (output & 0xc0) == 0xc0) return 0;
             } else if (data[at + 1] || (data[at] & ~0x0f)) return 0;

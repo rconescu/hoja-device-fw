@@ -6,11 +6,12 @@ public enum HojaFaceSequence {
     public static let id: UInt8 = 0xB5
     public static let version: UInt8 = 1
     public static let extendedVersion: UInt8 = 2
+    public static let singleTriggerVersion: UInt8 = 3
     public static let profileCount = 4
     public static let maximumSteps = 8
 
     public static func read(profile: UInt8, version: UInt8 = 1) throws -> Data {
-        guard profile < profileCount, version == 1 || version == 2 else {
+        guard profile < profileCount, (1...3).contains(version) else {
             throw HojaProtocolError.invalidLength
         }
         return Data([id, version, 0, profile])
@@ -18,7 +19,7 @@ public enum HojaFaceSequence {
 
     public static func set(profile: UInt8, value: HojaFaceSequenceValue) throws -> Data {
         guard profile < profileCount else { throw HojaProtocolError.invalidLength }
-        return Data([id, value.extended ? extendedVersion : version, 1, profile]) +
+        return Data([id, value.wireVersion, 1, profile]) +
             (try value.encode(profile: profile))
     }
 }
@@ -44,19 +45,24 @@ public struct HojaFaceSequenceValue: Equatable, Sendable {
     public let triggerMask: UInt8
     public let steps: [HojaFaceSequenceStep]
     public let extended: Bool
+    public let singleTrigger: Bool
+    public var wireVersion: UInt8 { singleTrigger ? 3 : extended ? 2 : 1 }
 
-    public init(triggerMask: UInt8, steps: [HojaFaceSequenceStep], extended: Bool = false) {
+    public init(triggerMask: UInt8, steps: [HojaFaceSequenceStep], extended: Bool = false,
+                singleTrigger: Bool = false) {
         self.triggerMask = triggerMask
         self.steps = steps
         self.extended = extended
+        self.singleTrigger = singleTrigger
     }
 
     public func encode(profile: UInt8) throws -> Data {
         guard profile < HojaFaceSequence.profileCount,
               steps.count <= HojaFaceSequence.maximumSteps,
-              (steps.isEmpty && triggerMask == 0 && !extended) ||
+              (steps.isEmpty && triggerMask == 0 && !extended && !singleTrigger) ||
               (profile != 0 && !steps.isEmpty && triggerMask & 0xf0 == 0 &&
-               triggerMask.nonzeroBitCount == 2 &&
+               (!singleTrigger || extended) &&
+               triggerMask.nonzeroBitCount == (singleTrigger ? 1 : 2) &&
                steps.allSatisfy({ step in
                                     (extended ? step.outputMask & 0xf000 == 0 &&
                                         step.outputMask & 0x30 != 0x30 &&
@@ -66,7 +72,7 @@ public struct HojaFaceSequenceValue: Equatable, Sendable {
                steps.reduce(0, { $0 + Int($1.durationMs) }) <= 2000) else {
             throw HojaProtocolError.invalidLength
         }
-        var bytes = Data([triggerMask, UInt8(steps.count), extended ? 2 : 0, 0])
+        var bytes = Data([triggerMask, UInt8(steps.count), singleTrigger ? 3 : extended ? 2 : 0, 0])
         for step in steps {
             bytes.append(contentsOf: [UInt8(truncatingIfNeeded: step.outputMask),
                 UInt8(truncatingIfNeeded: step.outputMask >> 8),
@@ -78,7 +84,7 @@ public struct HojaFaceSequenceValue: Equatable, Sendable {
     }
 
     public static func decode(_ bytes: Data, profile: UInt8) throws -> Self {
-        guard bytes.count == 36, (bytes[2] == 0 || bytes[2] == 2), bytes[3] == 0,
+        guard bytes.count == 36, (bytes[2] == 0 || bytes[2] == 2 || bytes[2] == 3), bytes[3] == 0,
               bytes[1] <= 8 else { throw HojaProtocolError.invalidLength }
         var steps: [HojaFaceSequenceStep] = []
         for index in 0..<8 {
@@ -91,7 +97,8 @@ public struct HojaFaceSequenceValue: Equatable, Sendable {
                 throw HojaProtocolError.invalidLength
             }
         }
-        let value = Self(triggerMask: bytes[0], steps: steps, extended: bytes[2] == 2)
+        let value = Self(triggerMask: bytes[0], steps: steps,
+                         extended: bytes[2] >= 2, singleTrigger: bytes[2] == 3)
         guard try value.encode(profile: profile) == bytes else {
             throw HojaProtocolError.invalidLength
         }
@@ -112,19 +119,19 @@ public struct HojaFaceSequenceReply: Equatable, Sendable {
     }
 
     public static func decode(_ packet: Data, profile: UInt8) throws -> Self {
-        guard packet.count == 41, (packet[1] == 1 || packet[1] == 2),
+        guard packet.count == 41, (1...3).contains(packet[1]),
               packet.prefix(1) == Data([0xB5]), packet[2] == 0,
               packet[3] == 0, packet[4] == profile else {
             throw HojaProtocolError.invalidLength
         }
         let value = try HojaFaceSequenceValue.decode(Data(packet[5..<41]), profile: profile)
-        guard packet[1] == 2 || !value.extended else { throw HojaProtocolError.invalidLength }
+        guard packet[1] >= value.wireVersion else { throw HojaProtocolError.invalidLength }
         return Self(profile: profile, value: value, protocolVersion: packet[1])
     }
 
     public func encode() throws -> Data {
-        guard protocolVersion == 1 || protocolVersion == 2,
-              protocolVersion == 2 || !value.extended else {
+        guard (1...3).contains(protocolVersion),
+              protocolVersion >= value.wireVersion else {
             throw HojaProtocolError.invalidLength
         }
         return Data([0xB5, protocolVersion, 0, 0, profile]) +
@@ -139,7 +146,7 @@ public enum HojaFaceSequenceBackup {
     public static func encode(rp2040: UInt32, esp32: UInt16,
                               replies: [HojaFaceSequenceReply]) throws -> Data {
         guard replies.count == 4 else { throw HojaProtocolError.invalidLength }
-        let archiveVersion: UInt8 = replies.allSatisfy { $0.protocolVersion == 2 } ? 2 : 1
+        let archiveVersion = replies.first?.protocolVersion ?? 1
         guard replies.allSatisfy({ $0.protocolVersion == archiveVersion }) else {
             throw HojaProtocolError.invalidState
         }
@@ -161,7 +168,7 @@ public enum HojaFaceSequenceBackup {
     public static func decode(_ data: Data) throws -> (rp2040: UInt32, esp32: UInt16,
                                                       replies: [HojaFaceSequenceReply]) {
         guard data.count == 207, data.prefix(4) == magic,
-              data[4] == 1 || data[4] == 2 else {
+              (1...3).contains(data[4]) else {
             throw HojaProtocolError.invalidLength
         }
         let body = data.dropLast(32)
@@ -199,7 +206,7 @@ public struct HojaFaceSequenceEdit {
         guard profile < 4, current.count == 4,
               saved.rp2040 == rp2040, saved.esp32 == esp32,
               saved.replies == current, current[Int(profile)].value != value,
-              !value.extended || saved.replies.allSatisfy({ $0.protocolVersion == 2 }) else {
+              saved.replies.allSatisfy({ $0.protocolVersion >= value.wireVersion }) else {
             throw HojaProtocolError.invalidState
         }
         _ = try value.encode(profile: profile)
@@ -214,17 +221,17 @@ public struct HojaFaceSequenceEdit {
 
     public mutating func acceptAck(_ packet: Data) throws -> Data {
         guard phase == .awaitingAck,
-              packet == Data([0xB5, expected.extended ? 2 : 1, 1, 0, profile]) else {
+              packet == Data([0xB5, expected.wireVersion, 1, 0, profile]) else {
             throw HojaProtocolError.invalidState
         }
         phase = .firstRead
         return try HojaFaceSequence.read(profile: profile,
-                                         version: expected.extended ? 2 : 1)
+                                         version: expected.wireVersion)
     }
 
     public mutating func acceptRead(_ packet: Data) throws -> Data? {
         let reply = try HojaFaceSequenceReply.decode(packet, profile: profile)
-        guard reply.protocolVersion == (expected.extended ? 2 : 1) else {
+        guard reply.protocolVersion == expected.wireVersion else {
             throw HojaProtocolError.invalidState
         }
         let value = reply.value
@@ -233,7 +240,7 @@ public struct HojaFaceSequenceEdit {
             firstRead = value
             phase = .secondRead
             return try HojaFaceSequence.read(profile: profile,
-                                             version: expected.extended ? 2 : 1)
+                                             version: expected.wireVersion)
         case .secondRead:
             guard value == firstRead, value == expected else {
                 throw HojaProtocolError.invalidState

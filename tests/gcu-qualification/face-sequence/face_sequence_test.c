@@ -165,6 +165,35 @@ int main(void)
     mapped = chord(0x09);
     face_sequence_apply_switch(&state, &extended, 1, true, 4200, &mapped);
     assert(!state.active && mapped.presses[INPUT_CODE_HOME]);
+
+    // V3 assigns one physical face button to a bounded Switch-only macro.
+    face_sequence_s single = {.trigger_mask = 0x01, .count = 2,
+        .reserved = FACE_SEQUENCE_SINGLE_TRIGGER_FORMAT,
+        .steps = {{.face_mask = 0x02, .duration_ms = 80},
+                  {.face_mask = 0x04, .duration_ms = 80}}};
+    assert(face_sequence_valid(&single, 1) && !face_sequence_valid(&single, 0));
+    invalid = single;
+    invalid.trigger_mask = 0x03; // V3 requires exactly one face trigger.
+    assert(!face_sequence_valid(&invalid, 1));
+    face_sequence_reset(&state);
+    mapped = chord(0);
+    mapped.presses[INPUT_CODE_HOME] = false;
+    face_sequence_apply_switch(&state, &single, 1, true, 5000, &mapped);
+    mapped = chord(0x01);
+    mapped.presses[INPUT_CODE_HOME] = false;
+    face_sequence_apply_switch(&state, &single, 1, true, 6000, &mapped);
+    assert(!mapped.presses[0] && mapped.presses[1] && !mapped.presses[2]);
+    mapped = chord(0x01);
+    mapped.presses[INPUT_CODE_HOME] = false;
+    face_sequence_apply_switch(&state, &single, 1, true, 86000, &mapped);
+    assert(mapped.presses[2] && !mapped.presses[0] && !mapped.presses[1]);
+    mapped = chord(0);
+    mapped.presses[INPUT_CODE_HOME] = false;
+    face_sequence_apply_switch(&state, &single, 1, true, 87000, &mapped);
+    assert(!state.active && !mapped.presses[2]);
+    mapped = chord(0x01);
+    face_sequence_apply(&state, &single, 1, true, 88000, &mapped);
+    assert(mapped.presses[0] && !mapped.presses[1]); // Legacy gameplay unchanged.
     puts("PASS bounded face sequence and cancellation");
     return 0;
 }

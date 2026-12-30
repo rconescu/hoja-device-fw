@@ -31,6 +31,7 @@ final class USBBridgeGateTests: XCTestCase {
         XCTAssertTrue(allowed([5, 1, 0]))
         XCTAssertTrue(allowed([5, 1, 35]))
         XCTAssertTrue(allowed([0xB9, 1, 0]))
+        XCTAssertTrue(allowed([0xB5, 3, 0, 1]))
         for page: UInt8 in 0...2 { XCTAssertTrue(allowed([0xB8, page])) }
         let forbidden: [[UInt8]] = [[2, 0], [4, 0], [5, 0], [15, 0],
                                     [3, 8], [1, 9], [1], [1, 0, 0],
@@ -43,7 +44,7 @@ final class USBBridgeGateTests: XCTestCase {
                                     [0xB1, 1, 0xFD], [0xB1, 1, 0, 0],
                                     [0xB2, 1, 1, 0xFF], [0xB2, 1, 0, 0],
                                     [0xB2, 1, 0, 0xFF, 0],
-                                    [0xB5, 1, 1, 1], [0xB5, 3, 0, 1],
+                                    [0xB5, 1, 1, 1], [0xB5, 4, 0, 1],
                                     [0xB5, 1, 0, 4], [0xB5, 1, 0],
                                     [0xB6, 2, 0, 0], [0xB6, 1, 4, 0],
                                     [0xB6, 1, 0], [0xB6, 1, 0, 0, 0],
@@ -97,6 +98,18 @@ final class USBBridgeGateTests: XCTestCase {
         XCTAssertFalse(permitted(extended))
         extended[1] = 1 // Legacy protocol never accepts extended marker.
         XCTAssertFalse(permitted(extended))
+        var single = value
+        single[1] = 3
+        single[4] = 1 // One face trigger.
+        single[6] = 3
+        single[8] = 0
+        single[9] = 1 // Switch L output.
+        XCTAssertTrue(permitted(single))
+        single[1] = 2 // V2 cannot write a V3 record.
+        XCTAssertFalse(permitted(single))
+        single[1] = 3
+        single[4] = 3 // V3 requires exactly one trigger.
+        XCTAssertFalse(permitted(single))
         var disabled = value
         disabled[4] = 0
         disabled[5] = 0

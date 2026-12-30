@@ -28,8 +28,9 @@ class FakeUSB:
         self.reject_after = None
 
     def write(self, packet):
-        if len(packet) == 4 and packet[:3] == bytes((0xB5, 2, 0)) and self.version == 1:
-            self.reply = bytes((0xB5, 1, 0, 1, packet[3])) + bytes(59)
+        if len(packet) == 4 and packet[0] == 0xB5 and packet[2] == 0 and \
+                packet[1] > self.version:
+            self.reply = bytes((0xB5, packet[1], 0, 1, packet[3])) + bytes(59)
         elif len(packet) == 4 and packet[:3] == bytes((0xB5, self.version, 0)):
             self.reply = self.replies[packet[3]] + bytes(23)
         elif len(packet) == 40 and packet[:3] == bytes((0xB5, self.version, 1)):
@@ -48,6 +49,21 @@ class FakeUSB:
 
 
 class SequenceSettingsTests(unittest.TestCase):
+    def test_single_button_v3_is_version_bound(self):
+        off = tuple(bytes((0xB5, 3, 0, 0, profile)) + bytes(36)
+                    for profile in range(4))
+        macro = bytes((0xB5, 3, 0, 0, 1, 1, 1, 3, 0, 2, 0, 80, 0)) + bytes(28)
+        expected = (off[0], macro, off[2], off[3])
+        self.assertTrue(SEQUENCE.valid_sequence(macro[5:], 1, 3))
+        self.assertFalse(SEQUENCE.valid_sequence(macro[5:], 1, 2))
+        backup = SEQUENCE.make_backup(123, 0xB005, expected)
+        self.assertEqual(backup[4], 3)
+        self.assertEqual(SEQUENCE.verify_backup(backup)[2], expected)
+        usb = FakeUSB(off, version=3)
+        self.assertEqual(SEQUENCE.read_consistent(usb), off)
+        self.assertEqual(SEQUENCE.restore_settings(usb, expected), [1])
+        self.assertEqual(SEQUENCE.read_consistent(usb), expected)
+
     def test_extended_backup_and_restore_are_version_bound(self):
         off = tuple(bytes((0xB5, 2, 0, 0, profile)) + bytes(36)
                     for profile in range(4))

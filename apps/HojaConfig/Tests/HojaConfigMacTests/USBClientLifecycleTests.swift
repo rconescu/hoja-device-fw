@@ -15,6 +15,7 @@ final class StatefulUSBDevice: @unchecked Sendable {
     var failSave = false
     var faceSequenceEnabled = false
     var faceSequenceV2Enabled = false
+    var faceSequenceV3Enabled = false
     var faceSequenceReads = 0
     var faceSequenceWrites: [Data] = []
     var loseFaceAck = false
@@ -100,16 +101,22 @@ private final class StatefulUSBConnection: HojaUSBSettingsTransport,
             return
         }
         if request.count == 4, request[0] == 0xB5 {
+            if request[1] == 3, request[2] == 0, request[3] == 0,
+               !device.faceSequenceV3Enabled {
+                replies.append(Data([0xB5, 3, 0, 1, 0]) + Data(repeating: 0, count: 59))
+                return
+            }
             if request[1] == 2, request[2] == 0, request[3] == 0 {
                 if !device.faceSequenceV2Enabled {
-                    replies.append(Data([0xB5, 1, 0, 1, 0]) + Data(repeating: 0, count: 59))
+                    replies.append(Data([0xB5, 2, 0, 1, 0]) + Data(repeating: 0, count: 59))
                     return
                 }
             }
             if request[1] == 2 && !device.faceSequenceV2Enabled {
                 throw HojaProtocolError.invalidState
             }
-            guard device.faceSequenceEnabled, (request[1] == 1 || request[1] == 2),
+            guard device.faceSequenceEnabled, (request[1] == 1 || request[1] == 2 ||
+                  (request[1] == 3 && device.faceSequenceV3Enabled)),
                   request[2] == 0, request[3] < 4 else {
                 throw HojaProtocolError.invalidState
             }
@@ -256,7 +263,8 @@ private final class StatefulUSBConnection: HojaUSBSettingsTransport,
     func sendFaceSequenceRequest(_ request: Data) throws {
         guard device.faceSequenceEnabled, request.count == 40,
               request[0] == 0xB5, request[2] == 1,
-              (request[1] == 1 || (request[1] == 2 && device.faceSequenceV2Enabled)),
+              (request[1] == 1 || (request[1] == 2 && device.faceSequenceV2Enabled) ||
+               (request[1] == 3 && device.faceSequenceV3Enabled)),
               (1...3).contains(request[3]) else { throw HojaProtocolError.invalidState }
         let profile = request[3]
         let value = try HojaFaceSequenceValue.decode(Data(request[4..<40]),
@@ -713,6 +721,33 @@ final class USBClientLifecycleTests: XCTestCase {
         XCTAssertEqual(client.snapshot?.privateBackup, settings)
         XCTAssertEqual(device.faceSequenceWrites.count, 1)
         XCTAssertEqual(device.faceSequenceWrites[0][1], 2)
+        XCTAssertEqual(try HojaFaceSequenceBackup.decode(
+            XCTUnwrap(client.faceSequenceArchive)).replies[1].value, macro)
+        XCTAssertTrue(device.writes.isEmpty)
+    }
+
+    func testMacClientSingleButtonMacroUsesV3Capability() async throws {
+        let device = StatefulUSBDevice()
+        device.faceSequenceEnabled = true
+        device.faceSequenceV2Enabled = true
+        device.faceSequenceV3Enabled = true
+        let client = HojaUSBReadClient(makeSettingsTransport: { device.connection() })
+        client.capture()
+        try await waitUntilIdle(client)
+        let settings = try XCTUnwrap(client.snapshot?.privateBackup)
+        client.readFaceSequences()
+        try await waitUntilIdle(client)
+        let original = try XCTUnwrap(client.faceSequenceArchive)
+        XCTAssertEqual(original[4], 3)
+        let macro = HojaFaceSequenceValue(triggerMask: 1,
+            steps: [.init(outputMask: 1 << 8, durationMs: 80)],
+            extended: true, singleTrigger: true)
+        client.updateFaceSequence(profile: 1, value: macro,
+                                  exportedSettings: settings,
+                                  exportedFaceArchive: original)
+        try await waitUntilIdle(client)
+        XCTAssertEqual(device.faceSequenceWrites.count, 1)
+        XCTAssertEqual(device.faceSequenceWrites[0][1], 3)
         XCTAssertEqual(try HojaFaceSequenceBackup.decode(
             XCTUnwrap(client.faceSequenceArchive)).replies[1].value, macro)
         XCTAssertTrue(device.writes.isEmpty)

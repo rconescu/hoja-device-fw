@@ -10,39 +10,41 @@ public enum HojaUSBFaceSequenceReadWorkflow {
             throw HojaProtocolError.invalidState
         }
         let deadline = Date().addingTimeInterval(25)
-        // A v2 read of the disabled profile is a non-writing capability probe.
-        // Legacy firmware returns the five-byte INVALID status. No v2 write
-        // is offered unless the reply proves that this firmware understands it.
-        try transport.sendReadRequest(HojaFaceSequence.read(profile: 0, version: 2))
+        // Probe the disabled profile without writing. V3 supports a single
+        // face trigger; older firmware returns a five-byte INVALID response.
         var version: UInt8 = 1
-        let probeDeadline = Date().addingTimeInterval(1.5)
-        var probed = false
-        while Date() < probeDeadline && Date() < deadline {
-            guard let packet = try transport.receivePacket(timeoutMs: 150) else { continue }
-            if packet.first == 254 || packet.first == 255 { continue }
-            guard packet.first == HojaFaceSequence.id else { continue }
-            guard packet.count >= 5, (packet[1] == 1 || packet[1] == 2), packet[2] == 0,
-                  packet[4] == 0 else { throw HojaProtocolError.invalidState }
-            if packet[3] == 0 {
-                guard packet[1] == 2 else { throw HojaProtocolError.invalidState }
-                let logical = packet.count == 64 ? Data(packet.prefix(41)) : packet
-                guard packet.count == 41 ||
-                      (packet.count == 64 && packet.dropFirst(41).allSatisfy({ $0 == 0 })) else {
-                    throw HojaProtocolError.invalidLength
+        for probeVersion: UInt8 in [3, 2] {
+            try transport.sendReadRequest(HojaFaceSequence.read(profile: 0,
+                                                                 version: probeVersion))
+            let probeDeadline = Date().addingTimeInterval(1.5)
+            var probed = false
+            while Date() < probeDeadline && Date() < deadline {
+                guard let packet = try transport.receivePacket(timeoutMs: 150) else { continue }
+                if packet.first == 254 || packet.first == 255 { continue }
+                guard packet.first == HojaFaceSequence.id else { continue }
+                guard packet.count >= 5, packet[1] == probeVersion, packet[2] == 0,
+                      packet[4] == 0 else { throw HojaProtocolError.invalidState }
+                if packet[3] == 0 {
+                    let logical = packet.count == 64 ? Data(packet.prefix(41)) : packet
+                    guard packet.count == 41 ||
+                          (packet.count == 64 && packet.dropFirst(41).allSatisfy({ $0 == 0 })) else {
+                        throw HojaProtocolError.invalidLength
+                    }
+                    _ = try HojaFaceSequenceReply.decode(logical, profile: 0)
+                    version = probeVersion
+                } else {
+                    guard packet[3] == 1,
+                          packet.count == 5 ||
+                          (packet.count == 64 && packet.dropFirst(5).allSatisfy({ $0 == 0 })) else {
+                        throw HojaProtocolError.invalidState
+                    }
                 }
-                _ = try HojaFaceSequenceReply.decode(logical, profile: 0)
-                version = 2
-            } else {
-                guard packet[3] == 1,
-                      packet.count == 5 ||
-                      (packet.count == 64 && packet.dropFirst(5).allSatisfy({ $0 == 0 })) else {
-                    throw HojaProtocolError.invalidState
-                }
+                probed = true
+                break
             }
-            probed = true
-            break
+            guard probed else { throw HojaProtocolError.invalidState }
+            if version == probeVersion { break }
         }
-        guard probed else { throw HojaProtocolError.invalidState }
         func pass() throws -> [HojaFaceSequenceReply] {
             var reader = HojaSecureFaceRead()
             while let profile = reader.nextProfile, Date() < deadline {

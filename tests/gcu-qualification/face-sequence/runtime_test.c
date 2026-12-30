@@ -205,7 +205,25 @@ int main(void)
     face_sequence_runtime_apply_switch(1, 1, true, 6000, &switch_output);
     assert(switch_output.presses[8] && !switch_output.presses[0] &&
            !switch_output.presses[3] && !switch_output.presses[14]);
-    stored[4] = 3; // Future record version is disabled, not rewritten.
+    // V3 records remain in the same atomic slot; older B5 versions refuse
+    // this single-button assignment rather than silently treating it as v2.
+    profiles[1].reserved = FACE_SEQUENCE_SINGLE_TRIGGER_FORMAT;
+    profiles[1].trigger_mask = 1;
+    assert(face_sequence_runtime_save(profiles));
+    assert(stored[4] == 3 && stored[5] == 0);
+    face_sequence_config_command(read_v2, sizeof(read_v2));
+    assert(response_len == 5 && response[3] == 1);
+    uint8_t read_v3[] = {FACE_SEQUENCE_CONFIG_ID, 3, FACE_SEQUENCE_CONFIG_READ, 1};
+    face_sequence_config_command(read_v3, sizeof(read_v3));
+    assert(response_len == 41 && response[1] == 3 && response[7] == 3);
+    set_cmd[1] = 2;
+    set_cmd[4] = 1; set_cmd[6] = 3;
+    face_sequence_config_command(set_cmd, sizeof(set_cmd));
+    assert(response_len == 5 && response[3] == 1);
+    set_cmd[1] = 3;
+    face_sequence_config_command(set_cmd, sizeof(set_cmd));
+    assert(face_sequence_config_task() && response[1] == 3 && response[3] == 0);
+    stored[4] = 4; // Future record version is disabled, not rewritten.
     face_sequence_runtime_init();
     assert(!face_sequence_runtime_get(readback));
     assert(!face_sequence_runtime_save(profiles));
