@@ -1,5 +1,18 @@
 # Leviathan Firmware completion roadmap — GCU-R4K
 
+**Verification checkpoint, 2026-12-30:** a read-only USB capture of the
+connected controller confirmed installed RP2040 `1798534805` and ESP32
+`0xB005`. The Leviathan Mac USB transport read all nine manufacturer settings
+blocks and the public hardware/profile status without saving or flashing.
+The post-brand full-option `1798534806` build reproduced its recorded BIN
+digest; it remains an **uninstalled source rehearsal**. Its package now records
+the exact CMake feature profile, because the same numeric firmware version can
+also identify a default-feature image. The [coordinated physical acceptance
+sequence](qualification/leviathan-release-acceptance.md) begins with the
+installed 4805 wake/Grip test and separates the later candidate and recovery
+gates. The owner was asked for that no-writing console observation; no result
+is presumed while it is pending.
+
 **Brand migration:** Leviathan is the custom product name for the existing
 HandHeldLegend GC Ultimate V1 hardware. Firmware version semantics, external
 controller identities, recovery artifacts and the installed diagnostic remain

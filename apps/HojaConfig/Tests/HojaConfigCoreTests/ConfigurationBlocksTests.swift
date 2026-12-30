@@ -26,6 +26,25 @@ final class ConfigurationBlocksTests: XCTestCase {
         invalid[0] = 0
         XCTAssertThrowsError(try HojaFirmwarePair.decode(device: device, bluetooth: invalid))
     }
+
+    func testLeviathanPresentationKeepsExistingFirmwareIdentity() throws {
+        var device = Data(repeating: 0, count: 802)
+        device.replaceSubrange(0..<5, with: Data("GCU 1".utf8))
+        var radio = Data(repeating: 0, count: 63)
+        radio.replaceSubrange(0..<5, with: Data("ESP32".utf8))
+        radio[25] = 0x05
+        radio[26] = 0xB0
+        for version in [UInt32(1798534805), 1798534806] {
+            for byte in 0..<4 {
+                device[704 + byte] = UInt8(truncatingIfNeeded: version >> (byte * 8))
+            }
+            XCTAssertEqual(try HojaFirmwarePair.decode(device: device, bluetooth: radio),
+                           HojaFirmwarePair(rp2040: version, esp32: 0xB005))
+        }
+        device.replaceSubrange(0..<5, with: Data("Levia".utf8))
+        XCTAssertThrowsError(try HojaFirmwarePair.decode(device: device, bluetooth: radio),
+                             "The visible brand must not become a USB identity alias")
+    }
     func testEveryManufacturerBlockRoundTrips() throws {
         for block in HojaConfigBlock.allCases {
             let original = Data((0..<block.byteCount).map { UInt8($0 & 0xff) })

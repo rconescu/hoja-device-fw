@@ -6,12 +6,22 @@ import hashlib
 import importlib.util
 import json
 import plistlib
+import re
 import shutil
 import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 WIRELESS_SHA256 = "cc60e2b51cb346a74ec716528953878718b190a28862e9ad157172919550e790"
+INTEGRATED_FEATURES = {
+    "DISCONNECT_TIMEOUT", "FACE_SEQUENCE", "GRIP_TRACE", "GRIP_VISUAL",
+    "HOST_AUTO", "HOST_CAPTURE", "HOST_CONFIG", "HOST_CONTROL",
+    "HOST_FORGET_SYNC", "HOST_MANUAL", "HOST_PROFILE", "HOST_SLOT_GUARD",
+    "NS2_USB_ENROLL", "OUTPUT_RGB", "POWERON_WAKE", "PROFILE_RESTORE", "PROFILE_SNAPSHOT",
+    "PROGRAMMING_MODE", "RECONNECT_GRACE", "RGB_RULES", "RGB_TELEMETRY",
+    "SECURE_BLE_CONFIG", "STARTUP_GUARD", "STARTUP_PROFILES", "TURBO",
+}
+DISABLED_EXPERIMENTS = {"GRIP_SHUTDOWN", "NATIVE_WAKE", "WAKE_EARLY_RGB"}
 
 
 def digest(path: Path) -> str:
@@ -26,12 +36,54 @@ def revision(path: Path) -> str:
                           check=True, capture_output=True, text=True).stdout.strip()
 
 
+def feature_flags(cache: Path, core_bin: Path, profile: str) -> dict[str, bool]:
+    expected = cache.resolve().parent.parent / "source/builds/gcu_1"
+    if core_bin.resolve().parent != expected.resolve() or cache.name != "CMakeCache.txt":
+        raise ValueError("CMake cache does not belong to the selected RP2040 build")
+    flags = {}
+    for line in cache.read_text().splitlines():
+        match = re.fullmatch(r"HOJA_GCU_R4K_([A-Z0-9_]+):BOOL=(ON|OFF|0|1)", line)
+        if match:
+            flags[match[1]] = match[2] in ("ON", "1")
+        match = re.fullmatch(r"HOJA_NS2_USB_ENROLL:BOOL=(ON|OFF|0|1)", line)
+        if match:
+            flags["NS2_USB_ENROLL"] = match[1] in ("ON", "1")
+    if not (INTEGRATED_FEATURES | DISABLED_EXPERIMENTS) <= flags.keys():
+        raise ValueError("CMake cache lacks expected GCU-R4K feature switches")
+    if profile == "integrated-rehearsal":
+        if any(not flags[name] for name in INTEGRATED_FEATURES) or \
+                any(flags[name] for name in DISABLED_EXPERIMENTS):
+            raise ValueError("Build is not the reviewed integrated source feature set")
+    elif any(flags.values()):
+        raise ValueError("Baseline profile cannot contain optional GCU features")
+    return dict(sorted(flags.items()))
+
+
+def integration_settings(cache: Path, profile: str) -> tuple[int, bool]:
+    cache_text = cache.read_text()
+    wake_window = re.search(r"^HOJA_GCU_R4K_WAKE_WINDOW_MS:STRING=(\d+)$",
+                            cache_text, re.MULTILINE)
+    if not wake_window:
+        raise ValueError("CMake cache lacks the wake window used by this image")
+    usb_pairing = re.search(r"^HOJA_NS2_USB_PAIRING:STRING=([01])$",
+                            cache_text, re.MULTILINE)
+    if not usb_pairing:
+        raise ValueError("CMake cache lacks the native USB pairing setting")
+    window_ms, pairing = int(wake_window[1]), usb_pairing[1] == "1"
+    if profile == "integrated-rehearsal" and (window_ms != 9000 or not pairing):
+        raise ValueError("Build has not used the reviewed integrated wake/pairing settings")
+    return window_ms, pairing
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--core-bin", type=Path, required=True)
     parser.add_argument("--core-uf2", type=Path, required=True)
     parser.add_argument("--wireless-bin", type=Path, required=True)
     parser.add_argument("--app", type=Path, required=True)
+    parser.add_argument("--build-cache", type=Path, required=True)
+    parser.add_argument("--profile", choices=("baseline", "integrated-rehearsal"),
+                        required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     device_revision = revision(ROOT)
@@ -40,6 +92,8 @@ def main() -> None:
     version = build_manifest["fw_version"]
     if build_manifest["checksum"] != digest(args.core_bin):
         raise ValueError("RP2040 build manifest does not match the binary")
+    flags = feature_flags(args.build_cache, args.core_bin, args.profile)
+    window_ms, pairing = integration_settings(args.build_cache, args.profile)
     spec = importlib.util.spec_from_file_location(
         "leviathan_uf2_check", ROOT / "scripts/gcu-uf2-app.py")
     uf2_check = importlib.util.module_from_spec(spec)
@@ -72,6 +126,11 @@ def main() -> None:
     manifest = {
         "schema": 1,
         "product": "Leviathan Firmware",
+        "build_profile": args.profile,
+        "build_options": flags,
+        "wake_window_ms": window_ms,
+        "native_usb_pairing": pairing,
+        "cmake_cache_sha256": digest(args.build_cache),
         "hardware": "HandHeldLegend GC Ultimate V1 (GCU-R4K)",
         "compatibility_usb_name": "GCU 1",
         "deployment_status": "OFFLINE_SOURCE_REHEARSAL_NOT_AUTHORIZED_FOR_INSTALLATION",
@@ -90,6 +149,7 @@ def main() -> None:
         json.dumps(manifest, indent=2, sort_keys=True) + "\n")
     (output / "README.txt").write_text(
         "LEVIATHAN OFFLINE SOURCE REHEARSAL — DO NOT INSTALL\n\n"
+        f"Build profile: {args.profile}. Feature switches are in Leviathan-manifest.json.\n"
         "These files carry product names; the controller's compatible USB and "
         "Bluetooth identities are unchanged. No install authorization or "
         "physical qualification is implied. The independently usable, "

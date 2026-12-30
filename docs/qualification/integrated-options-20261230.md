@@ -70,6 +70,17 @@ Linked primary RAM is 139,748 B. The BIN and UF2 digests match the two
 independent full-option builds already recorded with the shoulder-programming
 increment; this repeat checked the exact diagnostic flag selection. The
 image remains an uninstalled source rehearsal, not a release candidate.
+
+The post-brand source at device revision `221b113d74916dfd1742a7f637f02caff1e1cb89`
+and library revision `2ecbbdd940d749523d81c397ac0517676e16c749` was
+rebuilt with this same full-option profile on 2026-12-30. Its BIN again hashed
+`5abb14d1808f75602f1d3f66b934ea7af6c3fd8b612e8f1bef5293cef557fc2a`
+and linked at 496,468 B FLASH / 139,748 B primary RAM. The identity-bearing
+version `1798534806` alone is insufficient to distinguish this image from a
+default-feature build. `scripts/package-leviathan-candidate.py` now requires
+the corresponding CMake cache and an explicit `integrated-rehearsal` profile;
+the package manifest records the feature flags and 9,000 ms wake window.
+These source and link checks are not physical qualification.
 Compared with the installed 4805 diagnostic's link map (444,396 B FLASH,
 135,044 B RAM), this all-option source costs 52,072 B FLASH and 4,704 B
 linked primary RAM. This is a link-time comparison, not a measured runtime

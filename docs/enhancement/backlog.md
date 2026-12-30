@@ -1,5 +1,15 @@
 # Persistent enhancement backlog and blocker ledger
 
+**2026-12-30 live checkpoint:** the currently connected controller was read
+without a persistent write: `1798534805 / 0xB005`, nine manufacturer blocks,
+profile INFO (four slots), and public 29-input/six-LED inventory. The branded
+Mac client recognized the retained `GCU 1` USB identity. This qualifies that
+read path only; it does not qualify GUI editing, automatic cold attach,
+wireless configuration, persistent profile writes, wake or Change Grip/Order.
+The full-option 4806 source image reproduced its prior hash, and the new
+offline package profile check rejects a same-version default-feature image.
+See [release acceptance](../qualification/leviathan-release-acceptance.md).
+
 **Product identity:** Leviathan is the custom firmware and app name for
 HandHeldLegend GC Ultimate V1 (GCU-R4K). This branding work does not change
 the installed `1798534805 / 0xB005` pair or close any physical qualification

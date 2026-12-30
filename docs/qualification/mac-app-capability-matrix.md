@@ -1,14 +1,21 @@
-# GC Ultimate V1 macOS application capability audit
+# Leviathan macOS application capability audit — GC Ultimate V1
 
-Current installed controller: `1798534805 / 0xB005`. The USB read example
-below is historical evidence from 4803; the new output-reactive RGB editor
-is source-only and capability-gated, with no physical setting write.
+Current installed controller: `1798534805 / 0xB005`. On 2026-12-30 the
+branded Mac client's **actual USB transport** read the current firmware pair,
+all nine manufacturer blocks, profile INFO (four slots), and public hardware
+inventory (29 inputs, six LED groups). Five opt-in read-only physical tests
+passed. No GUI save, profile selection or firmware write ran. The
+output-reactive RGB editor remains source-only and capability-gated.
 
 Audit date: 2026-12-29. Sources: the current [HHL Gamepad Config](https://github.com/HandHeldLegend/hhl-gamepad-config) source at pinned HEAD `811c6e0` (local reference `.git/qualification/hhl-811c6e0/src/sections/registry.js`), `library/HOJA-LIB-RP2040/include/settings_shared_types.h`, `rp2040/gcu_1/board_config.h`, the modified firmware, and `apps/HojaConfig`. The production handlers and the macOS client were inspected separately.
 
 **Transport boundary:** the Mac editor communicates through the optional authenticated BLE configuration service. The installed diagnostic firmware has not been shown to expose that service. The official HHL application uses the controller's WebUSB configuration interface. The Mac app now has a separate native USB page: it identifies the firmware and hardware, reads all nine manufacturer settings blocks twice, exports a device-bound private backup, and displays a bounded live input stream. Its normal read entry point rejects mutations; a separate settings entry point permits only bounded manufacturer block chunks and SAVE_ALL after the GUI has exported a fresh backup and the transaction has rechecked the exact current state. The exact app transport and reader passed a non-writing test against the connected GCU (`1798534803 / 0xB005`) after correcting the manufacturer's 64-byte USB report padding. The GUI export, guarded restore write and restart persistence paths remain physically untested. Thus `Y` below means a source-level UI and client path exists on a compatible opt-in firmware, **not** that the installed controller has completed the workflow. `P` means partial. `N` means absent. `—` means inapplicable. No row earns physical qualification from codecs or simulated devices.
 
 Columns: **UI** functional control; **Tx** real firmware command path; **Rd** device readback; **Ed** validated edit; **Sv** persistent save and final read; **Err** explicit failure handling; **QA** relevant automated qualification; **Hw** physical Mac application test. State is Complete, Partial, Missing, Unsupported hardware, or Awaiting physical validation. The matrix includes user-requested features beyond the manufacturer's pages; it does not count HHL's optional games as controller configuration.
+
+The prior 4803 transport evidence in the paragraph above is historical. The
+same branded transport passed a new read-only check on installed 4805; GUI
+editing, persistence and cold no-button attach are still open.
 
 The USB path also has a separate exact-command gate for guided stationary IMU calibration. It is source and simulated-transaction qualified only; no physical calibration command or save was sent from the Mac app.
 
@@ -32,8 +39,8 @@ physical console edit or firmware installation was performed.
 | Photographic front, seven housing renders, selectable appearance | Y | — | — | Y | Y | Y | Y | N | Awaiting physical visual validation; original app-local assets, front only |
 | Controller discovery / selection | Y | Y | Y | — | — | Y | Y | P | Partial; a read-only USB capture and exact firmware identity now appear in the common controller header and share one client with the firmware center. The Mac app automatically scans named USB descriptors and performs one read-only capture on a new normal attach, clearing stale state on confirmed detach. Updater and ambiguous modes remain untouched. A virtual connected workspace renders from production readback; one identified physical GCU passed an earlier USB transport test. Cold no-button enumeration, multi-device selection and physical GUI acceptance remain open |
 | Authentication / private pairing token | Y | Y | Y | — | Y | Y | Y | N | Awaiting physical validation on opt-in firmware |
-| RP2040 / ESP32 version | Y | Y | Y | — | — | Y | Y | P | Partial physical; USB workflow read installed 1798534803 / 0xB005. The common Mac header and firmware center now show one shared double-read result; a simulated connected render passed, physical GUI display remains unverified |
-| Hardware capability flags | Y | Y | Y | — | — | Y | Y | P | Partial; USB static read passed, full HHL flag set and GUI acceptance pending |
+| RP2040 / ESP32 version | Y | Y | Y | — | — | Y | Y | P | Partial physical; branded USB workflow read installed 1798534805 / 0xB005. The common Mac header and firmware center show one shared double-read result; a simulated connected render passed, physical GUI display remains unverified |
+| Hardware capability flags | Y | Y | Y | — | — | Y | Y | P | Partial; branded USB static read passed with 29 inputs and six LED groups; full HHL flag set and GUI acceptance pending |
 | Fitted L/R Auto / Analog / Mechanical | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; static capability and hover v1 gated |
 | Digital ZL / ZR shoulders | Y | — | — | — | — | — | Y | N | Complete representation; these controls have no analog hardware |
 | Dual-stage L/R trigger calibration | Y | Y | Y | Y | Y | Y | Y | P | Awaiting physical validation; native USB layout read passed, guided Start/Finish/save simulated only |
