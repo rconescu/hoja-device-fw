@@ -10,12 +10,18 @@ Plus pairing, Minus, HOME, the other face buttons and multiple D-pad directions
 block shortcut selection. A + Power may still start the controller in Switch
 mode. When a shortcut selects a profile, its D-pad direction is removed from
 mode selection, while the profile is loaded before mapper and radio setup.
-No flash write occurs because of a startup chord. The previous manual profile
-remains the durable default unless the user explicitly switches it.
-The edit command refuses to write while a temporary startup or host-selected
-profile is active; first return to the saved manual profile in the official
-profile workflow. This avoids saving mixed global/profile settings under the
-wrong active index.
+An enabled, valid startup chord selects the profile immediately and queues the
+existing global record writer to make it the next power-on default. It writes
+one record only when the selected profile differs from the durable choice.
+An interrupted write leaves the prior whole record as the next boot's default;
+the current boot may continue using the selected profile. Automatic host
+profile handoffs remain temporary and do not change the durable choice.
+If the stored selected profile is missing or fails its record checksum, the
+next boot falls back to slot zero and repairs the global selection through the
+ordinary task writer.
+The shortcut edit command refuses to run while any global/profile save is
+pending or a temporary host-selected profile is active. This avoids saving
+mixed global/profile settings under the wrong active index.
 
 The extension stores three bytes in the existing global settings-record header:
 magic `C7`, a four-bit enable mask and four packed two-bit profile indices.
@@ -39,6 +45,10 @@ A timeout is an unknown result, so the app clears its cached configuration.
 Offline qualification: the production WebUSB/profile handlers in the virtual
 controller passed successful write, restart, stale-source rejection, read-during-
 write refusal, failed-flash rollback and disabled-chord cases under ASan/UBSan.
+The revised persistent-selection cases verify the next process reloads the
+selected profile, repeating the same chord adds zero writes, and a torn global
+record retains the previous selection after restart. Corrupting the selected
+profile record falls back to slot zero on restart.
 The same production virtual handler retained the shortcut bytes through a
 manufacturer PROFILE SWITCH and SAVE_ALL transaction.
 The secure BLE GATT allowlist passed its callback test under ASan/UBSan. The
@@ -53,6 +63,21 @@ off and the same pinned timestamp, the prior turbo-only image remains
 byte-identical: SHA-256
 `0f5176b32bcad913c7318b01d097000d901e6a073a395476d0dc83982d1de92b`.
 These are offline test builds, not deployment packages.
+
+### Persistent-selection source follow-up (2026-12-29)
+
+The pinned image above predates the new durable-selection behavior. The new
+source-only target with `GCU_STARTUP_PROFILES=ON` linked within the board's
+956 KiB application FLASH and 256 KiB primary SRAM limits; its UF2 SHA-256 is
+`c59e1d69b11c71f81f8861fe34a21684f9a736d0f93b947d7939ba8f61d2f5a3`.
+This is a build check, not an installation package. Production virtual flash
+with startup and host-profile flags passed under ASan/UBSan, including a
+missing selected record, a torn global write and a repeated selection with
+zero writes. Three Swift shortcut codec/workflow tests passed; the Mac app
+compiled. On actual hardware, the boot chord, Power hold duration and durable
+save after a full power cycle remain unverified.
+The library source change is committed on the personal fork as `cde3deb`;
+the parent repository pins that revision.
 
 Before installation, qualify this opt-in record in the owner backup/recovery
 package and repeat the exact combined firmware build/reproducibility gate.

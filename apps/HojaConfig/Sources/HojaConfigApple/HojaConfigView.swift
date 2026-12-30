@@ -2030,7 +2030,7 @@ public struct HojaConfigView: View {
                                                                $0.activeIndex != $0.index }))
                 guidance("Uses the manufacturer's profile command. The app verifies the active profile with two complete reads after the controller saves the change.")
                 DisclosureGroup("Startup profile shortcuts") {
-                    guidance("On supported firmware, hold Capture with one D-pad direction while powering on. L/R + Plus recovery and Plus pairing always take priority. A alone remains the normal Switch startup.")
+                    guidance("On supported firmware, hold Capture with one D-pad direction while powering on. That profile becomes the saved startup choice after the controller finishes saving it. L/R + Plus recovery and Plus pairing take priority; A alone remains normal Switch startup.")
                     Button("Read startup shortcuts") {
                         do { try client.readStartupProfiles(); readError = nil }
                         catch { readError = "Startup shortcut request could not start" }
@@ -2066,7 +2066,7 @@ public struct HojaConfigView: View {
                                       exportedBackup == nil || exportedBackup != client.backupData ||
                                       exportedStartupBackup == nil ||
                                       exportedStartupBackup != client.startupProfilesBackupData)
-                        guidance("Export both the private settings backup and current shortcut backup first. Edit while the saved manual profile is active; temporary startup or host profiles reject writes. The controller confirms a durable write and the app reads the table twice. Test each shortcut after a power cycle; no installed firmware supports this option yet.")
+                        guidance("Export both the private settings backup and current shortcut backup first. Edit while the saved profile is active; a temporary host profile or pending save rejects writes. The controller confirms a durable write and the app reads the table twice. Test each shortcut and the retained startup choice after a power cycle; installed diagnostic firmware does not support this option yet.")
                     }
                 }
                 DisclosureGroup("Saved profile tools") {

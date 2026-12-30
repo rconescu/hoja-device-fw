@@ -50,22 +50,56 @@ def main(binary: pathlib.Path) -> None:
 
         neutral = run(binary, flash, ["R ba0100", "R ba01010fe40000", "T",
                                       "R ba0100"])
-        assert neutral[0] == ["ba0100000fe400"]
-        assert neutral[1] == [] and neutral[2] == ["ba010100000000"]
-        assert neutral[3] == ["ba010000000000"]
+        assert neutral[0] == ["ba0100000fe402"]
+        assert neutral[1] == [] and neutral[2] == ["ba010100000002"]
+        assert neutral[3] == ["ba010000000002"]
 
         failed = run(binary, flash, ["F 1", "R ba010100000fe4", "T", "T", "T",
                                      "R ba0100"])
         assert failed[1] == []
-        assert failed[4] == ["ba010102000000"]
-        assert failed[5] == ["ba010000000000"]
+        assert failed[4] == ["ba010102000002"]
+        assert failed[5] == ["ba010000000002"]
         after_failure = run(binary, flash, ["R ba0100", "z 1 1 0"])
-        assert after_failure[0] == ["ba010000000000"]
-        assert after_failure[1] == ["startup-selected 0 0"]
+        assert after_failure[0] == ["ba010000000002"]
+        assert after_failure[1] == ["startup-selected 0 2"]
 
         invalid = run(binary, flash, ["R ba010100001000", "R ba0100"])
-        assert invalid[0] == ["ba010101000000"]
-        assert invalid[1] == ["ba010000000000"]
+        assert invalid[0] == ["ba010101000002"]
+        assert invalid[1] == ["ba010000000002"]
+
+        durable = pathlib.Path(directory) / "durable-chord.bin"
+        first = run(binary, durable, ["R ba010100000fe4", "T", "z 2 1 0",
+                                      "W", "T", "W", "R ba0100"])
+        assert first[2] == ["startup-selected 1 1"]
+        assert int(first[5][0].split()[1]) == int(first[3][0].split()[1]) + 1
+        assert first[6] == ["ba0100000fe401"]
+        same = run(binary, durable, ["R 070000", "z 2 1 0", "W", "T", "W"])
+        assert bytes.fromhex(same[0][0])[4] == 1  # Power alone reloads last choice.
+        assert same[1] == ["startup-selected 1 1"]
+        assert same[2] == same[4] == ["writes 0"]  # Same chord does not wear flash.
+
+        torn = pathlib.Path(directory) / "torn-chord.bin"
+        run(binary, torn, ["R ba010100000fe4", "T"])
+        interrupted = run(binary, torn, ["F 64", "z 4 1 0", "T", "T", "T"])
+        assert interrupted[1] == ["startup-selected 1 2"]
+        recovered = run(binary, torn, ["R 070000", "R ba0100"])
+        assert bytes.fromhex(recovered[0][0])[4] == 0
+        assert recovered[1] == ["ba0100000fe400"]
+
+        missing = pathlib.Path(directory) / "missing-selected-profile.bin"
+        run(binary, missing, ["R ba010100000fe4", "T", "z 4 1 0", "T"])
+        raw = bytearray(missing.read_bytes())
+        damaged = 0
+        for offset in range(0, len(raw), 4096):
+            if raw[offset:offset + 4] == b"HREC" and \
+                    int.from_bytes(raw[offset + 4:offset + 6], "little") == 3:
+                raw[offset + 20] ^= 1  # Invalidate the selected profile's CRC.
+                damaged += 1
+        assert damaged == 1
+        missing.write_bytes(raw)
+        fallback = run(binary, missing, ["R 070000", "R ba0100"])
+        assert bytes.fromhex(fallback[0][0])[4] == 0
+        assert fallback[1] == ["ba0100000fe400"]
 
         coexist = pathlib.Path(directory) / "hhl-flash.bin"
         hhl = run(binary, coexist, ["R ba010100000fe4", "T", "R 070101", "T",
