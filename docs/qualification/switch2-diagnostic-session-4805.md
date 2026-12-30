@@ -62,3 +62,17 @@ matter because a color can represent more than one event. An HCI success cue
 does not prove an RF packet was received by the console. The exact wake cause
 and safe Grip policy must be determined from repeated observations before a
 production fix is enabled.
+
+## Offline trace-path check
+
+The installed image's source initializes the retained diagnostic ring in
+`cb_hoja_init()` before `boot_init()` and the battery power-on wake hook. Each
+return from that wake hook records a stage when the diagnostic is enabled.
+The Bluetooth task subsequently requests the one-shot cue, and the Auto
+connecting renderer applies a pending notification to its active hold frame.
+The existing host tests exercise the stage mapping and delayed cue scheduling;
+they do not execute a complete LED-driver frame. Thus a blue Classic timeout
+alone cannot establish which earlier wake gate passed or failed. The
+coordinated owner observation above remains the discriminating physical check.
+Do not change the wake policy or enable the Grip shutdown candidate from a
+blue-only report without that evidence.
