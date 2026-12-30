@@ -15,7 +15,7 @@ import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "apps/HojaConfig/.build/Leviathan.app"
+SOURCE = Path.home() / "Library/Caches/LeviathanBuild/Leviathan.app"
 BUNDLE_ID = "com.rconescu.gcuconfig.macos"
 
 
@@ -52,11 +52,14 @@ def installed_matches(destination: Path) -> list[Path]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--destination", type=Path, default=Path.home() / "Applications")
+    parser.add_argument("--source", type=Path, default=SOURCE,
+                        help="Signed app bundle from the external build directory")
     parser.add_argument("--install", action="store_true",
                         help="Ask for consent, then replace the matching app")
     args = parser.parse_args()
     destination = args.destination.expanduser().resolve()
-    verify_app(SOURCE)
+    source = args.source.expanduser().resolve()
+    verify_app(source)
     matches = installed_matches(destination)
     if len(matches) > 1:
         raise ValueError(f"Two installed copies already share {BUNDLE_ID}: {matches}")
@@ -66,7 +69,7 @@ def main() -> None:
     if target.exists() and target not in matches:
         raise ValueError(f"Another application already occupies {target}")
     old = matches[0] if matches else None
-    print(f"Signed source: {SOURCE}\nBundle identity: {BUNDLE_ID}")
+    print(f"Signed source: {source}\nBundle identity: {BUNDLE_ID}")
     print(f"Existing app: {old or 'none'}\nTarget: {target}")
     print("Preferences, permissions, Keychain and controller settings are untouched.")
     if not args.install:
@@ -84,7 +87,7 @@ def main() -> None:
     moved_old = None
     try:
         staging.mkdir()
-        subprocess.run(["ditto", str(SOURCE), str(staged)], check=True)
+        subprocess.run(["ditto", str(source), str(staged)], check=True)
         verify_app(staged)
         if old:
             backup.mkdir()
@@ -100,14 +103,10 @@ def main() -> None:
                 os.replace(moved_old, old)
             raise
         if moved_old:
-            archive = backup.with_suffix(".zip")
-            try:
-                subprocess.run(["ditto", "-c", "-k", "--sequesterRsrc",
-                                "--keepParent", str(moved_old), str(archive)], check=True)
-                shutil.rmtree(backup)
-                print(f"Previous app archived outside Launchpad: {archive}")
-            except Exception:
-                print(f"Previous app retained outside Launchpad: {moved_old}", file=sys.stderr)
+            # Keep the old bundle only until the newly installed one verifies.
+            # Git source history supplies rollback without retaining an obsolete
+            # signed application build on this Mac.
+            shutil.rmtree(backup)
         print(f"Installed {target}; original app identity and data locations are preserved")
     finally:
         if staging.exists():

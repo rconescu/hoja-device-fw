@@ -2,29 +2,30 @@
 
 Build the Apple Silicon macOS 14+ application with `./build-mac-app.sh`. The
 script verifies the pinned `vendor/libusb-1.0.30.tar.bz2` SHA-256 digest,
-builds libusb into the ignored `.build/` directory, bundles its LGPL license,
+builds libusb outside the repository, bundles its LGPL license,
 and signs the local application. The output is
-`.build/Leviathan.app`. The visible app name and icon come from the approved
+`~/Library/Caches/LeviathanBuild/Leviathan.app` by default; set
+`LEVIATHAN_BUILD_ROOT` to use another external directory. The visible app name and icon come from the approved
 [Leviathan v2 brand kit](../../docs/brand/leviathan.md); the bundle identifier,
 internal executable name and preferences domain are retained so an upgrade
 uses the same application identity. `swift test` runs the shared protocol, transaction,
 USB safety, and offscreen view tests. For local tests against the bundled
 dependency, set `PKG_CONFIG_PATH` to
-`.build/libusb-macos14/install/lib/pkgconfig`.
+`~/Library/Caches/LeviathanBuild/libusb-macos14/install/lib/pkgconfig`.
 
 The build defaults to an ad-hoc local signature. For an installed development
 copy, set `LEVIATHAN_CODESIGN_IDENTITY` to the SHA-1 hash of an available Apple
 Development signing identity before running `./build-mac-app.sh`. The bundled
 libusb and app are signed with the same identity. Verify the resulting bundle
-with `codesign --verify --deep --strict .build/Leviathan.app`. Apple Development
+with `codesign --verify --deep --strict ~/Library/Caches/LeviathanBuild/Leviathan.app`. Apple Development
 signing is for local testing; distribution still requires its own signing and
 notarization qualification.
 
 `python3 ../../scripts/leviathan-app-upgrade.py` is a read-only application
 upgrade plan. With `--install`, it requires the typed phrase `INSTALL LEVIATHAN`,
 checks the signed bundle and existing bundle identifier, replaces one older
-named app in the chosen Applications directory and archives that app outside
-Launchpad. It does not run during a build and is not authorized to install
+named app in the chosen Applications directory, and removes the old bundle
+only after the replacement verifies. It does not run during a build and is not authorized to install
 on the owner's Mac as part of this source migration. The bundle identifier
 keeps existing macOS permissions and preferences in the same domain; no user
 configuration migration is needed. If an old copy lives in `/Applications`,
