@@ -68,6 +68,18 @@ def bond_matches_reference(pool: bytes, own_mac: bytes, reference: bytes) -> boo
     return valid and newest[1][8:] == reference
 
 
+def bond_reference_components(pool: bytes, own_mac: bytes,
+                              reference: bytes) -> tuple[bool, bool]:
+    """Report only equality of prior host and key, never their bytes."""
+    if len(reference) != 28:
+        raise ValueError("Private pairing reference has the wrong length")
+    valid, _ = bond_status(pool, own_mac)
+    newest = latest_bond(pool)
+    if not valid or newest is None:
+        return False, False
+    return newest[1][14:20] == reference[6:12], newest[1][20:36] == reference[12:28]
+
+
 def rom_at(topology):
     found = [dev for dev in usb.core.find(find_all=True, idVendor=0x2E8A,
                                           idProduct=0x0003, backend=usb_backend())
@@ -124,11 +136,15 @@ def main():
             pool = image.read_bytes()
             present, seq = bond_status(pool, bytes(own_mac))
             reference_matches = bond_matches_reference(pool, bytes(own_mac), reference_bytes)
+            reference_host_matches, reference_key_matches = bond_reference_components(
+                pool, bytes(own_mac), reference_bytes)
             newest = latest_bond(pool)
             classic_host_matches = bool(present and newest[1][14:20] == identity[24:30])
         if present:
             print("Native own-identity pairing record: valid; sequence:", seq)
             print("Matches prior private native enrollment:", "yes" if reference_matches else "no")
+            print("Prior native host matches:", "yes" if reference_host_matches else "no")
+            print("Prior native key matches:", "yes" if reference_key_matches else "no")
             print("Native and active Classic console identities match:",
                   "yes" if classic_host_matches else "no")
         elif seq:

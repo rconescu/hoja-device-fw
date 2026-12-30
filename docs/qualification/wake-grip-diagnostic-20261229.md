@@ -426,3 +426,13 @@ the installer `SHA256SUMS` file hashes to
 Its source revision receipt pins installer `01d5fb92`, image `5855f304`,
 library `17b571f`, and the unchanged recovery manifest. All 12 package and
 image entries, the recovery kit and 12 installer selection/readback tests pass.
+
+The subsequent read-only ROM record check on installed `1798534803 / 0xB005`
+found a valid own-identity native pairing record at sequence 12. Its saved
+console address matches the active Classic Switch address and the older
+private reference address; its key differs from that older reference. The
+tool prints equality only, not addresses or keys, and returned to unchanged
+normal firmware. The older reference is preserved. This establishes neither
+why the key changed nor why wake skipped: the current wake-admission check
+uses the stored console address, and the exact failed startup stage still
+requires the diagnostic. No pairing record was written by this read.
