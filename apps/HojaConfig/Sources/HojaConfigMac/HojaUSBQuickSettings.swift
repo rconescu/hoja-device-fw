@@ -34,6 +34,7 @@ struct HojaUSBQuickSettings: View {
     private let snapback: HojaSnapbackSnapshot?
     private let haptic: HojaHapticSnapshot?
     private let rgb: HojaBaseRGBSnapshot?
+    private let outputReactive: HojaOutputReactiveRGBSnapshot?
     private let modes: HojaDefaultModeSnapshot?
     private let switchAppearance: HojaSwitchAppearanceSnapshot?
     private let lightingIdle: HojaLightingIdleSnapshot?
@@ -54,6 +55,9 @@ struct HojaUSBQuickSettings: View {
     @State private var rgbSpeed: Int
     @State private var rgbIdle: Bool
     @State private var rgbColors: [UInt32]
+    @State private var outputEnabled: Bool
+    @State private var outputBoost: Int
+    @State private var outputRelease: Int
     @State private var wired: HojaDefaultMode
     @State private var wireless: HojaDefaultMode
     @State private var switchColors: [UInt32]
@@ -77,6 +81,8 @@ struct HojaUSBQuickSettings: View {
         let snapback = try? HojaSnapbackSnapshot(archive: archive)
         let haptic = try? HojaHapticSnapshot(archive: archive)
         let rgb = try? HojaBaseRGBSnapshot(archive: archive)
+        let outputReactive = try? HojaOutputReactiveRGBSnapshot(
+            archive: archive, capabilities: snapshot.device)
         let modes = try? HojaDefaultModeSnapshot(archive: archive)
         let switchAppearance = try? HojaSwitchAppearanceSnapshot(archive: archive)
         let lightingIdle = snapshot.device.lightingIdle
@@ -92,6 +98,7 @@ struct HojaUSBQuickSettings: View {
         self.snapback = snapback
         self.haptic = haptic
         self.rgb = rgb
+        self.outputReactive = outputReactive
         self.modes = modes
         self.switchAppearance = switchAppearance
         self.lightingIdle = lightingIdle
@@ -120,6 +127,9 @@ struct HojaUSBQuickSettings: View {
         _rgbSpeed = State(initialValue: Int(rgb?.settings.speedMs ?? 300))
         _rgbIdle = State(initialValue: rgb?.settings.idleGlow ?? false)
         _rgbColors = State(initialValue: rgb?.groupColors ?? GCULEDGroup.allCases.map(\.defaultHex))
+        _outputEnabled = State(initialValue: outputReactive?.enabled ?? false)
+        _outputBoost = State(initialValue: outputReactive?.boostPercent ?? 12)
+        _outputRelease = State(initialValue: outputReactive?.releaseMs ?? 180)
         _wired = State(initialValue: modes?.settings.wired ?? .automatic)
         _wireless = State(initialValue: modes?.settings.wireless ?? .automatic)
         _switchColors = State(initialValue: switchAppearance?.colors ??
@@ -264,6 +274,31 @@ struct HojaUSBQuickSettings: View {
                             groupColors: rgbColors)
                     }
                 }.disabled(!canPrepare)
+            }
+        }
+        if let outputReactive {
+            Section("Console output lighting") {
+                Toggle("React to transmitted inputs", isOn: $outputEnabled)
+                Slider(value: Binding(get: { Double(outputBoost) },
+                                      set: { outputBoost = Int($0) }), in: 5...25, step: 1) {
+                    Text("Press boost: \(outputBoost)%")
+                }
+                Slider(value: Binding(get: { Double(outputRelease) },
+                                      set: { outputRelease = Int($0) }), in: 50...500, step: 10) {
+                    Text("Release fade: \(outputRelease) ms")
+                }
+                Button("Prepare output lighting change") {
+                    prepare("Console output lighting") {
+                        try outputReactive.targetArchive(enabled: outputEnabled,
+                                                         boostPercent: outputBoost,
+                                                         releaseMs: outputRelease)
+                    }
+                }.disabled(!canPrepare ||
+                           (outputEnabled == outputReactive.enabled &&
+                            outputBoost == outputReactive.boostPercent &&
+                            outputRelease == outputReactive.releaseMs))
+                Text("Available only on firmware that advertises GOR1. The preview is configured lighting, not measured live LED output.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
         if let lightingIdle {

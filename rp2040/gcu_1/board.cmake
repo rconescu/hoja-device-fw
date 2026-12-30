@@ -11,6 +11,14 @@ set_property(TARGET ${PROJECT_NAME} PROPERTY HOJA_BOARD_CMAKE_SEEN ON)
 # FLOSS on the RP2040, with the ESP32 HCI bridge as its controller
 if(NOT _gcu1_seen)
 hoja_use_floss(${PROJECT_NAME})
+option(HOJA_GCU_R4K_OUTPUT_RGB "Opt-in lighting from accepted logical output transitions" OFF)
+if(HOJA_GCU_R4K_OUTPUT_RGB)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE HOJA_GCU_R4K_OUTPUT_RGB=1)
+    target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_LIST_DIR})
+    target_sources(${PROJECT_NAME} PRIVATE
+        ${CMAKE_CURRENT_LIST_DIR}/output_rgb_state.c
+        ${CMAKE_CURRENT_LIST_DIR}/output_rgb_render.c)
+endif()
 option(HOJA_GCU_R4K_RGB_TELEMETRY "Opt-in read-only post-brightness RGB frame snapshot" OFF)
 if(HOJA_GCU_R4K_RGB_TELEMETRY)
     target_compile_definitions(${PROJECT_NAME} PRIVATE HOJA_GCU_R4K_RGB_TELEMETRY=1)

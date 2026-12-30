@@ -1,7 +1,9 @@
 # Switch 2 supervised diagnostic session: 1798534805
 
-Status: prepared, not installed. The installed pair is RP2040 1798534803 /
-ESP32 0xB005. This diagnostic only changes the visibility of queued one-shot
+Status: installed and awaiting the coordinated Switch 2 observation. The
+installed pair is RP2040 1798534805 / ESP32 0xB005. The owner could not run
+the requested test at the latest opportunity; no result has been inferred.
+This diagnostic only changes the visibility of queued one-shot
 LED cues during Auto's white connecting frame, and carries the uninstalled
 4804 channel trace. It is not a wake or Change Grip/Order fix. Yellow still
 means the bridge accepted wake advertising; white still means Classic

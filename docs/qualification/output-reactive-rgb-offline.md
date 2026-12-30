@@ -1,0 +1,83 @@
+# Output-reactive RGB: offline qualification
+
+Status: source-only opt-in increment. The installed `1798534805 / 0xB005`
+pair and all private settings are unchanged. This is not a deployment image.
+The library implementation is committed as `c05c6a1` on the personal
+`gcu-v1-enhancements` branch.
+
+The GCU-R4K board defines six fitted LED groups: left stick (four pixels),
+A, B, X, Y, and Power. The output overlay touches only the first five;
+the Power/status LED remains reserved for connection, battery and faults.
+The D-pad, C-stick and triggers have no independent LED groups in the board
+definition, so output feedback cannot light those controls independently.
+
+`HOJA_GCU_R4K_OUTPUT_RGB` is OFF by default. With it ON, generated output
+reports stage the mapped logical A/B/X/Y/left-stick state after the existing
+profile mapper and optional turbo/face-sequence processing. Successful USB
+and Classic FLOSS report queue admission publishes the state. GameCube and
+N64 Joybus publish the actual snapshot queued on a console poll. Identical
+reports do not create another press edge; release and later re-press do.
+The renderer adds 5–25% to the manufacturer's post-brightness RGB frame and
+fades over 50–500 ms. It uses integer arithmetic and runs in the RGB task,
+not the input scan or report construction task. It does not synthesize light
+for a channel configured at zero, nor can it brighten an already saturated
+channel. Charging, low battery, idle, shutdown and Auto hold frames suppress
+the effect; pending edges are discarded rather than replayed after a status
+indication. The optional RGB rule engine's pairing, update, fault, standby
+and configured low-battery threshold also take priority. A disconnected
+transport cannot render it.
+
+The extension occupies nine previously reserved bytes of the manufacturer's
+256-byte RGB block (`GOR1`, enabled, boost, release time, XOR). Missing,
+corrupt or foreign bytes fail closed. The optional capability marker in the
+static device block lets the Mac app hide this editor on installed/stock
+firmware. The Mac editor uses the existing guarded private backup, two-read
+preflight, block write, save acknowledgment and two-read verification path.
+The pinned official HHL app at `811c6e0` edits the existing named RGB fields
+on a buffer-backed struct; its RGB setters do not target the reserved area.
+This is source-level coexistence evidence, not a physical HHL round trip.
+
+## Qualification performed
+
+- Host ASan/UBSan state and render tests: valid/invalid record, staged versus
+  accepted output, repeated-report deduplication, release/re-press, dropped
+  generation, two-core acceptance, disconnect, fade, zero channel and Power
+  LED exclusion.
+- Host ThreadSanitizer build/run of the state test and manufacturer RGB ABI
+  layout check. A 20,000-report producer ran against concurrent reads under
+  ThreadSanitizer without a reported data race.
+- Mac guarded edit tests cover capability rejection, foreign/corrupt record,
+  bounds, untouched bytes, the guarded restore state machine and archive
+  reload after simulated persistence. This does not exercise a physical USB
+  write or the official HHL browser application.
+  Full Swift test suites pass. The macOS release app bundle builds and its
+  signature verifies.
+- RP2040 opt-in and feature-disabled builds link with the same source and
+  flags, differing only in `GCU_OUTPUT_RGB`. With RGB rules disabled, the
+  feature-off build uses 440,652 B FLASH / 132,944 B RAM; the feature-on
+  build uses 442,996 B FLASH / 132,976 B RAM. The measured link-time cost is
+  2,344 B FLASH and 32 B static RAM. With both optional RGB systems on, the
+  target uses 447,180 B FLASH / 133,228 B RAM. Dynamic heap, RGB current
+  and physical input timing were not measured.
+  Two independent opt-in builds with `SOURCE_DATE_EPOCH=1798534806` produced
+  the same UF2 SHA-256
+  `4b7afb6c5089a540ab4e36458d480911558642a87abfcc5952dc4dcb2849ad25`
+  and BIN SHA-256
+  `c87f1be402c234ad472b124dc19ad2f9cf0bcf1ad287fe2de55661567ee84206`.
+  These source-test artifacts have not been packaged or approved for flashing.
+- The pinned HHL `rgbConfig_s` buffer-backed setter was executed locally with
+  synthetic `GOR1` reserved bytes. Changing mode and brightness retained
+  those bytes. No live manufacturer app save was performed.
+
+## Open qualification
+
+- The acceptance point is a local transport queue or Joybus PIO reply, not an
+  RF acknowledgment or proof that a console acted on the input.
+- NES/SNES shift-bus and dongle outputs do not yet publish accepted RGB
+  transitions. The existing manufacturer RGB animations still operate.
+- Physical LED diffusion and current, turbo/macro pulse visibility, gameplay
+  latency/jitter, HHL coexistence and profile-save persistence require a
+  separately authorized installation and supervised test. Do not infer those
+  results from host tests or a target build.
+- The source-only native Switch 2 BLE path belongs to a different radio
+  backend and is not enabled on this original ESP32 bridge build.
