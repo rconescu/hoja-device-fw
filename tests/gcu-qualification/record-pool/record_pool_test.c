@@ -7,6 +7,7 @@
 #include "hal/rp2040/boot_layout.h"
 #include "utilities/console_hosts.h"
 #include "utilities/crc32.h"
+#include "../face-sequence/v5_candidate.h"
 
 uint8_t virtual_flash[PICO_FLASH_SIZE_BYTES];
 static uint32_t tear_after;
@@ -129,5 +130,70 @@ int main(void)
     assert(console_hosts_save(&hosts));
     assert(record_hal_init());
     assert(console_hosts_load(&loaded) && memcmp(&loaded, &hosts, sizeof(hosts)) == 0);
+
+    // Rehearse V4 -> V5 -> exact V4 restoration through the production
+    // power-safe record pool, without enabling V5 in controller firmware.
+    memset(virtual_flash, 0xFF, sizeof(virtual_flash));
+    assert(record_hal_init());
+    const uint8_t keep = 0x5a;
+    record_hal_part_s keep_part = {.data = &keep, .len = 1};
+    assert(record_hal_write(0, &keep_part, 1));
+    macro_v5_mode_policy_s policy = {0};
+    const unsigned mode = MACRO_V5_MODE_WII_NUNCHUK;
+    policy.digital[mode - 1] = (UINT64_C(1) << INPUT_CODE_SOUTH) |
+                               (UINT64_C(1) << INPUT_CODE_EAST);
+    policy.analog[mode - 1] = UINT64_C(1) << INPUT_CODE_LX_RIGHT;
+    macro_v5_record_s candidate = {0};
+    candidate.legacy[1].reserved = FACE_SEQUENCE_BUTTON_TRIGGER_FORMAT;
+    candidate.legacy[1].count = 1;
+    candidate.legacy[1].steps[0].face_mask = 1;
+    candidate.legacy[1].steps[0].duration_ms = 100;
+    uint8_t next[MACRO_V5_MAX_BYTES];
+    size_t next_len = 0;
+    assert(macro_v5_encode(&candidate, &policy, next, sizeof(next), &next_len));
+    uint8_t old[152];
+    memcpy(old, next, sizeof(old));
+    old[4] = 4;
+    record_hal_part_s old_part = {.data = old, .len = sizeof(old)};
+    assert(record_hal_write(RECORD_HAL_ID_FACE_SEQUENCE, &old_part, 1));
+    uint8_t flash_before[BOOT_LAYOUT_TOP_SIZE];
+    memcpy(flash_before, virtual_flash + BOOT_LAYOUT_TOP_OFFSET,
+           sizeof(flash_before));
+    uint32_t found_len = 0;
+    const uint8_t *found = record_hal_find(RECORD_HAL_ID_FACE_SEQUENCE, &found_len);
+    assert(found && found_len == sizeof(old));
+    assert(macro_v5_decode(found, found_len, &policy, &candidate));
+    assert(memcmp(flash_before, virtual_flash + BOOT_LAYOUT_TOP_OFFSET,
+                  sizeof(flash_before)) == 0); // Reading never migrates flash.
+    candidate.count = 1;
+    macro_v5_assignment_s *entry = &candidate.entries[0];
+    entry->profile = 1;
+    entry->mode = (uint8_t)mode;
+    entry->trigger_code = INPUT_CODE_SOUTH;
+    entry->count = 1;
+    for (unsigned i = 0; i < FACE_SEQUENCE_MAX_STEPS; ++i)
+        entry->steps[i].analog_code = 0xff;
+    entry->steps[0].digital_mask = UINT64_C(1) << INPUT_CODE_EAST;
+    entry->steps[0].duration_ms = 100;
+    assert(macro_v5_encode(&candidate, &policy, next, sizeof(next), &next_len));
+    record_hal_part_s next_part = {.data = next, .len = (uint32_t)next_len};
+    tear_after = RECORD_HAL_HEADER_LEN + 32u;
+    assert(!record_hal_write(RECORD_HAL_ID_FACE_SEQUENCE, &next_part, 1));
+    assert(record_hal_init());
+    found = record_hal_find(RECORD_HAL_ID_FACE_SEQUENCE, &found_len);
+    assert(found && found_len == sizeof(old) && memcmp(found, old, sizeof(old)) == 0);
+    expect_record(0, keep);
+    assert(record_hal_write(RECORD_HAL_ID_FACE_SEQUENCE, &next_part, 1));
+    assert(record_hal_init());
+    found = record_hal_find(RECORD_HAL_ID_FACE_SEQUENCE, &found_len);
+    assert(found && found_len == next_len);
+    macro_v5_record_s loaded_v5 = {0};
+    assert(macro_v5_decode(found, found_len, &policy, &loaded_v5));
+    assert(loaded_v5.count == 1 && loaded_v5.entries[0].mode == mode);
+    assert(record_hal_write(RECORD_HAL_ID_FACE_SEQUENCE, &old_part, 1));
+    assert(record_hal_init());
+    found = record_hal_find(RECORD_HAL_ID_FACE_SEQUENCE, &found_len);
+    assert(found && found_len == sizeof(old) && memcmp(found, old, sizeof(old)) == 0);
+    expect_record(0, keep);
     return 0;
 }

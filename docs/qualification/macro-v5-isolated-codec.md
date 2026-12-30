@@ -39,12 +39,19 @@ test covers digital then analog output, completion, cancellation and
 disconnect. It does not yet prove integration with the production report
 schedulers or report-format serializers.
 
+The record-pool harness now also links the actual RP2040 record allocator
+with emulated flash. It writes a V4 FESQ record, decodes it without altering
+flash, tears a proposed V5 sector write after its first 32 payload bytes,
+reboots and still reads V4, commits V5, reboots and decodes it, then restores
+the **exact** V4 bytes and checks an unrelated saved record. The host test
+passes under ASan/UBSan. This models record allocation and flash readback,
+not full private-area restoration or ROM access after a nonbooting image.
+
 Before production integration: review per-mode policies against every report
 serializer; integrate and benchmark the isolated player in the production
 input path, including dual-core profile handoff; add version-gated WebUSB and
-BLE commands and a Mac editor; test
-transactional V4-to-V5 migration, interrupted writes and exact V4 rollback
-through the production record store; then qualify full private-area recovery
+BLE commands and a Mac editor; add target-firmware lifecycle tests beyond the
+record-pool host fault rehearsal; then qualify full private-area recovery
 on the physical board. Existing V4 data must never be rewritten merely on
 read. Until those gates pass, keep this codec isolated and the 4808 bytes
 unchanged. No physical controller write was performed for this work.
