@@ -5,7 +5,10 @@ script verifies the pinned `vendor/libusb-1.0.30.tar.bz2` SHA-256 digest,
 builds libusb outside the repository, bundles its LGPL license,
 and signs the local application. The output is
 `~/Library/Caches/LeviathanBuild/Leviathan.app` by default; set
-`LEVIATHAN_BUILD_ROOT` to use another external directory. The visible app name and icon come from the approved
+`LEVIATHAN_BUILD_ROOT` to use another external directory. The script removes
+its previous Swift scratch output and app bundle before each build, so generated
+application builds do not accumulate in the source tree. The visible app name
+and icon come from the approved
 [Leviathan v2 brand kit](../../docs/brand/leviathan.md); the bundle identifier,
 internal executable name and preferences domain are retained so an upgrade
 uses the same application identity. `swift test` runs the shared protocol, transaction,

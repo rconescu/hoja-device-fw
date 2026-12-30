@@ -9,7 +9,12 @@ build_root=$(CDPATH= cd -- "$build_root" && pwd)
 case "$build_root/" in
   "$source_root/"*) echo 'Build output must be outside the source repository' >&2; exit 1 ;;
 esac
+case "$build_root" in
+  /|"$HOME"|/Applications|"$HOME/Applications")
+    echo 'Choose a dedicated external build directory' >&2; exit 1 ;;
+esac
 app_dir="$build_root/Leviathan.app"
+scratch_dir="$build_root/swift"
 dependency="$build_root/libusb-macos14"
 source_archive="$package_dir/vendor/libusb-1.0.30.tar.bz2"
 sign_identity=${LEVIATHAN_CODESIGN_IDENTITY:--}
@@ -19,6 +24,7 @@ if [ "$actual_archive_sha" != "$expected_archive_sha" ]; then
   echo 'Pinned libusb source archive failed SHA-256 verification' >&2
   exit 1
 fi
+rm -rf "$scratch_dir" "$app_dir"
 if [ ! -f "$dependency/install/lib/libusb-1.0.0.dylib" ]; then
   mkdir -p "$dependency/source" "$dependency/install"
   tar -xf "$source_archive" -C "$dependency/source"
@@ -33,9 +39,8 @@ if [ ! -f "$dependency/install/lib/libusb-1.0.0.dylib" ]; then
   )
 fi
 export PKG_CONFIG_PATH="$dependency/install/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
-swift build --package-path "$package_dir" --scratch-path "$build_root/swift" --configuration release --product HojaConfigMac
-binary_dir=$(swift build --package-path "$package_dir" --scratch-path "$build_root/swift" --configuration release --show-bin-path)
-rm -rf "$app_dir"
+swift build --package-path "$package_dir" --scratch-path "$scratch_dir" --configuration release --product HojaConfigMac
+binary_dir=$(swift build --package-path "$package_dir" --scratch-path "$scratch_dir" --configuration release --show-bin-path)
 mkdir -p "$app_dir/Contents/MacOS" "$app_dir/Contents/Frameworks" "$app_dir/Contents/Resources"
 cp "$package_dir/Info-macOS.plist" "$app_dir/Contents/Info.plist"
 cp "$binary_dir/HojaConfigMac" "$app_dir/Contents/MacOS/HojaConfigMac"

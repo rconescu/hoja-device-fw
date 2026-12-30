@@ -20,6 +20,8 @@ session when a release candidate is ready.
   `d9a9288589810257e1becf9dbc2dd8f97b64d7d35d86dd121bffc26c9993149f`.
   Linked flash is 494,348 / 978,944 bytes and static RAM is 137,684 / 262,144
   bytes. The closed-case recovery-entry symbol check passed.
+  A second build in an external clean directory reproduced both exact SHA-256
+  digests and the resource counts.
 - The Power-only dispatch host test, sanitizer wake safety-gate test, Auto
   host-route test and linked UF2 wake simulation passed. The full-option UF2
   passed its compiled wake and Grip/reconnect callback simulations, including
@@ -32,6 +34,11 @@ session when a release candidate is ready.
   opt-in skips and no failures. The old in-repository `.build` and five old
   `/Applications` app archives were removed; the independent recovery kit and
   private backups were preserved.
+  Twenty older macOS app archives in retired local rehearsal packages were
+  removed separately after recording their SHA-256 digests in the owner's
+  local Leviathan Application Support directory. Those historical packages
+  are no longer complete installable bundles; their source and test evidence
+  remain available. The two current `4809` packages retain the current app.
 - The owner-local [physical candidate](../../GCU-R4K-Local/Leviathan-Physical-Candidate-1798534809)
   and [unified read-only plan](../../GCU-R4K-Local/Leviathan-Integrated-Plan-1798534809)
   passed all package hashes, app archive signature/resource/arm64 checks,
