@@ -55,11 +55,11 @@ final class USBBridgeGateTests: XCTestCase {
                 gcu_usb_forget_host_allowed($0.baseAddress, Int32($0.count)) != 0
             }
         }
-        for mode: UInt8 in [0, 6, 7] {
+        for mode: UInt8 in [0, 6, 7, 0xFF] {
             XCTAssertTrue(permitted([4, 0, 9, mode]))
             XCTAssertFalse(allowed([4, 0, 9, mode]))
         }
-        for packet: [UInt8] in [[4, 0, 9, 1], [4, 0, 9, 0xFF],
+        for packet: [UInt8] in [[4, 0, 9, 1], [4, 0, 9, 8],
                                 [4, 0, 9], [4, 0, 9, 0, 0],
                                 [4, 0, 8, 0], [4, 1, 9, 0]] {
             XCTAssertFalse(permitted(packet))

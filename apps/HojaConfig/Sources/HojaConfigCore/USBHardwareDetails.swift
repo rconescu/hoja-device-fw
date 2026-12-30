@@ -39,6 +39,7 @@ public struct HojaUSBHardwareDetails: Sendable {
     public let dongle: Bool
     public let wii: Bool
     public let hostForget: Bool
+    public let dongleAddressSaved: Bool
     public let rgbGroups: [String]
     public let playerLEDGroup: Int8
 
@@ -124,6 +125,8 @@ public struct HojaUSBHardwareDetails: Sendable {
         dongle = bluetooth[54] != 0
         wii = bluetooth[55] != 0
         hostForget = bluetooth[56] != 0
+        dongleAddressSaved = !(bluetooth[57] == 0 && bluetooth[58] == 0) &&
+                             !(bluetooth[57] == 0xFF && bluetooth[58] == 0xFF)
         rgbGroups = (0..<Int(rgb[0])).map { index in
             label(rgb.subdata(in: (1 + index * 8)..<(9 + index * 8)))
         }

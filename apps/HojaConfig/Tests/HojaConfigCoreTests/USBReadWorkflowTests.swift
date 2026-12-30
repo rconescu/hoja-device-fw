@@ -108,6 +108,8 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
         radio[24] = 1
         radio[29] = 2
         radio[56] = 1
+        radio[54] = 1
+        radio.replaceSubrange(57..<63, with: Data([3, 4, 5, 6, 7, 8]))
         var input = Data(repeating: 0, count: 360)
         input[0] = 1
         input.replaceSubrange(1..<6, with: Data("South".utf8))
@@ -279,10 +281,21 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
 
     func sendForgetHostRequest(_ request: Data) throws {
         guard request.count == 4, request.prefix(3) == Data([4, 0, 9]),
-              ([0, 6, 7] as [UInt8]).contains(request[3]) else {
+              ([0, 6, 7, 0xFF] as [UInt8]).contains(request[3]) else {
             throw HojaProtocolError.invalidState
         }
         forgetWrites.append(request)
+        if request[3] == 0xFF {
+            statics[.bluetooth]!.replaceSubrange(57..<63,
+                with: Data(repeating: 0, count: 6))
+            if corruptForgetOtherBlock { blocks[.haptic]![1] ^= 1 }
+            if !loseForgetAck {
+                let ack = Data([4, 0, 9, 1])
+                replies.append(padToUSBReport ?
+                    ack + Data(repeating: 0, count: 60) : ack)
+            }
+            return
+        }
         let offset = request[3] == 0 ? 24 : request[3] == 6 ? 30 : 39
         blocks[.gamepad]!.replaceSubrange(offset..<(offset + 6),
                                           with: Data(repeating: 0, count: 6))
@@ -715,6 +728,8 @@ final class USBReadWorkflowTests: XCTestCase {
         XCTAssertEqual(hardware.wirelessStatusDescription, "Module responded at startup")
         XCTAssertTrue(hardware.externalRadioUpdateSupported)
         XCTAssertEqual(hardware.radioVersion, 0xB005)
+        XCTAssertTrue(hardware.dongle)
+        XCTAssertTrue(hardware.dongleAddressSaved)
         XCTAssertEqual(hardware.rgbGroups, ["Face"])
         XCTAssertEqual(usb.requests.map { $0[1] }, [1, 3, 4, 5, 6, 7])
         var bad = usb.statics[.rgb]!
@@ -994,5 +1009,16 @@ final class USBReadWorkflowTests: XCTestCase {
             }
             XCTAssertEqual(usb.forgetWrites.count, 1)
         }
+    }
+
+    func testForgetDongleVerifiesPublicStaticAndPreservesNineBlocks() throws {
+        let usb = SimulatedUSB()
+        usb.padToUSBReport = true
+        let current = try HojaUSBReadWorkflow.capture(from: usb)
+        let after = try HojaUSBForgetHostWorkflow.perform(
+            host: .dongle, exportedCurrentArchive: current.privateBackup, on: usb)
+        XCTAssertEqual(usb.forgetWrites, [Data([4, 0, 9, 0xFF])])
+        XCTAssertEqual(after.privateBackup, current.privateBackup)
+        XCTAssertFalse(try HojaUSBHardwareWorkflow.capture(from: usb).dongleAddressSaved)
     }
 }

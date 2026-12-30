@@ -29,6 +29,8 @@ final class StatefulUSBDevice: @unchecked Sendable {
     var loseHostAck = false
     var forgetWrites: [Data] = []
     var loseForgetAck = false
+    var dongleSaved = false
+    var dongleSupported = false
     var previewEnabled = false
     var previewCommands: [UInt8] = []
     var failMonitorAfterPreview = false
@@ -142,6 +144,11 @@ private final class StatefulUSBConnection: HojaUSBSettingsTransport,
             radio[25] = 5
             radio[26] = 0xB0
             radio[56] = 1
+            if device.dongleSupported { radio[54] = 1 }
+            if device.dongleSaved {
+                radio.replaceSubrange(57..<63,
+                    with: Data([10, 11, 12, 13, 14, 15]))
+            }
             bytes = radio
         case (3, 1):
             var input = Data(repeating: 0, count: 360)
@@ -271,12 +278,16 @@ private final class StatefulUSBConnection: HojaUSBSettingsTransport,
     }
 
     func sendForgetHostRequest(_ request: Data) throws {
-        guard request == Data([4, 0, 9, 0]) else {
+        guard request == Data([4, 0, 9, 0]) ||
+              request == Data([4, 0, 9, 0xFF]) else {
             throw HojaProtocolError.invalidState
         }
         device.forgetWrites.append(request)
-        device.blocks[.gamepad]!.replaceSubrange(24..<30,
-            with: Data(repeating: 0, count: 6))
+        if request[3] == 0xFF { device.dongleSaved = false }
+        else {
+            device.blocks[.gamepad]!.replaceSubrange(24..<30,
+                with: Data(repeating: 0, count: 6))
+        }
         if !device.loseForgetAck { replies.append(Data([4, 0, 9, 1])) }
     }
 }
@@ -319,7 +330,27 @@ final class USBClientLifecycleTests: XCTestCase {
         XCTAssertEqual(device.forgetWrites, [Data([4, 0, 9, 0])])
         XCTAssertEqual(try HojaLegacyHostStatus(archive:
             XCTUnwrap(client.snapshot?.privateBackup)).switchAddressSaved, false)
-        XCTAssertTrue(client.status.contains("bond state"))
+        XCTAssertTrue(client.status.contains("saved address cleared"))
+    }
+
+    func testConfirmedDongleForgetUsesPublicStaticReadback() async throws {
+        let device = StatefulUSBDevice()
+        device.dongleSupported = true
+        device.dongleSaved = true
+        let client = HojaUSBReadClient(
+            makeSettingsTransport: { device.connection() },
+            makeForgetHostTransport: { device.forgetConnection() })
+        client.capture()
+        try await waitUntilIdle(client)
+        client.readHardwareDetails()
+        while client.readingHardware { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertEqual(client.hardwareDetails?.dongleAddressSaved, true)
+        let exported = try XCTUnwrap(client.snapshot?.privateBackup)
+        client.forgetLegacyHost(.dongle, exportedCurrentArchive: exported)
+        try await waitUntilIdle(client)
+        XCTAssertEqual(device.forgetWrites, [Data([4, 0, 9, 0xFF])])
+        XCTAssertEqual(client.snapshot?.privateBackup, exported)
+        XCTAssertFalse(device.dongleSaved)
     }
 
     func testMappingPreviewClosesInSameUSBSession() async throws {

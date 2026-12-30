@@ -1,21 +1,23 @@
 import Foundation
 
 public enum HojaLegacyHost: UInt8, CaseIterable, Sendable {
-    case switchPro = 0, steam = 6, wii = 7
+    case switchPro = 0, steam = 6, wii = 7, dongle = 255
 
     public var title: String {
         switch self {
         case .switchPro: "Switch"
         case .steam: "Steam"
         case .wii: "Wii"
+        case .dongle: "Dongle"
         }
     }
 
-    fileprivate var addressOffset: Int {
+    fileprivate var addressOffset: Int? {
         switch self {
         case .switchPro: 24
         case .steam: 30
         case .wii: 39
+        case .dongle: nil
         }
     }
 }
@@ -45,6 +47,7 @@ public enum HojaUSBForgetHostWorkflow {
             case .switchPro: saved = status.switchAddressSaved
             case .steam: saved = status.steamAddressSaved
             case .wii: saved = status.wiiAddressSaved && hardware.wii
+            case .dongle: saved = hardware.dongle && hardware.dongleAddressSaved
             }
             guard before.privateBackup == exportedCurrentArchive,
                   hardware.hostForget, saved else {
@@ -78,18 +81,28 @@ public enum HojaUSBForgetHostWorkflow {
             let old = try HojaBoundConfigurationBackup.decode(before.privateBackup)
             let new = try HojaBoundConfigurationBackup.decode(after.privateBackup)
             guard after.firmware == before.firmware,
-                  new.deviceMAC == old.deviceMAC,
-                  let oldGamepad = old.blocks[.gamepad],
-                  let newGamepad = new.blocks[.gamepad] else {
+                  new.deviceMAC == old.deviceMAC else {
                 throw HojaProtocolError.invalidState
             }
-            var expected = oldGamepad
-            expected.replaceSubrange(host.addressOffset..<(host.addressOffset + 6),
-                                     with: Data(repeating: 0, count: 6))
-            guard newGamepad == expected,
-                  HojaConfigBlock.allCases.filter({ $0 != .gamepad }).allSatisfy({
-                      old.blocks[$0] == new.blocks[$0]
-                  }) else { throw HojaProtocolError.invalidState }
+            if let offset = host.addressOffset {
+                guard let oldGamepad = old.blocks[.gamepad],
+                      let newGamepad = new.blocks[.gamepad] else {
+                    throw HojaProtocolError.invalidState
+                }
+                var expected = oldGamepad
+                expected.replaceSubrange(offset..<(offset + 6),
+                                         with: Data(repeating: 0, count: 6))
+                guard newGamepad == expected,
+                      HojaConfigBlock.allCases.filter({ $0 != .gamepad }).allSatisfy({
+                          old.blocks[$0] == new.blocks[$0]
+                      }) else { throw HojaProtocolError.invalidState }
+            } else {
+                let afterHardware = try HojaUSBHardwareWorkflow.capture(from: transport)
+                guard !afterHardware.dongleAddressSaved,
+                      after.privateBackup == before.privateBackup else {
+                    throw HojaProtocolError.invalidState
+                }
+            }
             return after
         } catch { throw HojaUSBForgetHostError.uncertain }
     }

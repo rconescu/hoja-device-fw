@@ -358,7 +358,8 @@ int gcu_usb_write_haptic_test(GCUUSBHandle *handle, const uint8_t *data, int len
 
 int gcu_usb_forget_host_allowed(const uint8_t *data, int length) {
     return data && length == 4 && data[0] == 4 && data[1] == 0 &&
-           data[2] == 9 && (data[3] == 0 || data[3] == 6 || data[3] == 7);
+           data[2] == 9 && (data[3] == 0 || data[3] == 6 ||
+                            data[3] == 7 || data[3] == 0xFF);
 }
 
 int gcu_usb_write_forget_host(GCUUSBHandle *handle, const uint8_t *data, int length) {

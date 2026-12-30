@@ -654,13 +654,15 @@ final class HojaUSBReadClient: ObservableObject {
         status = "Rechecking the current backup before forgetting one saved host…"
         let makeTransport = makeForgetHostTransport
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let outcome: Result<HojaUSBReadSnapshot, Error> = Result {
+            let outcome: Result<(HojaUSBReadSnapshot, HojaUSBHardwareDetails), Error> = Result {
                 let connection: any HojaUSBForgetHostTransport
                 do { connection = try makeTransport() }
                 catch { throw HojaUSBForgetHostError.preflight }
-                return try HojaUSBForgetHostWorkflow.perform(
+                let after = try HojaUSBForgetHostWorkflow.perform(
                     host: host, exportedCurrentArchive: exportedCurrentArchive,
                     on: connection)
+                do { return (after, try HojaUSBHardwareWorkflow.capture(from: connection)) }
+                catch { throw HojaUSBForgetHostError.uncertain }
             }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
@@ -669,8 +671,9 @@ final class HojaUSBReadClient: ObservableObject {
                 self.snapshot = nil
                 switch outcome {
                 case .success(let after):
-                    self.snapshot = after
-                    self.status = "\(host.title) address cleared and nine settings blocks verified. Radio bond state needs a fresh pairing check. Export a new backup."
+                    self.snapshot = after.0
+                    self.hardwareDetails = after.1
+                    self.status = "\(host.title) saved address cleared and nine settings blocks verified. Confirm the wireless link before relying on it; export a new backup."
                 case .failure(let error):
                     self.status = (error as? HojaUSBForgetHostError) == .preflight ?
                         "No forget command was sent. Read settings and export a fresh backup." :

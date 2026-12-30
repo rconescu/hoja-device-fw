@@ -783,13 +783,21 @@ struct HojaUSBReadView: View {
                         LabeledContent("Wii address", value:
                             legacy.wiiAddressSaved ? "Saved · bond unverified" : "Not saved")
                     }
+                    if client.hardwareDetails?.dongle == true {
+                        LabeledContent("Dongle address", value:
+                            client.hardwareDetails?.dongleAddressSaved == true ?
+                                "Saved · link unverified" : "Not saved")
+                    }
                     Text("The nine-block settings export does not back up radio bonds or the separate Switch pairing key. Use the independent private recovery kit for full pairing preservation.")
                         .font(.caption).foregroundStyle(.secondary)
                     if client.hardwareDetails?.hostForget == true {
                         ForEach(HojaLegacyHost.allCases, id: \.rawValue) { host in
                             let saved = host == .switchPro ? legacy.switchAddressSaved :
-                                host == .steam ? legacy.steamAddressSaved : legacy.wiiAddressSaved
-                            if saved && (host != .wii || client.hardwareDetails?.wii == true) {
+                                host == .steam ? legacy.steamAddressSaved :
+                                host == .wii ? legacy.wiiAddressSaved :
+                                client.hardwareDetails?.dongleAddressSaved == true
+                            if saved && (host != .wii || client.hardwareDetails?.wii == true) &&
+                               (host != .dongle || client.hardwareDetails?.dongle == true) {
                                 Button("Forget \(host.title) host…") {
                                     pendingLegacyForget = host
                                     confirmingLegacyForget = true
@@ -1205,7 +1213,11 @@ struct HojaUSBReadView: View {
                 pendingLegacyForget = nil
             }
         } message: {
-            Text("This removes the selected saved host and may delete its radio bond and Switch pairing key. The nine-block app backup cannot restore those secrets. Pair with that host again to use it. The app sends one command and verifies the stored address; an uncertain result is never retried automatically.")
+            if pendingLegacyForget == .dongle {
+                Text("This removes the remembered dongle preference. The nine-block app backup cannot restore its address. Pair with the dongle again to save it. The app sends one command and verifies the public status; an uncertain result is never retried automatically.")
+            } else {
+                Text("This removes the selected saved host and may delete its radio bond and Switch pairing key. The nine-block app backup cannot restore those secrets. Pair with that host again to use it. The app sends one command and verifies the stored address; an uncertain result is never retried automatically.")
+            }
         }
         .confirmationDialog("Change next wireless connection?",
                             isPresented: $confirmingHostSelection) {
