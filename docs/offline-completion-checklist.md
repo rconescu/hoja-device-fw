@@ -171,3 +171,8 @@ work must not be called complete merely because it compiles.
   an external libusb link or a broken code signature before packaging. Three
   focused tests and the exact owner-local 4808 archived app pass. This does not
   enable installation or replace physical Mac/HHL qualification.
+- The Mac keychain currently lists Apple Development signing identities, but
+  no Developer ID Application identity. The packaged app's ad hoc signature
+  passed integrity verification; a distributable notarized Mac app needs an
+  appropriate distribution identity and notarization access. No installed app
+  was replaced.
