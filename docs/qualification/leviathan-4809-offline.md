@@ -27,8 +27,8 @@ session when a release candidate is ready.
   passed its compiled wake and Grip/reconnect callback simulations, including
   host close, timeout, stale handle, virtual-cable unplug, sleep and manual
   shutdown controls. These models do not prove console RF or real boot.
-- The signed Apple Silicon Leviathan app `0.2.4` was built from clean source
-  receipt `996c8b79` outside the repository and installed in `/Applications`.
+- The signed Apple Silicon Leviathan app `0.2.4` was rebuilt from clean source
+  receipt `3266c6ff` outside the repository and installed in `/Applications`.
   Strict code-signature verification passed. The external Swift test run
   passed 61 Mac, 275 Core and 12 Apple tests, with seven hardware/owner-local
   opt-in skips and no failures. The old in-repository `.build` and five old
@@ -38,13 +38,14 @@ session when a release candidate is ready.
   removed separately after recording their SHA-256 digests in the owner's
   local Leviathan Application Support directory. Those historical packages
   are no longer complete installable bundles; their source and test evidence
-  remain available. The two current `4809` packages retain the current app.
+  remain available. The two current `4809` packages were regenerated with the
+  new signed app.
 - The owner-local [physical candidate](../../GCU-R4K-Local/Leviathan-Physical-Candidate-1798534809)
   and [unified read-only plan](../../GCU-R4K-Local/Leviathan-Integrated-Plan-1798534809)
   passed all package hashes, app archive signature/resource/arm64 checks,
   three-pair compatibility validation and 2,480 recovery-file checks. The
   unified package `SHA256SUMS` digest is
-  `2819bc621b9b642779299046eb60d5ef912e67705ca4081b2fb1da6368635047`.
+  `2e2f8efa0d639e0a7da110acbad187ecb165d3008508d7f051eb36e57d8b04ea`.
 
 ## Open gates
 
