@@ -465,8 +465,10 @@ source-built UF2 hashes to
 `da95f13a75f6adba4b39bc4a8ca8e8d025f4f2023def73ffd461335b6523744f`;
 the app BIN hashes to
 `05bc299578a281ddb9bce6633e68f1391b6a089ac8de6aa487155690d5df84b6`.
-The compiled Grip trace and stress suites and the closed-case installer
-selection suite pass. An independent clean rebuild, exact package and
-read-only hardware preflight are still required before requesting a new,
-explicit 4805 installation authorization. The installed pair remains
-1798534803 / 0xB005.
+The compiled Grip trace and stress suites and 13 closed-case installer
+selection tests pass. An independent clean rebuild from committed source
+reproduced both hashes, the flag-off target built, and the exact owner-local
+package and recovery kit passed manifest verification. The installer decoded
+the 411,628-byte reviewed application from that package. A fresh read-only
+hardware preflight is still required before requesting a new, explicit 4805
+installation authorization. The installed pair remains 1798534803 / 0xB005.

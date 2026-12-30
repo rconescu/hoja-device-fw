@@ -15,10 +15,12 @@ Execute the remaining firmware work in this dependency order:
    white-only wake skip and distinguish the Switch Change Grip/Order command
    from an ACL loss. Prove wake, gameplay reconnect, intentional sleep
    shutdown, and player-slot release on repeated physical cycles. The
-   source-only `1798534804` diagnostic is a discriminator, not a fix. Its
-   exact owner-local launcher had a parser omission; the corrected source
-   and package now accept that version, and a non-writing package probe
-   returned to unchanged normal firmware and nine settings blocks.
+   source-only `1798534805` diagnostic supersedes uninstalled `4804`, whose
+   startup cue can be hidden by the Auto LED frame. The correction is a
+   discriminator, not a wake or Grip fix. Its target, independent clean
+   rebuild and owner-local recovery package pass integrity checks. The
+   installed `4803` pair remains unchanged; a fresh read-only device probe
+   and separate owner authorization are required before installation.
 2. **Measured resources and consolidation:** use the [current linker and
    buffer inventory](qualification/firmware-resource-inventory-20261229.md)
    before substantial additions. Reuse the mapper, record store, RGB rules,
