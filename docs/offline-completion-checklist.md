@@ -70,7 +70,10 @@ work must not be called complete merely because it compiles.
   and `hosts-v1` plus unified execution gates remain closed. Focused Python
   and Swift tests passed: 221 installer/preflight cases (five optional skips),
   344 Mac app cases (six optional skips), and three candidate-packager cases.
-  No controller operation was performed.
+  A freshly packaged owner-local 4808 rehearsal verified 55 file hashes;
+  its exact launcher and Mac trusted runner passed ordinary and explicit
+  same-pair plans. Candidate `hosts-v1` and `--execute` rejection were also
+  checked against that package. No controller operation was performed.
 
 - Extended the linked RP2040 reconnect emulator to execute the production
   RGB console-context setter and reader instead of stubbing the setter. A

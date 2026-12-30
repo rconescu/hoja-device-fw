@@ -212,5 +212,29 @@ final class InstallerPlanTests: XCTestCase {
         try altered.write(to: tamperedRecovery.appendingPathComponent("Recover.command"))
         XCTAssertFalse(HojaInstallerPlanRunner.isTrustedRecoveryLauncher(kit: tamperedRecovery))
     }
+
+    func testOwnerLocalSamePairReinstallPlanWhenAvailable() throws {
+        guard let path = ProcessInfo.processInfo.environment["GCU_OWNER_REINSTALL_PACKAGE"] else {
+            throw XCTSkip("Set GCU_OWNER_REINSTALL_PACKAGE for the new read-only reinstall planner")
+        }
+        let package = URL(fileURLWithPath: path, isDirectory: true)
+        let manifest = try Data(contentsOf: package.appendingPathComponent("compatibility.json"))
+        let names = try HojaInstallerPlan.availablePairs(in: manifest)
+        let installed = "wake-grip-diagnostic-1798534805-b005"
+        let ordinary = try HojaInstallerPlan(source: installed, target: installed, available: names)
+        let ordinaryResult = try HojaInstallerPlanRunner.runTrusted(package: package, plan: ordinary)
+        XCTAssertEqual(ordinaryResult.exitCode, 0, ordinaryResult.output)
+        XCTAssertTrue(ordinaryResult.output.contains("\"reinstall_requested\": false"))
+        XCTAssertTrue(ordinaryResult.output.contains("\"rp2040_write_required\": false"))
+        let reinstall = try HojaInstallerPlan(source: installed, target: installed,
+                                              available: names, reinstall: true)
+        let reinstallResult = try HojaInstallerPlanRunner.runTrusted(package: package,
+                                                                     plan: reinstall)
+        XCTAssertEqual(reinstallResult.exitCode, 0, reinstallResult.output)
+        XCTAssertTrue(reinstallResult.output.contains("\"reinstall_requested\": true"))
+        XCTAssertTrue(reinstallResult.output.contains("\"rp2040_write_required\": true"))
+        XCTAssertTrue(reinstallResult.output.contains("\"radio_write_required\": true"))
+        XCTAssertTrue(reinstallResult.output.contains("Plan only. No controller operation requested."))
+    }
     #endif
 }

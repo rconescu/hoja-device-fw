@@ -1,4 +1,26 @@
-# Leviathan 4805 to 4807 unified package rehearsal
+# Leviathan unified package rehearsals
+
+## 4808 same-pair reinstall planning supplement
+
+The owner-local `Leviathan-Integrated-Plan-1798534808-reinstall` binds the
+unchanged `1798534808 / 0xB005` firmware bytes (Core BIN SHA-256
+`dcfa9696ea9a66dc8b9b05d733515c01f0e9d49990cd613e01747d9e72614ab8`)
+to the newly built Leviathan Mac app and installer planner. All 55 package
+files passed SHA-256 verification. The exact packaged launcher planned the
+installed 4805 pair against itself twice: ordinary selection requested no
+processor writes; explicit `--reinstall` requested radio then Core writes
+with separate interruption recovery stages. The Mac trusted runner repeated
+the same plan successfully. Reinstalling the 4808 pair remains blocked by the
+private host-record gate, and `--execute` still stops before hardware access.
+The owner launcher requires the separate word `REINSTALL` before showing a
+same-pair plan. No controller was accessed or written for this supplement.
+
+This is a **read-only rehearsal**. The installed 4805 pair, private backups
+and independent recovery kit remain unchanged. The new source/app/package
+binding does not qualify a physical reinstall or clear the Switch 2 wake and
+Change Grip/Order gates.
+
+## Earlier 4805 to 4807 rehearsal
 
 The owner-local package
 `GCU-R4K-Local/Leviathan-Integrated-Plan-1798534807-gfm2-cancel`
