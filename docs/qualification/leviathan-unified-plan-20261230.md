@@ -44,3 +44,23 @@ The next release gate is the coordinated 4805 wake and Change Grip/Order
 physical session, followed by full private-record restoration and mixed-pair
 recovery qualification. Only an evidenced wake/Grip correction and a fresh
 owner-authorized installation plan can advance this image beyond rehearsal.
+
+## Mac-only source continuation
+
+The separate owner-local `Leviathan-Integrated-Plan-1798534807-app-provenance`
+rehearsal contains the **same** corrected 4807 Core BIN (SHA-256
+`60f604de2db2664ba0fcd7c076d6fce82a9eb13eb6b88a2c3914a34e46b5851f`)
+and B005 radio. Its Mac app has a newer installer status display and a signed
+source-revision receipt. The packager now checks firmware source changes against
+the firmware build revision and app source changes against the app receipt
+independently. A Mac-only correction therefore need not force a new firmware
+image; neither artifact can silently trail its own production source.
+
+The Mac page distinguishes an unqualified host-record restore or execution
+route from a corrupt package, and labels its export as a nine-block settings
+backup rather than a complete pairing backup. Nine focused Swift installer
+tests, three packager tests, the ad hoc signed Mac release build, the full-option
+RP2040 build, 55 package SHA-256 checks and the three-pair preflight passed.
+The exact packaged 4805-to-4807 plan stopped at the expected host-record gate
+before any controller operation. No controller flash or setting write occurred.
+The app is not notarized or physically GUI-qualified.

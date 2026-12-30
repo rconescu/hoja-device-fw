@@ -1,6 +1,6 @@
 # Leviathan release feature checklist
 
-Source checkpoint: device `cf016ebf`, library `15b3d8b` (2026-12-30).
+Source checkpoint: device `c6d6b33c`, library `15b3d8b` (2026-12-30).
 Protected installed controller: RP2040 `1798534805`, ESP32 `0xB005`.
 The integrated `1798534807` GFM2 cancellation-corrected package is an offline source rehearsal,
 **not authorized for installation**. In this table, *source* means compiled
@@ -37,6 +37,12 @@ half, not end-to-end completion. No Mac GUI edit/save/restart lifecycle has
 passed on the installed controller. Apple Development identities exist on the
 Mac, but the local `Leviathan.app` build is ad hoc signed and not a notarized
 distribution build. Distribution signing is a separate release gate.
+
+The later `app-provenance` rehearsal retains the same firmware binary while
+binding an updated Mac app to its own clean source revision. Its read-only
+installer displays the host-record recovery blocker explicitly and its settings
+export is labeled as nine blocks, not a full pairing backup. See the
+[exact-package evidence](qualification/leviathan-unified-plan-20261230.md).
 
 The shortest release path is the [coordinated physical acceptance session](qualification/leviathan-release-acceptance.md): first collect the installed
 4805 wake/Grip trace without another flash, then implement only the evidenced

@@ -1997,3 +1997,11 @@ installer format. Its 55 file hashes, three-pair preflight, 217 installer
 tests and exact Mac launcher test pass. The 4805-to-4807 path is deliberately
 blocked by unqualified host-record restoration, and `--execute` rejects before
 USB access. See [qualification](qualification/leviathan-unified-plan-20261230.md).
+
+**Independent app/firmware provenance (2026-12-30):** A later owner-local
+`app-provenance` plan keeps the exact 4807 Core image while packaging the
+corrected Mac installer status UI. A signed app resource records its clean
+source revision; the packager independently checks that revision and the RP2040
+build revision. The 55-file plan, source/package tests and exact gate rejection
+pass. No release or controller installation is authorized. The remaining
+physical wake/Grip and private recovery gates are unchanged.

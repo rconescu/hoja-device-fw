@@ -143,3 +143,14 @@ work must not be called complete merely because it compiles.
   execution gates reject the 4805-to-4807 transition before hardware access;
   see [evidence](qualification/leviathan-unified-plan-20261230.md). This closes
   the stale-pair package inventory gap, not the physical recovery gate.
+
+- Corrected the Mac firmware center's plan result: a verified recovery gate now
+  appears as an installation blocker, separately from package corruption. Its
+  nine-block settings export explicitly excludes pairing keys and private radio
+  records. Added a source receipt to the signed Mac app and independent firmware
+  and app provenance checks in the package builder. The current owner-local
+  `Leviathan-Integrated-Plan-1798534807-app-provenance` contains the same 4807
+  firmware bytes and the updated app. Focused Swift and packager tests, app and
+  firmware builds, exact package hashes, preflight and expected plan rejection
+  pass. It remains a read-only rehearsal; physical recovery and wake/Grip gates
+  are unchanged.
