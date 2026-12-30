@@ -2016,3 +2016,21 @@ tests pass. Two full-option 4808 builds match at BIN SHA-256
 The owner-local `4808-forget` unified package verifies the exact image and
 recovery references but rejects all writes. The installed 4805 pair and
 physical wake/Grip and recovery gates remain unchanged.
+
+**Power-only Switch 2 startup correction (2026-12-30, source-qualified):** The
+installed 4805 has both wired and wireless defaults set to Auto. Auto begins
+in N64 on battery, so its original one-time wake hook runs before Switch
+Bluetooth is selected. A controlled owner comparison failed with a brief A
+hold and woke the Switch once when A was held through mode selection. The
+library now dispatches the existing wake hook once when Auto reaches Switch
+Bluetooth, including when Power alone was used. The original one-second
+legacy poll window, other modes, USB and pairing gates remain in place; the
+board still requires a matching own-identity native bond and safe battery.
+The host dispatch test, sanitizer wake gates, Auto host-route test, full-option
+target build and compiled wake/reconnect callback simulations pass. The
+source-only 4809 full-option build uses 494,348 B flash and 137,684 B linked
+RAM. It also enables the isolated Grip shutdown candidate in that offline
+build; its exact Switch menu event and sleep/transient-loss behavior still
+require physical acceptance. No firmware or settings were installed or changed
+by this source correction. The owner requests no further console testing until
+a consolidated release candidate is ready. Preserve 4805/B005 meanwhile.

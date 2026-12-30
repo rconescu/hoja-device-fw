@@ -101,8 +101,8 @@ static bool radio_release(void)
 void cb_hoja_poweron_wake(void)
 {
     const boot_info_s *boot = boot_get_info();
-    // A saved Switch Bluetooth default is eligible even if the one-time A
-    // sample was missed. USB, pairing, recovery and other modes remain gated.
+    // Once startup selects Switch Bluetooth, no face-button sample is needed.
+    // USB, pairing, recovery and other modes remain gated.
     if (!boot || boot->reportformat != CORE_REPORTFORMAT_SWPRO ||
         boot->transport != GAMEPAD_TRANSPORT_BLUETOOTH ||
         boot->pairing || boot->flags)

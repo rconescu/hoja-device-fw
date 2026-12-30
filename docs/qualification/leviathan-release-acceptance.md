@@ -12,8 +12,11 @@ substitute; compare the package's profile, SHA-256 digests and both revisions.
 The [2026-12-30 supervised observation](leviathan-session-a-20261230.md)
 reproduced a white-only failed wake, ordinary gameplay reconnection, and a
 red-blink Change Grip/Order reconnect. It also passed no-button Mac USB
-enumeration and the read-only installed-pair/settings check. These findings do
-not close the wake or Grip defects; the controlled reset comparison is pending.
+enumeration and the read-only installed-pair/settings check. The later reset
+comparison failed with a brief A hold, then succeeded once when A was held
+through the boot-selection window. These findings do not close wake or Grip.
+The A-hold sequence below documents diagnosis on installed 4805, not the
+required normal startup behavior.
 
 1. With no GCU cable, wake the Switch 2 using its console Power button. Start
    the GCU with A + Power and confirm menu control and the battery indicator.
@@ -66,7 +69,7 @@ processor versions and relevant timing:
 
 | Area | Owner observation and release criterion |
 | --- | --- |
-| Switch 2 lifecycle | Repeat Session A for several sleep/power cycles. Yellow wake cue must lead to screen wake, automatic menu control, and no unwanted reconnection in Change Grip/Order. Test both normal sleep and controller manual off. |
+| Switch 2 lifecycle | With confirmed Switch 2 as the selected/default paired host, start with Power alone; no A or other mode button is allowed. Repeat for several sleep/power cycles. Yellow wake cue must lead to screen wake, automatic menu control, and no unwanted reconnection in Change Grip/Order. Test both normal sleep and controller manual off. |
 | Battery and power | Compare displayed battery and charging/external-power state during normal charge/discharge. Confirm low-battery warning and safe shutdown through natural discharge, without bypassing protection. Measure actual two-second Power latch and inactivity current/timing. |
 | Profiles and programming | Confirm last-selected profile survives power cycles; exercise Capture + Power and Capture + D-pad selectors, then Plus+Minus entry/exit, one remap, turbo-rate change, bounded macro, cancellation and persistence. Reserved recovery/mode chords must remain effective. |
 | Lighting and haptics | Compare configured RGB to the actual translucent button groups, including output transitions after remap, turbo and macro, then battery/charging priority; confirm rumble and trigger haptics. Measure current and report timing with effects active. |

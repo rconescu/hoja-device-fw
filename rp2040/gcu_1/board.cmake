@@ -146,7 +146,7 @@ if(HOJA_GCU_R4K_NATIVE_WAKE)
         ${CMAKE_CURRENT_LIST_DIR}/ns2_powered_standby.c
         ${CMAKE_CURRENT_LIST_DIR}/wake_radio.c)
 endif()
-option(HOJA_GCU_R4K_POWERON_WAKE "Opt-in native wake on explicit battery Switch startup" OFF)
+option(HOJA_GCU_R4K_POWERON_WAKE "Opt-in native wake on selected battery Switch startup" OFF)
 if(HOJA_GCU_R4K_POWERON_WAKE)
     if(HOJA_GCU_R4K_NATIVE_WAKE OR NOT HOJA_GCU_R4K_RECONNECT_GRACE OR NOT HOJA_NS2_USB_ENROLL)
         message(FATAL_ERROR "Power-on wake requires reconnect grace and native enrollment, not powered HOME standby")

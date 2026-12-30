@@ -27,6 +27,27 @@ and ESP32 `0xB005` diagnostic, with no controller flash or settings write:
    automatically returned to the verified 4805/B005 application pair. The
    reference mismatch alone does not establish why the yellow wake cue was
    absent; the wake hook checks current record validity and host equality.
+7. After a read-only software reset, a first battery startup using a brief A
+   hold again showed blue then white and did not wake the Switch 2. About 30
+   seconds later, the owner held A beyond the initial controller lights until
+   the Power LED blinked orange. The Switch screen woke, the Power LED blinked
+   green once, then white, and gameplay connected. This is one successful
+   wake-to-gameplay handoff, not repeatability evidence. It also shows that
+   holding A through the boot selection changes the outcome.
+
+The required normal behavior is now explicit: when this controller's confirmed
+Switch 2 is the selected/default paired host, pressing **Power alone** must
+start the controller, send its own-identity native wake signal and then resume
+gameplay. Holding A or any other face button is not an acceptable prerequisite.
+The private pre-install gamepad block has wired and wireless defaults set to
+Auto (`0xFE`); its wireless order is dongle, Switch, Wii, Steam. Only these
+non-secret settings fields were inspected. Source review shows Auto begins in
+N64 on battery and calls the power-on wake hook before switching to Switch
+Bluetooth, so the first hook sees an ineligible mode. An explicit A hold can
+select Switch Bluetooth at that first hook. This is a supported explanation
+for the observed difference, but requires physical confirmation with the next
+candidate. Source now dispatches the one-shot wake hook when Auto transitions
+to Switch Bluetooth. No controller flash or setting write was made here.
 
 These observations reproduce the wake and Grip defects and distinguish
 ordinary gameplay reconnection from console wake. They do **not** identify
@@ -38,5 +59,5 @@ captured or otherwise distinguished from transient loss. Do not infer that
 should preserve and read the relevant wake-stage and disconnect events without
 requiring a risky firmware change or opening the case.
 
-A controlled battery wake retry after the read-only software reset has been
-requested; its result is pending and is not counted as a pass or failure here.
+The installed `1798534805` still requires physical qualification and does not
+meet the Power-only acceptance requirement. The source change is not installed.
