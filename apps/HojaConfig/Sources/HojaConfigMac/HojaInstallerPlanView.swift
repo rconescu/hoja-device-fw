@@ -3,9 +3,9 @@ import HojaConfigCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-// The standalone kit remains usable without this app. Plan verification runs
-// here; an explicitly chosen update opens the package's interactive launcher
-// in Terminal for its own ROM checks and processor write confirmations.
+// The standalone kit remains usable without this app. Package plans and USB
+// mode presence checks here are read-only. The guided write launcher stays
+// disabled until its separate recovery gate is qualified.
 struct HojaInstallerPlanView: View {
     @State private var choosingPackage = false
     @State private var package: URL?
@@ -29,6 +29,8 @@ struct HojaInstallerPlanView: View {
     @State private var backupStatus: String?
     @State private var awaitingPostInstall: HojaPostInstallVerification?
     @State private var verifyingPostInstall = false
+    @State private var scanningUSBMode = false
+    @State private var usbModePresence: HojaUSBModePresence?
 
     init(client: HojaUSBReadClient? = nil) {
         _usbClient = StateObject(wrappedValue: client ?? HojaUSBReadClient())
@@ -188,6 +190,13 @@ struct HojaInstallerPlanView: View {
                     .font(.system(.body, design: .monospaced))
             }
             Section("Independent recovery") {
+                Button("Check USB operating or update mode (read only)") { scanUSBMode() }
+                    .disabled(scanningUSBMode || running || usbClient.busy)
+                if scanningUSBMode { ProgressView("Checking USB device names") }
+                if let usbModePresence {
+                    Text(usbModePresence.guidance)
+                        .foregroundStyle(usbModePresence == .updater ? .orange : .secondary)
+                }
                 Button("Show recovery kit in Finder") {
                     guard let kit = package?.deletingLastPathComponent()
                         .appendingPathComponent("GCU-R4K-Recovery", isDirectory: true),
@@ -354,6 +363,18 @@ struct HojaInstallerPlanView: View {
         result = NSWorkspace.shared.open(kit.appendingPathComponent("Recover.command")) ?
             "Recovery menu requested in Terminal. It verifies its kit before showing choices." :
             "Terminal did not open recovery; use the kit's Recover.command directly."
+    }
+
+    private func scanUSBMode() {
+        guard !scanningUSBMode && !running && !usbClient.busy else { return }
+        scanningUSBMode = true
+        DispatchQueue.global(qos: .userInitiated).async {
+            let presence = HojaUSBModePresence.scan()
+            DispatchQueue.main.async {
+                usbModePresence = presence
+                scanningUSBMode = false
+            }
+        }
     }
 
     private func runPlan() {

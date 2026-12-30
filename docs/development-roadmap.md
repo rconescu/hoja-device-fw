@@ -1769,3 +1769,14 @@ tests and a default RP2040 target build pass. This is source-only: installed
 1798534803 does not support command 20, so the physical app will keep the
 ordinary input tester and reject mode preview. Physical GUI mode preview and
 firmware coexistence remain unverified; no firmware was installed.
+
+**Mac firmware center USB mode warning (2026-12-29):** The firmware page now
+offers a descriptor-only scan for one named normal GCU versus one named
+`GCU 1 Update`, with explicit absent, multiple-device and inconclusive cases.
+It claims no USB interface and sends no update, settings or reboot command.
+Update mode triggers guidance to preserve the same USB port, private backup
+and resume receipt and use the independent recovery kit; it is not treated
+as proof of an interrupted write or nonbooting recovery. Classification and
+offscreen firmware-page tests pass, and the signed Mac build passes. Actual
+interrupted-update detection, reviewed resume and physical GUI acceptance
+remain open. The unified write gate stays closed. No controller write occurred.

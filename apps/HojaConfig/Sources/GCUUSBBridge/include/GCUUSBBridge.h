@@ -10,6 +10,9 @@ typedef struct GCUUSBHandle GCUUSBHandle;
 // 0x05 live-input report selection. No settings, flash or profile mutation.
 // This transport has no bootloader, firmware or flash API.
 int gcu_usb_open(GCUUSBHandle **out, char *error, size_t error_size);
+// Descriptor-only presence scan. Opens no interface and sends no firmware or
+// settings command. A negative result means the scan was inconclusive.
+int gcu_usb_scan_modes(int *normal_count, int *updater_count);
 void gcu_usb_close(GCUUSBHandle *handle);
 int gcu_usb_request_allowed(const uint8_t *data, int length);
 int gcu_usb_write(GCUUSBHandle *handle, const uint8_t *data, int length);

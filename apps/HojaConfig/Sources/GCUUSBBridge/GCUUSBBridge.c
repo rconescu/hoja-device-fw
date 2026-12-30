@@ -27,6 +27,54 @@ static int named_gcu(libusb_device_handle *device,
            memcmp(product, "GCU 1", 5) == 0;
 }
 
+int gcu_usb_scan_modes(int *normal_count, int *updater_count) {
+    if (!normal_count || !updater_count) return -1;
+    *normal_count = 0;
+    *updater_count = 0;
+    libusb_context *context = NULL;
+    if (libusb_init(&context) != 0) return -1;
+    libusb_device **list = NULL;
+    ssize_t count = libusb_get_device_list(context, &list);
+    if (count < 0) {
+        libusb_exit(context);
+        return -1;
+    }
+    int status = 0;
+    for (ssize_t i = 0; i < count; ++i) {
+        struct libusb_device_descriptor descriptor;
+        if (libusb_get_device_descriptor(list[i], &descriptor) != 0) continue;
+        int normal_id = (descriptor.idVendor == 0x057e && descriptor.idProduct == 0x2009) ||
+            (descriptor.idVendor == 0x2e8a && (descriptor.idProduct == 0x10dd ||
+                                                descriptor.idProduct == 0x10c6));
+        int updater_id = descriptor.idVendor == 0x2e8a && descriptor.idProduct == 0x10c6;
+        if (!normal_id && !updater_id) continue;
+        libusb_device_handle *candidate = NULL;
+        if (libusb_open(list[i], &candidate) != 0) {
+            status = -1; // Never report absence when a candidate was unreadable.
+            continue;
+        }
+        unsigned char manufacturer[64] = {0};
+        unsigned char product[64] = {0};
+        int m = descriptor.iManufacturer ?
+            libusb_get_string_descriptor_ascii(candidate, descriptor.iManufacturer,
+                                                manufacturer, sizeof manufacturer) : -1;
+        int p = descriptor.iProduct ?
+            libusb_get_string_descriptor_ascii(candidate, descriptor.iProduct,
+                                                product, sizeof product) : -1;
+        if (normal_id && m == 3 && p == 5 &&
+            memcmp(manufacturer, "HHL", 3) == 0 && memcmp(product, "GCU 1", 5) == 0)
+            ++*normal_count;
+        if (updater_id && m == 16 && p == 12 &&
+            memcmp(manufacturer, "Hand Held Legend", 16) == 0 &&
+            memcmp(product, "GCU 1 Update", 12) == 0)
+            ++*updater_count;
+        libusb_close(candidate);
+    }
+    libusb_free_device_list(list, 1);
+    libusb_exit(context);
+    return status;
+}
+
 static int vendor_interface(libusb_device *device) {
     struct libusb_config_descriptor *config = NULL;
     if (libusb_get_active_config_descriptor(device, &config) != 0) return -1;
