@@ -121,3 +121,18 @@ The previous 4806 package is retained as an earlier offline checkpoint. No
 physical firmware or settings were changed. The Switch 2 wake/Grip evidence,
 private `hosts-v1` recovery, all-option hardware acceptance and runtime
 resource measurements remain open.
+
+## RGB priority correction continuation
+
+Device source `7646828d` and library source `8e71f43` clear the optional
+output-reactive RGB fade while charging, battery, pairing, update, fault,
+standby, idle, shutdown or hold indications have priority. Two independent
+full-option builds at `SOURCE_DATE_EPOCH=1798534807` produced identical
+BIN SHA-256 `2ef339dd1a54dc8cf38ce66736008d8e31f18e293c619b1cf582861b44172921`
+and UF2 SHA-256 `e98d1762dbc58b0226e16107cc50086dce084b52ea4edaefb9a0ae23f7f47ebd`.
+The image uses 496,836 / 978,944 B application FLASH and 139,752 / 262,144 B
+linked RAM; both separate scratch stacks are 2,048 B. The focused output RGB
+host sanitizer suite and recovery-symbol/resource gates pass. These builds
+are source rehearsals. The installed 4805/0xB005 pair and earlier packaged
+4807 rehearsal were not changed; neither old nor new source rehearsal is
+approved for installation.
