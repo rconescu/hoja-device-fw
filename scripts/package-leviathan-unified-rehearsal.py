@@ -11,8 +11,11 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
+import plistlib
 import shutil
 import subprocess
+import tempfile
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT / "GCU-R4K-Local"
@@ -43,6 +46,61 @@ def require_local(path, *, directory=False):
         if current.is_symlink():
             raise ValueError("Symlink in owner-local artifact path")
     return path
+
+
+def checked_app_archive(archive, manifest):
+    """Verify the distributed app itself before admitting it to a pair package."""
+    with zipfile.ZipFile(archive) as bundle:
+        names = set()
+        total_size = 0
+        for entry in bundle.infolist():
+            name = entry.filename
+            parts = Path(name).parts
+            if name in names or not parts or parts[0] not in ("Leviathan.app", "__MACOSX") or \
+                    name.startswith("/") or ".." in parts or "\\" in name:
+                raise ValueError("Mac app archive contains an unsafe or duplicate path")
+            if parts[0] == "__MACOSX" and len(parts) > 1 and parts[1] != "Leviathan.app":
+                raise ValueError("Mac app archive contains an unexpected resource path")
+            # An app bundle should contain only files and directories, never links.
+            mode = (entry.external_attr >> 16) & 0o170000
+            if mode not in (0, 0o100000, 0o040000):
+                raise ValueError("Mac app archive contains a special file")
+            total_size += entry.file_size
+            if total_size > 512 * 1024 * 1024:
+                raise ValueError("Mac app archive exceeds the size budget")
+            names.add(name)
+        required = {
+            "Leviathan.app/Contents/Info.plist",
+            "Leviathan.app/Contents/MacOS/HojaConfigMac",
+            "Leviathan.app/Contents/Resources/Leviathan.icns",
+            "Leviathan.app/Contents/Resources/Leviathan-Source-Revision.txt",
+            "Leviathan.app/Contents/Frameworks/libusb-1.0.0.dylib",
+        }
+        if not required <= names:
+            raise ValueError("Mac app archive lacks required bundle resources")
+    with tempfile.TemporaryDirectory(prefix="leviathan-app-check-") as temporary:
+        subprocess.run(["ditto", "-x", "-k", str(archive), temporary], check=True,
+                       capture_output=True)
+        app = Path(temporary) / "Leviathan.app"
+        info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+        if info.get("CFBundleIdentifier") != "com.rconescu.gcuconfig.macos" or \
+                info.get("CFBundleName") != "Leviathan" or \
+                info.get("CFBundleShortVersionString") != manifest["mac_app_version"]:
+            raise ValueError("Mac app archive has the wrong upgrade identity or version")
+        receipt = (app / "Contents/Resources/Leviathan-Source-Revision.txt").read_text().strip()
+        if receipt != manifest["mac_app_source_revision"]:
+            raise ValueError("Mac app archive source receipt differs from the manifest")
+        executable = app / "Contents/MacOS/HojaConfigMac"
+        architectures = subprocess.run(["lipo", "-archs", str(executable)], check=True,
+                                       capture_output=True, text=True).stdout.split()
+        if "arm64" not in architectures:
+            raise ValueError("Mac app archive lacks Apple Silicon executable code")
+        dependencies = subprocess.run(["otool", "-L", str(executable)], check=True,
+                                      capture_output=True, text=True).stdout
+        if "@executable_path/../Frameworks/libusb-1.0.0.dylib" not in dependencies:
+            raise ValueError("Mac app archive does not use its bundled libusb")
+        subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app)],
+                       check=True, capture_output=True)
 
 
 def checked_candidate(path, packager):
@@ -89,6 +147,8 @@ def checked_candidate(path, packager):
         listed[name] = digest
     if set(listed) != {"README.txt", "Leviathan-manifest.json", *expected}:
         raise ValueError("Candidate SHA256SUMS has unexpected entries")
+    if version >= 1798534808:
+        checked_app_archive(path / "Leviathan-macOS.app.zip", manifest)
     return manifest
 
 

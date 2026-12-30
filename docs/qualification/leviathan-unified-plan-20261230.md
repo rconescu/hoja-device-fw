@@ -104,3 +104,11 @@ icon and bundled libusb were present, arm64 was available, and `codesign
 recognized the future 4808/B005 pair as a selectable source after a matching
 readback. These checks do not establish live USB operation on 4808 or a
 notarized distribution signature.
+
+The unified rehearsal packager now repeats this exact archived-app check on
+every 4808-or-newer candidate before it creates an output directory. It rejects
+unsafe ZIP members, missing bundle resources, a changed source receipt or
+upgrade identity, an absent arm64 executable, an external libusb dependency,
+and an invalid bundle signature. The previously packaged 4808 app passed the
+new gate. This is a packaging integrity check; the app remains ad hoc signed
+and requires distribution signing and notarization before a general release.

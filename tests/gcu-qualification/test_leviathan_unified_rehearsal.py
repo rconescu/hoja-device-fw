@@ -5,6 +5,7 @@ import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
+import zipfile
 
 SOURCE = Path(__file__).resolve().parents[2] / "scripts/package-leviathan-unified-rehearsal.py"
 SPEC = importlib.util.spec_from_file_location("leviathan_unified_rehearsal", SOURCE)
@@ -13,6 +14,18 @@ SPEC.loader.exec_module(PACKAGE)
 
 
 class UnifiedRehearsalTests(unittest.TestCase):
+    def test_rejects_unsafe_or_incomplete_mac_archive_before_extraction(self):
+        with tempfile.TemporaryDirectory() as directory:
+            archive = Path(directory) / "Leviathan-macOS.app.zip"
+            with zipfile.ZipFile(archive, "w") as bundle:
+                bundle.writestr("Leviathan.app/../../outside", b"unsafe")
+            with self.assertRaisesRegex(ValueError, "unsafe or duplicate path"):
+                PACKAGE.checked_app_archive(archive, {"mac_app_version": "1"})
+            with zipfile.ZipFile(archive, "w") as bundle:
+                bundle.writestr("Leviathan.app/Contents/Info.plist", b"not a bundle")
+            with self.assertRaisesRegex(ValueError, "lacks required bundle resources"):
+                PACKAGE.checked_app_archive(archive, {"mac_app_version": "1"})
+
     def test_pair_binding_keeps_baseline_and_declares_private_gate(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
