@@ -47,6 +47,10 @@ typedef struct {
     uint64_t analog[MACRO_V5_MODES];
 } macro_v5_mode_policy_s;
 
+// Conservative output set derived from the production mode code spaces.
+// Callers may further restrict it but must not widen it for device use.
+void macro_v5_default_policy(macro_v5_mode_policy_s *policy);
+
 typedef struct {
     macro_v5_assignment_s assignment;
     uint64_t started_us;

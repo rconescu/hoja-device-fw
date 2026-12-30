@@ -109,16 +109,67 @@ static void report_format_guard_tests(void)
            mapped.inputs[WII_CODE_POINTER_RIGHT] == 2000);
 }
 
+static void default_policy_tests(void)
+{
+    macro_v5_mode_policy_s policy;
+    macro_v5_default_policy(&policy);
+    const uint8_t max_codes[MACRO_V5_MODES] = {
+        SWITCH_CODE_MAX, XINPUT_CODE_MAX, GAMECUBE_CODE_MAX,
+        GAMECUBE_CODE_MAX, N64_CODE_MAX, SNES_CODE_MAX,
+        SINPUT_CODE_MAX, WII_CODE_MAX, WII_CODE_MAX, WII_CODE_MAX
+    };
+    const uint8_t protected_codes[MACRO_V5_MODES] = {
+        SWITCH_CODE_HOME, XINPUT_CODE_GUIDE, GAMECUBE_CODE_START,
+        GAMECUBE_CODE_START, N64_CODE_START, SNES_CODE_START,
+        SINPUT_CODE_GUIDE, WII_CODE_HOME, WII_CODE_CC_HOME,
+        WII_CODE_HOME
+    };
+    for (unsigned i = 0; i < MACRO_V5_MODES; ++i) {
+        assert(policy.digital[i] != 0);
+        assert((policy.digital[i] >> max_codes[i]) == 0);
+        assert((policy.analog[i] >> max_codes[i]) == 0);
+        assert(!(policy.digital[i] & (UINT64_C(1) << protected_codes[i])));
+        assert(!(policy.analog[i] & (UINT64_C(1) << protected_codes[i])));
+        assert(!(policy.digital[i] & policy.analog[i]));
+    }
+    assert(policy.analog[MACRO_V5_MODE_WII_CLASSIC - 1] &
+           (UINT64_C(1) << WII_CODE_CC_RY_DOWN));
+    assert(!(policy.digital[MACRO_V5_MODE_WII_NUNCHUK - 1] &
+             (UINT64_C(1) << WII_CODE_CC_A)));
+    assert(!(policy.analog[MACRO_V5_MODE_WII_SIDEWAYS - 1] &
+             (UINT64_C(1) << WII_CODE_NUNCHUK_X_RIGHT)));
+    macro_v5_mode_policy_s overbroad = {0};
+    overbroad.digital[MACRO_V5_MODE_WII_NUNCHUK - 1] = UINT64_MAX;
+    overbroad.analog[MACRO_V5_MODE_WII_NUNCHUK - 1] = UINT64_MAX;
+    macro_v5_record_s record = {.count = 1};
+    macro_v5_assignment_s *entry = &record.entries[0];
+    entry->profile = 1;
+    entry->mode = MACRO_V5_MODE_WII_NUNCHUK;
+    entry->trigger_code = WII_CODE_A;
+    entry->count = 1;
+    unused_steps(entry);
+    entry->steps[0].duration_ms = 100;
+    entry->steps[0].digital_mask = UINT64_C(1) << WII_CODE_CC_A;
+    uint8_t wire[MACRO_V5_MAX_BYTES];
+    size_t written = 0;
+    assert(!macro_v5_encode(&record, &overbroad, wire, sizeof(wire), &written));
+    entry->steps[0].digital_mask = 0;
+    entry->steps[0].analog_code = WII_CODE_CC_LX_RIGHT;
+    entry->steps[0].analog_value = 1024;
+    assert(!macro_v5_encode(&record, &overbroad, wire, sizeof(wire), &written));
+}
+
 int main(void)
 {
     report_format_guard_tests();
+    default_policy_tests();
     assert(MACRO_V5_MAX_BYTES < RECORD_HAL_PAYLOAD_MAX_LEN);
     macro_v5_mode_policy_s policy = {0};
     policy.digital[MACRO_V5_MODE_WII_NUNCHUK - 1] = (UINT64_C(1) << INPUT_CODE_SOUTH) |
                         (UINT64_C(1) << INPUT_CODE_EAST) |
                         (UINT64_C(1) << INPUT_CODE_UP) |
                         (UINT64_C(1) << INPUT_CODE_DOWN);
-    policy.analog[MACRO_V5_MODE_WII_NUNCHUK - 1] = UINT64_C(1) << INPUT_CODE_LX_RIGHT;
+    policy.analog[MACRO_V5_MODE_WII_NUNCHUK - 1] = UINT64_C(1) << WII_CODE_NUNCHUK_X_RIGHT;
     macro_v5_record_s original = {0};
     original.legacy[1].reserved = FACE_SEQUENCE_BUTTON_TRIGGER_FORMAT;
     original.legacy[1].trigger_mask = 0;
@@ -163,7 +214,7 @@ int main(void)
     unused_steps(entry);
     entry->steps[0].digital_mask = UINT64_C(1) << INPUT_CODE_EAST;
     entry->steps[0].duration_ms = 100;
-    entry->steps[1].analog_code = INPUT_CODE_LX_RIGHT;
+    entry->steps[1].analog_code = WII_CODE_NUNCHUK_X_RIGHT;
     entry->steps[1].analog_value = 2048;
     entry->steps[1].duration_ms = 120;
     assert(macro_v5_encode(&migrated, &policy, wire, sizeof(wire), &size));
@@ -254,7 +305,7 @@ int main(void)
     mapped.inputs[INPUT_CODE_SOUTH] = 4095;
     macro_v5_player_tick(&player, 1, wii, true, 101000, &mapped);
     assert(!mapped.presses[INPUT_CODE_SOUTH] &&
-           mapped.inputs[INPUT_CODE_LX_RIGHT] == 2048 &&
+           mapped.inputs[WII_CODE_NUNCHUK_X_RIGHT] == 2048 &&
            !mapped.presses[INPUT_CODE_EAST]);
     memset(&mapped, 0, sizeof(mapped));
     mapped.presses[INPUT_CODE_SOUTH] = true;

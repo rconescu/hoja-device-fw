@@ -29,8 +29,13 @@ Guide, N64 Start and GameCube Start occupy different report indices. The
 codec now rejects mode-specific system controls as triggers and outputs,
 checks each mode's code-space bounds and D-pad pairs, and observes all 64
 mapped indices during playback. Sanitizer tests cover high-index Wii analog
-output and cancellation. Per-mode *allowed* output masks still require review
-against every production serializer before linking this codec into firmware.
+output and cancellation. A conservative default policy now admits only
+explicitly enumerated report outputs, with distinct Nunchuk, Classic and
+Sideways Wii masks. The codec intersects any caller policy with this default,
+so a caller cannot widen the set. The production Classic serializer treats
+L/R as analog travel and derives its click, which the policy preserves.
+Report scheduler integration, resource measurement and physical acceptance
+are still required before this candidate is linked into firmware.
 
 The sanitizer test decodes legacy V1–V4, round-trips the new format, fills all
 eight assignment slots, injects invalid fields and lengths, verifies that

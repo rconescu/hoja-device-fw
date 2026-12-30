@@ -75,6 +75,90 @@ static unsigned mode_output_count(uint8_t mode)
     }
 }
 
+void macro_v5_default_policy(macro_v5_mode_policy_s *policy)
+{
+    if (!policy) return;
+    memset(policy, 0, sizeof(*policy));
+#define DIGITAL(mode, code) (policy->digital[(mode) - 1] |= BIT(code))
+#define ANALOG(mode, code) (policy->analog[(mode) - 1] |= BIT(code))
+    // Six formats share face/D-pad indices 0..7, as checked in the current
+    // production face_automation_policy. Other indices are format-specific.
+    const uint8_t common[] = {MACRO_V5_MODE_SWPRO, MACRO_V5_MODE_XINPUT,
+        MACRO_V5_MODE_SLIPPI, MACRO_V5_MODE_GAMECUBE,
+        MACRO_V5_MODE_SNES, MACRO_V5_MODE_SINPUT};
+    for (unsigned i = 0; i < sizeof(common); ++i)
+        policy->digital[common[i] - 1] = UINT64_C(0xff);
+    const uint8_t sw = MACRO_V5_MODE_SWPRO;
+    DIGITAL(sw, SWITCH_CODE_L); DIGITAL(sw, SWITCH_CODE_R);
+    DIGITAL(sw, SWITCH_CODE_ZL); DIGITAL(sw, SWITCH_CODE_ZR);
+    DIGITAL(sw, SWITCH_CODE_LS); DIGITAL(sw, SWITCH_CODE_RS);
+    for (unsigned code = SWITCH_CODE_LX_RIGHT; code <= SWITCH_CODE_RY_DOWN; ++code)
+        ANALOG(sw, code);
+
+    const uint8_t xi = MACRO_V5_MODE_XINPUT;
+    DIGITAL(xi, XINPUT_CODE_LB); DIGITAL(xi, XINPUT_CODE_RB);
+    DIGITAL(xi, XINPUT_CODE_LS); DIGITAL(xi, XINPUT_CODE_RS);
+    ANALOG(xi, XINPUT_CODE_LT_ANALOG); ANALOG(xi, XINPUT_CODE_RT_ANALOG);
+    for (unsigned code = XINPUT_CODE_LX_RIGHT; code <= XINPUT_CODE_RY_DOWN; ++code)
+        ANALOG(xi, code);
+
+    const uint8_t gc_modes[] = {MACRO_V5_MODE_SLIPPI, MACRO_V5_MODE_GAMECUBE};
+    for (unsigned i = 0; i < sizeof(gc_modes); ++i) {
+        const uint8_t mode = gc_modes[i];
+        DIGITAL(mode, GAMECUBE_CODE_Z);
+        DIGITAL(mode, GAMECUBE_CODE_L); DIGITAL(mode, GAMECUBE_CODE_R);
+        ANALOG(mode, GAMECUBE_CODE_L_ANALOG);
+        ANALOG(mode, GAMECUBE_CODE_R_ANALOG);
+        for (unsigned code = GAMECUBE_CODE_LX_RIGHT; code <= GAMECUBE_CODE_RY_DOWN; ++code)
+            ANALOG(mode, code);
+    }
+
+    const uint8_t n64 = MACRO_V5_MODE_N64;
+    for (unsigned code = N64_CODE_A; code <= N64_CODE_Z; ++code)
+        DIGITAL(n64, code);
+    for (unsigned code = N64_CODE_LX_RIGHT; code <= N64_CODE_LY_DOWN; ++code)
+        ANALOG(n64, code);
+    DIGITAL(MACRO_V5_MODE_SNES, SNES_CODE_L);
+    DIGITAL(MACRO_V5_MODE_SNES, SNES_CODE_R);
+
+    const uint8_t si = MACRO_V5_MODE_SINPUT;
+    DIGITAL(si, SINPUT_CODE_LB); DIGITAL(si, SINPUT_CODE_RB);
+    DIGITAL(si, SINPUT_CODE_LT); DIGITAL(si, SINPUT_CODE_RT);
+    DIGITAL(si, SINPUT_CODE_LP_1); DIGITAL(si, SINPUT_CODE_RP_1);
+    DIGITAL(si, SINPUT_CODE_LP_2); DIGITAL(si, SINPUT_CODE_RP_2);
+    DIGITAL(si, SINPUT_CODE_LS); DIGITAL(si, SINPUT_CODE_RS);
+    ANALOG(si, SINPUT_CODE_LT_ANALOG);
+    ANALOG(si, SINPUT_CODE_RT_ANALOG);
+    for (unsigned code = SINPUT_CODE_LX_RIGHT; code <= SINPUT_CODE_LY_DOWN; ++code)
+        ANALOG(si, code);
+    for (unsigned code = SINPUT_CODE_RX_RIGHT; code <= SINPUT_CODE_RY_DOWN; ++code)
+        ANALOG(si, code);
+
+    const uint8_t wii_modes[] = {MACRO_V5_MODE_WII_NUNCHUK,
+        MACRO_V5_MODE_WII_CLASSIC, MACRO_V5_MODE_WII_SIDEWAYS};
+    for (unsigned i = 0; i < sizeof(wii_modes); ++i) {
+        const uint8_t mode = wii_modes[i];
+        for (unsigned code = WII_CODE_A; code <= WII_CODE_RIGHT; ++code)
+            DIGITAL(mode, code);
+    }
+    const uint8_t wn = MACRO_V5_MODE_WII_NUNCHUK;
+    DIGITAL(wn, WII_CODE_C); DIGITAL(wn, WII_CODE_Z);
+    for (unsigned code = WII_CODE_NUNCHUK_X_RIGHT; code <= WII_CODE_NUNCHUK_Y_DOWN; ++code)
+        ANALOG(wn, code);
+    const uint8_t wc = MACRO_V5_MODE_WII_CLASSIC;
+    for (unsigned code = WII_CODE_CC_A; code <= WII_CODE_CC_ZR; ++code)
+        if (code != WII_CODE_CC_L && code != WII_CODE_CC_R)
+            DIGITAL(wc, code);
+    // The production Classic serializer reads L/R travel from inputs[] and
+    // derives the click at the physical threshold.
+    ANALOG(wc, WII_CODE_CC_L);
+    ANALOG(wc, WII_CODE_CC_R);
+    for (unsigned code = WII_CODE_CC_LX_RIGHT; code <= WII_CODE_CC_RY_DOWN; ++code)
+        ANALOG(wc, code);
+#undef DIGITAL
+#undef ANALOG
+}
+
 static bool opposing_dpad(uint8_t mode, uint64_t mask)
 {
     unsigned up, down, left, right;
@@ -127,6 +211,8 @@ static bool valid(const macro_v5_record_s *record, const macro_v5_mode_policy_s 
     if (!record || !policy || record->count > MACRO_V5_ASSIGNMENTS ||
         !valid_legacy(record->legacy, V5))
         return false;
+    macro_v5_mode_policy_s reviewed;
+    macro_v5_default_policy(&reviewed);
     for (unsigned i = 0; i < record->count; ++i) {
         const macro_v5_assignment_s *entry = &record->entries[i];
         if (entry->profile == 0 || entry->profile >= 4 ||
@@ -135,8 +221,10 @@ static bool valid(const macro_v5_record_s *record, const macro_v5_mode_policy_s 
             entry->count == 0 || entry->count > FACE_SEQUENCE_MAX_STEPS)
             return false;
         const uint64_t protected = protected_outputs(entry->mode);
-        uint64_t digital = policy->digital[entry->mode - 1] & ~protected;
-        uint64_t analog = policy->analog[entry->mode - 1] & ~protected;
+        uint64_t digital = policy->digital[entry->mode - 1] &
+                           reviewed.digital[entry->mode - 1] & ~protected;
+        uint64_t analog = policy->analog[entry->mode - 1] &
+                          reviewed.analog[entry->mode - 1] & ~protected;
         if (!(digital & (UINT64_C(1) << entry->trigger_code)))
             return false;
         for (unsigned j = 0; j < i; ++j)
