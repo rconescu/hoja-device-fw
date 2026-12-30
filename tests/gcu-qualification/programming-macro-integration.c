@@ -40,9 +40,14 @@ static void sample(uint32_t time, int first, int second)
 static void enter(uint32_t start)
 {
     programming_mode_reset();
+    uint8_t face = 0;
+    assert(programming_mode_visual_state(&face) == PROGRAMMING_VISUAL_IDLE);
+    assert(face == 0xffu);
     sample(start, INPUT_CODE_START, INPUT_CODE_SELECT);
     sample(start + 3000000u, INPUT_CODE_START, INPUT_CODE_SELECT);
     assert(programming_mode_active());
+    assert(programming_mode_visual_state(&face) == PROGRAMMING_VISUAL_READY);
+    assert(programming_mode_take_visual_event() == PROGRAMMING_VISUAL_EVENT_ENTER);
     sample(start + 3000100u, -1, -1);
 }
 
@@ -57,6 +62,9 @@ int main(void)
 {
     enter(100u);
     begin_record(3000200u);
+    uint8_t face = 0xffu;
+    assert(programming_mode_visual_state(&face) == PROGRAMMING_VISUAL_RECORDING);
+    assert(face == 0u);
     sample(4100300u, INPUT_CODE_EAST, -1);
     sample(4200300u, INPUT_CODE_LB, -1);
     sample(4300300u, INPUT_CODE_SHARE, -1);
@@ -67,6 +75,8 @@ int main(void)
     assert(stored[2].steps[1].face_mask == (1u << 1));
     assert(stored[2].steps[2].reserved == 1u);
     assert(programming_mode_take_result() == PROGRAMMING_MODE_RESULT_SAVED);
+    assert(programming_mode_take_visual_event() == PROGRAMMING_VISUAL_EVENT_SAVED);
+    assert(programming_mode_visual_state(&face) == PROGRAMMING_VISUAL_READY);
     assert(!programming_mode_task()); // No repeated flash wear.
 
     enter(5000000u);
@@ -74,6 +84,7 @@ int main(void)
     sample(9100300u, INPUT_CODE_EAST, -1);
     sample(9200300u, INPUT_CODE_SELECT, -1); // Cancel in SRAM.
     assert(!programming_mode_task() && writes == 1);
+    assert(programming_mode_take_visual_event() == PROGRAMMING_VISUAL_EVENT_CANCEL);
 
     active_profile = 0;
     enter(10000000u);
@@ -82,6 +93,7 @@ int main(void)
     sample(14200300u, INPUT_CODE_SHARE, -1);
     assert(!programming_mode_task() && writes == 1);
     assert(programming_mode_take_result() == PROGRAMMING_MODE_RESULT_REJECTED);
+    assert(programming_mode_take_visual_event() == PROGRAMMING_VISUAL_EVENT_REJECTED);
     active_profile = 2;
 
     enter(15000000u);
@@ -91,6 +103,7 @@ int main(void)
     active_profile = 3; // Queued result cannot migrate to another profile.
     assert(programming_mode_task());
     assert(programming_mode_take_result() == PROGRAMMING_MODE_RESULT_REJECTED);
+    assert(programming_mode_take_visual_event() == PROGRAMMING_VISUAL_EVENT_REJECTED);
     assert(writes == 1 && stored[3].count == 0);
     active_profile = 2;
 
@@ -101,15 +114,18 @@ int main(void)
     fail_save = true;
     assert(programming_mode_task());
     assert(programming_mode_take_result() == PROGRAMMING_MODE_RESULT_STORAGE_FAILED);
+    assert(programming_mode_take_visual_event() == PROGRAMMING_VISUAL_EVENT_STORAGE_FAILED);
     assert(writes == 1);
     fail_save = false;
 
     enter(25000000u);
     sample(28000200u, INPUT_CODE_RB, INPUT_CODE_SOUTH);
+    assert(programming_mode_visual_state(&face) == PROGRAMMING_VISUAL_CLEAR);
     sample(29000200u, INPUT_CODE_RB, INPUT_CODE_SOUTH);
     assert(programming_mode_task());
     assert(writes == 2 && stored[2].count == 0); // Clear same face assignment.
     assert(programming_mode_take_result() == PROGRAMMING_MODE_RESULT_SAVED);
+    assert(programming_mode_take_visual_event() == PROGRAMMING_VISUAL_EVENT_SAVED);
     sample(30000200u, INPUT_CODE_RB, INPUT_CODE_SOUTH);
     assert(!programming_mode_task() && writes == 2); // No repeated erase while held.
     sample(30000300u, -1, -1);
@@ -120,6 +136,7 @@ int main(void)
     sample(35000200u, INPUT_CODE_RB, INPUT_CODE_SOUTH);
     assert(!programming_mode_task() && writes == 2);
     assert(programming_mode_take_result() == PROGRAMMING_MODE_RESULT_REJECTED);
+    assert(programming_mode_take_visual_event() == PROGRAMMING_VISUAL_EVENT_REJECTED);
     puts("PASS on-controller V3 record, cancel, profile guard and storage failure");
     return 0;
 }

@@ -44,14 +44,19 @@ int main(void)
     sample(100, true, true, -1);
     sample(3000100, true, true, -1);
     assert(programming_mode_active());
+    assert(programming_mode_take_visual_event() == PROGRAMMING_VISUAL_EVENT_ENTER);
     sample(3000200, false, false, -1); // Rearm only after release.
     sample(3000300, false, false, INPUT_CODE_SOUTH);
+    uint8_t face = 0xffu;
+    assert(programming_mode_visual_state(&face) == PROGRAMMING_VISUAL_TURBO);
+    assert(face == 0u);
     sample(3000400, false, false, INPUT_CODE_SOUTH);
     sample(3000410, false, false, -1);
     sample(3000420, false, false, INPUT_CODE_EAST); // Slot is busy; no overwrite.
     assert(programming_mode_task());
     assert(writes == 1 && saved[2].face_mask == 1 && saved[2].period_ms == 100);
     assert(programming_mode_take_result() == PROGRAMMING_MODE_RESULT_SAVED);
+    assert(programming_mode_take_visual_event() == PROGRAMMING_VISUAL_EVENT_SAVED);
     assert(programming_mode_take_result() == PROGRAMMING_MODE_RESULT_NONE);
     assert(!programming_mode_task()); // Holding face does not repeat or wear flash.
     sample(3000440, false, false, -1);
@@ -91,6 +96,8 @@ int main(void)
     sample(3001200, true, true, -1);
     sample(6001200, true, true, -1);
     assert(!programming_mode_active());
+    assert(programming_mode_visual_state(&face) == PROGRAMMING_VISUAL_IDLE);
+    assert(programming_mode_take_visual_event() == PROGRAMMING_VISUAL_EVENT_EXIT);
     sample(6001300, false, false, -1);
     assert(!programming_mode_task());
     puts("PASS on-controller turbo edges, settings-core save and profile-zero guard");

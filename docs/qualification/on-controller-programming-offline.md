@@ -40,11 +40,19 @@ face button. One sequence exists per profile, so holding R shoulder plus a
 face button for one second clears that profile's sequence. The clear gesture
 requires release before it can be repeated; profile zero rejects it. The Mac
 editor reads and edits that same V3 record. This is an
-offline gesture, not yet a user instruction, because visible feedback and a
-complete graphical guide are still absent.
+offline gesture, not yet a user instruction, because the complete graphical
+guide and physical feedback check are still absent.
 
-There is no RGB feedback or on-controller remapping yet, so this option must
-not be installed for user evaluation.
+The optional animation layer now shows programming readiness in cyan, macro
+arming/recording in purple, turbo selection in green, and bounded event blinks
+for entry, exit, save, cancel and error. The selected face button lights through
+the board's physical key-to-LED mapping. It displays only while connected and
+yields to manufacturer notifications, pairing/connection, idle/shutdown,
+charging, low battery and RGB fault/update contexts. The output-reactive RGB
+effect is suppressed while programming. This is target-build and source-level
+qualification, not a visually verified physical LED result; exact turbo
+enabled/disabled distinction and on-controller remapping remain. The option
+must not yet be installed for user evaluation.
 
 The host ASan/UBSan test covers entry, exit, no duplicate events, interrupted
 holds, short-chord configuration, other-button cancellation, timer wrap and
@@ -60,9 +68,9 @@ gesture-only on build links 434,804 flash bytes and 131,112 RAM bytes. The
 gesture plus turbo development build links 440,444 flash bytes and 131,348
 RAM bytes. These are linker
 figures, not runtime high-water marks or latency measurements. The
-programming+turbo+single-face recording build links 447,836 flash bytes and
-131,772 RAM bytes, BIN SHA-256
-`ee672ab5cc5c8ab9b4e1d860c6a6ab01eee49244c083df195bcba399b3ae34b4`.
+programming+turbo+single-face recording build links 449,644 flash bytes and
+131,792 RAM bytes, BIN SHA-256
+`6617a29b6f65bace9d4d44a3ab4c7d3ec3182d76beaa4cbf31b521df65eb35ee`.
 The next task is bounded remapping through the manufacturer mapping record,
-RGB feedback below critical indications, a graphical guide, HHL short-chord
+more complete indication semantics, a graphical guide, HHL short-chord
 physical regression, full firmware tests and eventual physical qualification.

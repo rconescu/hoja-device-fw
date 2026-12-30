@@ -4,11 +4,13 @@
 build now stages up to eight Switch-safe output steps from an L+face arming
 gesture; Capture commits through the existing settings-task record writer,
 Minus cancels, and a separate R+face hold clears the profile's one sequence.
+The RGB task now renders low-priority programming state and event cues through
+the board's configured LED groups; physical visual acceptance remains open.
 The production recorder and input-to-settings integration pass
 ASan/UBSan, including profile-zero, cancellation, profile-change and failed
-storage cases. The combined GCU target links with 447,836 flash bytes and
-131,772 RAM bytes. Installed `1798534805 / 0xB005` is unchanged. E18 remains
-in progress: RGB feedback, remap gestures, a graphical guide and
+storage cases. The combined GCU target links with 449,644 flash bytes and
+131,792 RAM bytes. Installed `1798534805 / 0xB005` is unchanged. E18 remains
+in progress: complete RGB feedback, remap gestures, a graphical guide and
 physical manufacturer coexistence remain. See
 [qualification](qualification/on-controller-programming-offline.md).
 
