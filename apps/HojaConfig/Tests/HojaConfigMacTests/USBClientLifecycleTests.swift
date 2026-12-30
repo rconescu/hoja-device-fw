@@ -34,6 +34,9 @@ final class StatefulUSBDevice: @unchecked Sendable {
     var dongleSaved = false
     var dongleSupported = false
     var runtimeReads = 0
+    var runtimeTransport: UInt8 = 4
+    var runtimeMode: UInt8 = 0
+    var modeSwitches: [Data] = []
     var previewEnabled = false
     var previewCommands: [UInt8] = []
     var failMonitorAfterPreview = false
@@ -54,9 +57,13 @@ final class StatefulUSBDevice: @unchecked Sendable {
     func forgetConnection() -> HojaUSBForgetHostTransport {
         StatefulUSBConnection(device: self)
     }
+    func modeConnection() -> HojaUSBModeSwitchTransport {
+        StatefulUSBConnection(device: self)
+    }
 }
 
 private final class StatefulUSBConnection: HojaUSBSettingsTransport,
+                                           HojaUSBModeSwitchTransport,
                                            HojaUSBForgetHostTransport,
                                            HojaUSBFaceSequenceWriteTransport,
                                            HojaUSBHostMetadataTransport,
@@ -71,7 +78,7 @@ private final class StatefulUSBConnection: HojaUSBSettingsTransport,
         if request == HojaLEDFrame.request { return }
         if request == HojaGamepadRuntimeStatus.request {
             device.runtimeReads += 1
-            replies.append(Data([4, 0, 8, 1, 4, 0, 0, 0,
+            replies.append(Data([4, 0, 8, 1, device.runtimeTransport, device.runtimeMode, 0, 0,
                                  UInt8(device.runtimeReads == 1 ? 0 : 220), 0]) +
                            Data(repeating: 0, count: 54))
             return
@@ -229,6 +236,15 @@ private final class StatefulUSBConnection: HojaUSBSettingsTransport,
         }
         Thread.sleep(forTimeInterval: 0.008)
         return report
+    }
+
+    func sendModeSwitchRequest(_ request: Data) throws {
+        guard request.count == 4, request.prefix(3) == Data([4, 0, 5]),
+              request[3] == 0 || request[3] == 6,
+              device.runtimeTransport == 3 else { throw HojaProtocolError.invalidState }
+        device.modeSwitches.append(request)
+        device.runtimeMode = request[3]
+        replies.append(Data([4, 0, 5, 1]) + Data(repeating: 0, count: 60))
     }
 
     func sendMapperPreviewRequest(_ request: Data) throws {
@@ -392,6 +408,28 @@ final class USBClientLifecycleTests: XCTestCase {
         try await waitUntilIdle(client)
         XCTAssertEqual(client.gamepadRuntime?.reportsPerSecond, 220)
         XCTAssertEqual(device.runtimeReads, 2)
+        XCTAssertTrue(device.writes.isEmpty)
+    }
+
+    func testTemporaryUSBModeChangeReidentifiesSameController() async throws {
+        let device = StatefulUSBDevice()
+        device.runtimeTransport = 3
+        device.runtimeMode = 6
+        let client = HojaUSBReadClient(
+            makeSettingsTransport: { device.connection() },
+            makeModeTransport: { device.modeConnection() })
+        client.capture()
+        try await waitUntilIdle(client)
+        let before = try XCTUnwrap(client.snapshot?.privateBackup)
+        client.readGamepadRuntime()
+        try await waitUntilIdle(client)
+        XCTAssertEqual(client.gamepadRuntime?.mode, 6)
+        client.switchUSBMode(to: .switchPro)
+        try await waitUntilIdle(client)
+        XCTAssertEqual(device.modeSwitches, [Data([4, 0, 5, 0])])
+        XCTAssertEqual(client.gamepadRuntime?.mode, 0)
+        XCTAssertEqual(client.snapshot?.privateBackup, before)
+        XCTAssertTrue(client.status.contains("verified"))
         XCTAssertTrue(device.writes.isEmpty)
     }
 

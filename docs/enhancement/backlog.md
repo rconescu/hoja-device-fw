@@ -49,7 +49,8 @@ Mac bridge can rediscover: Switch Pro and Steam/SInput. A separate exact C
 command gate, fresh settings and runtime recheck, one command, ACK, and
 same-firmware/settings readback after re-enumeration guard the workflow.
 Timeouts are uncertain and never retried automatically. Swift command/gate
-tests and offscreen layout renders pass. This does **not** make an already
+tests, a stateful Mac-client reconnect lifecycle, and offscreen layout renders
+pass. This does **not** make an already
 running wireless controller expose a concurrent USB interface, nor establish
 cold no-button Mac attach; the closed-case physical preflight remains open.
 

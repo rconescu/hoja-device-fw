@@ -12,8 +12,9 @@ qualification before release inclusion. Installed `1798534805` is unchanged.
 uses the existing manufacturer in-place mode command to change between
 Switch Pro and Steam/SInput only, with an exact bridge gate, fresh private
 snapshot and runtime preflight, one acknowledged command, and device/version/
-settings verification after USB re-enumeration. Command and gate tests plus
-offscreen layout tests pass. The running-wireless concurrent USB interface
+settings verification after USB re-enumeration. Command and gate tests, a
+stateful Mac-client reconnect lifecycle, and offscreen layout tests pass.
+The running-wireless concurrent USB interface
 and cold no-button attachment remain unresolved; no device command or flash
 write was performed. See [closed-case plan](qualification/automatic-mac-access-preflight.md).
 
