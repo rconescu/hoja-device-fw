@@ -973,6 +973,23 @@ struct HojaUSBReadView: View {
                     HojaStickTravelPlot(report: sticks)
                 }
             }
+            Section("Controller runtime status") {
+                Button("Read manufacturer runtime status") { client.readGamepadRuntime() }
+                    .disabled(client.busy || client.monitoring || client.restoring ||
+                              client.calibratingIMU || client.testingHaptic ||
+                              client.guidingCalibration || client.readingHardware)
+                if let runtime = client.gamepadRuntime {
+                    LabeledContent("Transport", value: runtime.transportName)
+                    LabeledContent("Mode", value: runtime.modeName)
+                    LabeledContent("Inputs held", value: runtime.inputsHeld ? "Yes" : "No")
+                    LabeledContent("Tournament lock", value:
+                        runtime.tournamentLock ? "On" : "Off")
+                    LabeledContent("Reports sent", value:
+                        "\(runtime.reportsPerSecond)/s since previous status read")
+                }
+                Text("Read twice at least one second apart for a useful rate. This counts reports in the current USB-accessible mode; it does not measure radio gameplay delivery or input-to-display latency.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section("Volatile wake and disconnect trace") {
                 Button("Read diagnostic RAM trace") { client.readGripTrace() }
                     .disabled(client.busy || client.monitoring || client.restoring ||

@@ -1,5 +1,14 @@
 # GC Ultimate V1 sequential development roadmap
 
+**Manufacturer runtime status in Mac diagnostics (2026-12-29):** The Mac USB
+page can request the existing GAMEPAD_CMD_STATUS and display the active
+transport, controller mode, input-hold state, tournament lock and reports
+sent per second in the current USB-accessible mode. The read-only gate accepts only
+the exact status command. The first sample may be zero; read again after one
+second. This is an internal sent-report count, not end-to-end input latency
+or radio gameplay delivery confirmation. Parser, command gate and stateful Mac client
+tests pass; physical Mac GUI acceptance remains.
+
 **Legacy host readback and guarded forget (2026-12-29):** The Mac Saved
 Consoles page shows whether manufacturer settings hold a Switch, Steam, Wii or
 dongle address without showing it. It mirrors the FLOSS empty-address check.

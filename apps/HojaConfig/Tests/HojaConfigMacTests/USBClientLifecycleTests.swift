@@ -31,6 +31,7 @@ final class StatefulUSBDevice: @unchecked Sendable {
     var loseForgetAck = false
     var dongleSaved = false
     var dongleSupported = false
+    var runtimeReads = 0
     var previewEnabled = false
     var previewCommands: [UInt8] = []
     var failMonitorAfterPreview = false
@@ -66,6 +67,13 @@ private final class StatefulUSBConnection: HojaUSBSettingsTransport,
 
     func sendReadRequest(_ request: Data) throws {
         if request == HojaLEDFrame.request { return }
+        if request == HojaGamepadRuntimeStatus.request {
+            device.runtimeReads += 1
+            replies.append(Data([4, 0, 8, 1, 4, 0, 0, 0,
+                                 UInt8(device.runtimeReads == 1 ? 0 : 220), 0]) +
+                           Data(repeating: 0, count: 54))
+            return
+        }
         if request == HojaUSBHostControlCapability.request {
             if device.hostControlEnabled {
                 replies.append(Data([0xB2, 1, 0, 0, 0xFF]) +
@@ -351,6 +359,20 @@ final class USBClientLifecycleTests: XCTestCase {
         XCTAssertEqual(device.forgetWrites, [Data([4, 0, 9, 0xFF])])
         XCTAssertEqual(client.snapshot?.privateBackup, exported)
         XCTAssertFalse(device.dongleSaved)
+    }
+
+    func testManufacturerRuntimeStatusIsReadOnlyAndClearlyMeasured() async throws {
+        let device = StatefulUSBDevice()
+        let client = HojaUSBReadClient(makeSettingsTransport: { device.connection() })
+        client.readGamepadRuntime()
+        try await waitUntilIdle(client)
+        XCTAssertEqual(client.gamepadRuntime?.transportName, "Bluetooth")
+        XCTAssertEqual(client.gamepadRuntime?.reportsPerSecond, 0)
+        client.readGamepadRuntime()
+        try await waitUntilIdle(client)
+        XCTAssertEqual(client.gamepadRuntime?.reportsPerSecond, 220)
+        XCTAssertEqual(device.runtimeReads, 2)
+        XCTAssertTrue(device.writes.isEmpty)
     }
 
     func testMappingPreviewClosesInSameUSBSession() async throws {

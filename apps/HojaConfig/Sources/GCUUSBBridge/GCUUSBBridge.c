@@ -132,6 +132,9 @@ void gcu_usb_close(GCUUSBHandle *handle) {
 
 int gcu_usb_request_allowed(const uint8_t *data, int length) {
     if (!data) return 0;
+    if (length == 4 && data[0] == 4 && data[1] == 0 &&
+        data[2] == 8 && data[3] == 0xFF)
+        return 1; // Manufacturer status: transport, mode, sent report rate.
     if (length == 4 && data[0] == 0xB2 && data[1] == 1 &&
         data[2] == 0 && data[3] == 0xFF)
         return 1; // Read-only probe for the separate optional B2 handler.

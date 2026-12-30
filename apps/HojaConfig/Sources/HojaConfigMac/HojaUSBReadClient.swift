@@ -257,6 +257,7 @@ final class HojaUSBReadClient: ObservableObject {
     @Published private(set) var monitoredFocusCode: Int?
     @Published private(set) var monitoredPreviewMode: HojaRemapMode?
     @Published private(set) var gripTrace: HojaGripTrace?
+    @Published private(set) var gamepadRuntime: HojaGamepadRuntimeStatus?
     private var monitorCancellation: HojaMonitorCancellation?
 
     var canStartInputMonitor: Bool {
@@ -272,6 +273,7 @@ final class HojaUSBReadClient: ObservableObject {
         savedHosts = nil
         hostMetadataSupported = false
         gripTrace = nil
+        gamepadRuntime = nil
         status = "Reading firmware, hardware and all nine settings blocks twice…"
         let makeTransport = makeSettingsTransport
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -312,6 +314,31 @@ final class HojaUSBReadClient: ObservableObject {
                     self.status = "Volatile diagnostic trace read; a full battery shutdown clears this history"
                 case .failure:
                     self.status = "Trace unavailable or changed during read. This firmware may not expose the optional diagnostic command."
+                }
+            }
+        }
+    }
+
+    func readGamepadRuntime() {
+        guard !busy && !monitoring && !restoring && !calibratingIMU &&
+              !testingHaptic && !guidingCalibration && !readingHardware else { return }
+        busy = true
+        gamepadRuntime = nil
+        status = "Reading manufacturer transport and sent-report count…"
+        let makeTransport = makeSettingsTransport
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let outcome: Result<HojaGamepadRuntimeStatus, Error> = Result {
+                try HojaUSBGamepadRuntimeWorkflow.read(from: makeTransport())
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.busy = false
+                switch outcome {
+                case .success(let value):
+                    self.gamepadRuntime = value
+                    self.status = "Manufacturer runtime status read. Rate is the reports sent since its previous STATUS request."
+                case .failure:
+                    self.status = "Runtime status unavailable or invalid on this firmware. No settings changed."
                 }
             }
         }

@@ -10,6 +10,7 @@ final class USBBridgeGateTests: XCTestCase {
     }
 
     func testOnlyReadRequestsCanReachUSBDevice() {
+        XCTAssertTrue(allowed([4, 0, 8, 0xFF]))
         XCTAssertTrue(allowed([0xB2, 1, 0, 0xFF]))
         for block in UInt8(0)...8 { XCTAssertTrue(allowed([1, block])) }
         for block in UInt8(0)...7 { XCTAssertTrue(allowed([3, block])) }
@@ -30,6 +31,7 @@ final class USBBridgeGateTests: XCTestCase {
         for page: UInt8 in 0...2 { XCTAssertTrue(allowed([0xB8, page])) }
         let forbidden: [[UInt8]] = [[2, 0], [4, 0], [5, 0], [15, 0],
                                     [3, 8], [1, 9], [1], [1, 0, 0],
+                                    [4, 0, 8, 0], [4, 0, 8], [4, 0, 8, 0xFF, 0],
                                     [7, 1, 0], [7, 2, 0], [7, 3, 0],
                                     [7, 0, 4], [7, 0, 0, 0],
                                     [5, 1, 36], [5, 1, 254], [5, 1, 11, 0],
