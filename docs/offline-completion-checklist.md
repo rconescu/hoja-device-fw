@@ -87,3 +87,8 @@ work must not be called complete merely because it compiles.
 - Reused the current 4807 deterministic-build, signed-app, HHL virtual-session
   and output-RGB source evidence where no relevant source changed. This
   avoids treating a repeated unchanged test as new qualification.
+- Corrected the optional output-reactive RGB priority boundary: masked frames
+  now clear the previous fade as well as pending edges. The focused sanitizer
+  host suite passes, including a suppressed release and immediate return to
+  gameplay. This changes uninstalled opt-in source only; physical LEDs and
+  timing remain unverified.

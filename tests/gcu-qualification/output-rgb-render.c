@@ -60,5 +60,19 @@ int main(void)
     frame(leds);
     gcu_output_rgb_render(leds, 203000u, setting);
     assert(leds[0].r == 100); // invalid config fails closed
+    // Charging, fault, or update priority must not retain an old fade.
+    config(setting);
+    gcu_output_rgb_begin(0); gcu_output_rgb_stage(0, GCU_OUTPUT_B);
+    gcu_output_rgb_end(0); gcu_output_rgb_accept(0);
+    frame(leds);
+    gcu_output_rgb_render(leds, 300000u, setting);
+    assert(leds[5].r == 120);
+    gcu_output_rgb_begin(0); gcu_output_rgb_stage(0, 0);
+    gcu_output_rgb_end(0); gcu_output_rgb_accept(0);
+    gcu_output_rgb_suppress(301000u);
+    frame(leds);
+    gcu_output_rgb_render(leds, 302000u, setting);
+    assert(leds[5].r == 100);
+    assert(gcu_output_rgb_take_rises() == 0);
     return 0;
 }

@@ -7,6 +7,13 @@ _Static_assert(RGB_DRIVER_LED_COUNT >= 9 && RGB_DRIVER_OUTPUT_FRAMES == 1,
 static uint16_t strength[GROUPS];
 static uint32_t last_us;
 
+void gcu_output_rgb_suppress(uint32_t now_us)
+{
+    for (unsigned group = 0; group < GROUPS; ++group) strength[group] = 0u;
+    last_us = now_us;
+    (void)gcu_output_rgb_take_rises();
+}
+
 static uint8_t boost(uint8_t value, uint8_t percent, uint16_t level)
 {
     const uint32_t addition = ((uint32_t)value * percent * level + 51200u) / 102400u;
@@ -39,8 +46,7 @@ void gcu_output_rgb_render(rgb_s frame[RGB_DRIVER_LED_COUNT], uint32_t now_us,
     const uint8_t active = gcu_output_rgb_active();
     if (!enabled)
     {
-        for (unsigned group = 0; group < GROUPS; ++group) strength[group] = 0u;
-        last_us = now_us;
+        gcu_output_rgb_suppress(now_us);
         return;
     }
     const uint32_t elapsed = last_us ? now_us - last_us : 0u;

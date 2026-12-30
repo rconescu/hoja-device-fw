@@ -30,6 +30,19 @@ indication. The optional RGB rule engine's pairing, update, fault, standby
 and configured low-battery threshold also take priority. A disconnected
 transport cannot render it.
 
+A source review found that suppressed priority frames discarded new press
+edges but retained the previous fade level. The optional renderer now clears
+that level when charging, battery warning, pairing, update, fault, standby,
+idle, shutdown or hold owns the LEDs. A quick return to gameplay therefore
+starts at the configured resting color instead of replaying a stale boost.
+The host render regression covers a suppressed release followed by a new
+frame; physical LED behavior remains unverified. The focused
+`test-output-rgb.sh` sanitizer and dongle suite passed. A source build with
+`GCU_OUTPUT_RGB=ON`, `GCU_RGB_RULES=ON` and epoch `1798534807` passed the
+closed-case symbol and static resource gates: 441,084 / 978,944 B application
+FLASH, 131,388 / 262,144 B linked RAM and both 2,048 B scratch stacks.
+That isolated build did not enable the full option set or install an image.
+
 The extension occupies nine previously reserved bytes of the manufacturer's
 256-byte RGB block (`GOR1`, enabled, boost, release time, XOR). Missing,
 corrupt or foreign bytes fail closed. The optional capability marker in the
