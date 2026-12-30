@@ -35,7 +35,8 @@ final class HojaUSBConnection: HojaUSBIMUCalibrationTransport,
                                HojaUSBHostMetadataTransport,
                                HojaUSBForgetHostTransport,
                                HojaUSBMapperResetTransport,
-                               HojaUSBMapperPreviewTransport {
+                               HojaUSBMapperPreviewTransport,
+                               HojaUSBModeSwitchTransport {
     private let handle: OpaquePointer
 
     init() throws {
@@ -61,6 +62,14 @@ final class HojaUSBConnection: HojaUSBIMUCalibrationTransport,
                           Int32(request.count))
         }
         guard result == 0 else { throw HojaUSBError.request }
+    }
+
+    func sendModeSwitchRequest(_ request: Data) throws {
+        let result = request.withUnsafeBytes { raw in
+            gcu_usb_write_mode_switch(handle,
+                raw.bindMemory(to: UInt8.self).baseAddress, Int32(request.count))
+        }
+        guard result == 0 else { throw HojaUSBError.settings }
     }
 
     func sendProfileSwitchRequest(_ request: Data) throws {
@@ -210,6 +219,7 @@ final class HojaUSBReadClient: ObservableObject {
     private let makeSettingsTransport: @Sendable () throws -> any HojaUSBSettingsTransport
     private let makeMapperResetTransport: @Sendable () throws -> any HojaUSBMapperResetTransport
     private let makeForgetHostTransport: @Sendable () throws -> any HojaUSBForgetHostTransport
+    private let makeModeTransport: @Sendable () throws -> any HojaUSBModeSwitchTransport
 
     init(makeSettingsTransport: @escaping @Sendable () throws -> any HojaUSBSettingsTransport = {
         try HojaUSBConnection()
@@ -217,10 +227,13 @@ final class HojaUSBReadClient: ObservableObject {
         try HojaUSBConnection()
     }, makeForgetHostTransport: @escaping @Sendable () throws -> any HojaUSBForgetHostTransport = {
         try HojaUSBConnection()
+    }, makeModeTransport: @escaping @Sendable () throws -> any HojaUSBModeSwitchTransport = {
+        try HojaUSBConnection()
     }) {
         self.makeSettingsTransport = makeSettingsTransport
         self.makeMapperResetTransport = makeMapperResetTransport
         self.makeForgetHostTransport = makeForgetHostTransport
+        self.makeModeTransport = makeModeTransport
     }
 
     @Published private(set) var busy = false
@@ -340,6 +353,65 @@ final class HojaUSBReadClient: ObservableObject {
                     self.status = "Manufacturer runtime status read. Rate is the reports sent since its previous STATUS request."
                 case .failure:
                     self.status = "Runtime status unavailable or invalid on this firmware. No settings changed."
+                }
+            }
+        }
+    }
+
+    func switchUSBMode(to target: HojaUSBManageableMode) {
+        guard !busy && !monitoring && !restoring && !calibratingIMU &&
+              !testingHaptic && !guidingCalibration && !readingHardware,
+              let snapshot, let runtime = gamepadRuntime,
+              runtime.transport == 3, runtime.mode != Int8(target.rawValue) else { return }
+        busy = true
+        status = "Rechecking the controller before a temporary USB mode change…"
+        let makeMode = makeModeTransport
+        let makeSettings = makeSettingsTransport
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let outcome: Result<(HojaUSBReadSnapshot, HojaGamepadRuntimeStatus), Error> = Result {
+                do {
+                    let connection = try makeMode()
+                    let fresh = try HojaUSBReadWorkflow.capture(from: connection)
+                    guard fresh.privateBackup == snapshot.privateBackup,
+                          fresh.firmware == snapshot.firmware else {
+                        throw HojaUSBModeSwitchError.preflight
+                    }
+                    try HojaUSBModeSwitchWorkflow.perform(on: connection,
+                                                          expected: runtime, target: target)
+                } catch let error as HojaUSBModeSwitchError {
+                    throw error
+                } catch { throw HojaUSBModeSwitchError.preflight }
+
+                // The previous handle is closed before opening the new identity.
+                // A timeout is uncertain, even if the acknowledgement was sent.
+                let deadline = Date().addingTimeInterval(6)
+                while Date() < deadline {
+                    if let connection = try? makeSettings(),
+                       let now = try? HojaUSBGamepadRuntimeWorkflow.read(from: connection),
+                       now.transport == 3, now.mode == Int8(target.rawValue),
+                       let fresh = try? HojaUSBReadWorkflow.capture(from: connection),
+                       fresh.privateBackup == snapshot.privateBackup,
+                       fresh.firmware == snapshot.firmware {
+                        return (fresh, now)
+                    }
+                    Thread.sleep(forTimeInterval: 0.15)
+                }
+                throw HojaUSBModeSwitchError.uncertain
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.busy = false
+                switch outcome {
+                case .success(let value):
+                    self.snapshot = value.0
+                    self.gamepadRuntime = value.1
+                    self.status = "Temporary \(target.title) USB mode verified. The saved default was not changed."
+                case .failure(let error):
+                    self.snapshot = nil
+                    self.gamepadRuntime = nil
+                    self.status = (error as? HojaUSBModeSwitchError) == .preflight ?
+                        "No mode change sent; the controller state changed. Read it again." :
+                        "USB mode change is uncertain. Reconnect and read the device before another request."
                 }
             }
         }

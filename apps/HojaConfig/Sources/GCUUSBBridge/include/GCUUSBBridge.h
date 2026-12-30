@@ -16,6 +16,10 @@ int gcu_usb_scan_modes(int *normal_count, int *updater_count);
 void gcu_usb_close(GCUUSBHandle *handle);
 int gcu_usb_request_allowed(const uint8_t *data, int length);
 int gcu_usb_write(GCUUSBHandle *handle, const uint8_t *data, int length);
+// Volatile manufacturer USB mode change, limited to the two HID modes whose
+// GCU 1 vendor interface this client can rediscover. Never changes defaults.
+int gcu_usb_mode_switch_allowed(const uint8_t *data, int length);
+int gcu_usb_write_mode_switch(GCUUSBHandle *handle, const uint8_t *data, int length);
 // Only the guarded settings workflow may call this separate mutation path.
 // It accepts manufacturer config block chunks and SAVE_ALL, never firmware,
 // pairing commands, bootloader entry or arbitrary vendor messages.

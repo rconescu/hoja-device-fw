@@ -176,6 +176,8 @@ struct HojaUSBReadView: View {
     @State private var confirmingStickCalibration = false
     @State private var confirmingTriggerCalibration = false
     @State private var profileSwitchTarget = 0
+    @State private var requestedUSBMode: HojaUSBManageableMode = .steam
+    @State private var confirmingUSBModeSwitch = false
     @State private var confirmingProfileSwitch = false
     @State private var profileRenameTarget = 0
     @State private var profileRenameName = ""
@@ -1046,6 +1048,21 @@ struct HojaUSBReadView: View {
                         runtime.tournamentLock ? "On" : "Off")
                     LabeledContent("Reports sent", value:
                         "\(runtime.reportsPerSecond)/s since previous status read")
+                    if runtime.transport == 3,
+                       HojaUSBManageableMode(rawValue: UInt8(bitPattern: runtime.mode)) != nil {
+                        Picker("Temporary USB identity", selection: $requestedUSBMode) {
+                            ForEach(HojaUSBManageableMode.allCases, id: \.self) { mode in
+                                Text(mode.title).tag(mode)
+                            }
+                        }
+                        Button("Switch USB mode") { confirmingUSBModeSwitch = true }
+                            .disabled(client.busy || client.monitoring || client.restoring ||
+                                      client.calibratingIMU || client.testingHaptic ||
+                                      client.guidingCalibration || client.readingHardware ||
+                                      runtime.mode == Int8(requestedUSBMode.rawValue))
+                        Text("Temporary until unplugged. The app checks the same controller and settings after USB reconnects; pairing and saved defaults are unchanged.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                 }
                 Text("Read twice at least one second apart for a useful rate. This counts reports in the current USB-accessible mode; it does not measure radio gameplay delivery or input-to-display latency.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -1319,6 +1336,12 @@ struct HojaUSBReadView: View {
             }
         } message: {
             Text("The manufacturer saves the profile you leave. A lost acknowledgement has an uncertain result; the app will not retry automatically. Keep your exported private backup and read the controller again before another edit.")
+        }
+        .confirmationDialog("Use \(requestedUSBMode.title) USB mode?",
+                            isPresented: $confirmingUSBModeSwitch) {
+            Button("Switch once and verify") { client.switchUSBMode(to: requestedUSBMode) }
+        } message: {
+            Text("This changes only the current USB connection. The app sends one manufacturer command and verifies the firmware and settings after reconnecting. If USB disappears, reconnect and read the controller; no automatic retry is sent.")
         }
         .confirmationDialog("Rename profile \(profileRenameTarget + 1)?",
                             isPresented: $confirmingProfileRename) {

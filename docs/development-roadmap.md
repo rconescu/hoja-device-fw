@@ -1,5 +1,14 @@
 # GC Ultimate V1 sequential development roadmap
 
+**E15 temporary USB management increment (2026-12-30):** The Mac USB page
+uses the existing manufacturer in-place mode command to change between
+Switch Pro and Steam/SInput only, with an exact bridge gate, fresh private
+snapshot and runtime preflight, one acknowledged command, and device/version/
+settings verification after USB re-enumeration. Command and gate tests plus
+offscreen layout tests pass. The running-wireless concurrent USB interface
+and cold no-button attachment remain unresolved; no device command or flash
+write was performed. See [closed-case plan](qualification/automatic-mac-access-preflight.md).
+
 **Switch-only on-controller remapping (2026-12-30):** The opt-in programming
 build now accepts Capture plus a physical source for one second, then one
 target within three seconds. The settings task writes a single atomic active

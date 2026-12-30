@@ -43,6 +43,16 @@ default Auto, while prior physical evidence found no interface on the latter.
 No new transport is enabled until those cases and console-mode negatives are
 qualified.
 
+E15 Mac source increment (2026-12-30): the native USB page now offers one
+explicit, temporary manufacturer USB format change between the two modes the
+Mac bridge can rediscover: Switch Pro and Steam/SInput. A separate exact C
+command gate, fresh settings and runtime recheck, one command, ACK, and
+same-firmware/settings readback after re-enumeration guard the workflow.
+Timeouts are uncertain and never retried automatically. Swift command/gate
+tests and offscreen layout renders pass. This does **not** make an already
+running wireless controller expose a concurrent USB interface, nor establish
+cold no-button Mac attach; the closed-case physical preflight remains open.
+
 E07 shared USB identity: the controller header now exposes the existing
 read-only USB capture from every page and displays the exact RP2040/ESP32
 versions after a verified read. The firmware center uses that same client

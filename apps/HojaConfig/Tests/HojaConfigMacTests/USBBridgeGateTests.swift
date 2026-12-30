@@ -55,6 +55,24 @@ final class USBBridgeGateTests: XCTestCase {
         }
     }
 
+    func testVolatileUSBModeHasSeparateExactGate() {
+        func permitted(_ bytes: [UInt8]) -> Bool {
+            bytes.withUnsafeBufferPointer {
+                gcu_usb_mode_switch_allowed($0.baseAddress, Int32($0.count)) != 0
+            }
+        }
+        for mode: UInt8 in [0, 6] {
+            let request: [UInt8] = [4, 0, 5, mode]
+            XCTAssertTrue(permitted(request))
+            XCTAssertFalse(allowed(request))
+        }
+        for request: [UInt8] in [[4, 0, 5, 1], [4, 0, 5, 2], [4, 0, 5, 7],
+                                 [4, 0, 5, 0, 0], [4, 0, 5], [4, 0, 1, 0],
+                                 [4, 1, 5, 0], [4, 0, 10, 0]] {
+            XCTAssertFalse(permitted(request))
+        }
+    }
+
     func testManufacturerForgetHasSeparateExactCommandGate() {
         func permitted(_ bytes: [UInt8]) -> Bool {
             bytes.withUnsafeBufferPointer {
