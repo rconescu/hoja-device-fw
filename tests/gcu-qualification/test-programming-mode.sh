@@ -16,3 +16,20 @@ clang -std=c11 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined \
     "$root/library/HOJA-LIB-RP2040/src/input/programming_mode.c" \
     -o "$tmp/mode"
 "$tmp/mode"
+clang -std=c11 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined \
+    -I "$root/library/HOJA-LIB-RP2040/include" \
+    "$root/tests/gcu-qualification/programming-turbo-edit.c" \
+    "$root/library/HOJA-LIB-RP2040/src/input/programming_turbo_edit.c" \
+    "$root/library/HOJA-LIB-RP2040/src/input/turbo.c" \
+    -o "$tmp/turbo-edit"
+"$tmp/turbo-edit"
+clang -std=c11 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined \
+    -DHOJA_GCU_R4K_TURBO=1 \
+    -I "$root/library/HOJA-LIB-RP2040/include" \
+    "$root/tests/gcu-qualification/programming-turbo-integration.c" \
+    "$root/library/HOJA-LIB-RP2040/src/input/programming_chord.c" \
+    "$root/library/HOJA-LIB-RP2040/src/input/programming_mode.c" \
+    "$root/library/HOJA-LIB-RP2040/src/input/programming_turbo_edit.c" \
+    "$root/library/HOJA-LIB-RP2040/src/input/turbo.c" \
+    -o "$tmp/turbo-integration"
+"$tmp/turbo-integration"

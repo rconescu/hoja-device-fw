@@ -19,15 +19,30 @@ The normal build leaves this option off. In the development build, a short
 Plus+Minus release requests the existing manufacturer BLE configuration path;
 a long hold suppresses gameplay input. A complete release is required before
 a second long hold can exit. HOME+Plus+Minus retains its secure function.
-There is no on-controller editor, RGB indication or persistence yet, so this
-build option must not be installed for user evaluation.
+With the separate existing turbo flag also enabled, a development-only editor
+now accepts one physical face-button edge per change, Up/Down for a bounded
+turbo period and Capture for hold/toggle style. It queues a single command and
+persists the complete turbo record from the settings task only. Profile zero
+rejects automation; a queued command is discarded if the active profile has
+changed before the settings task handles it. Saved, rejected and storage-failed
+results are separately reported to a future feedback layer. The regular build
+remains off.
+There is no RGB feedback, on-controller remapping, macro recording or complete
+cancel/clear interface yet, so this option must not be installed for user
+evaluation.
 
 The host ASan/UBSan test covers entry, exit, no duplicate events, interrupted
 holds, short-chord configuration, other-button cancellation, timer wrap and
-release suppression. The production RP2040 target builds with the option both
+release suppression. The turbo edit model and its input-to-settings-task host
+integration pass ASan/UBSan tests; the existing production turbo virtual store
+tests and three C unit/runtime tests also pass. The RP2040 target builds with
+the gesture option both
 off and on. The off build links 434,028 flash bytes and 131,100 RAM bytes; the
-on build links 434,804 flash bytes and 131,112 RAM bytes. These are linker
+gesture-only on build links 434,804 flash bytes and 131,112 RAM bytes. The
+gesture plus turbo development build links 440,444 flash bytes and 131,348
+RAM bytes. These are linker
 figures, not runtime high-water marks or latency measurements. The next task
-is bounded editing and transactional saves through the existing profile,
-turbo and macro records, followed by Mac readback, HHL short-chord regression,
-full firmware tests and eventual physical qualification.
+is bounded remap and macro editing through the existing profile and macro
+records, RGB feedback below critical indications, a graphical guide, Mac
+readback, HHL short-chord regression, full firmware tests and eventual
+physical qualification.
