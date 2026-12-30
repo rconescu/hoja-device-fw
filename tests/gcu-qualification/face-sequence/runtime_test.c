@@ -235,12 +235,24 @@ int main(void)
     set_cmd[1] = 4; set_cmd[4] = 8; set_cmd[6] = 4;
     face_sequence_config_command(set_cmd, sizeof(set_cmd));
     assert(face_sequence_config_task() && response[1] == 4 && response[3] == 0);
+    uint8_t saved_v4[152];
+    assert(stored_len == sizeof(saved_v4));
+    memcpy(saved_v4, stored, sizeof(saved_v4));
+    const unsigned writes_before_future = writes;
     stored[4] = 5; // Future record version is disabled, not rewritten.
     face_sequence_runtime_init();
     assert(!face_sequence_runtime_get(readback));
     assert(!face_sequence_runtime_save(profiles));
+    assert(writes == writes_before_future);
     face_sequence_config_command(read_cmd, sizeof(read_cmd));
     assert(response_len == 5 && response[3] == 3);
+    // A rollback can only recover this profile after restoring the exact
+    // prior private record. It must not silently rewrite an unknown version.
+    memcpy(stored, saved_v4, sizeof(saved_v4));
+    face_sequence_runtime_init();
+    assert(face_sequence_runtime_get(readback));
+    assert(readback[1].reserved == FACE_SEQUENCE_BUTTON_TRIGGER_FORMAT);
+    assert(writes == writes_before_future);
     stored_len = 0;
     face_sequence_runtime_init();
     profiles[1].steps[0].face_mask = 2;

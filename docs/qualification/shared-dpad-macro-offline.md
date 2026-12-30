@@ -75,3 +75,13 @@ Such a change would need a new private flash record, Mac and recovery-kit
 migration, and manufacturer coexistence tests. Do not deploy that storage
 migration before private-record restoration on the physical board is
 qualified; the current bounded macro engine remains the release baseline.
+
+The existing production-runtime test now also preserves an exact V4 private
+record, injects an unknown future version, verifies that read and save both
+fail without a flash write, then restores the exact V4 bytes and verifies the
+old assignment loads again. All three face-sequence C tests pass with
+AddressSanitizer and UndefinedBehaviorSanitizer. This proves a fail-closed
+source boundary and exact-record rollback under simulation. It does **not**
+implement V5, prove a full private-area restoration on the controller, or
+qualify an arbitrary all-mode macro schema. The 4808 firmware bytes and
+installed 4805 pair remain unchanged.
