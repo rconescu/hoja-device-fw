@@ -142,7 +142,7 @@ int main(void)
     const unsigned mode = MACRO_V5_MODE_WII_NUNCHUK;
     policy.digital[mode - 1] = (UINT64_C(1) << INPUT_CODE_SOUTH) |
                                (UINT64_C(1) << INPUT_CODE_EAST);
-    policy.analog[mode - 1] = UINT64_C(1) << INPUT_CODE_LX_RIGHT;
+    policy.analog[mode - 1] = UINT64_C(1) << WII_CODE_NUNCHUK_X_RIGHT;
     macro_v5_record_s candidate = {0};
     candidate.legacy[1].reserved = FACE_SEQUENCE_BUTTON_TRIGGER_FORMAT;
     candidate.legacy[1].count = 1;
@@ -182,6 +182,9 @@ int main(void)
     assert(record_hal_init());
     found = record_hal_find(RECORD_HAL_ID_FACE_SEQUENCE, &found_len);
     assert(found && found_len == sizeof(old) && memcmp(found, old, sizeof(old)) == 0);
+    macro_v5_record_s recovered_v4 = {0};
+    assert(macro_v5_decode(found, found_len, &policy, &recovered_v4) &&
+           recovered_v4.count == 0);
     expect_record(0, keep);
     assert(record_hal_write(RECORD_HAL_ID_FACE_SEQUENCE, &next_part, 1));
     assert(record_hal_init());
@@ -190,6 +193,14 @@ int main(void)
     macro_v5_record_s loaded_v5 = {0};
     assert(macro_v5_decode(found, found_len, &policy, &loaded_v5));
     assert(loaded_v5.count == 1 && loaded_v5.entries[0].mode == mode);
+    macro_v5_bank_s bank = {0};
+    assert(macro_v5_bank_configure(&bank, &loaded_v5, &policy));
+    mapper_input_s mapped = {0};
+    macro_v5_bank_tick(&bank, 0, 1, mode, true, 0, &mapped);
+    macro_v5_bank_tick(&bank, 0, 1, mode, true, 1000, &mapped);
+    mapped.presses[INPUT_CODE_SOUTH] = true;
+    macro_v5_bank_tick(&bank, 0, 1, mode, true, 2000, &mapped);
+    assert(!mapped.presses[INPUT_CODE_SOUTH] && mapped.presses[INPUT_CODE_EAST]);
     assert(record_hal_write(RECORD_HAL_ID_FACE_SEQUENCE, &old_part, 1));
     assert(record_hal_init());
     found = record_hal_find(RECORD_HAL_ID_FACE_SEQUENCE, &found_len);

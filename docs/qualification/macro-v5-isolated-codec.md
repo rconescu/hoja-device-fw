@@ -65,7 +65,8 @@ these tests do not claim those integrations exist.
 The record-pool harness now also links the actual RP2040 record allocator
 with emulated flash. It writes a V4 FESQ record, decodes it without altering
 flash, tears a proposed V5 sector write after its first 32 payload bytes,
-reboots and still reads V4, commits V5, reboots and decodes it, then restores
+reboots and still reads V4 without a new assignment, commits V5, reboots,
+decodes it and plays its mapped output through the isolated bank, then restores
 the **exact** V4 bytes and checks an unrelated saved record. The host test
 passes under ASan/UBSan. This models record allocation and flash readback,
 not full private-area restoration or ROM access after a nonbooting image.
