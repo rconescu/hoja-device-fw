@@ -17,6 +17,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT / "GCU-R4K-Local"
 REQUIRED_RECORDS = ["hosts-v1", "rgb-v2", "turbo-v1", "sequence-v1"]
+REVIEWED_CORE_VERSIONS = {1798534807, 1798534808}
 
 
 def module(filename, name):
@@ -48,13 +49,14 @@ def checked_candidate(path, packager):
     path = require_local(path, directory=True)
     manifest_path = require_local(path / "Leviathan-manifest.json")
     manifest = json.loads(manifest_path.read_text())
+    version = manifest.get("core_version")
     if manifest.get("deployment_status") != \
             "OFFLINE_SOURCE_REHEARSAL_NOT_AUTHORIZED_FOR_INSTALLATION" or \
             manifest.get("build_profile") != "integrated-rehearsal" or \
-            manifest.get("core_version") != 1798534807 or \
+            version not in REVIEWED_CORE_VERSIONS or \
             manifest.get("wireless_version") != "0xB005" or \
             manifest.get("wake_window_ms") != 9000:
-        raise ValueError("Candidate is not the reviewed 4807 offline rehearsal")
+        raise ValueError("Candidate is not a reviewed offline rehearsal")
     features = manifest.get("build_options", {})
     if not all(features.get(name) is True for name in
                ("HOST_CONFIG", "RGB_RULES", "TURBO", "FACE_SEQUENCE")):
@@ -62,10 +64,14 @@ def checked_candidate(path, packager):
     if manifest.get("library_source_revision") != packager.revision(
             ROOT / "library/HOJA-LIB-RP2040"):
         raise ValueError("Candidate library revision differs from current source")
+    package_revision = packager.revision(ROOT)
     packager.checked_build_revision(manifest["build_device_source_revision"],
-                                    packager.revision(ROOT))
-    expected = {"Leviathan-Core-1798534807.bin",
-                "Leviathan-Core-1798534807.uf2", "Leviathan-Wireless-0xB005.bin",
+                                    package_revision, packager.app_only_changes)
+    if version >= 1798534808:
+        packager.checked_build_revision(manifest["mac_app_source_revision"],
+                                        package_revision, packager.no_app_source_changes)
+    expected = {f"Leviathan-Core-{version}.bin",
+                f"Leviathan-Core-{version}.uf2", "Leviathan-Wireless-0xB005.bin",
                 "Leviathan-macOS.app.zip"}
     if set(manifest.get("files", {})) != expected:
         raise ValueError("Candidate does not contain the expected four payloads")
@@ -109,23 +115,24 @@ def copy_pinned(preflight, description, output, relative):
 
 
 def candidate_pair(output, candidate, candidate_manifest, installed):
+    version = candidate_manifest["core_version"]
     original_radio = installed["esp32"]["segments"]
     for segment in original_radio:
         if segment["offset"] == 0x10000 and segment["image"]["sha256"] != \
                 candidate_manifest["files"]["Leviathan-Wireless-0xB005.bin"]:
             raise ValueError("Candidate radio differs from installed bridge")
-    core = (candidate / "Leviathan-Core-1798534807.bin").read_bytes()
+    core = (candidate / f"Leviathan-Core-{version}.bin").read_bytes()
     reviewed_bootloader = sha_bytes(core[:0x8000])
     if reviewed_bootloader != installed["rp2040"]["reviewed_embedded_bootloader_sha256"]:
         raise ValueError("Candidate embeds a different RP2040 bootloader")
     return {
-        "name": "leviathan-rehearsal-1798534807-b005",
+        "name": f"leviathan-rehearsal-{version}-b005",
         "rp2040": {
-            "version": 1798534807,
-            "image": {"path": f"{output.name}/Leviathan-Core-1798534807.uf2",
-                      "sha256": candidate_manifest["files"]["Leviathan-Core-1798534807.uf2"]},
-            "app_binary": {"path": f"{output.name}/Leviathan-Core-1798534807.bin",
-                           "sha256": candidate_manifest["files"]["Leviathan-Core-1798534807.bin"]},
+            "version": version,
+            "image": {"path": f"{output.name}/Leviathan-Core-{version}.uf2",
+                      "sha256": candidate_manifest["files"][f"Leviathan-Core-{version}.uf2"]},
+            "app_binary": {"path": f"{output.name}/Leviathan-Core-{version}.bin",
+                           "sha256": candidate_manifest["files"][f"Leviathan-Core-{version}.bin"]},
             "installed_bootloader_sha256": installed["rp2040"]["installed_bootloader_sha256"],
             "reviewed_embedded_bootloader_sha256": reviewed_bootloader,
         },
@@ -182,8 +189,8 @@ def main():
         (output / "README.txt").write_text(
             "LEVIATHAN OFFLINE SOURCE REHEARSAL — DO NOT INSTALL\n\n"
             "This package verifies the installed 4805 image, original recovery image, "
-            "and uninstalled 4807 source image together. The installer execution path "
-            "is disabled. A 4805-to-4807 transition is additionally blocked because "
+            f"and uninstalled {candidate_manifest['core_version']} source image together. "
+            "The installer execution path is disabled. The transition is additionally blocked because "
             "full private host-record restoration is not physically qualified. "
             "The historical private snapshot in compatibility.json is not a fresh "
             "prewrite backup. Use the separate owner-local recovery kit.\n")

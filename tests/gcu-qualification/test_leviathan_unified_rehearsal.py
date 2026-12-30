@@ -39,7 +39,7 @@ class UnifiedRehearsalTests(unittest.TestCase):
             selected = PACKAGE.selected_pairs({"pairs": [original, installed]})
             self.assertEqual(selected[0]["name"], "original")
             self.assertEqual(selected[1]["name"], installed["name"])
-            manifest = {"files": {
+            manifest = {"core_version": 1798534807, "files": {
                 "Leviathan-Core-1798534807.bin": "d" * 64,
                 "Leviathan-Core-1798534807.uf2": "e" * 64,
                 "Leviathan-Wireless-0xB005.bin": "b" * 64,
@@ -54,6 +54,16 @@ class UnifiedRehearsalTests(unittest.TestCase):
             manifest["files"]["Leviathan-Wireless-0xB005.bin"] = "0" * 64
             with self.assertRaisesRegex(ValueError, "radio differs"):
                 PACKAGE.candidate_pair(output, candidate, manifest, selected[1])
+
+            version = 1798534808
+            (candidate / f"Leviathan-Core-{version}.bin").write_bytes(core)
+            manifest["core_version"] = version
+            manifest["files"][f"Leviathan-Core-{version}.bin"] = "d" * 64
+            manifest["files"][f"Leviathan-Core-{version}.uf2"] = "e" * 64
+            manifest["files"]["Leviathan-Wireless-0xB005.bin"] = "b" * 64
+            advanced = PACKAGE.candidate_pair(output, candidate, manifest, selected[1])
+            self.assertEqual(advanced["rp2040"]["version"], version)
+            self.assertEqual(advanced["name"], f"leviathan-rehearsal-{version}-b005")
 
     def test_rejects_symlink_and_wrong_root(self):
         with tempfile.TemporaryDirectory() as directory:

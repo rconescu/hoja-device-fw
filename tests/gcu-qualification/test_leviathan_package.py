@@ -32,6 +32,14 @@ class BuildProfileTests(unittest.TestCase):
             "apps/HojaConfig/Sources/HojaConfigMac/Installer.swift",
             "rp2040/gcu_1/main.c",
         ]))
+        self.assertTrue(PACKAGE.no_app_source_changes([
+            "library/HOJA-LIB-RP2040", "rp2040/gcu_1/main.c",
+            "apps/HojaConfig/Tests/HojaConfigCoreTests/InstallerPlanTests.swift",
+        ]))
+        self.assertFalse(PACKAGE.no_app_source_changes([
+            "rp2040/gcu_1/main.c",
+            "apps/HojaConfig/Sources/HojaConfigMac/Installer.swift",
+        ]))
         current = subprocess.check_output(["git", "rev-parse", "HEAD"],
                                           cwd=SOURCE.parents[1], text=True).strip()
         with tempfile.TemporaryDirectory() as directory:

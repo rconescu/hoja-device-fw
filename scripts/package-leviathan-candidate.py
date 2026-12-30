@@ -49,6 +49,11 @@ def app_only_changes(changed: list[str]) -> bool:
         for name in changed)
 
 
+def no_app_source_changes(changed: list[str]) -> bool:
+    return all(not name.startswith("apps/HojaConfig/") or
+               name.startswith("apps/HojaConfig/Tests/") for name in changed)
+
+
 def checked_build_revision(build_revision: str, package_revision: str,
                            allowed_changes=packaging_only_changes) -> str:
     resolved = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--verify",
@@ -72,7 +77,7 @@ def checked_app_revision(app: Path, package_revision: str) -> str:
     if not re.fullmatch(r"[0-9a-f]{40}", source_revision):
         raise ValueError("Mac app lacks a clean source revision receipt")
     return checked_build_revision(source_revision, package_revision,
-                                  packaging_only_changes)
+                                  no_app_source_changes)
 
 
 def feature_flags(cache: Path, core_bin: Path, profile: str) -> dict[str, bool]:
