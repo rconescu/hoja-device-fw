@@ -1139,6 +1139,8 @@ linked twice from separate build trees with matching BIN/UF2 digests. Linker
 FLASH is 491,164 B and linked RAM 137,644 B. The image is uninstalled and
 cannot bypass host-record migration, runtime resource or physical console
 gates. See [build evidence](qualification/integrated-options-20261230.md).
+The same flag set plus Grip trace/visual also links twice with matching
+digests at 494,812 B FLASH and 139,740 B primary RAM; it is likewise uninstalled.
 
 **GCU-08 deadzone editor continuation:** Both native apps now use the
 manufacturer analog block version `0x13` and the existing guarded restore

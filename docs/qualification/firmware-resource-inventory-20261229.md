@@ -5,6 +5,9 @@ configuration now links at 491,164 B application FLASH and 137,644 B primary
 static/reserved RAM, with two independent BIN/UF2 hashes matching. See the
 [exact flags, hashes and gates](integrated-options-20261230.md). This does not
 replace runtime stack/heap, CPU or physical timing measurements.
+Including the existing Grip trace/visual diagnostic also links twice with
+matching hashes at 494,812 B FLASH and 139,740 B primary RAM. These are
+source images only and do not replace installed build 1798534805.
 
 **2026-12-30 source-build update:** The normal, uninstalled source build now
 links 434,036 B flash and 131,100 B static RAM. The opt-in programming,

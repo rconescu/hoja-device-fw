@@ -78,6 +78,8 @@ The current full optional-source integration rehearsal links at 491,164 B
 application flash and 137,644 B linked primary RAM. Two separate builds
 produced identical BIN and UF2 hashes. The installed pair remains unchanged;
 this is not a deployable release. See [integration evidence](../qualification/integrated-options-20261230.md).
+Adding the installed diagnostic's Grip trace and visual flags also links
+reproducibly at 494,812 B flash and 139,740 B linked primary RAM.
 
 E07 shared USB identity: the controller header now exposes the existing
 read-only USB capture from every page and displays the exact RP2040/ESP32

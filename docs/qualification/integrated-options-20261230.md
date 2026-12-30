@@ -42,3 +42,14 @@ secure BLE, PIO RGB timing, on-controller editing and startup recovery. The
 `hosts-v1` installer transition is blocked, and the installed
 `1798534805 / 0xB005` pair was not changed. Switch 2 repeated wake and
 Change Grip/Order defects still need the coordinated physical trace.
+
+The installed diagnostic's Grip trace/visual option was then included in a
+second two-directory rehearsal (`GCU_GRIP_TRACE=ON`, `GCU_GRIP_VISUAL=ON`;
+all other flags as above). It linked at 494,812 B FLASH and 139,740 B primary
+RAM, an increase of 3,648 B FLASH and 2,096 B RAM over the untraced build.
+Its BIN is 494,812 bytes, SHA-256
+`3d2cec1e8aaad5285ced0654a9c33b8930aa03f4c9b8322c631f4b933c577278`;
+its UF2 is 989,696 bytes, SHA-256
+`b5ca5c0c20ba9f1b9957b1f4aa59d12b190c6ad8c73c021954441a3e19915552`.
+Both hashes matched across two independent build directories. This proves
+source co-linking, not the trace's physical capture or the wake/Grip fix.
