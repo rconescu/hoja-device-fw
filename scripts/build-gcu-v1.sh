@@ -237,5 +237,9 @@ cmake -S "$stage/rp2040" -B "$work/ninja" -G Ninja \
 cmake --build "$work/ninja" --target gcu_1 --parallel "${GCU_BUILD_JOBS:-4}"
 python3 "$root/scripts/gcu-check-recovery-symbols.py" \
     "$stage/rp2040/gcu_1/build/gcu_1.elf"
+python3 "$root/scripts/check-gcu-resource-budget.py" \
+    --map "$stage/rp2040/gcu_1/build/gcu_1.elf.map" \
+    --bin "$stage/builds/gcu_1/gcu_1.bin" \
+    --manifest "$stage/builds/gcu_1/manifest.json"
 
 printf '\nGCU 1 outputs are in %s\n' "$stage/builds/gcu_1"

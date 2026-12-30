@@ -68,6 +68,17 @@ work must not be called complete merely because it compiles.
 - Rechecked all six `SHA256SUMS` entries in the exact 4807 offline rehearsal
   and all entries in the owner-local standalone recovery kit; both manifests
   passed. This verifies stored bytes, not restoration on a nonbooting board.
+- Added a read-only RP2040 link-map budget gate to the normal board build:
+  manifest-bound BIN at most 75% of application FLASH, linked RAM high-water
+  at most 70% of primary RAM, and both 2 KiB scratch-bank stacks present.
+  Synthetic rejection cases and a fresh default-option board build pass:
+  434,140 / 978,944 B application FLASH and 131,100 / 262,144 B linked RAM;
+  both scratch stacks remain 2,048 B. These are
+  provisional *static* headroom limits; runtime stack/heap, CPU, radio and
+  input timing still need instrumentation or physical measurement. The 4807
+  package does not include its link map, so its previously recorded 496,796 B
+  FLASH / 139,752 B RAM cannot be newly certified by this tool without a
+  build-derived map.
 - Reused the current 4807 deterministic-build, signed-app, HHL virtual-session
   and output-RGB source evidence where no relevant source changed. This
   avoids treating a repeated unchanged test as new qualification.
