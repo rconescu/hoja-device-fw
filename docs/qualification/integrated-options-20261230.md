@@ -136,3 +136,10 @@ host sanitizer suite and recovery-symbol/resource gates pass. These builds
 are source rehearsals. The installed 4805/0xB005 pair and earlier packaged
 4807 rehearsal were not changed; neither old nor new source rehearsal is
 approved for installation.
+
+The owner-local `Leviathan-Integrated-Source-Rehearsal-1798534807-rgb-priority`
+package contains this exact BIN/UF2, the pinned ESP32 `0xB005` image and the
+unchanged signed Mac application. All six `SHA256SUMS` entries and the app ZIP
+integrity check pass. Its manifest identifies source revisions, enabled
+features, wake window and the explicit no-installation status. The separate
+standalone recovery kit is unchanged.

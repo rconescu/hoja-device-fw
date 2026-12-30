@@ -92,3 +92,9 @@ work must not be called complete merely because it compiles.
   host suite passes, including a suppressed release and immediate return to
   gameplay. This changes uninstalled opt-in source only; physical LEDs and
   timing remain unverified.
+- Built the full 4807 option set twice with the RGB correction; BIN and UF2
+  hashes match across independent directories, and the 496,836 B FLASH /
+  139,752 B linked-RAM image passes the new static budget gate. The separate
+  owner-local `Leviathan-Integrated-Source-Rehearsal-1798534807-rgb-priority`
+  package passes all six file hashes and Mac ZIP integrity. It is explicitly
+  marked **do not install** pending recovery and physical acceptance gates.
