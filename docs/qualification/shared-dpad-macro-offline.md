@@ -11,7 +11,9 @@ differ by mode. System controls and analog travel are never synthesized.
 The B5 record and four-profile storage schema are unchanged. Firmware with
 `GFM1` retains face-only cross-mode behavior, and older firmware does not
 advertise either marker. The Mac reads the marker and describes the supported
-behavior without changing the guarded editor or saved record format.
+behavior without changing the guarded editor or saved record format. Its
+trigger guidance calls L/R Switch-only and the USB page render suite passes
+with the corrected text.
 
 The production engine and concurrent runtime passed three ASan/UBSan C
 tests. The report-format policy test covers all supported and excluded modes,

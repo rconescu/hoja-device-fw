@@ -895,7 +895,7 @@ struct HojaUSBReadView: View {
                                     }
                             }
                             if saved.replies[faceProfile].protocolVersion >= 4 {
-                                Toggle("Assign to one Switch button", isOn: $faceButtonTrigger)
+                                Toggle("Assign to one mapped button", isOn: $faceButtonTrigger)
                                     .onChange(of: faceButtonTrigger) { _, enabled in
                                         if enabled {
                                             faceExtended = true
@@ -905,10 +905,12 @@ struct HojaUSBReadView: View {
                                             faceTriggerMask = 3
                                         }
                                     }
-                                Text("Switch only: A/B/X/Y, D-pad and L/R. Analog trigger stages and system buttons remain unassigned.")
+                                Text(client.snapshot?.device.dpadMacrosOtherModes == true ?
+                                     "A/B/X/Y and D-pad triggers work in the five compatible modes; L/R triggers remain Switch-only. Analog trigger stages and system buttons remain unassigned." :
+                                     "A/B/X/Y, D-pad and L/R are Switch button triggers on this firmware. Analog trigger stages and system buttons remain unassigned.")
                                     .font(.caption).foregroundStyle(.secondary)
                             }
-                            Picker(faceButtonTrigger ? "Hold Switch button" :
+                            Picker(faceButtonTrigger ? "Hold mapped button" :
                                    faceSingleTrigger ? "Hold face button" : "Hold two face buttons",
                                    selection: $faceTriggerMask) {
                                 ForEach(faceButtonTrigger ? Array(0..<10) :
