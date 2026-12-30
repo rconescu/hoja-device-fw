@@ -114,6 +114,15 @@ produced identical BIN and UF2 hashes. The installed pair remains unchanged;
 this is not a deployable release. See [integration evidence](../qualification/integrated-options-20261230.md).
 Adding the installed diagnostic's Grip trace and visual flags also links
 reproducibly at 494,812 B flash and 139,740 B linked primary RAM.
+The current optional source with cross-mode face macros, shoulder macro
+programming, disconnected timeout and that diagnostic trace links at
+496,468 B flash and 139,748 B linked primary RAM; exact digests and the
+installed-4805 comparison are in the [integration evidence](../qualification/integrated-options-20261230.md).
+This remains source-only. The official HHL virtual application passed 27
+production-handler operations with the optional records retained; the Mac
+workspace offscreen render suite passed 5/5 and its light/dark and window-size
+images were reviewed. Neither check closes the physical wake/Grip, recovery,
+power/current or live configuration gates.
 
 E07 shared USB identity: the controller header now exposes the existing
 read-only USB capture from every page and displays the exact RP2040/ESP32

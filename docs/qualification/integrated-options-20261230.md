@@ -53,3 +53,32 @@ its UF2 is 989,696 bytes, SHA-256
 `b5ca5c0c20ba9f1b9957b1f4aa59d12b190c6ad8c73c021954441a3e19915552`.
 Both hashes matched across two independent build directories. This proves
 source co-linking, not the trace's physical capture or the wake/Grip fix.
+
+## Current source continuation
+
+After the optional cross-mode face-sequence, shoulder programming and
+original-baseband power-command changes, device source
+`f7fe03602b557e216aa7f4672ab2abecd16d9328` and library source
+`2ecbbdd940d749523d81c397ac0517676e16c749` were built with the same
+flag set above, plus `GCU_GRIP_TRACE=ON`, `GCU_GRIP_VISUAL=ON` and
+`GCU_DISCONNECT_TIMEOUT=ON`. The closed-case recovery-symbol check passed.
+The BIN is 496,468 B, SHA-256
+`5abb14d1808f75602f1d3f66b934ea7af6c3fd8b612e8f1bef5293cef557fc2a`;
+the UF2 SHA-256 is
+`e194e621d97fce3374bdfb82f8cea7a5605eb0ac7c8ba2bd8997127378c9fd2e`.
+Linked primary RAM is 139,748 B. The BIN and UF2 digests match the two
+independent full-option builds already recorded with the shoulder-programming
+increment; this repeat checked the exact diagnostic flag selection. The
+image remains an uninstalled source rehearsal, not a release candidate.
+Compared with the installed 4805 diagnostic's link map (444,396 B FLASH,
+135,044 B RAM), this all-option source costs 52,072 B FLASH and 4,704 B
+linked primary RAM. This is a link-time comparison, not a measured runtime
+CPU, heap, stack, power or input-latency result.
+
+The pinned official HHL configuration application completed 27 virtual
+production-handler operations with this optional feature set, including
+64 saves, calibration and retention of optional records across reboot.
+The Mac workspace offscreen render suite passed 5/5 and its 1180-pixel,
+minimum-width and dark appearance images were reviewed. Those checks do not
+qualify physical GUI operation, radio timing, private top-area restoration,
+Switch 2 wake or Change Grip/Order.

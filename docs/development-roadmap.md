@@ -1184,8 +1184,9 @@ intervals. A unique newly attached normal `GCU 1` triggers the existing
 double-read capture once; confirmed detach clears stale state. Updater and
 ambiguous modes remain untouched. Thirty-two focused Mac lifecycle, presence
 and workspace render tests pass, as does the release Mac executable build.
-The Homebrew libusb on this Mac emits a deployment-target warning, so a
-portable macOS 14 binary is not claimed. Physical no-button enumeration and
+The Swift debug-test link still emits a Homebrew libusb deployment-target
+warning; the release app instead bundles pinned libusb 1.0.30 built with a
+macOS 14 minimum target, verified in the bundled dylib load command. Physical no-button enumeration and
 normal app acceptance remain open; no firmware or settings were written.
 
 **Full-source integration rehearsal (2026-12-30):** A coherent build with the
@@ -1196,6 +1197,14 @@ cannot bypass host-record migration, runtime resource or physical console
 gates. See [build evidence](qualification/integrated-options-20261230.md).
 The same flag set plus Grip trace/visual also links twice with matching
 digests at 494,812 B FLASH and 139,740 B primary RAM; it is likewise uninstalled.
+The current optional source, including cross-mode face macros, shoulder
+programming and the original-baseband power-command correction, links with
+Grip trace/visual and disconnected timeout at 496,468 B FLASH and 139,748 B
+primary RAM. Its exact hashes and physical limits are in the same build
+evidence. The pinned HHL application passed 27 virtual production-handler
+operations with these optional features; Mac workspace offscreen renders
+passed 5/5 and were reviewed at multiple widths and appearances. Neither
+result substitutes for live console, controller or Mac GUI acceptance.
 
 **GCU-08 deadzone editor continuation:** Both native apps now use the
 manufacturer analog block version `0x13` and the existing guarded restore
