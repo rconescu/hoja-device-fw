@@ -1,5 +1,16 @@
 # GC Ultimate V1 sequential development roadmap
 
+**On-controller V3 macro recording (2026-12-30):** The optional programming
+build now stages up to eight Switch-safe output steps from an L+face arming
+gesture; Capture commits through the existing settings-task record writer,
+Minus cancels. The production recorder and input-to-settings integration pass
+ASan/UBSan, including profile-zero, cancellation, profile-change and failed
+storage cases. The combined GCU target links with 447,676 flash bytes and
+131,772 RAM bytes. Installed `1798534805 / 0xB005` is unchanged. E18 remains
+in progress: RGB feedback, remap/clear gestures, a graphical guide and
+physical manufacturer coexistence remain. See
+[qualification](qualification/on-controller-programming-offline.md).
+
 **Output-reactive RGB source increment (2026-12-29):** E17 now has an
 opt-in GCU-R4K implementation for USB, Classic Bluetooth and polled
 GameCube/N64 reports, a source-built dongle link-slot path, plus a

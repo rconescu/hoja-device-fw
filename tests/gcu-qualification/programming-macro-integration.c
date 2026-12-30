@@ -1,0 +1,107 @@
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include "input/programming_mode.h"
+#include "input/face_sequence_runtime.h"
+
+static face_sequence_s stored[FACE_SEQUENCE_PROFILE_COUNT];
+static uint8_t active_profile = 2;
+static unsigned writes;
+static bool fail_save;
+
+uint8_t profiles_active_index(void) { return active_profile; }
+bool face_sequence_runtime_get(face_sequence_s out[FACE_SEQUENCE_PROFILE_COUNT])
+{
+    memcpy(out, stored, sizeof(stored));
+    return true;
+}
+bool face_sequence_runtime_save(const face_sequence_s in[FACE_SEQUENCE_PROFILE_COUNT])
+{
+    if (fail_save) return false;
+    memcpy(stored, in, sizeof(stored));
+    ++writes;
+    return true;
+}
+
+static void sample(uint32_t time, int first, int second)
+{
+    mapper_input_s input = {0};
+    if (first >= 0) input.presses[first] = true;
+    if (second >= 0) input.presses[second] = true;
+    programming_mode_sample(&input, time, true);
+    if (programming_mode_active())
+        for (unsigned i = 0; i < INPUT_CODE_MAX; ++i)
+            assert(!input.presses[i]);
+}
+
+static void enter(uint32_t start)
+{
+    programming_mode_reset();
+    sample(start, INPUT_CODE_START, INPUT_CODE_SELECT);
+    sample(start + 3000000u, INPUT_CODE_START, INPUT_CODE_SELECT);
+    assert(programming_mode_active());
+    sample(start + 3000100u, -1, -1);
+}
+
+static void begin_record(uint32_t time)
+{
+    sample(time, INPUT_CODE_LB, INPUT_CODE_SOUTH);
+    sample(time + 1000000u, INPUT_CODE_LB, INPUT_CODE_SOUTH);
+    sample(time + 1000100u, -1, -1);
+}
+
+int main(void)
+{
+    enter(100u);
+    begin_record(3000200u);
+    sample(4100300u, INPUT_CODE_EAST, -1);
+    sample(4200300u, INPUT_CODE_LB, -1);
+    sample(4300300u, INPUT_CODE_SHARE, -1);
+    assert(programming_mode_task());
+    assert(writes == 1 && stored[2].reserved == FACE_SEQUENCE_SINGLE_TRIGGER_FORMAT);
+    assert(stored[2].trigger_mask == 1 && stored[2].count == 3);
+    assert(stored[2].steps[0].duration_ms == 100);
+    assert(stored[2].steps[1].face_mask == (1u << 1));
+    assert(stored[2].steps[2].reserved == 1u);
+    assert(programming_mode_take_result() == PROGRAMMING_MODE_RESULT_SAVED);
+    assert(!programming_mode_task()); // No repeated flash wear.
+
+    enter(5000000u);
+    begin_record(8000200u);
+    sample(9100300u, INPUT_CODE_EAST, -1);
+    sample(9200300u, INPUT_CODE_SELECT, -1); // Cancel in SRAM.
+    assert(!programming_mode_task() && writes == 1);
+
+    active_profile = 0;
+    enter(10000000u);
+    begin_record(13000200u);
+    sample(14100300u, INPUT_CODE_EAST, -1);
+    sample(14200300u, INPUT_CODE_SHARE, -1);
+    assert(!programming_mode_task() && writes == 1);
+    assert(programming_mode_take_result() == PROGRAMMING_MODE_RESULT_REJECTED);
+    active_profile = 2;
+
+    enter(15000000u);
+    begin_record(18000200u);
+    sample(19100300u, INPUT_CODE_EAST, -1);
+    sample(19200300u, INPUT_CODE_SHARE, -1);
+    active_profile = 3; // Queued result cannot migrate to another profile.
+    assert(programming_mode_task());
+    assert(programming_mode_take_result() == PROGRAMMING_MODE_RESULT_REJECTED);
+    assert(writes == 1 && stored[3].count == 0);
+    active_profile = 2;
+
+    enter(20000000u);
+    begin_record(23000200u);
+    sample(24100300u, INPUT_CODE_EAST, -1);
+    sample(24200300u, INPUT_CODE_SHARE, -1);
+    fail_save = true;
+    assert(programming_mode_task());
+    assert(programming_mode_take_result() == PROGRAMMING_MODE_RESULT_STORAGE_FAILED);
+    assert(writes == 1);
+    puts("PASS on-controller V3 record, cancel, profile guard and storage failure");
+    return 0;
+}

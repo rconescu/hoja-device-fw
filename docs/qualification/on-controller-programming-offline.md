@@ -1,6 +1,6 @@
 # On-controller programming: gesture arbitration foundation
 
-Status: E18 in progress, development build option only. This is not a usable
+Status: E18 in progress, development build option only. This is not a complete
 programming editor or deployment image. The installed `1798534805 / 0xB005`
 pair is unchanged.
 
@@ -27,22 +27,38 @@ rejects automation; a queued command is discarded if the active profile has
 changed before the settings task handles it. Saved, rejected and storage-failed
 results are separately reported to a future feedback layer. The regular build
 remains off.
-There is no RGB feedback, on-controller remapping, macro recording or complete
-cancel/clear interface yet, so this option must not be installed for user
-evaluation.
+With the separate optional face-sequence flag, an L shoulder plus face-button
+hold for one second arms a bounded RAM-only recording on a nonzero profile.
+Release both to start; press ordinary Switch-safe face, D-pad, L/R or digital
+ZL/ZR controls, then Capture to finish. Minus cancels without writing.
+The recorder accepts at most eight steps and two seconds, with each step
+lasting 20–500 ms. Invalid combinations, timeout, interrupted entry, profile
+zero and a profile change before the settings-task save are rejected. Only a
+completed valid V3 record is passed to the existing atomic record writer;
+the input core never writes flash. The sequence is assigned to the selected
+face button. The Mac editor reads and edits that same V3 record. This is an
+offline gesture, not yet a user instruction, because visible feedback and a
+clear assignment gesture are still absent.
+
+There is no RGB feedback, on-controller remapping or complete clear interface
+yet, so this option must not be installed for user evaluation.
 
 The host ASan/UBSan test covers entry, exit, no duplicate events, interrupted
 holds, short-chord configuration, other-button cancellation, timer wrap and
 release suppression. The turbo edit model and its input-to-settings-task host
-integration pass ASan/UBSan tests; the existing production turbo virtual store
-tests and three C unit/runtime tests also pass. The RP2040 target builds with
+integration and bounded recorder input-to-settings-task integration pass
+ASan/UBSan tests, including cancellation, profile guard and storage failure;
+the existing production turbo virtual store tests and three C unit/runtime
+tests also pass. The RP2040 target builds with
 the gesture option both
 off and on. The off build links 434,028 flash bytes and 131,100 RAM bytes; the
 gesture-only on build links 434,804 flash bytes and 131,112 RAM bytes. The
 gesture plus turbo development build links 440,444 flash bytes and 131,348
 RAM bytes. These are linker
-figures, not runtime high-water marks or latency measurements. The next task
-is bounded remap and macro editing through the existing profile and macro
-records, RGB feedback below critical indications, a graphical guide, Mac
-readback, HHL short-chord regression, full firmware tests and eventual
-physical qualification.
+figures, not runtime high-water marks or latency measurements. The
+programming+turbo+single-face recording build links 447,676 flash bytes and
+131,772 RAM bytes, BIN SHA-256
+`022455da527465b0ffedc3f5a57725c422276627f4a801fff606f0902e834d3f`.
+The next task is bounded remapping through the manufacturer mapping record,
+RGB feedback below critical indications, a graphical guide, HHL short-chord
+physical regression, full firmware tests and eventual physical qualification.

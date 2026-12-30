@@ -33,3 +33,20 @@ clang -std=c11 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined \
     "$root/library/HOJA-LIB-RP2040/src/input/turbo.c" \
     -o "$tmp/turbo-integration"
 "$tmp/turbo-integration"
+clang -std=c11 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined \
+    -I "$root/library/HOJA-LIB-RP2040/include" \
+    "$root/tests/gcu-qualification/programming-recorder.c" \
+    "$root/library/HOJA-LIB-RP2040/src/input/programming_recorder.c" \
+    "$root/library/HOJA-LIB-RP2040/src/input/face_sequence.c" \
+    -o "$tmp/recorder"
+"$tmp/recorder"
+clang -std=c11 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined \
+    -DHOJA_GCU_R4K_FACE_SEQUENCE=1 \
+    -I "$root/library/HOJA-LIB-RP2040/include" \
+    "$root/tests/gcu-qualification/programming-macro-integration.c" \
+    "$root/library/HOJA-LIB-RP2040/src/input/programming_chord.c" \
+    "$root/library/HOJA-LIB-RP2040/src/input/programming_mode.c" \
+    "$root/library/HOJA-LIB-RP2040/src/input/programming_recorder.c" \
+    "$root/library/HOJA-LIB-RP2040/src/input/face_sequence.c" \
+    -o "$tmp/macro-integration"
+"$tmp/macro-integration"
