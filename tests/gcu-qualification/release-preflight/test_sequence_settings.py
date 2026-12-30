@@ -49,6 +49,23 @@ class FakeUSB:
 
 
 class SequenceSettingsTests(unittest.TestCase):
+    def test_switch_button_v4_is_version_bound(self):
+        off = tuple(bytes((0xB5, 4, 0, 0, profile)) + bytes(36)
+                    for profile in range(4))
+        macro = bytes((0xB5, 4, 0, 0, 1, 8, 1, 4, 0, 2, 0, 80, 0)) + bytes(28)
+        expected = (off[0], macro, off[2], off[3])
+        self.assertTrue(SEQUENCE.valid_sequence(macro[5:], 1, 4))
+        self.assertFalse(SEQUENCE.valid_sequence(macro[5:], 1, 3))
+        invalid = bytearray(macro)
+        invalid[5] = 10  # Analog trigger stages are excluded as triggers.
+        self.assertFalse(SEQUENCE.valid_sequence(invalid[5:], 1, 4))
+        backup = SEQUENCE.make_backup(123, 0xB005, expected)
+        self.assertEqual(SEQUENCE.verify_backup(backup)[2], expected)
+        usb = FakeUSB(off, version=4)
+        self.assertEqual(SEQUENCE.read_consistent(usb), off)
+        self.assertEqual(SEQUENCE.restore_settings(usb, expected), [1])
+        self.assertEqual(SEQUENCE.read_consistent(usb), expected)
+
     def test_single_button_v3_is_version_bound(self):
         off = tuple(bytes((0xB5, 3, 0, 0, profile)) + bytes(36)
                     for profile in range(4))

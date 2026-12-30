@@ -1,5 +1,14 @@
 # GC Ultimate V1 sequential development roadmap
 
+**Optional Switch macro V4 (2026-12-30):** The existing bounded B5 sequence
+can now be triggered by one mapped face, D-pad or L/R input. Its 36-byte
+record remains compatible with V1–V3, and the Mac editor/owner backup helper
+negotiate V4 without offering it on older firmware. Production C, stateful
+Swift and Python tests pass; two full optional source links reproduce at
+495,116 B FLASH and 139,740 B RAM. Analog trigger assignment, all-mode
+macros and physical qualification remain open. See
+[qualification](qualification/switch-macro-v4.md). Installed 4805 is unchanged.
+
 **E17 NES/SNES source increment (2026-12-30):** The optional RGB path now
 samples the PIO shift register's actual loaded word on each complete console
 latch, rather than attributing the CPU's possibly newer queued report. The

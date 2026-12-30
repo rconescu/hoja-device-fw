@@ -33,14 +33,16 @@ def valid_sequence(data, profile, version=VERSION):
     if len(data) != SEQUENCE_LEN or profile not in range(PROFILE_COUNT):
         return False
     trigger, count = data[:2]
-    if version not in (1, 2, 3) or data[2] not in ((0,) if version == 1 else
-                                                   (0, 2) if version == 2 else (0, 2, 3)) or \
+    if version not in (1, 2, 3, 4) or data[2] not in ((0,) if version == 1 else
+                                                      (0, 2) if version == 2 else
+                                                      (0, 2, 3) if version == 3 else (0, 2, 3, 4)) or \
             data[3] or count > 8:
         return False
     if count == 0:
         return trigger == 0 and data[2] == 0 and data[4:] == bytes(32)
-    if profile == 0 or trigger & ~0x0F or \
-            trigger.bit_count() != (1 if data[2] == 3 else 2):
+    if profile == 0 or (trigger >= 10 if data[2] == 4 else
+                        trigger & ~0x0F or
+                        trigger.bit_count() != (1 if data[2] == 3 else 2)):
         return False
     total = 0
     for index in range(8):
@@ -61,7 +63,7 @@ def valid_sequence(data, profile, version=VERSION):
 
 
 def parse_reply(reply, profile):
-    if len(reply) != REPLY_LEN or reply[0] != COMMAND or reply[1] not in (1, 2, 3) or \
+    if len(reply) != REPLY_LEN or reply[0] != COMMAND or reply[1] not in (1, 2, 3, 4) or \
             reply[2:5] != bytes((0, 0, profile)) or \
             not valid_sequence(reply[5:], profile, reply[1]):
         raise ValueError(f"Unsupported or invalid face sequence reply for profile {profile + 1}")
@@ -85,7 +87,7 @@ def receive(usb, operation, length, version=VERSION):
 
 
 def probe_version(usb):
-    for version in (3, 2):
+    for version in (4, 3, 2):
         usb.write(bytes((COMMAND, version, 0, 0)))
         end = time.monotonic() + 3
         while time.monotonic() < end:
@@ -126,7 +128,7 @@ def make_backup(rp2040, esp32, replies):
     if len(replies) != PROFILE_COUNT:
         raise ValueError("Incomplete face sequence snapshot")
     version = replies[0][1]
-    if version not in (1, 2, 3) or any(reply[1] != version for reply in replies):
+    if version not in (1, 2, 3, 4) or any(reply[1] != version for reply in replies):
         raise ValueError("Mixed face-sequence protocol versions")
     body = MAGIC + bytes((version,)) + rp2040.to_bytes(4, "little") + esp32.to_bytes(2, "little") + \
            b"".join(parse_reply(reply, profile) for profile, reply in enumerate(replies))
@@ -134,7 +136,7 @@ def make_backup(rp2040, esp32, replies):
 
 
 def verify_backup(data):
-    if len(data) != BACKUP_LEN or not data.startswith(MAGIC) or data[4] not in (1, 2, 3) or \
+    if len(data) != BACKUP_LEN or not data.startswith(MAGIC) or data[4] not in (1, 2, 3, 4) or \
             hashlib.sha256(data[:-32]).digest() != data[-32:]:
         raise ValueError("Face sequence backup integrity check failed")
     replies = tuple(parse_reply(data[11 + REPLY_LEN * profile:

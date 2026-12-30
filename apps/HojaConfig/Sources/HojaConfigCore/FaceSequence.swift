@@ -7,11 +7,12 @@ public enum HojaFaceSequence {
     public static let version: UInt8 = 1
     public static let extendedVersion: UInt8 = 2
     public static let singleTriggerVersion: UInt8 = 3
+    public static let buttonTriggerVersion: UInt8 = 4
     public static let profileCount = 4
     public static let maximumSteps = 8
 
     public static func read(profile: UInt8, version: UInt8 = 1) throws -> Data {
-        guard profile < profileCount, (1...3).contains(version) else {
+        guard profile < profileCount, (1...4).contains(version) else {
             throw HojaProtocolError.invalidLength
         }
         return Data([id, version, 0, profile])
@@ -46,23 +47,28 @@ public struct HojaFaceSequenceValue: Equatable, Sendable {
     public let steps: [HojaFaceSequenceStep]
     public let extended: Bool
     public let singleTrigger: Bool
-    public var wireVersion: UInt8 { singleTrigger ? 3 : extended ? 2 : 1 }
+    /// V4 encodes an ordinary Switch input bit index in triggerMask.
+    public let buttonTrigger: Bool
+    public var wireVersion: UInt8 { buttonTrigger ? 4 : singleTrigger ? 3 : extended ? 2 : 1 }
 
     public init(triggerMask: UInt8, steps: [HojaFaceSequenceStep], extended: Bool = false,
-                singleTrigger: Bool = false) {
+                singleTrigger: Bool = false, buttonTrigger: Bool = false) {
         self.triggerMask = triggerMask
         self.steps = steps
         self.extended = extended
         self.singleTrigger = singleTrigger
+        self.buttonTrigger = buttonTrigger
     }
 
     public func encode(profile: UInt8) throws -> Data {
         guard profile < HojaFaceSequence.profileCount,
               steps.count <= HojaFaceSequence.maximumSteps,
-              (steps.isEmpty && triggerMask == 0 && !extended && !singleTrigger) ||
-              (profile != 0 && !steps.isEmpty && triggerMask & 0xf0 == 0 &&
-               (!singleTrigger || extended) &&
-               triggerMask.nonzeroBitCount == (singleTrigger ? 1 : 2) &&
+              (steps.isEmpty && triggerMask == 0 && !extended && !singleTrigger && !buttonTrigger) ||
+              (profile != 0 && !steps.isEmpty &&
+               (!singleTrigger || extended) && (!buttonTrigger || (extended && !singleTrigger)) &&
+               (buttonTrigger ? triggerMask < 10 :
+                triggerMask & 0xf0 == 0 &&
+                triggerMask.nonzeroBitCount == (singleTrigger ? 1 : 2)) &&
                steps.allSatisfy({ step in
                                     (extended ? step.outputMask & 0xf000 == 0 &&
                                         step.outputMask & 0x30 != 0x30 &&
@@ -72,7 +78,8 @@ public struct HojaFaceSequenceValue: Equatable, Sendable {
                steps.reduce(0, { $0 + Int($1.durationMs) }) <= 2000) else {
             throw HojaProtocolError.invalidLength
         }
-        var bytes = Data([triggerMask, UInt8(steps.count), singleTrigger ? 3 : extended ? 2 : 0, 0])
+        var bytes = Data([triggerMask, UInt8(steps.count),
+                          buttonTrigger ? 4 : singleTrigger ? 3 : extended ? 2 : 0, 0])
         for step in steps {
             bytes.append(contentsOf: [UInt8(truncatingIfNeeded: step.outputMask),
                 UInt8(truncatingIfNeeded: step.outputMask >> 8),
@@ -84,7 +91,7 @@ public struct HojaFaceSequenceValue: Equatable, Sendable {
     }
 
     public static func decode(_ bytes: Data, profile: UInt8) throws -> Self {
-        guard bytes.count == 36, (bytes[2] == 0 || bytes[2] == 2 || bytes[2] == 3), bytes[3] == 0,
+        guard bytes.count == 36, [0, 2, 3, 4].contains(bytes[2]), bytes[3] == 0,
               bytes[1] <= 8 else { throw HojaProtocolError.invalidLength }
         var steps: [HojaFaceSequenceStep] = []
         for index in 0..<8 {
@@ -98,7 +105,8 @@ public struct HojaFaceSequenceValue: Equatable, Sendable {
             }
         }
         let value = Self(triggerMask: bytes[0], steps: steps,
-                         extended: bytes[2] >= 2, singleTrigger: bytes[2] == 3)
+                         extended: bytes[2] >= 2, singleTrigger: bytes[2] == 3,
+                         buttonTrigger: bytes[2] == 4)
         guard try value.encode(profile: profile) == bytes else {
             throw HojaProtocolError.invalidLength
         }
@@ -119,7 +127,7 @@ public struct HojaFaceSequenceReply: Equatable, Sendable {
     }
 
     public static func decode(_ packet: Data, profile: UInt8) throws -> Self {
-        guard packet.count == 41, (1...3).contains(packet[1]),
+        guard packet.count == 41, (1...4).contains(packet[1]),
               packet.prefix(1) == Data([0xB5]), packet[2] == 0,
               packet[3] == 0, packet[4] == profile else {
             throw HojaProtocolError.invalidLength
@@ -130,7 +138,7 @@ public struct HojaFaceSequenceReply: Equatable, Sendable {
     }
 
     public func encode() throws -> Data {
-        guard (1...3).contains(protocolVersion),
+        guard (1...4).contains(protocolVersion),
               protocolVersion >= value.wireVersion else {
             throw HojaProtocolError.invalidLength
         }
@@ -168,7 +176,7 @@ public enum HojaFaceSequenceBackup {
     public static func decode(_ data: Data) throws -> (rp2040: UInt32, esp32: UInt16,
                                                       replies: [HojaFaceSequenceReply]) {
         guard data.count == 207, data.prefix(4) == magic,
-              (1...3).contains(data[4]) else {
+              (1...4).contains(data[4]) else {
             throw HojaProtocolError.invalidLength
         }
         let body = data.dropLast(32)

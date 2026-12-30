@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Editor for the existing opt-in face-only sequence format. Delays are steps
-/// with no face output; system buttons cannot be added through this control.
+/// Editor for the opt-in Switch-safe sequence output. A step with no buttons
+/// is a delay; system and recovery controls are never offered as outputs.
 public struct HojaFaceStepEditor: View {
     let number: Int
     @Binding var faceMask: Int

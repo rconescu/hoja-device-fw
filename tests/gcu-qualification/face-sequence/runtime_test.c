@@ -223,7 +223,19 @@ int main(void)
     set_cmd[1] = 3;
     face_sequence_config_command(set_cmd, sizeof(set_cmd));
     assert(face_sequence_config_task() && response[1] == 3 && response[3] == 0);
-    stored[4] = 4; // Future record version is disabled, not rewritten.
+    profiles[1].reserved = FACE_SEQUENCE_BUTTON_TRIGGER_FORMAT;
+    profiles[1].trigger_mask = 8;
+    assert(face_sequence_runtime_save(profiles));
+    assert(stored[4] == 4 && stored[5] == 0);
+    face_sequence_config_command(read_v3, sizeof(read_v3));
+    assert(response_len == 5 && response[3] == 1);
+    uint8_t read_v4[] = {FACE_SEQUENCE_CONFIG_ID, 4, FACE_SEQUENCE_CONFIG_READ, 1};
+    face_sequence_config_command(read_v4, sizeof(read_v4));
+    assert(response_len == 41 && response[1] == 4 && response[7] == 4);
+    set_cmd[1] = 4; set_cmd[4] = 8; set_cmd[6] = 4;
+    face_sequence_config_command(set_cmd, sizeof(set_cmd));
+    assert(face_sequence_config_task() && response[1] == 4 && response[3] == 0);
+    stored[4] = 5; // Future record version is disabled, not rewritten.
     face_sequence_runtime_init();
     assert(!face_sequence_runtime_get(readback));
     assert(!face_sequence_runtime_save(profiles));

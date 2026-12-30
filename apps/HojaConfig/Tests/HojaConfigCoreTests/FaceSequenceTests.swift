@@ -160,4 +160,32 @@ final class FaceSequenceTests: XCTestCase {
         XCTAssertEqual(try edit.acceptRead(reply), try HojaFaceSequence.read(profile: 1, version: 3))
         XCTAssertNil(try edit.acceptRead(reply))
     }
+
+    func testButtonTriggerV4PreservesRecordAndRejectsSystemControls() throws {
+        let macro = HojaFaceSequenceValue(triggerMask: 8, steps: [
+            .init(outputMask: 1 << 1, durationMs: 80),
+        ], extended: true, buttonTrigger: true)
+        let bytes = try macro.encode(profile: 2)
+        XCTAssertEqual(bytes.count, 36)
+        XCTAssertEqual(bytes[0], 8)
+        XCTAssertEqual(bytes[2], 4)
+        XCTAssertEqual(try HojaFaceSequenceValue.decode(bytes, profile: 2), macro)
+        XCTAssertEqual(try HojaFaceSequence.set(profile: 2, value: macro).prefix(4),
+                       Data([0xB5, 4, 1, 2]))
+        XCTAssertThrowsError(try HojaFaceSequenceValue(triggerMask: 10,
+            steps: macro.steps, extended: true, buttonTrigger: true).encode(profile: 2))
+        XCTAssertThrowsError(try HojaFaceSequenceValue(triggerMask: 8,
+            steps: macro.steps, extended: true, buttonTrigger: true).encode(profile: 0))
+        let v3 = (0..<4).map {
+            HojaFaceSequenceReply(profile: UInt8($0), value: off, protocolVersion: 3)
+        }
+        XCTAssertThrowsError(try HojaFaceSequenceEdit(profile: 2, value: macro,
+            current: v3, backup: HojaFaceSequenceBackup.encode(rp2040: 1, esp32: 2,
+                replies: v3), rp2040: 1, esp32: 2))
+        let v4 = (0..<4).map {
+            HojaFaceSequenceReply(profile: UInt8($0), value: off, protocolVersion: 4)
+        }
+        let backup = try HojaFaceSequenceBackup.encode(rp2040: 1, esp32: 2, replies: v4)
+        XCTAssertEqual(try HojaFaceSequenceBackup.decode(backup).replies, v4)
+    }
 }

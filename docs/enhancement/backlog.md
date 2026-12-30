@@ -22,6 +22,13 @@ does not implement a wake or Change Grip/Order fix.
 | E17 Output-reactive RGB | Source implementation, offline qualified for USB, Classic Bluetooth, Joybus and NES/SNES word decode; dongle builds | Optional post-mapper output staging, accepted-report transition latching and bounded RGB overlay are implemented. A capability-gated Mac editor uses the guarded RGB-block save path. Production turbo/macro-to-lighting transition integration and PIO word decode pass ASan/UBSan. See [qualification](../qualification/output-reactive-rgb-offline.md). NES/SNES physical PIO timing, dongle peer, physical light/current/input timing, visible pulse behavior and HHL coexistence remain. | E08 input pipeline and E05 RGB rules; installed 4805 stays protected. No new firmware installation authorized. |
 | E18 On-controller programming | Source implementation, awaiting integrated and physical qualification | Plus+Minus short/long arbitration; face turbo/rate/style edits; bounded V3 macro recording and clear; Capture+source then target Switch remap. The on-controller remap writes one manufacturer-compatible active-profile record and leaves every other mode intact. Host sanitizers, virtual flash, target builds and a [graphical guide](../qualification/on-controller-programming-guide.md) cover the source. RGB cues show state, selection, enable/disable and result while yielding to critical indications. HHL short-chord coexistence, physical colors, gameplay latency, interrupted write and owner usability remain unverified. See [qualification](../qualification/on-controller-programming-offline.md). | E15/E16 profile path and E17 indication policy. Profile zero automation-off safety and recovery gestures remain authoritative. |
 
+Optional B5 V4 source now accepts one mapped Switch A/B/X/Y, D-pad or L/R
+trigger for the existing bounded sequence, with a version-gated Mac editor,
+private backup and durable readback. Analog ZL/ZR are excluded as triggers
+until dual-stage suppression can be qualified. V3 on-controller face recording
+remains unchanged. This is not all-mode macro support, and installed 4805
+does not expose B5. See [V4 qualification](../qualification/switch-macro-v4.md).
+
 The [resource inventory](../qualification/firmware-resource-inventory-20261229.md)
 contains measured link-time RP2040 numbers and explicit runtime/ESP32
 unknowns. These unknowns are release gates rather than estimates.

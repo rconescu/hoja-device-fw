@@ -199,6 +199,7 @@ struct HojaUSBReadView: View {
     @State private var faceEnabled = false
     @State private var faceExtended = false
     @State private var faceSingleTrigger = false
+    @State private var faceButtonTrigger = false
     @State private var faceTriggerMask = 3
     @State private var faceDraftSteps = [HojaUSBFaceDraftStep(faceMask: 1, durationMs: 100)]
     @State private var confirmingFaceSequenceEdit = false
@@ -265,7 +266,8 @@ struct HojaUSBReadView: View {
         let value = HojaFaceSequenceValue(
             triggerMask: faceEnabled ? UInt8(faceTriggerMask) : 0, steps: steps,
             extended: faceEnabled && faceExtended,
-            singleTrigger: faceEnabled && faceSingleTrigger)
+            singleTrigger: faceEnabled && faceSingleTrigger,
+            buttonTrigger: faceEnabled && faceButtonTrigger)
         guard (try? value.encode(profile: UInt8(faceProfile))) != nil else { return nil }
         return value
     }
@@ -730,6 +732,7 @@ struct HojaUSBReadView: View {
                         faceEnabled = !value.steps.isEmpty
                         faceExtended = value.extended
                         faceSingleTrigger = value.singleTrigger
+                        faceButtonTrigger = value.buttonTrigger
                         faceTriggerMask = value.steps.isEmpty ? 3 : Int(value.triggerMask)
                         faceDraftSteps = value.steps.isEmpty ?
                             [HojaUSBFaceDraftStep(faceMask: 1, durationMs: 100)] :
@@ -745,6 +748,7 @@ struct HojaUSBReadView: View {
                                     .onChange(of: faceExtended) { _, enabled in
                                         if !enabled {
                                             faceSingleTrigger = false
+                                            faceButtonTrigger = false
                                             faceTriggerMask = 3
                                             for index in faceDraftSteps.indices {
                                                 faceDraftSteps[index].faceMask &= 0x0f
@@ -759,17 +763,36 @@ struct HojaUSBReadView: View {
                                     .onChange(of: faceSingleTrigger) { _, enabled in
                                         if enabled {
                                             faceExtended = true
+                                            faceButtonTrigger = false
                                             faceTriggerMask = 1
                                         } else {
                                             faceTriggerMask = 3
                                         }
                                     }
                             }
-                            Picker(faceSingleTrigger ? "Hold face button" : "Hold two face buttons",
+                            if saved.replies[faceProfile].protocolVersion >= 4 {
+                                Toggle("Assign to one Switch button", isOn: $faceButtonTrigger)
+                                    .onChange(of: faceButtonTrigger) { _, enabled in
+                                        if enabled {
+                                            faceExtended = true
+                                            faceSingleTrigger = false
+                                            faceTriggerMask = 0
+                                        } else {
+                                            faceTriggerMask = 3
+                                        }
+                                    }
+                                Text("Switch only: A/B/X/Y, D-pad and L/R. Analog trigger stages and system buttons remain unassigned.")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Picker(faceButtonTrigger ? "Hold Switch button" :
+                                   faceSingleTrigger ? "Hold face button" : "Hold two face buttons",
                                    selection: $faceTriggerMask) {
-                                ForEach(faceSingleTrigger ? [1, 2, 4, 8] : [3, 5, 6, 9, 10, 12],
+                                ForEach(faceButtonTrigger ? Array(0..<10) :
+                                        faceSingleTrigger ? [1, 2, 4, 8] : [3, 5, 6, 9, 10, 12],
                                         id: \.self) { mask in
-                                    Text(faceChordName(mask)).tag(mask)
+                                    Text(faceButtonTrigger ?
+                                         ["A", "B", "X", "Y", "↑", "↓", "←", "→", "L", "R"][mask] :
+                                         faceChordName(mask)).tag(mask)
                                 }
                             }
                             ForEach($faceDraftSteps) { $step in

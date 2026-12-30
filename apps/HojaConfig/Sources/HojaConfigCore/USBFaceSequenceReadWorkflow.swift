@@ -10,10 +10,10 @@ public enum HojaUSBFaceSequenceReadWorkflow {
             throw HojaProtocolError.invalidState
         }
         let deadline = Date().addingTimeInterval(25)
-        // Probe the disabled profile without writing. V3 supports a single
-        // face trigger; older firmware returns a five-byte INVALID response.
+        // Probe the disabled profile without writing. Older firmware returns
+        // a five-byte INVALID response for a newer protocol version.
         var version: UInt8 = 1
-        for probeVersion: UInt8 in [3, 2] {
+        for probeVersion: UInt8 in [4, 3, 2] {
             try transport.sendReadRequest(HojaFaceSequence.read(profile: 0,
                                                                  version: probeVersion))
             let probeDeadline = Date().addingTimeInterval(1.5)

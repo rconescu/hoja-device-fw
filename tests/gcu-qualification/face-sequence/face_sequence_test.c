@@ -194,6 +194,34 @@ int main(void)
     mapped = chord(0x01);
     face_sequence_apply(&state, &single, 1, true, 88000, &mapped);
     assert(mapped.presses[0] && !mapped.presses[1]); // Legacy gameplay unchanged.
+    // V4 assigns an ordinary Switch button by index without changing the
+    // 36-byte record. D-pad and shoulders can trigger; system inputs cannot.
+    face_sequence_s button = {.trigger_mask = 8, .count = 1,
+        .reserved = FACE_SEQUENCE_BUTTON_TRIGGER_FORMAT,
+        .steps = {{.face_mask = 0x02, .duration_ms = 80}}};
+    assert(face_sequence_valid(&button, 1));
+    invalid = button;
+    invalid.trigger_mask = 10; // Analog trigger stages need separate handling.
+    assert(!face_sequence_valid(&invalid, 1));
+    face_sequence_reset(&state);
+    mapped = chord(0);
+    mapped.presses[INPUT_CODE_HOME] = false;
+    face_sequence_apply_switch(&state, &button, 1, true, 90000, &mapped);
+    mapped.presses[face_sequence_output_code(8)] = true;
+    face_sequence_apply_switch(&state, &button, 1, true, 91000, &mapped);
+    assert(mapped.presses[1] && !mapped.presses[face_sequence_output_code(8)]);
+    mapped = chord(0);
+    mapped.presses[INPUT_CODE_HOME] = false;
+    face_sequence_apply_switch(&state, &button, 1, true, 92000, &mapped);
+    mapped.presses[face_sequence_output_code(8)] = true;
+    mapped.presses[INPUT_CODE_START] = true;
+    face_sequence_apply_switch(&state, &button, 1, true, 93000, &mapped);
+    assert(!mapped.presses[1] && mapped.presses[INPUT_CODE_START]);
+    face_sequence_reset(&state);
+    mapped = chord(0);
+    mapped.presses[face_sequence_output_code(8)] = true;
+    face_sequence_apply(&state, &button, 1, true, 94000, &mapped);
+    assert(mapped.presses[face_sequence_output_code(8)] && !mapped.presses[1]);
     puts("PASS bounded face sequence and cancellation");
     return 0;
 }
