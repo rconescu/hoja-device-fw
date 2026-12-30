@@ -54,6 +54,15 @@ pass. This does **not** make an already
 running wireless controller expose a concurrent USB interface, nor establish
 cold no-button Mac attach; the closed-case physical preflight remains open.
 
+E15 Mac discovery continuation: the Mac app now watches for one uniquely named
+normal GCU USB descriptor at launch and every five seconds. A newly attached
+normal device triggers one read-only double-pass firmware/settings capture;
+confirmed detach clears stale readback. Updater, ambiguous and inconclusive
+scans never request a reboot, read or write. The attach state-machine and
+stateful client-detach tests pass. This automates application discovery only
+where the firmware already enumerates over USB; cold no-button and concurrent
+wireless USB availability still require physical evidence and firmware work.
+
 E06 recovery safety increment (2026-12-30): the source-only private top-area
 restore now re-reads the complete 64 KiB twice after owner consent and compares
 it with the pre-consent plan before writing. It also checks each target sector

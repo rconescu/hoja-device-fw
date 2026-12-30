@@ -1115,6 +1115,24 @@ release-preflight suite passes 102 tests with one owner-local skip; the same
 owner-local test passes when pointed at the package. It does not exercise
 physical `picotool`/USB or qualify `hosts-v1` deployment.
 
+**GCU-04 recovery continuation (2026-12-30):** The experimental top-area
+restore rechecks the complete private top twice after owner consent and checks
+each sector immediately before its write. Changed data revokes remaining
+authorization. The 210-test release-preflight suite passes with five
+environment-dependent skips, including fault injection for consent-time and
+inter-sector changes. Commit `267e3aa2` is synchronized to the personal origin.
+Physical full-area restoration and the `hosts-v1` installer gate remain open.
+
+**GCU-08 Mac discovery continuation (2026-12-30):** The controller-centric Mac
+workspace now scans read-only USB descriptors at launch and at five-second
+intervals. A unique newly attached normal `GCU 1` triggers the existing
+double-read capture once; confirmed detach clears stale state. Updater and
+ambiguous modes remain untouched. Thirty-two focused Mac lifecycle, presence
+and workspace render tests pass, as does the release Mac executable build.
+The Homebrew libusb on this Mac emits a deployment-target warning, so a
+portable macOS 14 binary is not claimed. Physical no-button enumeration and
+normal app acceptance remain open; no firmware or settings were written.
+
 **GCU-08 deadzone editor continuation:** Both native apps now use the
 manufacturer analog block version `0x13` and the existing guarded restore
 transaction for left/right center and edge deadzones. Exact untouched raw

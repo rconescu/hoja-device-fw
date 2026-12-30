@@ -279,6 +279,22 @@ final class HojaUSBReadClient: ObservableObject {
         !testingHaptic && !guidingCalibration && !readingHardware
     }
 
+    func noteUSBDetached() {
+        guard canStartInputMonitor else { return }
+        snapshot = nil
+        hardwareDetails = nil
+        profileInfo = nil
+        savedHosts = nil
+        hostMetadataSupported = false
+        gripTrace = nil
+        gamepadRuntime = nil
+        liveInput = nil
+        liveRawInput = nil
+        liveStickInput = nil
+        liveLEDFrame = nil
+        status = "GCU 1 disconnected. Connect it by USB in a supported normal mode."
+    }
+
     func capture() {
         guard !busy && !monitoring && !restoring && !calibratingIMU && !testingHaptic && !guidingCalibration && !readingHardware else { return }
         busy = true

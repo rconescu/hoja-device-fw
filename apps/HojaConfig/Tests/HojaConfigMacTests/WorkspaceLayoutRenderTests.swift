@@ -85,7 +85,8 @@ final class WorkspaceLayoutRenderTests: XCTestCase {
             try await Task.sleep(nanoseconds: 10_000_000)
         }
         XCTAssertNotNil(client.snapshot)
-        let view = HojaMacWorkspace(initialPage: .firmware, usbClient: client)
+        let view = HojaMacWorkspace(initialPage: .firmware, usbClient: client,
+                                    autoDiscoverUSB: false)
             .frame(width: 1180, height: 760)
             .environment(\.colorScheme, .light)
         let host = NSHostingView(rootView: view)
@@ -152,7 +153,7 @@ final class WorkspaceLayoutRenderTests: XCTestCase {
 
     private func render(page: HojaConfigPage, width: CGFloat, height: CGFloat,
                         scheme: ColorScheme, name: String) throws {
-        let view = HojaMacWorkspace(initialPage: page)
+        let view = HojaMacWorkspace(initialPage: page, autoDiscoverUSB: false)
             .frame(width: width, height: height)
             .environment(\.colorScheme, scheme)
         let host = NSHostingView(rootView: view)

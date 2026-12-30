@@ -354,6 +354,21 @@ final class USBClientLifecycleTests: XCTestCase {
         }
     }
 
+    func testConfirmedDetachClearsStaleReadbackBeforeNextAttach() async throws {
+        let device = StatefulUSBDevice()
+        let client = HojaUSBReadClient(makeSettingsTransport: { device.connection() })
+        client.capture()
+        try await waitUntilIdle(client)
+        XCTAssertNotNil(client.snapshot)
+        client.noteUSBDetached()
+        XCTAssertNil(client.snapshot)
+        XCTAssertNil(client.hardwareDetails)
+        XCTAssertTrue(client.status.contains("disconnected"))
+        client.capture()
+        try await waitUntilIdle(client)
+        XCTAssertNotNil(client.snapshot)
+    }
+
     func testConfirmedForgetUsesClientCaptureAndClearsOneHost() async throws {
         let device = StatefulUSBDevice()
         device.blocks[.gamepad]!.replaceSubrange(24..<30,

@@ -20,4 +20,17 @@ final class USBModePresenceTests: XCTestCase {
         XCTAssertTrue(HojaUSBModePresence.updater.guidance.contains("may be"))
         XCTAssertTrue(HojaUSBModePresence.updater.guidance.contains("will not write"))
     }
+
+    func testAutomaticReadOnlyDiscoveryRequiresNewUniqueNormalAttach() {
+        var discovery = HojaUSBAutoDiscovery()
+        XCTAssertFalse(discovery.observe(.absent))
+        XCTAssertTrue(discovery.observe(.normal))
+        XCTAssertFalse(discovery.observe(.normal))
+        XCTAssertFalse(discovery.observe(.inconclusive))
+        XCTAssertEqual(discovery.last, .normal)
+        XCTAssertFalse(discovery.observe(.updater))
+        XCTAssertTrue(discovery.observe(.normal))
+        XCTAssertFalse(discovery.observe(.ambiguous))
+        XCTAssertTrue(discovery.observe(.normal))
+    }
 }

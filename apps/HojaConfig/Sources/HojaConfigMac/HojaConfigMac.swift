@@ -12,16 +12,21 @@ struct HojaConfigMac: App {
 }
 
 struct HojaMacWorkspace: View {
+    private let autoDiscoverUSB: Bool
     @State private var selectedPage: HojaConfigPage
     @State private var selectedControl: GCUVisualControl?
     @State private var selectedControlAction: HojaConfigPage?
     @State private var pickingControl = false
     @State private var controlPicker = HojaLiveControlPicker()
+    @State private var usbDiscovery = HojaUSBAutoDiscovery()
+    @State private var usbDiscoveryBusy = false
     @StateObject private var usbClient: HojaUSBReadClient
     @AppStorage("appearance") private var appearance = "system"
 
     init(initialPage: HojaConfigPage = .overview,
-         usbClient: HojaUSBReadClient? = nil) {
+         usbClient: HojaUSBReadClient? = nil,
+         autoDiscoverUSB: Bool = true) {
+        self.autoDiscoverUSB = autoDiscoverUSB
         _selectedPage = State(initialValue: initialPage)
         _usbClient = StateObject(wrappedValue: usbClient ?? HojaUSBReadClient())
     }
@@ -76,6 +81,10 @@ struct HojaMacWorkspace: View {
         .onReceive(usbClient.$monitoring) { active in
             if !active { pickingControl = false }
         }
+        .onAppear { if autoDiscoverUSB { scanUSBForAttach() } }
+        .onReceive(Timer.publish(every: 5, on: .main, in: .common).autoconnect()) { _ in
+            if autoDiscoverUSB { scanUSBForAttach() }
+        }
         .toolbar {
             Picker("Appearance", selection: $appearance) {
                 Text("System").tag("system")
@@ -86,5 +95,25 @@ struct HojaMacWorkspace: View {
         }
         .frame(minWidth: 1000, minHeight: 680)
         .preferredColorScheme(colorScheme)
+    }
+
+    private func scanUSBForAttach() {
+        guard !usbDiscoveryBusy else { return }
+        usbDiscoveryBusy = true
+        DispatchQueue.global(qos: .utility).async {
+            let presence = HojaUSBModePresence.scan() // Descriptors only; no interface claim.
+            DispatchQueue.main.async {
+                usbDiscoveryBusy = false
+                let arrived = usbDiscovery.observe(presence)
+                if presence != .normal && presence != .inconclusive &&
+                    usbClient.snapshot != nil {
+                    usbClient.noteUSBDetached()
+                }
+                if arrived && usbClient.canStartInputMonitor &&
+                    usbClient.snapshot == nil {
+                    usbClient.capture()
+                }
+            }
+        }
     }
 }
