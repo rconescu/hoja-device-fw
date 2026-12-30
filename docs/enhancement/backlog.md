@@ -27,7 +27,9 @@ trigger for the existing bounded sequence, with a version-gated Mac editor,
 private backup and durable readback. Analog ZL/ZR are excluded as triggers
 until dual-stage suppression can be qualified. V3 on-controller face recording
 remains unchanged. This is not all-mode macro support, and installed 4805
-does not expose B5. See [V4 qualification](../qualification/switch-macro-v4.md).
+does not expose B5. The on-controller recorder now accepts D-pad targets and
+clear gestures through the same bounded V4 record. See
+[V4 qualification](../qualification/switch-macro-v4.md).
 
 The [resource inventory](../qualification/firmware-resource-inventory-20261229.md)
 contains measured link-time RP2040 numbers and explicit runtime/ESP32

@@ -11,6 +11,8 @@ source images only and do not replace installed build 1798534805.
 With the V4 Switch button macro extension, the same traced full-option link
 uses 495,116 B FLASH and 139,740 B primary RAM in two reproducible builds;
 see [V4 evidence](switch-macro-v4.md). Runtime headroom is still unknown.
+Adding on-controller D-pad recording uses 495,244 B FLASH with unchanged
+linked RAM in two further reproducible builds.
 
 **2026-12-30 source-build update:** The normal, uninstalled source build now
 links 434,036 B flash and 131,100 B static RAM. The opt-in programming,

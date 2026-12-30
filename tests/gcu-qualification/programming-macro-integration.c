@@ -152,6 +152,24 @@ int main(void)
     sample(40100300u, INPUT_CODE_RB, INPUT_CODE_SOUTH);
     assert(!programming_mode_task() && writes == 2);
     assert(programming_mode_take_visual_event() == PROGRAMMING_VISUAL_EVENT_REJECTED);
-    puts("PASS on-controller V3 record, cancel, profile guard and storage failure");
+    // The same L + D-pad gesture stores a V4 trigger index, not a face mask.
+    enter(42000000u);
+    sample(45000200u, INPUT_CODE_LB, INPUT_CODE_UP);
+    sample(46000200u, INPUT_CODE_LB, INPUT_CODE_UP);
+    sample(46000300u, -1, -1);
+    assert(programming_mode_visual_state(&face) == PROGRAMMING_VISUAL_RECORDING);
+    assert(face == 0xffu); // No false face-button selection cue.
+    sample(46100300u, INPUT_CODE_EAST, -1);
+    sample(46200300u, INPUT_CODE_SHARE, -1);
+    assert(programming_mode_task());
+    assert(writes == 3 && stored[2].reserved == FACE_SEQUENCE_BUTTON_TRIGGER_FORMAT);
+    assert(stored[2].trigger_mask == 4 && face_sequence_valid(&stored[2], 2));
+    assert(programming_mode_take_result() == PROGRAMMING_MODE_RESULT_SAVED);
+    enter(47000000u);
+    sample(50000200u, INPUT_CODE_RB, INPUT_CODE_UP);
+    sample(51000200u, INPUT_CODE_RB, INPUT_CODE_UP);
+    assert(programming_mode_task() && writes == 4 && stored[2].count == 0);
+    assert(programming_mode_take_result() == PROGRAMMING_MODE_RESULT_SAVED);
+    puts("PASS on-controller V3/V4 record, cancel, profile guard and storage failure");
     return 0;
 }

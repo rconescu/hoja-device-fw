@@ -39,3 +39,15 @@ the full optional feature combination remain unverified on the controller.
 All-mode macros, multiple macros per profile and analog-trigger assignment
 remain open design and qualification work. No controller firmware or settings
 were written for this increment.
+
+The on-controller recorder subsequently gained a D-pad target using the
+existing L + control hold. Face targets keep V3 encoding; D-pad targets use
+V4. The R + control clear gesture works for both. The production programming
+gesture/recorder/integration sanitizer script passed all seven checks,
+including V4 save, clear, cancellation, profile zero and storage failure.
+Two further full-option builds matched at 495,244 B FLASH and 139,740 B RAM:
+BIN SHA-256
+`837c05e30d6aacbda54117ff9ef83fbb5c9b0256faaee5d9a7c7635c3236bbeb`,
+UF2 SHA-256
+`128cb9c160513d3dc38fde34da765481667a845288648e6feb77ab971b2b94a7`.
+This remains source-only; no controller firmware or settings write occurred.

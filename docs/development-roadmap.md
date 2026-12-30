@@ -8,6 +8,10 @@ Swift and Python tests pass; two full optional source links reproduce at
 495,116 B FLASH and 139,740 B RAM. Analog trigger assignment, all-mode
 macros and physical qualification remain open. See
 [qualification](qualification/switch-macro-v4.md). Installed 4805 is unchanged.
+The on-controller recorder now also accepts L + D-pad to assign one V4
+sequence and R + D-pad to clear it. Seven sanitizer checks and two matching
+full-option builds pass at 495,244 B FLASH and 139,740 B RAM; physical gesture
+usability remains unverified.
 
 **E17 NES/SNES source increment (2026-12-30):** The optional RGB path now
 samples the PIO shift register's actual loaded word on each complete console

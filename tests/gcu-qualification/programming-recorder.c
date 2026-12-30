@@ -10,7 +10,7 @@ int main(void)
 {
     programming_recorder_s recorder = {0};
     assert(!programming_recorder_start(&recorder, 0, 0, 0));
-    assert(!programming_recorder_start(&recorder, 1, 4, 0));
+    assert(!programming_recorder_start(&recorder, 1, 8, 0));
     assert(programming_recorder_start(&recorder, 1, 0, 1000));
     assert(programming_recorder_sample(&recorder, 1, 0, 2000, false));
     assert(programming_recorder_sample(&recorder, 1, 2, 102000, false));
@@ -21,6 +21,14 @@ int main(void)
     assert(recorder.sequence.steps[0].duration_ms == 100);
     assert(recorder.sequence.steps[1].face_mask == 2);
     assert(recorder.sequence.steps[2].reserved == 1);
+    assert(face_sequence_valid(&recorder.sequence, 1));
+
+    assert(programming_recorder_start(&recorder, 1, 4, 1000));
+    assert(recorder.sequence.reserved == FACE_SEQUENCE_BUTTON_TRIGGER_FORMAT);
+    assert(recorder.sequence.trigger_mask == 4);
+    assert(programming_recorder_sample(&recorder, 1, 0, 2000, false));
+    assert(programming_recorder_sample(&recorder, 1, 2, 102000, false));
+    assert(programming_recorder_sample(&recorder, 1, 0, 202000, true));
     assert(face_sequence_valid(&recorder.sequence, 1));
 
     assert(programming_recorder_start(&recorder, 1, 3, 0));
@@ -41,6 +49,6 @@ int main(void)
     assert(programming_recorder_sample(&recorder, 1, 0, 0, false));
     assert(!programming_recorder_sample(&recorder, 1, 0, 2000001, true));
     assert(!recorder.active);
-    puts("PASS bounded V3 recorder, cancellation and wrap");
+    puts("PASS bounded V3/V4 recorder, cancellation and wrap");
     return 0;
 }

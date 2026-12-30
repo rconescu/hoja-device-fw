@@ -9,8 +9,8 @@ Plus+Minus short release continues to open the HHL configuration path.
 flowchart LR
     A[Hold Plus + Minus<br/>3 seconds] --> B[Release both<br/>cyan readiness blink]
     B --> C[Face: toggle turbo<br/>D-pad Up or Down: rate<br/>Capture: hold or toggle]
-    B --> D[Hold L + face 1 second<br/>release both, record<br/>Capture saves; Minus cancels]
-    B --> E[Hold R + face 1 second<br/>clear profile macro]
+    B --> D[Hold L + face or D-pad 1 second<br/>release both, record<br/>Capture saves; Minus cancels]
+    B --> E[Hold R + face or D-pad 1 second<br/>clear profile macro]
     B --> F[Hold Capture + source 1 second<br/>release, press target within 3 seconds<br/>Switch face, D-pad, L/R only]
     C --> G[Hold Plus + Minus<br/>3 seconds to exit]
     D --> G
@@ -21,6 +21,9 @@ flowchart LR
 Every gesture requires a full release before the next gesture. The four face
 buttons are the physical A, X, B and Y positions. The macro recorder stores
 one Switch-only sequence per profile, at most eight steps over two seconds.
+Face triggers use V3; D-pad triggers use V4. The programming gesture does not
+assign macros to L/R or analog trigger stages; the V4 Mac editor can assign
+L/R after a private backup.
 The remap editor changes only the active profile's Switch button mapping; it
 does not alter HOME, Power, Plus, Minus, Capture, analog triggers or other
 controller modes. Selecting the same physical source as target restores that
