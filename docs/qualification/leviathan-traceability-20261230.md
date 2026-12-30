@@ -105,6 +105,11 @@ USB-only offscreen render pass. The running GUI exported a 205-byte JSON file
 from the real 4805/B005 snapshot with no private-data keys; no live input
 monitor was running, so optional telemetry was absent. This does not resolve
 CoreBluetooth authorization or add a controller write.
+Read-only Mac diagnostics on macOS 27.3.1 confirmed that the internal
+BCM_4378B3 adapter is powered on with GATT support; the installed signed
+0.2.4 bundle has the expected identity and Bluetooth usage description.
+Neither observation changes the unresolved CoreBluetooth `.unknown` /
+`.notDetermined` result. No permission database or radio setting was reset.
 
 ## Measured completion denominators
 
