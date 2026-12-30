@@ -44,6 +44,25 @@ the active-profile byte, which HHL is allowed to change; the corrected check
 validates the BA/2 reply and compares only the two persisted selector bytes.
 This is manufacturer-app simulation, not physical USB qualification.
 
+The native Mac **normal USB** page now has the same optional BA/2 read with
+BA/1 fallback, five visual slot selectors, and private `.gcsc` export/import.
+Import is verified against the current controller, firmware and wire version,
+then loaded for review without sending a write. Its
+edit path requires a previously exported matching nine-block `.hjb2` backup,
+the matching shortcut export, unchanged firmware and two fresh shortcut reads.
+It uses a separate seven-byte USB mutation gate, sends one compare-and-set
+request, requires the durable ACK, verifies two immediate readbacks and then
+rechecks settings and shortcuts. Missing ACK is treated as uncertain and is
+not retried. Source tests cover version fallback, a torn read, stale backup,
+lost ACK and successful persistence. This path remains **uninstalled and
+physically unqualified**; installed 4805 exposes no BA command, so its editor
+is unavailable. No live controller setting was changed during this work.
+The Mac test suite passed 61 Mac tests (five skipped), 270 core tests (one
+skipped), and 10 Apple UI tests; the affected bridge, startup state-machine,
+stateful USB and offscreen page-render checks passed after the final import
+control. The skipped tests require owner-local artifacts or live hardware and
+are not evidence of physical shortcut acceptance.
+
 This is an offline source increment. The installed RP2040 diagnostic and ESP32
 `0xB005` are untouched. No owner-facing firmware package includes this option.
 

@@ -57,6 +57,9 @@ final class StartupProfilesTests: XCTestCase {
         var rejected = try HojaStartupProfilesEdit(current: current, desired: desired)
         XCTAssertThrowsError(try rejected.accept(Data([0xBA, 1, 1, 2,
                                                        desired.enabled, desired.targets, 1])))
+        var switched = try HojaStartupProfilesEdit(current: current, desired: desired)
+        XCTAssertThrowsError(try switched.accept(Data([0xBA, 1, 1, 0,
+                                                       desired.enabled, desired.targets, 2])))
     }
 
     func testBackupBindsControllerAndFirmwareAndDetectsCorruption() throws {

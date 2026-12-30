@@ -103,14 +103,16 @@ public struct HojaStartupProfilesEdit {
             let accepted = try HojaStartupProfiles.decode(packet, operation: 1)
             guard accepted.wireVersion == expected.wireVersion,
                   accepted.enabled == expected.enabled,
-                  accepted.targets == expected.targets else { throw HojaProtocolError.invalidState }
+                  accepted.targets == expected.targets,
+                  accepted.active == current.active else { throw HojaProtocolError.invalidState }
             phase = .firstRead
             return Data([HojaStartupProfiles.id, current.wireVersion, 0])
         case .firstRead:
             let value = try HojaStartupProfiles.decode(packet, operation: 0)
             guard value.wireVersion == expected.wireVersion,
                   value.enabled == expected.enabled,
-                  value.targets == expected.targets else { throw HojaProtocolError.invalidState }
+                  value.targets == expected.targets,
+                  value.active == current.active else { throw HojaProtocolError.invalidState }
             first = value
             phase = .secondRead
             return Data([HojaStartupProfiles.id, current.wireVersion, 0])

@@ -70,6 +70,9 @@ int gcu_usb_write_host_metadata(GCUUSBHandle *handle, const uint8_t *data, int l
 // caller must verify private backups, device state and durable readback.
 int gcu_usb_face_sequence_set_allowed(const uint8_t *data, int length);
 int gcu_usb_write_face_sequence(GCUUSBHandle *handle, const uint8_t *data, int length);
+// Versioned optional startup-profile shortcut edit, outside the read-only gate.
+int gcu_usb_startup_profiles_set_allowed(const uint8_t *data, int length);
+int gcu_usb_write_startup_profiles(GCUUSBHandle *handle, const uint8_t *data, int length);
 int gcu_usb_read(GCUUSBHandle *handle, uint8_t *data, int capacity, int timeout_ms);
 
 #endif

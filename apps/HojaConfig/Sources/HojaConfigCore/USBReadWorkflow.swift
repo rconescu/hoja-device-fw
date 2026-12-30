@@ -9,6 +9,10 @@ public protocol HojaUSBSettingsTransport: HojaUSBReadTransport {
     func sendSettingsRequest(_ request: Data) throws
 }
 
+public protocol HojaUSBStartupProfilesTransport: HojaUSBReadTransport {
+    func sendStartupProfilesEditRequest(_ request: Data) throws
+}
+
 public protocol HojaUSBIMUCalibrationTransport: HojaUSBSettingsTransport {
     func sendIMUCalibrationRequest(_ request: Data) throws
 }

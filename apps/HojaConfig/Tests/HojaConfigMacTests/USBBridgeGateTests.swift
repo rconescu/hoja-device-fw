@@ -12,6 +12,8 @@ final class USBBridgeGateTests: XCTestCase {
     func testOnlyReadRequestsCanReachUSBDevice() {
         XCTAssertTrue(allowed([4, 0, 8, 0xFF]))
         XCTAssertTrue(allowed([0xB2, 1, 0, 0xFF]))
+        XCTAssertTrue(allowed([0xBA, 1, 0]))
+        XCTAssertTrue(allowed([0xBA, 2, 0]))
         for block in UInt8(0)...8 { XCTAssertTrue(allowed([1, block])) }
         for block in UInt8(0)...7 { XCTAssertTrue(allowed([3, block])) }
         for profile in UInt8(0)...3 { XCTAssertTrue(allowed([7, 0, profile])) }
@@ -49,9 +51,33 @@ final class USBBridgeGateTests: XCTestCase {
                                     [0xB6, 2, 0, 0], [0xB6, 1, 4, 0],
                                     [0xB6, 1, 0], [0xB6, 1, 0, 0, 0],
                                     [0xB9, 0, 0], [0xB9, 1, 1], [0xB9, 1],
+                                    [0xBA, 1, 1], [0xBA, 2, 0, 0],
+                                    [0xBA, 3, 0], [0xBA, 2],
                                     [0xB9, 1, 0, 0], [0xB8, 3], [0xB8, 0, 0]]
         for packet in forbidden {
             XCTAssertFalse(allowed(packet))
+        }
+    }
+
+    func testStartupShortcutWriteUsesItsOwnBoundedGate() {
+        func permitted(_ bytes: [UInt8]) -> Bool {
+            bytes.withUnsafeBufferPointer {
+                gcu_usb_startup_profiles_set_allowed($0.baseAddress, Int32($0.count)) != 0
+            }
+        }
+        let legacy: [UInt8] = [0xBA, 1, 1, 0x01, 0x00, 0x03, 0x06]
+        let capture: [UInt8] = [0xBA, 2, 1, 0x01, 0x00, 0x50, 0x06]
+        XCTAssertTrue(permitted(legacy))
+        XCTAssertTrue(permitted(capture))
+        XCTAssertFalse(allowed(legacy))
+        XCTAssertFalse(allowed(capture))
+        for invalid: [UInt8] in [[0xBA, 1, 1, 0x10, 0, 0, 0],
+                                 [0xBA, 2, 1, 0, 0, 0x80, 0],
+                                 [0xBA, 2, 1, 0, 0, 0x20, 0],
+                                 [0xBA, 2, 0, 0, 0, 0, 0],
+                                 [0xBA, 2, 1, 0, 0, 0],
+                                 [0xBA, 3, 1, 0, 0, 0, 0]] {
+            XCTAssertFalse(permitted(invalid))
         }
     }
 

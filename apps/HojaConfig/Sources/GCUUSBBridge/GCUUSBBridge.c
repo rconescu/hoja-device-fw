@@ -180,6 +180,9 @@ void gcu_usb_close(GCUUSBHandle *handle) {
 
 int gcu_usb_request_allowed(const uint8_t *data, int length) {
     if (!data) return 0;
+    if (length == 3 && data[0] == 0xBA &&
+        (data[1] == 1 || data[1] == 2) && data[2] == 0)
+        return 1; // Optional startup-profile read; edits use a separate gate.
     if (length == 4 && data[0] == 4 && data[1] == 0 &&
         data[2] == 8 && data[3] == 0xFF)
         return 1; // Manufacturer status: transport, mode, sent report rate.
@@ -352,6 +355,24 @@ int gcu_usb_face_sequence_set_allowed(const uint8_t *data, int length) {
 
 int gcu_usb_write_face_sequence(GCUUSBHandle *handle, const uint8_t *data, int length) {
     if (!handle || !gcu_usb_face_sequence_set_allowed(data, length)) return -1;
+    int written = 0;
+    int result = libusb_bulk_transfer(handle->device, 0x02, (unsigned char *)data,
+                                      length, &written, 750);
+    return result == 0 && written == length ? 0 : -1;
+}
+
+int gcu_usb_startup_profiles_set_allowed(const uint8_t *data, int length) {
+    if (!data || length != 7 || data[0] != 0xBA ||
+        (data[1] != 1 && data[1] != 2) || data[2] != 1)
+        return 0;
+    const uint8_t mask = data[1] == 1 ? 0xf0 : 0x80;
+    return !(data[3] & mask) && !(data[5] & mask) &&
+           ((data[3] & 0x10) || !(data[3] & 0x60)) &&
+           ((data[5] & 0x10) || !(data[5] & 0x60));
+}
+
+int gcu_usb_write_startup_profiles(GCUUSBHandle *handle, const uint8_t *data, int length) {
+    if (!handle || !gcu_usb_startup_profiles_set_allowed(data, length)) return -1;
     int written = 0;
     int result = libusb_bulk_transfer(handle->device, 0x02, (unsigned char *)data,
                                       length, &written, 750);

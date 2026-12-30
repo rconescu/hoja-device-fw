@@ -8,6 +8,7 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
                                    HojaUSBMapperResetTransport,
                                    HojaUSBProfileRestoreTransport,
                                    HojaUSBForgetHostTransport,
+                                   HojaUSBStartupProfilesTransport,
                                    HojaUSBFaceSequenceWriteTransport {
     var requests: [Data] = []
     var replies: [Data] = []
@@ -45,6 +46,14 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
     var changeSettingsDuringFaceRead = false
     var faceSequenceWrites: [Data] = []
     var loseFaceAck = false
+    var startupWireVersion: UInt8 = 2
+    var startupEnabled: UInt8 = 0
+    var startupTargets: UInt8 = 0
+    var startupWrites: [Data] = []
+    var loseStartupAck = false
+    var tearStartupRead = false
+    var corruptStartupPadding = false
+    private var startupReadCount = 0
     var alterOtherFaceOnWrite = false
     var faceSequences = (0..<4).map { index in
         index == 1 ? HojaFaceSequenceValue(triggerMask: 3,
@@ -130,6 +139,19 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
 
     func sendReadRequest(_ request: Data) throws {
         requests.append(request)
+        if request.count == 3 && request[0] == 0xBA && request[2] == 0 {
+            guard startupWireVersion != 0 && request[1] == startupWireVersion else { return }
+            startupReadCount += 1
+            let mask = tearStartupRead && startupReadCount == 2 ?
+                startupEnabled ^ 1 : startupEnabled
+            let packet = Data([0xBA, startupWireVersion, 0, 0,
+                               mask, startupTargets, UInt8(activeProfile)])
+            var reply = padToUSBReport ?
+                packet + Data(repeating: 0, count: 57) : packet
+            if corruptStartupPadding && padToUSBReport { reply[63] = 1 }
+            replies.append(reply)
+            return
+        }
         if request.count == 4 && request[0] == 0xB5 {
             if request[1] == 4 && request[2] == 0 && request[3] == 0 &&
                 !faceSequenceV4Enabled {
@@ -243,6 +265,23 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
 
     func receivePacket(timeoutMs: Int) throws -> Data? {
         replies.isEmpty ? nil : replies.removeFirst()
+    }
+
+    func sendStartupProfilesEditRequest(_ request: Data) throws {
+        guard request.count == 7, request[0] == 0xBA,
+              request[1] == startupWireVersion, request[2] == 1,
+              request[3] == startupEnabled, request[4] == startupTargets else {
+            throw HojaProtocolError.invalidState
+        }
+        startupWrites.append(request)
+        startupEnabled = request[5]
+        startupTargets = request[6]
+        if !loseStartupAck {
+            let ack = Data([0xBA, startupWireVersion, 1, 0,
+                            startupEnabled, startupTargets, UInt8(activeProfile)])
+            replies.append(padToUSBReport ?
+                           ack + Data(repeating: 0, count: 57) : ack)
+        }
     }
 
     func sendFaceSequenceRequest(_ request: Data) throws {
@@ -434,6 +473,74 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
 }
 
 final class USBReadWorkflowTests: XCTestCase {
+    func testStartupShortcutFallbackAndTornReply() throws {
+        let usb = SimulatedUSB()
+        usb.startupWireVersion = 1
+        usb.startupEnabled = 1
+        usb.startupTargets = 2
+        usb.padToUSBReport = true
+        let value = try XCTUnwrap(HojaUSBStartupProfilesWorkflow.capture(
+            from: usb, timeout: 0.001))
+        XCTAssertEqual(value.wireVersion, 1)
+        XCTAssertEqual(value.target(for: 0), 2)
+        XCTAssertTrue(usb.requests.contains(HojaStartupProfiles.readCapture))
+        XCTAssertTrue(usb.requests.contains(HojaStartupProfiles.read))
+        let unsupported = SimulatedUSB()
+        unsupported.startupWireVersion = 0
+        XCTAssertNil(try HojaUSBStartupProfilesWorkflow.capture(
+            from: unsupported, timeout: 0.001))
+        let torn = SimulatedUSB()
+        torn.tearStartupRead = true
+        XCTAssertThrowsError(try HojaUSBStartupProfilesWorkflow.capture(
+            from: torn, timeout: 0.001))
+        let padded = SimulatedUSB()
+        padded.padToUSBReport = true
+        padded.corruptStartupPadding = true
+        XCTAssertThrowsError(try HojaUSBStartupProfilesWorkflow.capture(
+            from: padded, timeout: 0.001))
+    }
+
+    func testStartupShortcutRequiresBoundBackupAndVerifiesPersistence() throws {
+        let usb = SimulatedUSB()
+        usb.padToUSBReport = true
+        let snapshot = try HojaUSBReadWorkflow.capture(from: usb)
+        let current = try XCTUnwrap(HojaUSBStartupProfilesWorkflow.capture(from: usb))
+        let bound = try HojaBoundConfigurationBackup.decode(snapshot.privateBackup)
+        let shortcut = HojaStartupProfilesBackup.encode(settings: current, bound: bound)
+        let desired = try current.replacingCaptureOnly(target: 2)
+        let saved = try HojaUSBStartupProfilesWorkflow.perform(
+            on: usb, expectedFirmware: snapshot.firmware,
+            exportedSettings: snapshot.privateBackup,
+            exportedShortcut: shortcut, desired: desired)
+        XCTAssertEqual(saved, desired)
+        XCTAssertEqual(usb.startupWrites.count, 1)
+        XCTAssertTrue(usb.settingsWrites.isEmpty)
+
+        let stale = SimulatedUSB()
+        let staleSnapshot = try HojaUSBReadWorkflow.capture(from: stale)
+        stale.blocks[.gamepad]![2] ^= 1 // A changed device identity invalidates the export.
+        XCTAssertThrowsError(try HojaUSBStartupProfilesWorkflow.perform(
+            on: stale, expectedFirmware: staleSnapshot.firmware,
+            exportedSettings: staleSnapshot.privateBackup,
+            exportedShortcut: shortcut, desired: desired))
+        XCTAssertTrue(stale.startupWrites.isEmpty)
+    }
+
+    func testStartupShortcutLostAckIsUncertainAndNeverRetried() throws {
+        let usb = SimulatedUSB()
+        let snapshot = try HojaUSBReadWorkflow.capture(from: usb)
+        let current = try XCTUnwrap(HojaUSBStartupProfilesWorkflow.capture(from: usb))
+        let bound = try HojaBoundConfigurationBackup.decode(snapshot.privateBackup)
+        let shortcut = HojaStartupProfilesBackup.encode(settings: current, bound: bound)
+        usb.loseStartupAck = true
+        let desired = try current.replacing(direction: 1, target: 3)
+        XCTAssertThrowsError(try HojaUSBStartupProfilesWorkflow.perform(
+            on: usb, expectedFirmware: snapshot.firmware,
+            exportedSettings: snapshot.privateBackup,
+            exportedShortcut: shortcut, desired: desired))
+        XCTAssertEqual(usb.startupWrites.count, 1)
+        XCTAssertEqual(usb.startupEnabled, desired.enabled)
+    }
     func testGCU1RGBPaletteRequiresExactHardwareGroupOrder() throws {
         let usb = SimulatedUSB()
         let input = usb.statics[.input]!

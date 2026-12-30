@@ -36,6 +36,7 @@ final class HojaUSBConnection: HojaUSBIMUCalibrationTransport,
                                HojaUSBForgetHostTransport,
                                HojaUSBMapperResetTransport,
                                HojaUSBMapperPreviewTransport,
+                               HojaUSBStartupProfilesTransport,
                                HojaUSBModeSwitchTransport {
     private let handle: OpaquePointer
 
@@ -107,6 +108,14 @@ final class HojaUSBConnection: HojaUSBIMUCalibrationTransport,
     func sendFaceSequenceRequest(_ request: Data) throws {
         let result = request.withUnsafeBytes { raw in
             gcu_usb_write_face_sequence(handle,
+                raw.bindMemory(to: UInt8.self).baseAddress, Int32(request.count))
+        }
+        guard result == 0 else { throw HojaUSBError.settings }
+    }
+
+    func sendStartupProfilesEditRequest(_ request: Data) throws {
+        let result = request.withUnsafeBytes { raw in
+            gcu_usb_write_startup_profiles(handle,
                 raw.bindMemory(to: UInt8.self).baseAddress, Int32(request.count))
         }
         guard result == 0 else { throw HojaUSBError.settings }
@@ -242,6 +251,7 @@ final class HojaUSBReadClient: ObservableObject {
         didSet {
             savedProfilesArchive = nil
             faceSequenceArchive = nil
+            startupProfiles = nil
         }
     }
     @Published private(set) var hardwareDetails: HojaUSBHardwareDetails?
@@ -250,6 +260,7 @@ final class HojaUSBReadClient: ObservableObject {
     @Published private(set) var hostMetadataSupported = false
     @Published private(set) var savedProfilesArchive: Data?
     @Published private(set) var faceSequenceArchive: Data?
+    @Published private(set) var startupProfiles: HojaStartupProfiles?
     @Published private(set) var readingHardware = false
     @Published private(set) var monitoring = false
     @Published private(set) var restoring = false
@@ -475,6 +486,89 @@ final class HojaUSBReadClient: ObservableObject {
                     self.status = info == nil ? "This firmware does not report ready profile records" :
                         "Four profile names and active slot matched on both reads"
                 case .failure(let error): self.status = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    func readStartupProfiles() {
+        guard !busy && !monitoring && !restoring && !calibratingIMU &&
+              !testingHaptic && !guidingCalibration && !readingHardware,
+              let expected = snapshot?.privateBackup else { return }
+        busy = true
+        startupProfiles = nil
+        status = "Reading optional startup profile shortcuts twice…"
+        let makeTransport = makeSettingsTransport
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let outcome: Result<HojaStartupProfiles?, Error> = Result {
+                let connection = try makeTransport()
+                guard let profiles = try HojaUSBStartupProfilesWorkflow.capture(from: connection) else {
+                    return nil
+                }
+                let fresh = try HojaUSBReadWorkflow.capture(from: connection)
+                guard fresh.privateBackup == expected else { throw HojaProtocolError.invalidState }
+                return profiles
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.busy = false
+                guard self.snapshot?.privateBackup == expected else {
+                    self.status = "Controller snapshot changed; read settings again"
+                    return
+                }
+                switch outcome {
+                case .success(let profiles):
+                    self.startupProfiles = profiles
+                    self.status = profiles == nil ?
+                        "This firmware does not expose startup profile shortcuts" :
+                        "Startup profile shortcuts matched on two USB reads"
+                case .failure:
+                    self.status = "Startup profile read failed or changed; no settings changed"
+                }
+            }
+        }
+    }
+
+    func updateStartupProfiles(_ desired: HojaStartupProfiles,
+                               exportedSettings: Data, exportedShortcut: Data) {
+        guard !busy && !monitoring && !restoring && !calibratingIMU &&
+              !testingHaptic && !guidingCalibration && !readingHardware,
+              let before = snapshot, before.privateBackup == exportedSettings,
+              let current = startupProfiles,
+              current.wireVersion == desired.wireVersion else { return }
+        busy = true
+        snapshot = nil
+        status = "Rechecking firmware, settings and startup shortcuts before one save…"
+        let makeTransport = makeSettingsTransport
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let outcome: Result<(HojaUSBReadSnapshot, HojaStartupProfiles), Error> = Result {
+                guard let connection = try makeTransport() as? HojaUSBStartupProfilesTransport else {
+                    throw HojaUSBStartupProfilesError.preflight
+                }
+                let saved = try HojaUSBStartupProfilesWorkflow.perform(
+                    on: connection, expectedFirmware: before.firmware,
+                    exportedSettings: exportedSettings, exportedShortcut: exportedShortcut,
+                    desired: desired)
+                let after = try HojaUSBReadWorkflow.capture(from: connection)
+                guard after.privateBackup == exportedSettings,
+                      after.firmware == before.firmware else {
+                    throw HojaUSBStartupProfilesError.uncertain
+                }
+                return (after, saved)
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.busy = false
+                switch outcome {
+                case .success(let result):
+                    self.snapshot = result.0
+                    self.startupProfiles = result.1
+                    self.status = "Startup shortcuts saved and verified. Export fresh private backups."
+                case .failure(let error):
+                    self.snapshot = nil
+                    self.status = (error as? HojaUSBStartupProfilesError) == .preflight ?
+                        "No shortcut write was sent; preflight changed or failed. Read settings again." :
+                        "Shortcut save outcome is uncertain. Reconnect and read before another edit."
                 }
             }
         }

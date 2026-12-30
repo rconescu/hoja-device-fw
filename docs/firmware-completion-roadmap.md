@@ -431,6 +431,10 @@ selected record falls back to slot zero. The production virtual controller
 passed restart, no-op, torn-write and corruption cases under ASan/UBSan,
 including a combined host-profile build; the optional RP2040 target linked and
 the Mac shortcut tests passed. See [startup shortcuts](qualification/startup-profile-chords.md).
+The Mac normal-USB app now also has a capability-gated BA/2/BA/1 reader,
+version-bound private export and guarded save with durable ACK and two
+readbacks. USB bridge and stateful transport tests pass; physical editing is
+not yet qualified. The connected installed 4805 remains unchanged.
 This change is not installed and does not resolve the white-only Switch 2 wake
 or Change Grip/Order behavior. The installed pair remains `1798534803 /
 0xB005`. The exact `1798534804` diagnostic package has a fresh owner-private

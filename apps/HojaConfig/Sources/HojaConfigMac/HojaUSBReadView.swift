@@ -70,6 +70,21 @@ struct HojaUSBProfilesDocument: FileDocument {
     }
 }
 
+struct HojaUSBStartupShortcutDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.data] }
+    let contents: Data
+
+    init(contents: Data) { self.contents = contents }
+    init(configuration: ReadConfiguration) throws {
+        // The export is tied to a separately validated private settings
+        // snapshot. Import is deliberately handled only by the guarded editor.
+        throw CocoaError(.fileReadUnsupportedScheme)
+    }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: contents)
+    }
+}
+
 struct HojaUSBPortableProfileDocument: FileDocument {
     static var readableContentTypes: [UTType] { [.data] }
     let contents: Data
@@ -209,6 +224,13 @@ struct HojaUSBReadView: View {
     @State private var faceDraftSteps = [HojaUSBFaceDraftStep(faceMask: 1, durationMs: 100)]
     @State private var confirmingFaceSequenceEdit = false
     @State private var exportedCurrentProfiles: Data?
+    @State private var startupShortcutDocument: HojaUSBStartupShortcutDocument?
+    @State private var exportingStartupShortcut = false
+    @State private var importingStartupShortcut = false
+    @State private var exportedStartupShortcut: Data?
+    @State private var startupShortcutStatus: String?
+    @State private var startupShortcutChoices = [Int](repeating: 0, count: 5)
+    @State private var confirmingStartupShortcutEdit = false
     @State private var importingProfiles = false
     @State private var importedProfiles: Data?
     @State private var preparedProfileTarget: Data?
@@ -281,6 +303,84 @@ struct HojaUSBReadView: View {
         ["A", "B", "X", "Y"].enumerated().compactMap {
             mask & (1 << $0.offset) != 0 ? $0.element : nil
         }.joined(separator: " + ")
+    }
+
+    private func startupShortcutDraft(_ current: HojaStartupProfiles) -> HojaStartupProfiles? {
+        guard startupShortcutChoices.count == 5 else { return nil }
+        do {
+            var next = current
+            for direction in 0..<4 {
+                next = try next.replacing(direction: direction,
+                                          target: startupShortcutChoices[direction] == 0 ? nil :
+                                              startupShortcutChoices[direction] - 1)
+            }
+            if current.wireVersion == 2 {
+                next = try next.replacingCaptureOnly(
+                    target: startupShortcutChoices[4] == 0 ? nil :
+                        startupShortcutChoices[4] - 1)
+            }
+            return next
+        } catch { return nil }
+    }
+
+    private var startupShortcutSection: some View {
+        Section("Startup profile shortcuts") {
+            Button("Read startup shortcuts") { client.readStartupProfiles() }
+                .disabled(client.snapshot == nil || client.busy || client.monitoring ||
+                          client.restoring || client.guidingCalibration)
+            if let current = client.startupProfiles,
+               let snapshot = client.snapshot {
+                ForEach(0..<(current.wireVersion == 2 ? 5 : 4), id: \.self) { index in
+                    Picker(index == 4 ? "Capture + Power" :
+                           "Capture + \(["Up", "Right", "Down", "Left"][index]) + Power",
+                           selection: $startupShortcutChoices[index]) {
+                        Text("Off").tag(0)
+                        ForEach(1...4, id: \.self) { slot in
+                            Text("Profile \(slot)").tag(slot)
+                        }
+                    }
+                }
+                Button("Export current shortcut backup") {
+                    guard exportedCurrent == snapshot.privateBackup,
+                          let bound = try? HojaBoundConfigurationBackup.decode(snapshot.privateBackup) else {
+                        startupShortcutStatus = "Export the matching private settings backup first"
+                        return
+                    }
+                    let archive = HojaStartupProfilesBackup.encode(settings: current, bound: bound)
+                    startupShortcutDocument = HojaUSBStartupShortcutDocument(contents: archive)
+                    exportingStartupShortcut = true
+                }
+                .disabled(exportedCurrent != snapshot.privateBackup || client.busy)
+                .fileExporter(isPresented: $exportingStartupShortcut,
+                              document: startupShortcutDocument, contentType: .data,
+                              defaultFilename: "leviathan-startup-shortcuts.gcsc") { outcome in
+                    if case .success = outcome,
+                       let archive = startupShortcutDocument?.contents,
+                       client.startupProfiles == current,
+                       client.snapshot?.privateBackup == snapshot.privateBackup {
+                        exportedStartupShortcut = archive
+                        startupShortcutStatus = "Current shortcuts exported privately"
+                    } else {
+                        exportedStartupShortcut = nil
+                        startupShortcutStatus = "Shortcut export canceled or controller state changed"
+                    }
+                }
+                Button("Choose previous shortcut backup") {
+                    importingStartupShortcut = true
+                }
+                .disabled(exportedCurrent != snapshot.privateBackup ||
+                          exportedStartupShortcut == nil || client.busy)
+                if let draft = startupShortcutDraft(current) {
+                    Button("Save startup shortcuts") { confirmingStartupShortcutEdit = true }
+                        .disabled(client.busy || client.monitoring || client.restoring ||
+                                  exportedCurrent != snapshot.privateBackup ||
+                                  exportedStartupShortcut == nil || draft == current)
+                }
+                Text("Optional firmware only. Capture is the physical button, not a remappable gameplay input. Bootloader, recovery and mode chords keep priority. The current installed firmware may not support this editor.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if let startupShortcutStatus { Text(startupShortcutStatus) }
+        }
     }
 
     private func canPrepareEdit(_ snapshot: HojaUSBReadSnapshot) -> Bool {
@@ -691,6 +791,7 @@ struct HojaUSBReadView: View {
                 Text("Export the current private backup before switching, renaming or copying. The manufacturer USB copy command replaces only the active backed-up slot. Compatible optional firmware can copy into an inactive slot through guarded profile restore.")
                     .foregroundStyle(.secondary)
             }
+            startupShortcutSection
             Section("Face sequences") {
                 Button("Read optional face sequences") { client.readFaceSequences() }
                     .disabled(client.snapshot == nil || client.busy || client.monitoring ||
@@ -1257,8 +1358,16 @@ struct HojaUSBReadView: View {
             changedBlocks = []
             pendingEditTarget = nil
             exportedCurrentProfiles = nil
+            exportedStartupShortcut = nil
             importedProfiles = nil
             preparedProfileTarget = nil
+        }
+        .onReceive(client.$startupProfiles) { value in
+            exportedStartupShortcut = nil
+            guard let value else { return }
+            startupShortcutChoices = (0..<4).map {
+                (value.target(for: $0) ?? -1) + 1
+            } + [(value.captureOnlyTarget ?? -1) + 1]
         }
         .onChange(of: studioSelection) { _, control in
             guard let code = control?.gcuConfigurationInputCode,
@@ -1365,6 +1474,19 @@ struct HojaUSBReadView: View {
         } message: {
             Text("The manufacturer saves the profile you leave. A lost acknowledgement has an uncertain result; the app will not retry automatically. Keep your exported private backup and read the controller again before another edit.")
         }
+        .confirmationDialog("Save startup profile shortcuts?",
+                            isPresented: $confirmingStartupShortcutEdit) {
+            Button("Recheck, save once and verify") {
+                guard let current = client.startupProfiles,
+                      let desired = startupShortcutDraft(current),
+                      let exportedCurrent, let exportedStartupShortcut,
+                      exportedCurrent == client.snapshot?.privateBackup else { return }
+                client.updateStartupProfiles(desired, exportedSettings: exportedCurrent,
+                                             exportedShortcut: exportedStartupShortcut)
+            }
+        } message: {
+            Text("The app requires matching private settings and shortcut exports, then checks firmware, writes once and verifies multiple readbacks. A lost acknowledgement has an uncertain result; reconnect and read before retrying.")
+        }
         .confirmationDialog("Use \(requestedUSBMode.title) USB mode?",
                             isPresented: $confirmingUSBModeSwitch) {
             Button("Switch once and verify") { client.switchUSBMode(to: requestedUSBMode) }
@@ -1420,6 +1542,34 @@ struct HojaUSBReadView: View {
                 importedTarget = nil
                 changedBlocks = []
                 exportStatus = "Previous backup is invalid or belongs to another firmware pair or controller"
+            }
+        }
+        .fileImporter(isPresented: $importingStartupShortcut,
+                      allowedContentTypes: [.data], allowsMultipleSelection: false) { result in
+            do {
+                guard let url = try result.get().first,
+                      let current = client.startupProfiles,
+                      let snapshot = client.snapshot,
+                      exportedCurrent == snapshot.privateBackup,
+                      exportedStartupShortcut != nil else {
+                    throw HojaProtocolError.invalidState
+                }
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                let values = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+                guard values.isRegularFile == true, values.fileSize == 51 else {
+                    throw HojaProtocolError.invalidLength
+                }
+                let bound = try HojaBoundConfigurationBackup.decode(snapshot.privateBackup)
+                let prior = try HojaStartupProfilesBackup.decode(
+                    Data(contentsOf: url), bound: bound, active: current.active,
+                    wireVersion: current.wireVersion)
+                startupShortcutChoices = (0..<4).map {
+                    (prior.target(for: $0) ?? -1) + 1
+                } + [(prior.captureOnlyTarget ?? -1) + 1]
+                startupShortcutStatus = "Previous shortcuts loaded for review; no device write sent"
+            } catch {
+                startupShortcutStatus = "Shortcut backup is invalid or belongs to another controller, firmware, or protocol version"
             }
         }
         .fileImporter(isPresented: $importingProfiles, allowedContentTypes: [.data],
