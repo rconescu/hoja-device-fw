@@ -1,5 +1,12 @@
 # GC Ultimate V1 sequential development roadmap
 
+**Original baseband power dispatch correction (2026-12-30):** The shared
+transport now honors the original ESP32 baseband's reset and critical-power
+codes through existing orderly restart and low-battery warning paths. The
+production-source sanitizer test passes; target integration and real PMIC
+behavior are separate gates. See [qualification](qualification/baseband-power-command.md).
+Installed 4805 is unchanged.
+
 **Face-only cross-mode macro source increment (2026-12-30):** The optional
 V3 recorder and V4 face-button sequence can now replay face-only steps in the
 six modes with verified shared face slots. Non-face steps and V4 D-pad or

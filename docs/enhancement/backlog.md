@@ -53,6 +53,13 @@ does not change console sleep, low-voltage protection or powered standby.
 Actual current, timing and HHL persistence remain physical gates. See
 [qualification](../qualification/disconnected-timeout.md).
 
+Original-baseband compatibility correction: the shared RP2040 transport now
+honors the existing ESP32 `RESET` and `CRITICAL` power codes through orderly
+restart and the existing critical-battery warning state machine. The installed
+HCI bridge does not issue those original-baseband codes; physical verification
+on an original-baseband pair remains open. No battery thresholds changed. See
+[qualification](../qualification/baseband-power-command.md).
+
 E15 source-path finding: the firmware already supports an in-place,
 application-requested USB format switch through `hoja_request_usb_mode()`
 after a USB transport is active. It does not help a battery/wired-default
