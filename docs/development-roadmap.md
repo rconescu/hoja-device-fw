@@ -2034,3 +2034,7 @@ build; its exact Switch menu event and sleep/transient-loss behavior still
 require physical acceptance. No firmware or settings were installed or changed
 by this source correction. The owner requests no further console testing until
 a consolidated release candidate is ready. Preserve 4805/B005 meanwhile.
+The [4809 offline qualification](qualification/leviathan-4809-offline.md)
+records the signed Mac build, exact integrated package, test results and the
+still-enforced private host-record restoration gate. The controller has not
+been flashed to 4809.

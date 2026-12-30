@@ -1,0 +1,59 @@
+# Leviathan 1798534809 offline qualification — 2026-12-30
+
+The protected installed pair remains RP2040 `1798534805` / ESP32 `0xB005`.
+No controller firmware, pairing, calibration or settings were written for this
+candidate. The owner has authorized a later installation subject to the
+project's boot and recovery checks, and requests one coordinated console test
+session when a release candidate is ready.
+
+## Scope and evidence
+
+- Library `5cddba6` dispatches the existing native-wake hook once when battery
+  Auto selects Switch Bluetooth. Explicit mode selection still works. The
+  native host/battery checks are unchanged; N64's initial detection remains.
+  Root source revision for the firmware is `5a499500`.
+- An all-option RP2040 build pins version `1798534809`, 9,000 ms wake window,
+  early RGB and the opt-in Grip shutdown policy. It retains the existing ESP32
+  `0xB005` image. The binary SHA-256 is
+  `75baeaaa755df666b075a4d267b9ce7fde52c3a5a95d788bfc62224118a7eccb`;
+  UF2 SHA-256 is
+  `d9a9288589810257e1becf9dbc2dd8f97b64d7d35d86dd121bffc26c9993149f`.
+  Linked flash is 494,348 / 978,944 bytes and static RAM is 137,684 / 262,144
+  bytes. The closed-case recovery-entry symbol check passed.
+- The Power-only dispatch host test, sanitizer wake safety-gate test, Auto
+  host-route test and linked UF2 wake simulation passed. The full-option UF2
+  passed its compiled wake and Grip/reconnect callback simulations, including
+  host close, timeout, stale handle, virtual-cable unplug, sleep and manual
+  shutdown controls. These models do not prove console RF or real boot.
+- The signed Apple Silicon Leviathan app `0.2.4` was built from clean source
+  receipt `996c8b79` outside the repository and installed in `/Applications`.
+  Strict code-signature verification passed. The external Swift test run
+  passed 61 Mac, 275 Core and 12 Apple tests, with seven hardware/owner-local
+  opt-in skips and no failures. The old in-repository `.build` and five old
+  `/Applications` app archives were removed; the independent recovery kit and
+  private backups were preserved.
+- The owner-local [physical candidate](../../GCU-R4K-Local/Leviathan-Physical-Candidate-1798534809)
+  and [unified read-only plan](../../GCU-R4K-Local/Leviathan-Integrated-Plan-1798534809)
+  passed all package hashes, app archive signature/resource/arm64 checks,
+  three-pair compatibility validation and 2,480 recovery-file checks. The
+  unified package `SHA256SUMS` digest is
+  `2819bc621b9b642779299046eb60d5ef912e67705ca4081b2fb1da6368635047`.
+
+## Open gates
+
+The exact unified planner still rejects `4805 → 4809` before USB access:
+`Host database backup/restore is not qualified; no firmware transition is
+allowed`. The historical single-sector private restoration trial and the
+offline full-area fault tests do not establish safe restoration of this
+device's host-record area after an interrupted migration. Successful boot
+cannot be guaranteed by build or emulator tests. Accordingly this package is
+**not authorized for automatic execution** and remains uninstalled.
+
+The source explanation for white-only startup is strong but still needs a
+Power-only, repeated Switch 2 physical test. The brief red Grip cue is
+consistent with remote-user termination, but its exact HID/GAP event has not
+been retained across power-down. The enabled Grip policy is a controlled
+candidate, not a physically proven fix. A single coordinated physical session
+must cover repeated Power-only wake, automatic gameplay, ordinary sleep,
+transient disconnect and Change Grip/Order before release acceptance. Switch 1,
+Wii and Wii U checks are deferred until that session can be scheduled.
