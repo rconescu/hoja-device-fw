@@ -1,0 +1,32 @@
+# GCU-R4K firmware resource inventory
+
+This is a source and linker audit of the **uninstalled**, opt-in GCU 1 build
+made after the B5 v2 macro increment (`GCU_FACE_SEQUENCE=ON`). It is not a
+measurement of the installed `1798534803 / 0xB005` pair. The source tree's
+full integrated options have separate earlier [build evidence](integrated-source-rehearsal.md).
+
+| Resource | Observed evidence | Limit / remaining measurement |
+| --- | --- | --- |
+| RP2040 application flash | Linker: 440,196 / 978,944 bytes (44.97%); 538,748 bytes unused in this image | This build is not the all-option release image |
+| RP2040 primary SRAM | Linker: 131,428 / 262,144 bytes (50.14%); 130,716 bytes unallocated by static link | Not a peak runtime free-memory value |
+| Main `.data` / `.bss` / `.heap` | ELF section table: 14,032 / 115,044 / 2,048 bytes; separate RP2040 scratch stack reservations 2,048 bytes per core | Per-core stack high-water and heap peak not instrumented |
+| Largest named static allocations | `s_pool` 11,840 B, audio PCM sine table 8,192 B, boot update buffer 8,192 B, gamepad state 6,040 B; HCI `_txq` and `_rxq` are 4,096 B each | Symbol sizes from `arm-none-eabi-nm -S`; size is not usage |
+| RP2040/ESP32 HCI bridge | Two 4,096 B RP2040 queues, 8 unacknowledged 32 B frames, max 1,100 B packet in `hlink.h` | Actual high-water, retry distribution and saturation need runtime capture |
+| USB | TinyUSB config: two HID, two CDC, two vendor interfaces; endpoint 0 and HID/vendor buffers are 64 B, task queue 128 entries | Exact active descriptor differs by controller mode; USB poll timing is not inferred from buffer sizes |
+| Private persistent records | IDs 0–10 in `record_hal.h`; optional B5 v2 keeps the existing 36-byte profile record shape and four slots | Migration and physical power-loss proof remain; never relocate pairing record IDs |
+| ESP32 installed bridge | Preserved local `0xB005` application image is 457,776 B, SHA-256 `cc60e2b51cb346a74ec716528953878718b190a28862e9ad157172919550e790` | Image file length is not mapped flash/IRAM/DRAM use. The exact installed bridge ELF/map and runtime heap/stack counters are not available in this workspace |
+| CPU and processing latency | Historical RP2040 button-scan instruction fixture reported 210 modeled cycles for 4,096 patterns; RGB host selection fixture reported 310 ns median per 32-group frame | Neither is whole-board CPU utilization or physical button-to-console latency. Per-core busy/idle and worst-case ISR/service timing require instrumentation |
+
+The current build has ample *link-time* flash and static RAM room for bounded
+new features, but the safety budget is not yet established from dynamic use.
+Before enabling a new integrated image, obtain stack high-water on both cores,
+allocator peak, queue high-water and missed-report counts under paired
+gameplay, RGB, configuration and update stress. Instrumentation must be
+bounded and disabled in the normal release path. Retain the current static
+link limits as hard build gates and compare all-option images against the
+earlier 475,780 B flash / 137,356 B SRAM rehearsal, not this smaller build.
+
+No duplicate production subsystem was removed in this audit. The existing
+mapped input pipeline, profile record store, RGB rule engine, WebUSB command
+handler and Bluetooth bridge are the reuse points for the new requirements.
+Removing them for nominal headroom would create mode and recovery risk.

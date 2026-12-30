@@ -4,6 +4,8 @@ import importlib.util
 from pathlib import Path
 import hashlib
 import struct
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -96,6 +98,10 @@ def link_for(device):
 
 
 class ClosedShellTests(unittest.TestCase):
+    def test_reviewed_channel_trace_release_is_reachable_from_cli(self):
+        help_text = subprocess.check_output([sys.executable, str(path), '--help'], text=True)
+        self.assertIn('wake-grip-diagnostic-1798534804', help_text)
+
     def test_reviewed_diagnostic_transition_and_application(self):
         fields = ('SOURCE_PAIR', 'TARGET_PAIR', 'SOURCE_VERSION', 'TARGET_VERSION',
                   'EXPECTED_UF2', 'EXPECTED_BIN', 'PACKAGE_DIR', 'CANDIDATE_DIR',

@@ -351,7 +351,8 @@ def main():
                                  'wake-grip-diagnostic-1798534800',
                                  'wake-grip-diagnostic-1798534801',
                                  'wake-grip-diagnostic-1798534802',
-                                 'wake-grip-diagnostic-1798534803'))
+                                 'wake-grip-diagnostic-1798534803',
+                                 'wake-grip-diagnostic-1798534804'))
     parser.add_argument('--root', required=True, type=Path,
                         help='Owner-local folder containing candidate, recovery kit and installer')
     args = parser.parse_args()

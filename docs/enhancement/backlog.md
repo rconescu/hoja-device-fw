@@ -1,5 +1,23 @@
 # Persistent enhancement backlog and blocker ledger
 
+## Firmware requirements added 2026-12-29
+
+The owner's observed console is Switch 2. E10 Switch 1 wake is deferred, with
+its source and evidence retained. The installed `1798534803 / 0xB005` pair is
+unchanged. Resolve E02/E14 before integrating new features; no diagnostic
+installation is implied by these entries.
+
+| ID | Status | Minimum implementation and qualification | Dependencies / safety gate |
+| --- | --- | --- | --- |
+| E15 Automatic Mac management | Not started | Determine USB descriptor access in each existing operating mode. Reuse the current WebUSB commands for deliberate configuration, calibration, diagnostic, updater and normal-restart requests; add a capability-gated management interface only where existing mode descriptors cannot serve them. Mac app must identify the current mode, request a validated transition and rediscover the same device. Test console enumeration and all wired modes. | E02/E14 stable; no hidden-button or A-held routine connection. Software entry is application-dependent, independent ROM recovery remains separate. |
+| E16 Power startup and profile persistence | Not started | Measure which portion of the Power hold is hardware-latched. Where software can control it, target approximately two seconds. Power alone loads the last **successfully** selected profile; Power plus an assigned safe selector chooses that profile. Reuse existing four-slot/startup-chord records; validate defaults, avoid redundant writes, test reset, shutdown, invalid/torn record and recovery/pairing chord precedence. Add capability-gated Mac controls. | Preserve battery cutoff, manual ship mode, L/R + Plus and operating-mode gestures. Physical timing and power-cycle test required. |
+| E17 Output-reactive RGB | Not started | Observe post-remap/turbo/macro **logical transitions** at the output-report boundary, route supported outputs to actual LED groups, boost resting brightness modestly and fade on release. Make enable, boost and transition configurable through the existing RGB profile record and Mac editor. Test identical-report deduplication, turbo edges, macro steps, remapping, warning/update priority, CPU budget and current. | E08 input pipeline and E05 RGB rules; no unsafe record-ID relocation. Hardware LED/current and gameplay latency require physical measurement. |
+| E18 On-controller programming | Not started | Three-second Plus+Minus entry/exit; transactionally edit the active profile's turbo, rate, remap and bounded macro using the existing record representation. Define controls and distinct RGB feedback for mode, selection, recording, save, cancel, invalid and exit. Suppress programming gestures from gameplay, prevent stuck outputs and reserved-chord collisions, and provide a short graphical guide. Test interrupted saves, duration/storage limits, restart into normal gameplay and Mac readback of local edits. | E15/E16 profile path and E17 indication policy. Profile 1 automation-off safety and recovery gestures remain authoritative. |
+
+The [resource inventory](../qualification/firmware-resource-inventory-20261229.md)
+contains measured link-time RP2040 numbers and explicit runtime/ESP32
+unknowns. These unknowns are release gates rather than estimates.
+
 E07 shared USB identity: the controller header now exposes the existing
 read-only USB capture from every page and displays the exact RP2040/ESP32
 versions after a verified read. The firmware center uses that same client

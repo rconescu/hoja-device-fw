@@ -1,5 +1,60 @@
 # GCU-R4K firmware completion roadmap
 
+## Current owner priority, 2026-12-29
+
+The owner's physical console evidence is **Switch 2 only**. Switch 1 wake
+research and artifacts remain preserved under FW-04/E10, but its further
+development and physical qualification are deferred until all other firmware
+functions are complete. iPhone application work remains outside this release.
+The installed `1798534803 / 0xB005` pair and private backup are protected.
+No new persistent firmware write is authorized by this plan.
+
+Execute the remaining firmware work in this dependency order:
+
+1. **Switch 2 lifecycle (FW-02, E02/E14):** identify the second-start
+   white-only wake skip and distinguish the Switch Change Grip/Order command
+   from an ACL loss. Prove wake, gameplay reconnect, intentional sleep
+   shutdown, and player-slot release on repeated physical cycles. The
+   source-only `1798534804` diagnostic is a discriminator, not a fix. Its
+   exact owner-local launcher had a parser omission; the corrected source
+   and package now accept that version, and a non-writing package probe
+   returned to unchanged normal firmware and nine settings blocks.
+2. **Measured resources and consolidation:** use the [current linker and
+   buffer inventory](qualification/firmware-resource-inventory-20261229.md)
+   before substantial additions. Reuse the mapper, record store, RGB rules,
+   WebUSB handler and HCI bridge. Measure per-core stack, heap, queue and CPU
+   headroom on the final integrated candidate before setting release budgets;
+   no mode or recovery code is removed solely for apparent memory savings.
+3. **Automatic Mac access and profile startup (new E15/E16):** preserve the
+   manufacturer USB identity and all console modes while providing an
+   explicitly requested management transition from a booting application.
+   Make two-second Power startup and last successful profile selection
+   conditional on actual hardware power-latch timing. Reserve L/R + Plus,
+   pairing, ROM and mode chords. Persist only changed profile selections and
+   use a validated default on missing/corrupt data. Integrate the Mac controls
+   only when firmware capability detection and durable readback work.
+4. **Output-reactive lighting and on-controller programming (new E17/E18):**
+   consume logical output transitions after mapping, turbo and macros; do not
+   treat repeated equal HID reports as presses. Bound RGB work and prioritize
+   battery/update/fault indications. Add a three-second Plus+Minus programming
+   mode with safe input suppression, transactionally saved turbo, mappings
+   and bounded macros, explicit cancellation, RGB feedback and a concise
+   guide. Reuse the same profile representation in the Mac app.
+5. **Integrated acceptance (FW-03/FW-05):** one feature-flagged pair, HHL
+   compatibility, recovery-aware installation, source/binary reproducibility,
+   relevant regression and coordinated Switch 2 physical tests. Switch 1 wake
+   resumes only after this gate; no claim of physical validation follows from
+   source tests or a simulated device.
+
+The exact missing dependencies are the Switch 2 wireless event/wake stage,
+actual RP2040 per-core runtime high-water, ESP32 linked/runtime resource
+data, and hardware power-latch behavior. They are **unknown**, not proven
+hardware limits. The four new requirements are tracked in
+[the enhancement ledger](enhancement/backlog.md). Avoid speculative fixes to
+the installed wake policy before the discriminator identifies the first
+failed stage. Any diagnostic or release installation requires separate,
+explicit owner authorization.
+
 **Rebaseline: 2026-12-28.** This is the execution plan for the active
 firmware-completion Goal. The detailed historical evidence remains in
 [`development-roadmap.md`](development-roadmap.md) and
