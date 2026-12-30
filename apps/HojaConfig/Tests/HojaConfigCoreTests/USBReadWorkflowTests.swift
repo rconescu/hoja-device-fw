@@ -860,6 +860,59 @@ final class USBReadWorkflowTests: XCTestCase {
         XCTAssertTrue(usb.requests.allSatisfy { $0.count == 2 && ($0[0] == 1 || $0[0] == 3) })
     }
 
+    func testInstalledAndCandidateVersionsUseAdvertisedCapabilities() throws {
+        func simulated(_ version: UInt32, markers: [Int: String]) -> SimulatedUSB {
+            let usb = SimulatedUSB()
+            usb.padToUSBReport = true
+            for byte in 0..<4 {
+                usb.statics[.device]![704 + byte] =
+                    UInt8(truncatingIfNeeded: version >> (byte * 8))
+            }
+            for (offset, marker) in markers {
+                usb.statics[.device]!.replaceSubrange(offset..<(offset + 4),
+                                                       with: Data(marker.utf8))
+            }
+            return usb
+        }
+
+        let installed = simulated(1798534805, markers: [
+            713: "AUC1", 717: "AOR1"
+        ])
+        let old = try HojaUSBReadWorkflow.capture(from: installed)
+        XCTAssertEqual(old.firmware, .init(rp2040: 1798534805, esp32: 0xB005))
+        XCTAssertFalse(old.device.disconnectedShutdown)
+        XCTAssertTrue(old.device.autoUSBComputer)
+        XCTAssertTrue(old.device.autoHostOrder)
+        XCTAssertFalse(old.device.outputReactiveRGB)
+        XCTAssertFalse(old.device.dpadMacrosOtherModes)
+        XCTAssertEqual(try HojaBoundConfigurationBackup.decode(old.privateBackup).blocks,
+                       installed.blocks)
+
+        let original = try HojaUSBReadWorkflow.capture(from: simulated(1752900969, markers: [:]))
+        XCTAssertFalse(original.device.autoUSBComputer)
+        XCTAssertFalse(original.device.autoHostOrder)
+
+        let candidate = simulated(1798534808, markers: [
+            709: "GID2", 713: "AUC1", 717: "AOR1", 721: "GOR1", 725: "GFM2"
+        ])
+        let new = try HojaUSBReadWorkflow.capture(from: candidate)
+        XCTAssertEqual(new.firmware, .init(rp2040: 1798534808, esp32: 0xB005))
+        XCTAssertTrue(new.device.disconnectedShutdown)
+        XCTAssertTrue(new.device.autoUSBComputer)
+        XCTAssertTrue(new.device.autoHostOrder)
+        XCTAssertTrue(new.device.outputReactiveRGB)
+        XCTAssertTrue(new.device.dpadMacrosOtherModes)
+        XCTAssertEqual(try HojaBoundConfigurationBackup.decode(new.privateBackup).blocks,
+                       candidate.blocks)
+
+        // A newer version number alone cannot enable an optional editor.
+        let unknown = try HojaUSBReadWorkflow.capture(from: simulated(1798534809, markers: [:]))
+        XCTAssertFalse(unknown.device.outputReactiveRGB)
+        XCTAssertFalse(unknown.device.dpadMacrosOtherModes)
+        XCTAssertTrue(installed.settingsWrites.isEmpty)
+        XCTAssertTrue(candidate.settingsWrites.isEmpty)
+    }
+
     func testSecondPassCorruptionAndRequestFailureFailClosed() {
         let corrupted = SimulatedUSB()
         corrupted.corruptSecondPass = true

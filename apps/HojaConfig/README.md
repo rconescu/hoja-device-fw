@@ -12,6 +12,14 @@ USB safety, and offscreen view tests. For local tests against the bundled
 dependency, set `PKG_CONFIG_PATH` to
 `.build/libusb-macos14/install/lib/pkgconfig`.
 
+The build defaults to an ad-hoc local signature. For an installed development
+copy, set `LEVIATHAN_CODESIGN_IDENTITY` to the SHA-1 hash of an available Apple
+Development signing identity before running `./build-mac-app.sh`. The bundled
+libusb and app are signed with the same identity. Verify the resulting bundle
+with `codesign --verify --deep --strict .build/Leviathan.app`. Apple Development
+signing is for local testing; distribution still requires its own signing and
+notarization qualification.
+
 `python3 ../../scripts/leviathan-app-upgrade.py` is a read-only application
 upgrade plan. With `--install`, it requires the typed phrase `INSTALL LEVIATHAN`,
 checks the signed bundle and existing bundle identifier, replaces one older

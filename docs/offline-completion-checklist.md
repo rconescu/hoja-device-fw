@@ -10,6 +10,12 @@ durable save, failures, automated tests and physical qualification. A `Y` in
 source columns does **not** mean the installed firmware exposes that option.
 The matrix's 89% UI and 94% row-level QA figures count a partial row as half;
 they are neither finished-feature nor physical-qualification percentages.
+The [requirement trace](qualification/leviathan-traceability-20261230.md)
+classifies each firmware group and points to the matrix's per-control evidence.
+On 2026-12-30 the installed 4805/B005 public static block was read without a
+settings write: AUC1 and AOR1 are present and their saved values decode;
+GID2, GOR1 and GFM2 are absent. This corrects the previous assumption that
+all optional editors require 4808. No physical GUI save was performed.
 
 Protected installed pair: RP2040 `1798534805`, ESP32 `0xB005`. The uninstalled
 full-option `1798534808` pair is an [integrated source rehearsal](qualification/leviathan-unified-plan-20261230.md),

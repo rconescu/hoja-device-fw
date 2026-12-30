@@ -21,6 +21,17 @@ final class PhysicalUSBReadTests: XCTestCase {
         XCTAssertEqual(decoded.blocks.count, HojaConfigBlock.allCases.count)
         XCTAssertGreaterThan(snapshot.firmware.rp2040, 0)
         XCTAssertGreaterThan(snapshot.firmware.esp32, 0)
+        if snapshot.firmware.rp2040 == 1798534805 && snapshot.firmware.esp32 == 0xB005 {
+            XCTAssertFalse(snapshot.device.disconnectedShutdown)
+            XCTAssertTrue(snapshot.device.autoUSBComputer)
+            XCTAssertTrue(snapshot.device.autoHostOrder)
+            XCTAssertFalse(snapshot.device.outputReactiveRGB)
+            XCTAssertFalse(snapshot.device.dpadMacrosOtherModes)
+            XCTAssertNotNil(try? HojaAutoUSBComputerSnapshot(
+                archive: snapshot.privateBackup, capabilities: snapshot.device))
+            XCTAssertNotNil(try? HojaAutoHostOrderSnapshot(
+                archive: snapshot.privateBackup, capabilities: snapshot.device))
+        }
         XCTAssertNotNil(try? HojaAnalogDeadzoneSnapshot(archive: snapshot.privateBackup))
         XCTAssertNotNil(try? HojaAnalogCurveSnapshot(archive: snapshot.privateBackup))
         XCTAssertNotNil(try? HojaSnapbackSnapshot(archive: snapshot.privateBackup))

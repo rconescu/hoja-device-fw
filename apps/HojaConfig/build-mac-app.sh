@@ -5,6 +5,7 @@ package_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 app_dir="$package_dir/.build/Leviathan.app"
 dependency="$package_dir/.build/libusb-macos14"
 source_archive="$package_dir/vendor/libusb-1.0.30.tar.bz2"
+sign_identity=${LEVIATHAN_CODESIGN_IDENTITY:--}
 expected_archive_sha=fea36f34f9156400209595e300840767ab1a385ede1dc7ee893015aea9c6dbaf
 actual_archive_sha=$(shasum -a 256 "$source_archive" | awk '{print $1}')
 if [ "$actual_archive_sha" != "$expected_archive_sha" ]; then
@@ -52,8 +53,8 @@ fi
 install_name_tool -change "$linked_libusb" \
   '@executable_path/../Frameworks/libusb-1.0.0.dylib' \
   "$app_dir/Contents/MacOS/HojaConfigMac"
-codesign --force --sign - "$app_dir/Contents/Frameworks/libusb-1.0.0.dylib"
-codesign --force --sign - "$app_dir"
+codesign --force --sign "$sign_identity" "$app_dir/Contents/Frameworks/libusb-1.0.0.dylib"
+codesign --force --sign "$sign_identity" "$app_dir"
 plutil -lint "$app_dir/Contents/Info.plist"
 codesign --verify --deep --strict "$app_dir"
 rm -rf "$package_dir/.build/HojaConfigMac.app"
