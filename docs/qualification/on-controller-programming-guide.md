@@ -25,6 +25,8 @@ buttons are the physical A, X, B and Y positions. The macro recorder stores
 one Switch-only sequence per profile, at most eight steps over two seconds.
 Face triggers use V3; a face-only V3 recording also plays in compatible
 GameCube, Slippi, SNES, XInput and Steam Input modes on `GFM1` firmware.
+On `GFM2` firmware, a face or D-pad trigger with only face/D-pad outputs also
+plays in those modes. Shoulder and digital-trigger output remains Switch-only.
 D-pad and digital shoulder triggers use V4. Plus + digital ZL/ZR selects the
 two physical digital shoulder inputs while programming mode is already active;
 their default Switch mappings are L/R. This gesture is not a boot chord and

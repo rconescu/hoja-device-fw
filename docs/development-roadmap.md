@@ -1964,3 +1964,11 @@ suite and signed Mac build pass. Physical GUI import, manufacturer coexistence
 and power-cycle persistence remain unverified. See
 [qualification](qualification/portable-profile-mappings.md). The older 4807
 source rehearsal predates this Mac update and remains do not install.
+
+**Shared D-pad macro playback (2026-12-30):** Optional `GFM2` source extends
+the existing B5 face-only cross-mode route to D-pad outputs and V4 D-pad
+triggers in the five modes with matching mapped slots. Shoulder/trigger and
+Wii/N64 paths retain their existing guard. The record schema is unchanged;
+the Mac reads `GFM1` and `GFM2` separately. Sanitizer, production mode-policy,
+Mac capability and full-option target build checks pass. Physical acceptance
+remains open; see [qualification](qualification/shared-dpad-macro-offline.md).

@@ -12,6 +12,7 @@ public struct HojaDeviceCapabilities: Equatable, Sendable {
     public let autoHostOrder: Bool
     public let outputReactiveRGB: Bool
     public let faceMacrosOtherModes: Bool
+    public let dpadMacrosOtherModes: Bool
 
     public init(device: Data) throws {
         guard device.count == HojaStaticBlock.device.byteCount,
@@ -28,7 +29,10 @@ public struct HojaDeviceCapabilities: Equatable, Sendable {
         autoUSBComputer = device.subdata(in: 713..<717) == Data("AUC1".utf8)
         autoHostOrder = device.subdata(in: 717..<721) == Data("AOR1".utf8)
         outputReactiveRGB = device.subdata(in: 721..<725) == Data("GOR1".utf8)
-        faceMacrosOtherModes = device.subdata(in: 725..<729) == Data("GFM1".utf8)
+        let macroMarker = device.subdata(in: 725..<729)
+        faceMacrosOtherModes = macroMarker == Data("GFM1".utf8) ||
+                               macroMarker == Data("GFM2".utf8)
+        dpadMacrosOtherModes = macroMarker == Data("GFM2".utf8)
     }
 }
 

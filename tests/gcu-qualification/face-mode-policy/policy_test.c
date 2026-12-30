@@ -69,6 +69,42 @@ static void check_mode(core_reportformat_t format, bool allowed)
             face_sequence_apply(&sequence_state, &single, 1, allowed, 1000, &mapped);
         assert(mapped.presses[0] == !allowed && mapped.presses[1] == allowed);
     }
+    face_sequence_s shared_dpad = {
+        .trigger_mask = 0, .count = 1,
+        .reserved = FACE_SEQUENCE_BUTTON_TRIGGER_FORMAT,
+        .steps = {{.face_mask = 1u << 4, .duration_ms = 100}}};
+    face_sequence_reset(&sequence_state);
+    mapped = physical(0);
+    mapped.presses[INPUT_CODE_HOME] = false;
+    if (format == CORE_REPORTFORMAT_SWPRO)
+        face_sequence_apply_switch(&sequence_state, &shared_dpad, 1, allowed, 2000, &mapped);
+    else
+        face_sequence_apply(&sequence_state, &shared_dpad, 1, allowed, 2000, &mapped);
+    mapped = physical(1);
+    mapped.presses[INPUT_CODE_HOME] = false;
+    if (format == CORE_REPORTFORMAT_SWPRO)
+        face_sequence_apply_switch(&sequence_state, &shared_dpad, 1, allowed, 3000, &mapped);
+    else
+        face_sequence_apply(&sequence_state, &shared_dpad, 1, allowed, 3000, &mapped);
+    assert(mapped.presses[4] == allowed && mapped.presses[0] == !allowed);
+
+    shared_dpad.steps[0].face_mask = 0;
+    shared_dpad.steps[0].reserved = 1u; // Bit 8 is not L in every mode.
+    face_sequence_reset(&sequence_state);
+    mapped = physical(0);
+    mapped.presses[INPUT_CODE_HOME] = false;
+    if (format == CORE_REPORTFORMAT_SWPRO)
+        face_sequence_apply_switch(&sequence_state, &shared_dpad, 1, allowed, 4000, &mapped);
+    else
+        face_sequence_apply(&sequence_state, &shared_dpad, 1, allowed, 4000, &mapped);
+    mapped = physical(1);
+    mapped.presses[INPUT_CODE_HOME] = false;
+    if (format == CORE_REPORTFORMAT_SWPRO)
+        face_sequence_apply_switch(&sequence_state, &shared_dpad, 1, allowed, 5000, &mapped);
+    else
+        face_sequence_apply(&sequence_state, &shared_dpad, 1, allowed, 5000, &mapped);
+    const bool switch_mode = format == CORE_REPORTFORMAT_SWPRO;
+    assert(mapped.presses[8] == switch_mode && mapped.presses[0] != switch_mode);
 }
 
 int main(void)

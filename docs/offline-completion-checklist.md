@@ -117,3 +117,10 @@ work must not be called complete merely because it compiles.
   HJPP v1 remains readable. Production C layout assertions, focused Swift
   negative tests, a stateful USB inactive-slot restore and the full Mac test
   suite pass. Physical GUI import and power-cycle persistence remain open.
+
+- Extended optional B5 macro playback to common face/D-pad slots in the
+  five previously supported non-Switch modes, with `GFM2` capability
+  advertisement. Shoulder/trigger codes and Wii/N64 stay excluded. Production
+  sanitizer, mode-policy and Mac capability tests pass; see
+  [qualification](qualification/shared-dpad-macro-offline.md). Installed 4805
+  remains unchanged; physical gameplay and cancellation are unverified.

@@ -195,18 +195,17 @@ int main(void)
     mapped.presses[INPUT_CODE_HOME] = false;
     face_sequence_apply(&state, &single, 1, true, 88000, &mapped);
     assert(!mapped.presses[0] && mapped.presses[1]);
-    // The same face-only V3 record works in the already-supported face-layout
-    // modes, while extended non-face output remains Switch-only.
-    face_sequence_s switch_only = single;
-    switch_only.steps[0].face_mask = 1u << 4;
+    // A V3 face trigger can also emit a shared D-pad direction.
+    face_sequence_s shared_dpad = single;
+    shared_dpad.steps[0].face_mask = 1u << 4;
     face_sequence_reset(&state);
     mapped = chord(0);
     mapped.presses[INPUT_CODE_HOME] = false;
-    face_sequence_apply(&state, &switch_only, 1, true, 89000, &mapped);
+    face_sequence_apply(&state, &shared_dpad, 1, true, 89000, &mapped);
     mapped = chord(0x01);
     mapped.presses[INPUT_CODE_HOME] = false;
-    face_sequence_apply(&state, &switch_only, 1, true, 90000, &mapped);
-    assert(mapped.presses[0] && !mapped.presses[4]);
+    face_sequence_apply(&state, &shared_dpad, 1, true, 90000, &mapped);
+    assert(!mapped.presses[0] && mapped.presses[4]);
     // V4 assigns an ordinary Switch button by index without changing the
     // 36-byte record. D-pad and shoulders can trigger; system inputs cannot.
     face_sequence_s button = {.trigger_mask = 8, .count = 1,
@@ -253,7 +252,44 @@ int main(void)
     mapped = chord(0x01);
     mapped.presses[INPUT_CODE_HOME] = false;
     face_sequence_apply(&state, &button, 1, true, 98000, &mapped);
-    assert(mapped.presses[0] && !mapped.presses[4]);
+    assert(!mapped.presses[0] && mapped.presses[4]);
+    mapped = chord(0x01);
+    mapped.presses[INPUT_CODE_HOME] = false;
+    mapped.presses[5] = true; // Another direction cancels immediately.
+    face_sequence_apply(&state, &button, 1, true, 99000, &mapped);
+    assert(!state.active && !mapped.presses[4] && mapped.presses[5]);
+    face_sequence_reset(&state);
+    mapped = chord(0);
+    mapped.presses[INPUT_CODE_HOME] = false;
+    face_sequence_apply(&state, &button, 1, true, 99500, &mapped);
+    mapped = chord(0x01);
+    mapped.presses[INPUT_CODE_HOME] = false;
+    mapped.presses[11] = true; // GameCube R is not Switch digital ZR.
+    face_sequence_apply(&state, &button, 1, true, 99600, &mapped);
+    assert(!state.active && !mapped.presses[4] && mapped.presses[11]);
+    button.steps[0].face_mask = 0;
+    button.steps[0].reserved = 1u << 0; // L means Start in GameCube.
+    face_sequence_reset(&state);
+    mapped = chord(0);
+    mapped.presses[INPUT_CODE_HOME] = false;
+    face_sequence_apply(&state, &button, 1, true, 100000, &mapped);
+    mapped = chord(0x01);
+    mapped.presses[INPUT_CODE_HOME] = false;
+    face_sequence_apply(&state, &button, 1, true, 101000, &mapped);
+    assert(mapped.presses[0] && !mapped.presses[8]);
+    button.steps[0].reserved = 0;
+    button.steps[0].face_mask = 1u << 4;
+    button.trigger_mask = 4; // V4 D-pad trigger is also shared.
+    face_sequence_reset(&state);
+    mapped = chord(0);
+    mapped.presses[INPUT_CODE_HOME] = false;
+    face_sequence_apply(&state, &button, 1, true, 102000, &mapped);
+    mapped.presses[4] = true;
+    face_sequence_apply(&state, &button, 1, true, 103000, &mapped);
+    assert(state.active && mapped.presses[4]);
+    mapped.presses[4] = false;
+    face_sequence_apply(&state, &button, 1, true, 104000, &mapped);
+    assert(!state.active && !mapped.presses[4]);
     puts("PASS bounded face sequence and cancellation");
     return 0;
 }

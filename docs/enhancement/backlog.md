@@ -61,6 +61,10 @@ wrap and restart with programming mode enabled. Physical HHL/console
 coexistence is still open.
 The `GFM1` optional source path also reuses face-only V3 and V4 sequences in
 GameCube, Slippi, SNES, XInput and Steam Input; non-face steps stay Switch-only.
+The subsequent `GFM2` source path adds face/D-pad-only V3/V4 sequences and
+V4 D-pad triggers in those same modes. Shoulder and digital-trigger codes
+remain Switch-only because their output slots differ by mode; Wii and N64
+remain excluded.
 The production face-mode policy and sanitizer tests pass. Full arbitrary
 all-mode macros and physical acceptance remain open. See
 [cross-mode qualification](../qualification/face-macro-cross-mode.md).
