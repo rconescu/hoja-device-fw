@@ -54,6 +54,14 @@ test covers digital then analog output, completion, cancellation and
 disconnect. It does not yet prove integration with the production report
 schedulers or report-format serializers.
 
+An isolated two-core bank now selects among eight assignments. It requires a
+neutral report before arming, rejects simultaneous assignment triggers, keeps
+the two report cores' playback state separate, and cancels on disconnect or a
+profile/mode change. Sanitizer tests exercise competing triggers, switching
+assignments, disconnect/rearm and core separation. Production publication of
+the bank still needs an atomic generation handoff and target stack/RAM budget;
+these tests do not claim those integrations exist.
+
 The record-pool harness now also links the actual RP2040 record allocator
 with emulated flash. It writes a V4 FESQ record, decodes it without altering
 flash, tears a proposed V5 sector write after its first 32 payload bytes,

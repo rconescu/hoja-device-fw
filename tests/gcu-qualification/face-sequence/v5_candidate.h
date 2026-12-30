@@ -62,6 +62,14 @@ typedef struct {
     bool armed;
 } macro_v5_player_s;
 
+typedef struct {
+    macro_v5_player_s players[2][MACRO_V5_ASSIGNMENTS];
+    uint8_t count;
+    uint8_t last_profile[2];
+    uint8_t last_mode[2];
+    bool last_connected[2];
+} macro_v5_bank_s;
+
 // Decode an existing V1..V4 record into SRAM or an experimental V5 payload.
 // The caller supplies separately reviewed, transport-specific output masks.
 // No function writes flash, activates a macro, or changes a device setting.
@@ -79,5 +87,11 @@ bool macro_v5_player_configure(macro_v5_player_s *player,
 void macro_v5_player_tick(macro_v5_player_s *player, uint8_t profile,
                           uint8_t mode, bool connected, uint64_t now_us,
                           mapper_input_s *mapped);
+bool macro_v5_bank_configure(macro_v5_bank_s *bank,
+                             const macro_v5_record_s *record,
+                             const macro_v5_mode_policy_s *policy);
+void macro_v5_bank_tick(macro_v5_bank_s *bank, uint8_t core,
+                        uint8_t profile, uint8_t mode, bool connected,
+                        uint64_t now_us, mapper_input_s *mapped);
 
 #endif

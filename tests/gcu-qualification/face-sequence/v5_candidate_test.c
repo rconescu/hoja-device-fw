@@ -159,10 +159,69 @@ static void default_policy_tests(void)
     assert(!macro_v5_encode(&record, &overbroad, wire, sizeof(wire), &written));
 }
 
+static void bank_tests(void)
+{
+    macro_v5_mode_policy_s policy;
+    macro_v5_default_policy(&policy);
+    macro_v5_record_s record = {.count = 2};
+    for (unsigned i = 0; i < 2; ++i) {
+        macro_v5_assignment_s *entry = &record.entries[i];
+        entry->profile = 1;
+        entry->mode = MACRO_V5_MODE_SWPRO;
+        entry->trigger_code = i == 0 ? SWITCH_CODE_A : SWITCH_CODE_X;
+        entry->count = 1;
+        unused_steps(entry);
+        entry->steps[0].digital_mask = UINT64_C(1) <<
+            (i == 0 ? SWITCH_CODE_B : SWITCH_CODE_Y);
+        entry->steps[0].duration_ms = 100;
+    }
+    macro_v5_bank_s bank = {0};
+    assert(macro_v5_bank_configure(&bank, &record, &policy));
+    mapper_input_s mapped = {0};
+    macro_v5_bank_tick(&bank, 0, 1, MACRO_V5_MODE_SWPRO, true, 0, &mapped);
+    macro_v5_bank_tick(&bank, 0, 1, MACRO_V5_MODE_SWPRO, true, 1000, &mapped);
+    mapped.presses[SWITCH_CODE_A] = true;
+    macro_v5_bank_tick(&bank, 0, 1, MACRO_V5_MODE_SWPRO, true, 2000, &mapped);
+    assert(!mapped.presses[SWITCH_CODE_A] && mapped.presses[SWITCH_CODE_B]);
+    // The other report core has its own arming state.
+    mapped = (mapper_input_s){0};
+    mapped.presses[SWITCH_CODE_A] = true;
+    macro_v5_bank_tick(&bank, 1, 1, MACRO_V5_MODE_SWPRO, true, 2000, &mapped);
+    assert(mapped.presses[SWITCH_CODE_A] && !mapped.presses[SWITCH_CODE_B]);
+    mapped = (mapper_input_s){0};
+    mapped.presses[SWITCH_CODE_A] = true;
+    mapped.presses[SWITCH_CODE_X] = true;
+    macro_v5_bank_tick(&bank, 0, 1, MACRO_V5_MODE_SWPRO, true, 3000, &mapped);
+    assert(mapped.presses[SWITCH_CODE_A] && mapped.presses[SWITCH_CODE_X] &&
+           !mapped.presses[SWITCH_CODE_B] && !mapped.presses[SWITCH_CODE_Y]);
+    mapped = (mapper_input_s){0};
+    macro_v5_bank_tick(&bank, 0, 1, MACRO_V5_MODE_SWPRO, true, 4000, &mapped);
+    mapped.presses[SWITCH_CODE_X] = true;
+    macro_v5_bank_tick(&bank, 0, 1, MACRO_V5_MODE_SWPRO, true, 5000, &mapped);
+    assert(!mapped.presses[SWITCH_CODE_X] && mapped.presses[SWITCH_CODE_Y]);
+    mapped = (mapper_input_s){0};
+    mapped.presses[SWITCH_CODE_X] = true;
+    macro_v5_bank_tick(&bank, 0, 1, MACRO_V5_MODE_SWPRO, false, 6000, &mapped);
+    macro_v5_bank_tick(&bank, 0, 1, MACRO_V5_MODE_SWPRO, true, 7000, &mapped);
+    macro_v5_bank_tick(&bank, 0, 1, MACRO_V5_MODE_SWPRO, true, 8000, &mapped);
+    assert(mapped.presses[SWITCH_CODE_X] && !mapped.presses[SWITCH_CODE_Y]);
+    mapped = (mapper_input_s){0};
+    macro_v5_bank_tick(&bank, 0, 1, MACRO_V5_MODE_SWPRO, true, 9000, &mapped);
+    mapped.presses[SWITCH_CODE_X] = true;
+    macro_v5_bank_tick(&bank, 0, 1, MACRO_V5_MODE_SWPRO, true, 10000, &mapped);
+    assert(mapped.presses[SWITCH_CODE_Y]);
+    mapped = (mapper_input_s){0};
+    macro_v5_bank_tick(&bank, 0, 2, MACRO_V5_MODE_SWPRO, true, 11000, &mapped);
+    mapped.presses[SWITCH_CODE_X] = true;
+    macro_v5_bank_tick(&bank, 0, 1, MACRO_V5_MODE_SWPRO, true, 12000, &mapped);
+    assert(mapped.presses[SWITCH_CODE_X] && !mapped.presses[SWITCH_CODE_Y]);
+}
+
 int main(void)
 {
     report_format_guard_tests();
     default_policy_tests();
+    bank_tests();
     assert(MACRO_V5_MAX_BYTES < RECORD_HAL_PAYLOAD_MAX_LEN);
     macro_v5_mode_policy_s policy = {0};
     policy.digital[MACRO_V5_MODE_WII_NUNCHUK - 1] = (UINT64_C(1) << INPUT_CODE_SOUTH) |

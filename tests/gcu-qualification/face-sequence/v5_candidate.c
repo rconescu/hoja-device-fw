@@ -447,3 +447,65 @@ void macro_v5_player_tick(macro_v5_player_s *player, uint8_t profile,
         mapped->presses[current->analog_code] = current->analog_value != 0;
     }
 }
+
+bool macro_v5_bank_configure(macro_v5_bank_s *bank,
+                             const macro_v5_record_s *record,
+                             const macro_v5_mode_policy_s *policy)
+{
+    if (!bank || !valid(record, policy)) return false;
+    macro_v5_bank_s next = {.count = record->count};
+    for (unsigned core = 0; core < 2; ++core) {
+        next.last_profile[core] = 0xff;
+        next.last_mode[core] = 0xff;
+        for (unsigned i = 0; i < record->count; ++i)
+            if (!macro_v5_player_configure(&next.players[core][i],
+                                            &record->entries[i], policy))
+                return false;
+    }
+    *bank = next;
+    return true;
+}
+
+void macro_v5_bank_tick(macro_v5_bank_s *bank, uint8_t core,
+                        uint8_t profile, uint8_t mode, bool connected,
+                        uint64_t now_us, mapper_input_s *mapped)
+{
+    if (!bank || !mapped || core >= 2) return;
+    bool changed = bank->last_profile[core] != profile ||
+                   bank->last_mode[core] != mode ||
+                   !bank->last_connected[core];
+    bank->last_profile[core] = profile;
+    bank->last_mode[core] = mode;
+    bank->last_connected[core] = connected;
+    if (changed || !connected) {
+        for (unsigned i = 0; i < bank->count; ++i)
+            macro_v5_player_tick(&bank->players[core][i], profile,
+                                 mode, false, now_us, mapped);
+        return;
+    }
+    unsigned selected = bank->count;
+    for (unsigned i = 0; i < bank->count; ++i) {
+        const macro_v5_assignment_s *entry = &bank->players[core][i].assignment;
+        if (entry->profile == profile && entry->mode == mode &&
+            mapped->presses[entry->trigger_code]) {
+            if (selected != bank->count) {
+                selected = bank->count; // Competing triggers: cancel all.
+                for (unsigned j = 0; j < bank->count; ++j)
+                    macro_v5_player_tick(&bank->players[core][j], profile,
+                                         mode, false, now_us, mapped);
+                return;
+            }
+            selected = i;
+        }
+    }
+    if (selected < bank->count) {
+        macro_v5_player_tick(&bank->players[core][selected], profile,
+                             mode, connected, now_us, mapped);
+    } else {
+        // All triggers are released: stop the previous output and arm each
+        // assignment only after this shared neutral report.
+        for (unsigned i = 0; i < bank->count; ++i)
+            macro_v5_player_tick(&bank->players[core][i], profile,
+                                 mode, connected, now_us, mapped);
+    }
+}
