@@ -67,6 +67,21 @@ void gcu_output_rgb_accept_mask(uint8_t mask)
     if (edge) atomic_fetch_or_explicit(&rises, edge, memory_order_release);
 }
 
+uint8_t gcu_output_rgb_nesbus_mask(uint32_t word, uint32_t remaining_clocks)
+{
+    if (word & 1u) // SNES: A/X are bits 23/22, Y/B are bits 30/31.
+    {
+        if (remaining_clocks > 15u) return 0u; // fewer than 16 clocks
+        return ((word & (1u << 23)) ? 0u : GCU_OUTPUT_A) |
+               ((word & (1u << 31)) ? 0u : GCU_OUTPUT_B) |
+               ((word & (1u << 22)) ? 0u : GCU_OUTPUT_X) |
+               ((word & (1u << 30)) ? 0u : GCU_OUTPUT_Y);
+    }
+    if (remaining_clocks > 23u) return 0u; // fewer than 8 NES clocks
+    return ((word & (1u << 31)) ? 0u : GCU_OUTPUT_A) |
+           ((word & (1u << 30)) ? 0u : GCU_OUTPUT_B);
+}
+
 void gcu_output_rgb_disconnect(void)
 {
     for (unsigned core = 0; core < 2u; ++core)

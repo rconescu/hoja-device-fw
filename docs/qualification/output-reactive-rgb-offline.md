@@ -3,7 +3,8 @@
 Status: source-only opt-in increment. The installed `1798534805 / 0xB005`
 pair and all private settings are unchanged. This is not a deployment image.
 The library implementation is committed as `c05c6a1`, with the dongle
-link-slot extension at `ca200c2`, on the personal `gcu-v1-enhancements` branch.
+link-slot extension at `ca200c2` and opt-in NES/SNES PIO capture at
+`ed3cece`, on the personal `gcu-v1-enhancements` branch.
 
 The GCU-R4K board defines six fitted LED groups: left stick (four pixels),
 A, B, X, Y, and Power. The output overlay touches only the first five;
@@ -81,11 +82,22 @@ This is source-level coexistence evidence, not a physical HHL round trip.
 
 - The acceptance point is a local transport queue or Joybus PIO reply, not an
   RF acknowledgment or proof that a console acted on the input.
-- NES/SNES shift-bus output does not yet publish accepted RGB transitions.
-  The PIO shift register can reuse an earlier word when its FIFO is empty;
-  the current CPU-side next-word value is not an exact observation of the
-  word the console sampled. The existing manufacturer RGB animations still
-  operate.
+- Opt-in NES/SNES source now samples the PIO data state machine's X register
+  at the latch interrupt. X holds the exact word loaded for that reply even
+  when the CPU's next-word buffer has changed or the FIFO was empty. One
+  unused padding bit tags the packed SNES word; the effect accepts only a
+  full 16-clock SNES or 8-clock NES read. Host ASan/UBSan tests cover both
+  layouts and partial polls; the output-enabled and output-disabled target
+  builds link. Physical PIO timing, console electrical behavior and light
+  response remain unqualified. The two extra PIO exec instructions and RX
+  word read occur only with the output-RGB flag enabled; measure latch-to-
+  first-bit timing before including this mode in a release.
+  The integrated source build with `GCU_OUTPUT_RGB`, `GCU_PROGRAMMING_MODE`,
+  `GCU_TURBO`, `GCU_FACE_SEQUENCE` and `GCU_STARTUP_PROFILES` enabled, with
+  other optional flags disabled, links at `SOURCE_DATE_EPOCH=1798534806`.
+  Its BIN SHA-256 is
+  `c6125387ec7a1cf2ea7ed25de133ff7ddc33b8c1c6089554142e61bf8c32978f`.
+  This is an offline test image, not the final release package.
 - The dongle link-slot admission path builds, but a full virtual dongle
   peer and actual radio delivery remain unqualified.
 - Physical LED diffusion and current, turbo/macro pulse visibility, gameplay

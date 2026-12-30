@@ -23,6 +23,9 @@ void gcu_output_rgb_end(unsigned core);
 void gcu_output_rgb_accept(unsigned core);
 // For polled legacy buses, publish the mask decoded from the actual reply.
 void gcu_output_rgb_accept_mask(uint8_t mask);
+// Decode an active-low NES/SNES PIO word only after a complete console clock.
+// Bit 0 is an internal mode tag in the unused padding below the wire data.
+uint8_t gcu_output_rgb_nesbus_mask(uint32_t word, uint32_t remaining_clocks);
 void gcu_output_rgb_disconnect(void);
 uint8_t gcu_output_rgb_active(void);
 uint8_t gcu_output_rgb_take_rises(void);

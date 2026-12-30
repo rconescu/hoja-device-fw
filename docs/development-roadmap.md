@@ -1,5 +1,13 @@
 # GC Ultimate V1 sequential development roadmap
 
+**E17 NES/SNES source increment (2026-12-30):** The optional RGB path now
+samples the PIO shift register's actual loaded word on each complete console
+latch, rather than attributing the CPU's possibly newer queued report. The
+unused low padding bit distinguishes SNES from NES; partial clocks do not
+publish output. Host ASan/UBSan decoding tests and both target flag states
+build. The exact PIO timing and optical response still require physical
+qualification before release inclusion. Installed `1798534805` is unchanged.
+
 **E15 temporary USB management increment (2026-12-30):** The Mac USB page
 uses the existing manufacturer in-place mode command to change between
 Switch Pro and Steam/SInput only, with an exact bridge gate, fresh private
