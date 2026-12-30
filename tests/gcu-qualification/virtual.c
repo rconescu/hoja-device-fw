@@ -290,6 +290,10 @@ int main(int argc, char **argv)
     old->gamepad_config_version = CFG_BLOCK_GAMEPAD_VERSION;
     old->gamepad_default_mode = CORE_REPORTFORMAT_SINPUT;
     old->gamepad_mac_address[0] = 2;
+#if defined(GCU_VIRTUAL_DISCONNECT_TIMEOUT) && GCU_VIRTUAL_DISCONNECT_TIMEOUT
+    const uint8_t policy[11] = {'G', 'I', 'D', '2', 44, 1, 211, 254, 10, 245, 0};
+    memcpy(old->reserved, policy, sizeof(policy));
+#endif
     imuConfig_s *legacy_imu = (void *)factory.imu_configuration_block;
     legacy_imu->imu_config_version = 0x13;
     legacy_imu->imu_gyro_sensitivity[0] = 120;
@@ -419,6 +423,11 @@ int main(int argc, char **argv)
                 putchar('\n');
                 break;
             }
+            case 'i':
+                for (unsigned i = 0; i < sizeof(gamepad_config->reserved); ++i)
+                    printf("%02x", gamepad_config->reserved[i]);
+                putchar('\n');
+                break;
             case 'J': webusb_set_sink(NULL); break; // Same USB endpoint, new session.
             case 'A':
             {

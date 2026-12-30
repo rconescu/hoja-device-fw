@@ -8,7 +8,7 @@ import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 
 const [checkout, playwright, chrome, board, extensionCheck] = process.argv.slice(2);
-if (extensionCheck && extensionCheck !== '--extension-retention') {
+if (extensionCheck && !['--extension-retention', '--extension-retention-gid2'].includes(extensionCheck)) {
   throw new Error('Unknown virtual-controller option: ' + extensionCheck);
 }
 const { chromium } = await import(pathToFileURL(resolve(playwright)));
@@ -71,14 +71,18 @@ try {
       rgb: await readExtension('R b40105', true),
       turbo: await readExtension('R b30100', false),
       face: await readExtension('R b5040001', false),
+      idle: await transport('i'),
     };
     const hostHeader = await readExtension('R b101ff', false);
+    const idleBytes = Buffer.from(extensionSnapshot.idle[0] ?? []).toString('hex');
     if (extensionSnapshot.hosts.length !== 1 || extensionSnapshot.hosts[0].length !== 120 ||
         Buffer.from(hostHeader[0] ?? []).toString('hex').slice(0, 10) !== 'b1010002ff' ||
         Buffer.from(extensionSnapshot.rgb[0] ?? []).toString('hex') !== 'b401050023' ||
         Buffer.from(extensionSnapshot.turbo[0] ?? []).toString('hex').slice(16, 22) !== '013264' ||
         Buffer.from(extensionSnapshot.face[0] ?? []).toString('hex') !==
-          'b504000001' + faceRecord.toString('hex')) {
+          'b504000001' + faceRecord.toString('hex') ||
+        (extensionCheck === '--extension-retention-gid2' &&
+          idleBytes !== '474944322c01d3fe0af500')) {
       throw new Error('Optional records were not readable before the HHL session');
     }
   }
@@ -260,11 +264,12 @@ try {
       rgb: await readExtension('R b40105', true),
       turbo: await readExtension('R b30100', false),
       face: await readExtension('R b5040001', false),
+      idle: await transport('i'),
     };
     if (JSON.stringify(after) !== JSON.stringify(extensionSnapshot)) {
       throw new Error('HHL settings saves changed optional host, RGB, turbo or face records');
     }
-    console.log('PASS HHL settings, calibration and 64 saves preserve optional host, RGB, turbo and face records');
+    console.log('PASS HHL settings, calibration and 64 saves preserve optional host, RGB, turbo, face and idle records');
   }
 } finally {
   if (browser) await browser.close();

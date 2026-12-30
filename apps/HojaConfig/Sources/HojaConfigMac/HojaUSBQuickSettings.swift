@@ -62,6 +62,7 @@ struct HojaUSBQuickSettings: View {
     @State private var wireless: HojaDefaultMode
     @State private var switchColors: [UInt32]
     @State private var idleMinutes: Int
+    @State private var disconnectedShutdownMinutes: Int
     @State private var webUSBPromptEnabled: Bool
     @State private var autoUSBMode: HojaDefaultMode
     @State private var autoHostEntries: [HojaAutoHostEntry]
@@ -135,6 +136,8 @@ struct HojaUSBQuickSettings: View {
         _switchColors = State(initialValue: switchAppearance?.colors ??
             [0x2D2D2D, 0xE6E6E6, 0xFFFFFF, 0xFFFFFF])
         _idleMinutes = State(initialValue: lightingIdle?.minutes ?? 5)
+        _disconnectedShutdownMinutes = State(initialValue:
+            lightingIdle?.disconnectedShutdownMinutes ?? 0)
         _webUSBPromptEnabled = State(initialValue: webUSBPrompt?.enabled ?? false)
         _autoUSBMode = State(initialValue: autoUSBComputer?.mode ?? .steamInput)
         _autoHostEntries = State(initialValue: autoHostOrder?.entries ?? [])
@@ -313,8 +316,28 @@ struct HojaUSBQuickSettings: View {
                         try lightingIdle.targetArchive(minutes: idleMinutes)
                     }
                 }.disabled(!canPrepare || idleMinutes == lightingIdle.minutes)
-                Text("Available only when this firmware reports the GID1 setting. It changes the RGB idle transition, not controller shutdown, battery protection or powered standby.")
+                Text("Lighting dimming is independent of battery protection and powered standby.")
                     .font(.caption).foregroundStyle(.secondary)
+            }
+            if snapshot.device.disconnectedShutdown {
+                Section("Disconnected battery timeout") {
+                    Picker("Shut off after no connection or input", selection: $disconnectedShutdownMinutes) {
+                        Text("Off").tag(0)
+                        ForEach([5, 10, 20, 30], id: \.self) { minutes in
+                            Text("\(minutes) min").tag(minutes)
+                        }
+                    }
+                    Button("Prepare disconnected timeout change") {
+                        prepare("Disconnected battery timeout") {
+                            try lightingIdle.targetArchive(
+                                minutes: idleMinutes,
+                                disconnectedShutdownMinutes: disconnectedShutdownMinutes)
+                        }
+                    }.disabled(!canPrepare || disconnectedShutdownMinutes ==
+                               (lightingIdle.disconnectedShutdownMinutes ?? 0))
+                    Text("Applies only when the controller is disconnected and on battery. Console sleep, manual Power shutdown and critical battery protection stay independent.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
         if let webUSBPrompt {

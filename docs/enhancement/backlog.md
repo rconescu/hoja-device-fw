@@ -32,10 +32,21 @@ clear gestures through the same bounded V4 record. See
 [V4 qualification](../qualification/switch-macro-v4.md).
 The settings-core save resolves the physical programming target to its
 post-mapper Switch output and rejects ambiguous routes before writing.
+The official HHL app's 27-operation production-handler virtual session now
+retains a non-default V4 record through calibration, backup restore, record
+wrap and restart with programming mode enabled. Physical HHL/console
+coexistence is still open.
 
 The [resource inventory](../qualification/firmware-resource-inventory-20261229.md)
 contains measured link-time RP2040 numbers and explicit runtime/ESP32
 unknowns. These unknowns are release gates rather than estimates.
+
+Power-policy source continuation: an optional `GID2` setting now reuses the
+existing manufacturer gamepad reserved field for a disconnected, battery-only
+ship timer. Its production task and guarded Mac edit pass offline tests; this
+does not change console sleep, low-voltage protection or powered standby.
+Actual current, timing and HHL persistence remain physical gates. See
+[qualification](../qualification/disconnected-timeout.md).
 
 E15 source-path finding: the firmware already supports an in-place,
 application-requested USB format switch through `hoja_request_usb_mode()`
@@ -1110,6 +1121,10 @@ Investigate a versioned extension to an existing optional record, including
 downgrade behavior, before exposing a persistent standby setting in the Mac
 app. This is an unresolved firmware/storage design issue, not proof that the
 hardware cannot support a configurable policy.
+The later `GID2` source increment resolves the storage issue for a
+**disconnected ship timer** by reusing the existing manufacturer gamepad
+reserved field. It does not yet implement a configurable powered-standby
+policy; that option still requires current measurement and wake acceptance.
 
 Mac RGB parity continuation (2026-12-29): the USB settings page now offers
 native color swatches for the six fitted GC Ultimate V1 LED groups. It reuses

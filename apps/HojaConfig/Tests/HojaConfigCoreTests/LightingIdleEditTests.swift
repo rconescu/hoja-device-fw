@@ -43,4 +43,31 @@ final class LightingIdleEditTests: XCTestCase {
         XCTAssertThrowsError(try snapshot.targetArchive(minutes: 0))
         XCTAssertThrowsError(try snapshot.targetArchive(minutes: 11))
     }
+
+    func testDisconnectedPolicyUpgradesWithoutChangingOtherSettings() throws {
+        let marker = Data("GID1".utf8) + Data([44, 1, 211, 254, 0, 0, 0])
+        let original = try archive(marker)
+        let old = try HojaLightingIdleSnapshot(archive: original)
+        XCTAssertNil(old.disconnectedShutdownMinutes)
+        let target = try old.targetArchive(minutes: 3, disconnectedShutdownMinutes: 10)
+        let next = try HojaLightingIdleSnapshot(archive: target)
+        XCTAssertEqual(next.minutes, 3)
+        XCTAssertEqual(next.disconnectedShutdownMinutes, 10)
+        let originalBlocks = try HojaBoundConfigurationBackup.decode(original).blocks
+        let targetBlocks = try HojaBoundConfigurationBackup.decode(target).blocks
+        for block in HojaConfigBlock.allCases where block != .gamepad {
+            XCTAssertEqual(originalBlocks[block], targetBlocks[block])
+        }
+        let later = try next.targetArchive(minutes: 4)
+        XCTAssertEqual(try HojaLightingIdleSnapshot(archive: later).disconnectedShutdownMinutes, 10)
+        XCTAssertThrowsError(try next.targetArchive(minutes: 3, disconnectedShutdownMinutes: 6))
+        let decoded = try HojaBoundConfigurationBackup.decode(target)
+        var corruptedBlocks = decoded.blocks
+        var gamepad = corruptedBlocks[.gamepad]!
+        gamepad[62] ^= 1 // Invalid complement cannot activate a ship policy.
+        corruptedBlocks[.gamepad] = gamepad
+        let corrupt = try HojaBoundConfigurationBackup(firmware: decoded.firmware,
+                                                        blocks: corruptedBlocks).encode()
+        XCTAssertThrowsError(try HojaLightingIdleSnapshot(archive: corrupt))
+    }
 }

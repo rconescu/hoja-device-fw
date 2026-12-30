@@ -7,6 +7,7 @@ public struct HojaDeviceCapabilities: Equatable, Sendable {
     public let joybus: Bool
     public let snes: Bool
     public let lightingIdle: Bool
+    public let disconnectedShutdown: Bool
     public let autoUSBComputer: Bool
     public let autoHostOrder: Bool
     public let outputReactiveRGB: Bool
@@ -20,7 +21,9 @@ public struct HojaDeviceCapabilities: Equatable, Sendable {
         snes = flags & 0x01 != 0
         joybus = flags & 0x02 != 0
         mechanicalTriggers = flags & 0x04 != 0
-        lightingIdle = device.subdata(in: 709..<713) == Data("GID1".utf8)
+        let idleMarker = device.subdata(in: 709..<713)
+        lightingIdle = idleMarker == Data("GID1".utf8) || idleMarker == Data("GID2".utf8)
+        disconnectedShutdown = idleMarker == Data("GID2".utf8)
         autoUSBComputer = device.subdata(in: 713..<717) == Data("AUC1".utf8)
         autoHostOrder = device.subdata(in: 717..<721) == Data("AOR1".utf8)
         outputReactiveRGB = device.subdata(in: 721..<725) == Data("GOR1".utf8)

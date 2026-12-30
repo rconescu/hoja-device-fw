@@ -1,5 +1,14 @@
 # GC Ultimate V1 sequential development roadmap
 
+**Disconnected battery timeout source increment (2026-12-30):** An optional
+`GID2` extension reuses the manufacturer gamepad reserved bytes and adds a
+guarded, battery-only ship timer for disconnected inactivity. It allocates no
+new record sector and leaves critical battery and console-sleep behavior
+independent. Production-task sanitizer, Mac save/readback and reproducible
+full-option target builds pass; physical timing/current and HHL acceptance
+remain. See [qualification](qualification/disconnected-timeout.md). Installed
+4805 is unchanged.
+
 **Optional Switch macro V4 (2026-12-30):** The existing bounded B5 sequence
 can now be triggered by one mapped face, D-pad or L/R input. Its 36-byte
 record remains compatible with V1–V3, and the Mac editor/owner backup helper
@@ -16,6 +25,9 @@ The settings-core save now resolves a physical programming target through the
 current Switch mapping; advanced or analog routes fail without writing. A
 production virtual-profile test and seven sanitizer checks pass. The final
 two-build source rehearsal links at 495,428 B FLASH and 139,740 B RAM.
+The pinned official HHL app also passed 27 virtual production-handler
+operations with programming, V4, turbo, RGB and host options enabled; its
+save/restart workload retained the V4 record. Live USB acceptance remains open.
 
 **E17 NES/SNES source increment (2026-12-30):** The optional RGB path now
 samples the PIO shift register's actual loaded word on each complete console

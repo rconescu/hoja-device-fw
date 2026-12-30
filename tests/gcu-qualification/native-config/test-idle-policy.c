@@ -33,6 +33,30 @@ int main(void)
     assert(idle_policy_seconds(erased) == 600);
     erased[4] = 0x59; // 601 seconds is outside the range
     assert(idle_policy_seconds(erased) == 300);
+    uint8_t second[11] = {'G', 'I', 'D', '2', 44, 1, 211, 254, 10, 245, 0};
+    assert(idle_policy_seconds(second) == 300);
+    assert(idle_policy_disconnected_shutdown_seconds(second) == 600);
+    second[9] ^= 1;
+    assert(idle_policy_disconnected_shutdown_seconds(second) == 0);
+    second[9] ^= 1;
+    second[8] = 0; second[9] = 255;
+    assert(idle_policy_disconnected_shutdown_seconds(second) == 0);
+    second[8] = 31; second[9] = (uint8_t)~31u;
+    assert(idle_policy_disconnected_shutdown_seconds(second) == 0);
+    second[8] = 30; second[9] = (uint8_t)~30u;
+    assert(idle_policy_disconnected_shutdown_seconds(second) == 1800);
+    second[10] = 1;
+    assert(idle_policy_disconnected_shutdown_seconds(second) == 0);
+    second[10] = 0;
+    for (unsigned minute = 0; minute <= 255; ++minute) {
+        second[8] = (uint8_t)minute;
+        second[9] = (uint8_t)(minute ^ 0xffu);
+        uint16_t result = idle_policy_disconnected_shutdown_seconds(second);
+        assert(result == (minute == 5 || minute == 10 || minute == 20 || minute == 30
+            ? minute * 60u : 0));
+        second[9] ^= 1;
+        assert(idle_policy_disconnected_shutdown_seconds(second) == 0);
+    }
     uint8_t foreign[11];
     memset(foreign, 0xA5, sizeof foreign);
     idle_policy_bootstrap(foreign);
