@@ -1,5 +1,19 @@
 # GC Ultimate V1 sequential development roadmap
 
+**Auto-on-USB computer preference (2026-12-29):** The GCU source firmware
+already implements byte 52 of the manufacturer gamepad block when Auto-order
+v1 is present. The optional build now advertises `AUC1` in public device
+static bytes 713–716 only when both XInput and Slippi USB drivers are built.
+The Mac editor requires that marker plus the settings version, offers the
+four supported computer formats and uses the existing guarded backup/save/
+readback transaction. Installed older firmware lacks the marker and keeps
+this editor hidden. Selecting Switch Pro may change Mac USB recognition;
+A-held reconnect remains the access route. The GCU 1 target build passes,
+and its BIN contains exactly one adjacent `GID1AUC1` public marker
+(SHA-256 `adfa2b097f0c4d3cfaa06a2d21a5dbe4eadc1030584995cfb6e67ca12253b3f3`).
+Focused Swift source and stateful USB tests pass. Physical GUI save remains
+open. No installed controller setting was changed.
+
 **Manufacturer browser prompt parity (2026-12-29):** The Mac USB gamepad
 settings now read and edit HHL's WebUSB browser notification at byte 36 of
 gamepad v0x14. An unknown layout disables the editor; nonzero values read

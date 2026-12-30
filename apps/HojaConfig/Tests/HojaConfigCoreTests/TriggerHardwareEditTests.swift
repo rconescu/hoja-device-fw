@@ -32,6 +32,9 @@ final class TriggerHardwareEditTests: XCTestCase {
         advertised.replaceSubrange(0..<5, with: Data("GCU 1".utf8))
         advertised.replaceSubrange(709..<713, with: Data("GID1".utf8))
         XCTAssertTrue(try HojaDeviceCapabilities(device: advertised).lightingIdle)
+        XCTAssertFalse(try HojaDeviceCapabilities(device: advertised).autoUSBComputer)
+        advertised.replaceSubrange(713..<717, with: Data("AUC1".utf8))
+        XCTAssertTrue(try HojaDeviceCapabilities(device: advertised).autoUSBComputer)
         XCTAssertThrowsError(try HojaFittedTriggerSnapshot(archive: archive(),
                                                             capabilities: capabilities(0x03)))
         XCTAssertThrowsError(try HojaFittedTriggerSnapshot(archive: archive(version: 0xFF),

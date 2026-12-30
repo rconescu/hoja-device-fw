@@ -822,6 +822,25 @@ final class USBReadWorkflowTests: XCTestCase {
         XCTAssertTrue(stale.settingsWrites.isEmpty)
     }
 
+    func testAutoUSBComputerModeUsesGuardedSaveWhenAdvertised() throws {
+        let usb = SimulatedUSB()
+        usb.padToUSBReport = true
+        usb.statics[.device]!.replaceSubrange(713..<717,
+                                               with: Data("AUC1".utf8))
+        usb.blocks[.gamepad]![47] = 1
+        usb.blocks[.gamepad]![52] = HojaDefaultMode.steamInput.rawValue
+        let before = try HojaUSBReadWorkflow.capture(from: usb)
+        let editor = try HojaAutoUSBComputerSnapshot(
+            archive: before.privateBackup, capabilities: before.device)
+        let target = try editor.targetArchive(mode: .switchPro)
+        let after = try HojaUSBSettingsWorkflow.restore(
+            targetArchive: target, exportedCurrentArchive: before.privateBackup, using: usb)
+        XCTAssertEqual(after.privateBackup, target)
+        XCTAssertEqual(usb.settingsWrites.last, HojaBlockWriter.saveAll)
+        XCTAssertEqual(try HojaAutoUSBComputerSnapshot(
+            archive: after.privateBackup, capabilities: after.device).mode, .switchPro)
+    }
+
     func testGuardedIMUCalibrationChecksSaveAndAllFinalBlocks() throws {
         let usb = SimulatedUSB()
         usb.padToUSBReport = true

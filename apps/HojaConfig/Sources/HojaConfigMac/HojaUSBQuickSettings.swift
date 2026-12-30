@@ -38,6 +38,7 @@ struct HojaUSBQuickSettings: View {
     private let switchAppearance: HojaSwitchAppearanceSnapshot?
     private let lightingIdle: HojaLightingIdleSnapshot?
     private let webUSBPrompt: HojaWebUSBPromptSnapshot?
+    private let autoUSBComputer: HojaAutoUSBComputerSnapshot?
 
     @State private var triggerL: HojaFittedTriggerChoice
     @State private var triggerR: HojaFittedTriggerChoice
@@ -57,6 +58,7 @@ struct HojaUSBQuickSettings: View {
     @State private var switchColors: [UInt32]
     @State private var idleMinutes: Int
     @State private var webUSBPromptEnabled: Bool
+    @State private var autoUSBMode: HojaDefaultMode
     @State private var error: String?
 
     init(snapshot: HojaUSBReadSnapshot, hardware: HojaUSBHardwareDetails?, canPrepare: Bool,
@@ -78,6 +80,8 @@ struct HojaUSBQuickSettings: View {
         let lightingIdle = snapshot.device.lightingIdle
             ? try? HojaLightingIdleSnapshot(archive: archive) : nil
         let webUSBPrompt = try? HojaWebUSBPromptSnapshot(archive: archive)
+        let autoUSBComputer = try? HojaAutoUSBComputerSnapshot(
+            archive: archive, capabilities: snapshot.device)
         self.trigger = trigger
         self.deadzone = deadzone
         self.curves = curves
@@ -88,6 +92,7 @@ struct HojaUSBQuickSettings: View {
         self.switchAppearance = switchAppearance
         self.lightingIdle = lightingIdle
         self.webUSBPrompt = webUSBPrompt
+        self.autoUSBComputer = autoUSBComputer
         _triggerL = State(initialValue: trigger?.left.choice ?? .automatic)
         _triggerR = State(initialValue: trigger?.right.choice ?? .automatic)
         _zones = State(initialValue: deadzone.map {
@@ -116,6 +121,7 @@ struct HojaUSBQuickSettings: View {
             [0x2D2D2D, 0xE6E6E6, 0xFFFFFF, 0xFFFFFF])
         _idleMinutes = State(initialValue: lightingIdle?.minutes ?? 5)
         _webUSBPromptEnabled = State(initialValue: webUSBPrompt?.enabled ?? false)
+        _autoUSBMode = State(initialValue: autoUSBComputer?.mode ?? .steamInput)
     }
 
     var body: some View {
@@ -280,6 +286,22 @@ struct HojaUSBQuickSettings: View {
                     }
                 }.disabled(!canPrepare || webUSBPromptEnabled == webUSBPrompt.enabled)
                 Text("This is the manufacturer's WebUSB notification setting. USB configuration access remains available when the prompt is off.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        if let autoUSBComputer {
+            Section("Auto mode on a computer") {
+                Picker("USB format", selection: $autoUSBMode) {
+                    ForEach(HojaAutoUSBComputerSnapshot.choices) { choice in
+                        Text(choice.title).tag(choice)
+                    }
+                }.pickerStyle(.segmented)
+                Button("Prepare computer mode change") {
+                    prepare("USB computer mode") {
+                        try autoUSBComputer.targetArchive(mode: autoUSBMode)
+                    }
+                }.disabled(!canPrepare || autoUSBMode == autoUSBComputer.mode)
+                Text("Used only when the wired default is Auto and USB is connected to a computer. Choosing Switch Pro can change how a Mac recognizes the controller; hold A while reconnecting to reach configuration mode.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
