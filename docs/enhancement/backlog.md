@@ -18,6 +18,17 @@ The [resource inventory](../qualification/firmware-resource-inventory-20261229.m
 contains measured link-time RP2040 numbers and explicit runtime/ESP32
 unknowns. These unknowns are release gates rather than estimates.
 
+E15 source-path finding: the firmware already supports an in-place,
+application-requested USB format switch through `hoja_request_usb_mode()`
+after a USB transport is active. It does not help a battery/wired-default
+startup that never initializes USB. `boot_resolve_default()` can choose a
+saved GameCube or N64 wired bus before USB enumeration; globally forcing USB
+when VBUS is present could interfere with a legacy console plus charging
+cable. The next implementation must first establish which startup modes
+actually expose USB data on this board, then use bounded USB host detection
+or a concurrent management endpoint only where supported. It must preserve
+Joybus, Wii and Switch mode startup and not mistake external power for a Mac.
+
 E07 shared USB identity: the controller header now exposes the existing
 read-only USB capture from every page and displays the exact RP2040/ESP32
 versions after a verified read. The firmware center uses that same client
