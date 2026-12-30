@@ -1,5 +1,11 @@
 # GCU-R4K firmware resource inventory
 
+**2026-12-30 integrated-options rehearsal:** The full optional-source
+configuration now links at 491,164 B application FLASH and 137,644 B primary
+static/reserved RAM, with two independent BIN/UF2 hashes matching. See the
+[exact flags, hashes and gates](integrated-options-20261230.md). This does not
+replace runtime stack/heap, CPU or physical timing measurements.
+
 **2026-12-30 source-build update:** The normal, uninstalled source build now
 links 434,036 B flash and 131,100 B static RAM. The opt-in programming,
 turbo, single-face macro and Switch-only remap build links 450,924 B flash

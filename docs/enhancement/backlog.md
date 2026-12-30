@@ -73,6 +73,11 @@ backend and interrupted-install chain tests pass. This closes an offline stale
 plan hazard; it does not qualify physical full-area restoration or reopen the
 `hosts-v1` installer gate.
 
+The current full optional-source integration rehearsal links at 491,164 B
+application flash and 137,644 B linked primary RAM. Two separate builds
+produced identical BIN and UF2 hashes. The installed pair remains unchanged;
+this is not a deployable release. See [integration evidence](../qualification/integrated-options-20261230.md).
+
 E07 shared USB identity: the controller header now exposes the existing
 read-only USB capture from every page and displays the exact RP2040/ESP32
 versions after a verified read. The firmware center uses that same client

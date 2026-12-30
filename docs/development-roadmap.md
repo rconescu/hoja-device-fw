@@ -1133,6 +1133,13 @@ The Homebrew libusb on this Mac emits a deployment-target warning, so a
 portable macOS 14 binary is not claimed. Physical no-button enumeration and
 normal app acceptance remain open; no firmware or settings were written.
 
+**Full-source integration rehearsal (2026-12-30):** A coherent build with the
+optional host, profile, RGB, automation, secure BLE and power-on wake sources
+linked twice from separate build trees with matching BIN/UF2 digests. Linker
+FLASH is 491,164 B and linked RAM 137,644 B. The image is uninstalled and
+cannot bypass host-record migration, runtime resource or physical console
+gates. See [build evidence](qualification/integrated-options-20261230.md).
+
 **GCU-08 deadzone editor continuation:** Both native apps now use the
 manufacturer analog block version `0x13` and the existing guarded restore
 transaction for left/right center and edge deadzones. Exact untouched raw

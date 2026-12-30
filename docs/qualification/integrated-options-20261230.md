@@ -1,0 +1,44 @@
+# GCU-R4K full optional-source integration rehearsal
+
+On 2026-12-30, two independent RP2040 builds from device source
+`bf1fc53f` and library source `ed3cece` linked with the currently developed
+host, profile, RGB, automation, secure configuration and power-on wake flags.
+The pinned FLOSS base was `02cd2e3a` with the five reviewed durability,
+configuration and MTU patches; Pico SDK was `a1438dff` (2.2.0).
+
+Reproduce with `PICO_SDK_PATH` pointing to the initialized SDK and
+`SOURCE_DATE_EPOCH=1798534806`, using `scripts/build-gcu-v1.sh` and these
+environment overrides (each flag `ON` unless shown as `1`):
+
+```text
+GCU_RECONNECT_GRACE GCU_NS2_USB_ENROLL GCU_POWERON_WAKE
+GCU_RGB_RULES GCU_OUTPUT_RGB GCU_PROGRAMMING_MODE GCU_RGB_TELEMETRY
+GCU_HOST_CONFIG GCU_HOST_FORGET_SYNC GCU_HOST_CAPTURE GCU_HOST_CONTROL
+GCU_HOST_SLOT_GUARD GCU_HOST_MANUAL GCU_HOST_AUTO GCU_HOST_PROFILE
+GCU_PROFILE_SNAPSHOT GCU_PROFILE_RESTORE GCU_STARTUP_PROFILES
+GCU_TURBO GCU_FACE_SEQUENCE GCU_STARTUP_GUARD
+GCU_FLOSS_BOND_DURABILITY=1 GCU_FLOSS_CLASSIC_DELETE_DURABILITY=1
+GCU_FLOSS_LE_BOND_DURABILITY=1 GCU_FLOSS_SMP_CONFIG_GETTER=1
+GCU_FLOSS_ATT_MTU_GUARD=1 GCU_SECURE_BLE_CONFIG=1
+```
+
+Each build used a distinct `GCU_BUILD_DIR`; both passed the closed-case
+recovery-symbol check. The BIN is 491,164 bytes, SHA-256
+`0f3945adaf1e040fbd8885ed1f676e1241ce86a79e3dccc74cd1b60070574274`.
+The UF2 is 982,528 bytes, SHA-256
+`0b70226b8643e0b8bd5c4eb7d9ffa60232f0ab99ff0b5cea8e2190462420f35f`.
+The hashes matched across both builds.
+
+The linker reported 491,164 / 978,944 bytes available application FLASH
+(50.17%) and 137,644 / 262,144 bytes primary RAM (52.51%). Primary RAM
+includes 14,032 bytes `.data`, 121,260 bytes `.bss`, 2,048 bytes reserved
+heap and other small sections. The two 2,048-byte scratch stacks occupy
+separate scratch-bank regions. These values do not measure runtime
+heap/stack high-water, CPU load, radio queue depth or physical latency.
+
+This is an **offline source integration image**, not an installation candidate.
+Several flags remain unqualified on hardware, including host-record migration,
+secure BLE, PIO RGB timing, on-controller editing and startup recovery. The
+`hosts-v1` installer transition is blocked, and the installed
+`1798534805 / 0xB005` pair was not changed. Switch 2 repeated wake and
+Change Grip/Order defects still need the coordinated physical trace.
