@@ -6,7 +6,7 @@ is the per-capability checklist: its UI, Tx, Rd, Ed, Sv, Err, QA and Hw columns
 separately track source controls, protocol path, readback, validated editing,
 durable save, failures, automated tests and physical qualification. A `Y` in
 source columns does **not** mean the installed firmware exposes that option.
-The matrix's 87% UI and 94% row-level QA figures count a partial row as half;
+The matrix's 88% UI and 94% row-level QA figures count a partial row as half;
 they are neither finished-feature nor physical-qualification percentages.
 
 Protected installed pair: RP2040 `1798534805`, ESP32 `0xB005`. The uninstalled
@@ -32,7 +32,7 @@ work must not be called complete merely because it compiles.
 | Shutdown/powered standby | Source GID2 only controls disconnected battery ship timeout. Do not enable powered standby until actual latch/current and Switch sleep behavior are measured. | Physical prerequisite |
 | Bluetooth identity/link parameters | Current public module identity is readable; live negotiated link parameters need a versioned, read-only firmware telemetry path only if a real diagnostic use justifies its cost. | Offline source, physical radio |
 | Wake strategy/reconnection preference | Existing B1/B2 stores confirmed type, wake choice, profile and priority; manual/automatic selection exists. Define any additional preference against observed Switch 2 lifecycle events before extending the persistent schema. | Physical prerequisite |
-| Profile import/export | The portable appearance/tuning preset and bound four-slot archive work. A cross-device full mapping import needs hardware capability translation and independent pairing/calibration exclusion. | Offline design/test, physical restore |
+| Profile import/export | HJPP v2 now exports validated fitted-control mappings with exact firmware, hardware and input-schema binding, while v1 remains compatible. The guarded inactive-slot B7 simulated save/readback passes; verify a physical Mac GUI import, restart persistence and HHL coexistence. | Physical restore |
 | Arbitrary macro/cancellation | B5 V4 supports bounded digital sequences and documented mode limits. Analog travel and all-mode arbitrary automation need an explicit report-compatibility model and stuck-input proof; do not expose unsupported combinations. | Offline source/QA, physical timing |
 | Active nine-block restore | Simulated durable readback passes; physical GUI save and power-cycle comparison are required before calling restore complete. | Physical |
 | Factory/stock restoration | Retain independent kit as the recovery authority; integrate progress only after exact full private-data and mixed-pair physical recovery gates pass. | Physical prerequisite |
@@ -110,3 +110,10 @@ work must not be called complete merely because it compiles.
   unchanged. Three focused Swift profile tests pass. This strengthens the
   existing restricted portable format; full cross-device mapping import still
   needs its own semantics and is not silently enabled.
+
+- Added optional HJPP v2 portable fitted-control mappings. A public hardware and
+  firmware signature, input-schema markers, output-code bounds and canonical
+  zeroing exclude absent/unsupported and reserved HOME/Power slots. Existing
+  HJPP v1 remains readable. Production C layout assertions, focused Swift
+  negative tests, a stateful USB inactive-slot restore and the full Mac test
+  suite pass. Physical GUI import and power-cycle persistence remain open.

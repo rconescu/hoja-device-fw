@@ -244,6 +244,7 @@ struct HojaUSBReadView: View {
     @State private var importedPortablePreset: Data?
     @State private var portableSourceChoice = 0
     @State private var portableDestinationChoice = 1
+    @State private var portableIncludeMappings = false
     @State private var selectedHostChoice = -1
     @State private var confirmingHostSelection = false
     @State private var hostEditSlot = 0
@@ -625,11 +626,17 @@ struct HojaUSBReadView: View {
                                     Text("Slot \(index + 1) · \(info.names[index])").tag(index)
                                 }
                             }
-                            Button("Export portable appearance and feel preset") {
+                            Toggle("Include fitted control mappings", isOn: $portableIncludeMappings)
+                                .disabled(client.busy)
+                            Button("Export portable profile preset") {
                                 do {
+                                    guard let device = client.snapshot?.device else {
+                                        throw HojaProtocolError.invalidState
+                                    }
                                     let data = try HojaPortableProfilePreset.export(
                                         current: archive, source: UInt8(portableSourceChoice),
-                                        hardware: hardware)
+                                        hardware: hardware, device: device,
+                                        includeMappings: portableIncludeMappings)
                                     portableDocument = try HojaUSBPortableProfileDocument(contents: data)
                                     exportingPortablePreset = true
                                     profilesExportStatus = nil
@@ -639,7 +646,9 @@ struct HojaUSBReadView: View {
                             }.disabled(client.busy)
                             .fileExporter(isPresented: $exportingPortablePreset,
                                           document: portableDocument, contentType: .data,
-                                          defaultFilename: "gcu-portable-appearance-feel.hjpp") { outcome in
+                                          defaultFilename: portableIncludeMappings ?
+                                              "leviathan-portable-profile-mappings.hjpp" :
+                                              "leviathan-portable-appearance-feel.hjpp") { outcome in
                                 if case .failure = outcome {
                                     profilesExportStatus = "Portable preset export failed"
                                 }
@@ -648,6 +657,12 @@ struct HojaUSBReadView: View {
                                 importingPortablePreset = true
                             }.disabled(client.busy)
                             if let importedPortablePreset {
+                                if let preset = try? HojaPortableProfilePreset.decode(importedPortablePreset) {
+                                    Text(preset.includesMappings ?
+                                         "Includes compatible fitted control mappings" :
+                                         "Appearance and feel only; mappings stay local")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
                                 Picker("Inactive preset destination", selection: $portableDestinationChoice) {
                                     ForEach((0..<4).filter { $0 != info.active }, id: \.self) { index in
                                         Text("Slot \(index + 1) · \(info.names[index])").tag(index)
@@ -666,7 +681,8 @@ struct HojaUSBReadView: View {
                                             .decode(importedPortablePreset).targetArchive(
                                                 current: archive,
                                                 destination: UInt8(portableDestinationChoice),
-                                                hardware: hardware)
+                                                hardware: hardware,
+                                                device: client.snapshot?.device)
                                         profileRestoreChoice = portableDestinationChoice
                                         preparedProfileDestination = portableDestinationChoice
                                         profilesExportStatus = "Portable preset ready for inactive-slot review"
@@ -686,7 +702,7 @@ struct HojaUSBReadView: View {
                             Text("Read hardware blocks before portable preset exchange")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
-                        Text("Portable preset copies tuning, motion, vibration and six RGB colors. It leaves calibration, mappings, pairing and slot names on the destination. The full private backup stays device-bound.")
+                        Text("Portable presets copy tuning, motion, vibration and six RGB colors. The optional mapping file also copies fitted controls on matching hardware and firmware, preserving recovery controls. Calibration, pairing and slot names stay on the destination. The full private backup stays device-bound.")
                             .font(.caption).foregroundStyle(.secondary)
                         Button("Choose previous four-profile backup") {
                             importingProfiles = true
@@ -1613,7 +1629,8 @@ struct HojaUSBReadView: View {
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                 let values = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
-                guard values.isRegularFile == true, values.fileSize == 136 else {
+                guard values.isRegularFile == true,
+                      let size = values.fileSize, (136...1_759).contains(size) else {
                     throw HojaProtocolError.invalidLength
                 }
                 let bytes = try Data(contentsOf: url)

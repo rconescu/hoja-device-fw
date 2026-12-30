@@ -87,7 +87,7 @@ physical console edit or firmware installation was performed.
 | Four on-controller profiles: read / switch / rename / copy | Y | Y | Y | Y | Y | Y | Y | P | Partial physical; native USB INFO read reported four slots on installed GCU. USB switch, rename and copy-into-backed-up-active-slot have separate source paths, but no physical write test. On compatible optional firmware, the Mac UI can use its exported current four-profile snapshot as the source for a guarded B7 copy into an inactive slot |
 | Saved profile private backup / inactive restore | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; opt-in firmware required. Mac USB now reads all four durable records twice, exports a bound archive, and can restore one inactive slot through guarded B7 with durable readback; authenticated service also supports inactive restore |
 | Arbitrary create / delete profile slots | — | — | — | — | — | — | — | — | Unsupported by fixed four-slot firmware schema |
-| Profile import / export | P | Y | Y | P | P | Y | Y | N | Partial; Mac USB can export all four private saved records and import an archived slot into an inactive slot on compatible opt-in firmware. It can also export/import a 136-byte portable appearance-and-feel preset across controllers with the exact same firmware pair and public hardware inventory. The portable file omits identity, calibration, mappings, names, and opaque bytes; the guarded B7 restore merges only validated tuning, motion, haptic and six RGB group settings into an inactive destination. Full cross-device mapping transfer and physical app restore remain unqualified |
+| Profile import / export | Y | Y | Y | Y | Y | Y | Y | N | Implemented in source, awaiting physical validation; Mac USB exports all four private saved records and restores one inactive slot through guarded B7. Versioned portable HJPP v1 copies appearance and feel; v2 optionally adds validated fitted-control mappings across controllers with matching firmware, public hardware and input-schema markers. Both preserve pairing, calibration, names, reserved controls and other slots. Simulated USB save/readback passes; GUI export/import, physical persistence and manufacturer coexistence remain unverified. See [portable mapping qualification](portable-profile-mappings.md) |
 | Console-specific profile preference | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; opt-in host record |
 | Configurable startup profile chords | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation on opt-in firmware. BA/2 adds Capture + Power for one assigned saved profile alongside Capture + one D-pad direction; BA/1 remains readable. Selection becomes the next startup default after a verified global-record write. L/R + Plus recovery, Plus pairing and ordinary A startup remain higher priority. The Mac BLE and normal USB editors probe BA/2 with BA/1 fallback; USB has a separate write gate, private export, compare-and-set, durable ACK and repeated readbacks. Installed 4805 has no BA extension |
 | Turbo face assignments / period / duty | Y | Y | Y | Y | Y | Y | Y | N | Awaiting physical validation; opt-in extension, profile 1 off |
@@ -108,9 +108,9 @@ physical console edit or firmware installation was performed.
 
 ## Qualification accounting and critical path
 
-This inventory has 69 rows. Of 66 rows with a meaningful UI, 50 have a
-source-level control, 15 are partial, and 1 is missing. Counting a partial
-control as half gives **87% UI coverage** (57.5/66); this is not end-to-end
+This inventory has 69 rows. Of 66 rows with a meaningful UI, 51 have a
+source-level control, 14 are partial, and 1 is missing. Counting a partial
+control as half gives **88% UI coverage** (58/66); this is not end-to-end
 functional completeness. Of 67 rows with applicable automated qualification,
 60 have relevant tests, 6 have partial tests, and 1 has none: **94% row-level
 automated coverage** (63/67), which likewise does not establish full workflow

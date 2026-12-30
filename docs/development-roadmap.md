@@ -1953,3 +1953,14 @@ Mac client test and a reviewed offscreen dark-mode rendering pass. These
 numbers include Mac scheduling and are not gameplay or display latency.
 Physical USB timing and GUI behavior remain unverified; no firmware or
 controller settings changed.
+
+**Portable fitted-control mappings (2026-12-30):** HJPP v2 extends the
+existing appearance preset with an opt-in, canonical nine-mode mapping
+payload. It binds exact firmware, public hardware capabilities and input
+schema, and preserves destination pairing, calibration, HOME/Power controls,
+names and other slots. HJPP v1 remains readable. A stateful Mac USB B7 restore
+test, negative codec tests, production C layout assertions, the full Swift
+suite and signed Mac build pass. Physical GUI import, manufacturer coexistence
+and power-cycle persistence remain unverified. See
+[qualification](qualification/portable-profile-mappings.md). The older 4807
+source rehearsal predates this Mac update and remains do not install.

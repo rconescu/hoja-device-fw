@@ -21,5 +21,14 @@ _Static_assert(offsetof(rgbConfig_s, rgb_idle_glow) == 134, "RGB idle glow moved
 _Static_assert(sizeof(rgbConfig_s) == 256 && sizeof(inputConfig_s) == 2048,
                "profile record sections moved");
 _Static_assert(24 + 688 + 9 + 2 + 256 + 2048 == 3027, "profile record size moved");
+_Static_assert(sizeof(inputConfigSlot_s) == 5, "portable mapping slot moved");
+_Static_assert(offsetof(inputConfig_s, input_profile_switch) == 1 &&
+               offsetof(inputConfig_s, input_profile_wii_sideways) == 1441,
+               "portable mapping tables moved");
+_Static_assert(offsetof(inputConfig_s, wii_profile_version) == 1621 &&
+               offsetof(inputConfig_s, gamecube_ns2_version) == 1622,
+               "portable mapping compatibility markers moved");
+_Static_assert(24 + 688 + 9 + 2 + 256 == 979,
+               "portable mapping record offset moved");
 C
 echo 'PASS portable profile record layout'

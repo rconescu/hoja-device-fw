@@ -690,8 +690,17 @@ final class USBReadWorkflowTests: XCTestCase {
         record[726] = 1
         record[855] = 0
         record[856] = 8
+        let inputBase = 24 + 688 + 9 + 2 + 256
+        record[inputBase] = 0x14
+        record[inputBase + 1 + 9 * 36 * 5] = 1
+        record[inputBase + 2 + 9 * 36 * 5] = 1
+        for mode in 0..<9 {
+            let slot = inputBase + 1 + mode * 180
+            record.replaceSubrange(slot..<(slot + 5), with: [0, 0, 0, 0, 0xFF])
+        }
         usb.profileRecords = Array(repeating: record, count: 4)
-        let settings = try HojaUSBReadWorkflow.capture(from: usb).privateBackup
+        let snapshot = try HojaUSBReadWorkflow.capture(from: usb)
+        let settings = snapshot.privateBackup
         let current = try HojaUSBProfileSnapshotWorkflow.capture(
             from: usb, expectedSettings: settings)
         let info = try XCTUnwrap(HojaUSBProfileInfoWorkflow.capture(from: usb))
@@ -700,6 +709,7 @@ final class USBReadWorkflowTests: XCTestCase {
         foreignRecord[727] = 0x5A
         foreignRecord[100] = 0xA5 // Source calibration cannot cross.
         foreignRecord[1000] = 0xA5 // Source mapping cannot cross.
+        foreignRecord[inputBase + 5] = 1 // A to B in the optional mapping preset.
         let bound = try HojaPrivateProfilesBackup.decode(current)
         let foreign = try HojaPrivateProfilesBackup(
             firmware: bound.firmware,
@@ -718,6 +728,25 @@ final class USBReadWorkflowTests: XCTestCase {
         XCTAssertEqual(result.records[2][100], record[100])
         XCTAssertEqual(result.records[2][1000], record[1000])
         XCTAssertEqual(result.records[1], record)
+        XCTAssertTrue(usb.settingsWrites.isEmpty)
+
+        let afterAppearance = try HojaUSBProfileSnapshotWorkflow.capture(
+            from: usb, expectedSettings: settings)
+        let mappingPreset = try HojaPortableProfilePreset.export(
+            current: foreign, source: 1, hardware: hardware,
+            device: snapshot.device, includeMappings: true)
+        let mappingTarget = try HojaPortableProfilePreset.decode(mappingPreset).targetArchive(
+            current: afterAppearance, destination: 3, hardware: hardware,
+            device: snapshot.device)
+        let afterMapping = try HojaUSBProfileRestoreWorkflow.perform(
+            on: usb, expectedSettings: settings,
+            exportedCurrentProfiles: afterAppearance, targetArchive: mappingTarget,
+            profile: 3, expectedInfo: info)
+        let verified = try HojaPrivateProfilesBackup.decode(afterMapping)
+        XCTAssertEqual(verified.records[3][inputBase + 5], 1)
+        XCTAssertEqual(verified.records[3][100], record[100])
+        XCTAssertEqual(verified.records[2], result.records[2])
+        XCTAssertEqual(verified.records[1], record)
         XCTAssertTrue(usb.settingsWrites.isEmpty)
     }
     func testReadOnlyUSBProfileExportMatchesTwoPassesAndSettingsEpoch() throws {
