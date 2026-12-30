@@ -2,7 +2,9 @@
 
 This is the execution ledger for the firmware and macOS application Goal, as
 of 2026-12-30. The [69-row application matrix](qualification/mac-app-capability-matrix.md)
-is the per-capability checklist: its UI, Tx, Rd, Ed, Sv, Err, QA and Hw columns
+is the per-capability checklist; the [release feature checklist](leviathan-feature-completion.md)
+tracks firmware and cross-component gates. The matrix's UI, Tx, Rd, Ed, Sv,
+Err, QA and Hw columns
 separately track source controls, protocol path, readback, validated editing,
 durable save, failures, automated tests and physical qualification. A `Y` in
 source columns does **not** mean the installed firmware exposes that option.
