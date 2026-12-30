@@ -22,6 +22,9 @@ INTEGRATED_FEATURES = {
     "SECURE_BLE_CONFIG", "STARTUP_GUARD", "STARTUP_PROFILES", "TURBO",
 }
 DISABLED_EXPERIMENTS = {"GRIP_SHUTDOWN", "NATIVE_WAKE", "WAKE_EARLY_RGB"}
+CANDIDATE_FEATURES = (INTEGRATED_FEATURES - {"GRIP_TRACE", "GRIP_VISUAL"}) | \
+    {"GRIP_SHUTDOWN", "WAKE_EARLY_RGB"}
+CANDIDATE_DISABLED = {"GRIP_TRACE", "GRIP_VISUAL", "NATIVE_WAKE"}
 
 
 def digest(path: Path) -> str:
@@ -101,6 +104,10 @@ def feature_flags(cache: Path, core_bin: Path, profile: str) -> dict[str, bool]:
         if any(not flags[name] for name in INTEGRATED_FEATURES) or \
                 any(flags[name] for name in DISABLED_EXPERIMENTS):
             raise ValueError("Build is not the reviewed integrated source feature set")
+    elif profile == "integrated-physical-candidate":
+        if any(not flags[name] for name in CANDIDATE_FEATURES) or \
+                any(flags[name] for name in CANDIDATE_DISABLED):
+            raise ValueError("Build is not the reviewed physical-candidate feature set")
     elif any(flags.values()):
         raise ValueError("Baseline profile cannot contain optional GCU features")
     return dict(sorted(flags.items()))
@@ -117,7 +124,8 @@ def integration_settings(cache: Path, profile: str) -> tuple[int, bool]:
     if not usb_pairing:
         raise ValueError("CMake cache lacks the native USB pairing setting")
     window_ms, pairing = int(wake_window[1]), usb_pairing[1] == "1"
-    if profile == "integrated-rehearsal" and (window_ms != 9000 or not pairing):
+    if profile in ("integrated-rehearsal", "integrated-physical-candidate") and \
+            (window_ms != 9000 or not pairing):
         raise ValueError("Build has not used the reviewed integrated wake/pairing settings")
     return window_ms, pairing
 
@@ -131,7 +139,8 @@ def main() -> None:
     parser.add_argument("--build-cache", type=Path, required=True)
     parser.add_argument("--build-source-revision", required=True,
                         help="Root commit from which the RP2040 binary was built")
-    parser.add_argument("--profile", choices=("baseline", "integrated-rehearsal"),
+    parser.add_argument("--profile", choices=("baseline", "integrated-rehearsal",
+                                              "integrated-physical-candidate"),
                         required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
@@ -185,7 +194,9 @@ def main() -> None:
         "cmake_cache_sha256": digest(args.build_cache),
         "hardware": "HandHeldLegend GC Ultimate V1 (GCU-R4K)",
         "compatibility_usb_name": "GCU 1",
-        "deployment_status": "OFFLINE_SOURCE_REHEARSAL_NOT_AUTHORIZED_FOR_INSTALLATION",
+        "deployment_status": "RECOVERY_AND_PHYSICAL_ACCEPTANCE_GATED"
+        if args.profile == "integrated-physical-candidate" else
+        "OFFLINE_SOURCE_REHEARSAL_NOT_AUTHORIZED_FOR_INSTALLATION",
         "core_version": version,
         "wireless_version": "0xB005",
         "mac_app_version": app_info["CFBundleShortVersionString"],
@@ -202,13 +213,18 @@ def main() -> None:
     (output / "Leviathan-manifest.json").write_text(
         json.dumps(manifest, indent=2, sort_keys=True) + "\n")
     (output / "README.txt").write_text(
+        "LEVIATHAN OFFLINE CANDIDATE — RECOVERY GATE OPEN; DO NOT INSTALL\n\n"
+        if args.profile == "integrated-physical-candidate" else
         "LEVIATHAN OFFLINE SOURCE REHEARSAL — DO NOT INSTALL\n\n"
+    )
+    with (output / "README.txt").open("a") as readme:
+        readme.write(
         f"Build profile: {args.profile}. Feature switches are in Leviathan-manifest.json.\n"
         "These files carry product names; the controller's compatible USB and "
-        "Bluetooth identities are unchanged. No install authorization or "
-        "physical qualification is implied. The independently usable, "
+        "Bluetooth identities are unchanged. Physical qualification is not "
+        "implied. The independently usable, "
         "owner-local GCU-R4K-Recovery kit is not replaced or copied here.\n"
-    )
+        )
     (output / "SHA256SUMS").write_text("".join(
         f"{digest(path)}  {path.name}\n" for path in sorted(output.iterdir())
         if path.is_file() and path.name != "SHA256SUMS"))

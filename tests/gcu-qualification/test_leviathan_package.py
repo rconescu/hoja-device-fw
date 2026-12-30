@@ -88,6 +88,18 @@ class BuildProfileTests(unittest.TestCase):
             write_cache(PACKAGE.DISABLED_EXPERIMENTS | {"OUTPUT_RGB"})
             with self.assertRaisesRegex(ValueError, "reviewed integrated"):
                 PACKAGE.feature_flags(cache, binary, "integrated-rehearsal")
+            write_cache(PACKAGE.CANDIDATE_DISABLED)
+            flags = PACKAGE.feature_flags(cache, binary, "integrated-physical-candidate")
+            self.assertTrue(flags["GRIP_SHUTDOWN"] and flags["WAKE_EARLY_RGB"])
+            self.assertFalse(flags["GRIP_TRACE"] or flags["NATIVE_WAKE"])
+            self.assertEqual(PACKAGE.integration_settings(
+                cache, "integrated-physical-candidate"), (9000, True))
+            write_cache(PACKAGE.CANDIDATE_DISABLED | {"GRIP_SHUTDOWN"})
+            with self.assertRaisesRegex(ValueError, "physical-candidate"):
+                PACKAGE.feature_flags(cache, binary, "integrated-physical-candidate")
+            write_cache(PACKAGE.CANDIDATE_DISABLED - {"GRIP_TRACE"})
+            with self.assertRaisesRegex(ValueError, "physical-candidate"):
+                PACKAGE.feature_flags(cache, binary, "integrated-physical-candidate")
             write_cache(PACKAGE.DISABLED_EXPERIMENTS)
             with self.assertRaisesRegex(ValueError, "does not belong"):
                 PACKAGE.feature_flags(cache, root / "other.bin", "integrated-rehearsal")
