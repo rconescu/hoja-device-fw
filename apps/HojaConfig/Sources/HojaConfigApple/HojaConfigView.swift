@@ -381,6 +381,7 @@ public struct HojaConfigView: View {
     @State private var selectedProfile = 0
     @State private var confirmingProfileSwitch = false
     @State private var startupChordTargets = [-1, -1, -1, -1]
+    @State private var startupCaptureTarget = -1
     @State private var confirmingStartupChords = false
     @State private var startupBackupDocument: HojaStartupProfilesBackupDocument?
     @State private var exportingStartupBackup = false
@@ -393,6 +394,10 @@ public struct HojaConfigView: View {
         for direction in 0..<4 {
             value = (try? value.replacing(direction: direction,
                 target: startupChordTargets[direction] < 0 ? nil : startupChordTargets[direction])) ?? value
+        }
+        if value.wireVersion == 2 {
+            value = (try? value.replacingCaptureOnly(
+                target: startupCaptureTarget < 0 ? nil : startupCaptureTarget)) ?? value
         }
         return value
     }
@@ -2030,7 +2035,7 @@ public struct HojaConfigView: View {
                                                                $0.activeIndex != $0.index }))
                 guidance("Uses the manufacturer's profile command. The app verifies the active profile with two complete reads after the controller saves the change.")
                 DisclosureGroup("Startup profile shortcuts") {
-                    guidance("On supported firmware, hold Capture with one D-pad direction while powering on. That profile becomes the saved startup choice after the controller finishes saving it. L/R + Plus recovery and Plus pairing take priority; A alone remains normal Switch startup.")
+                    guidance("On supported firmware, hold Capture alone or with one D-pad direction while powering on. The selected profile becomes the saved startup choice after a durable save. L/R + Plus recovery and Plus pairing take priority; A alone remains normal Switch startup.")
                     Button("Read startup shortcuts") {
                         do { try client.readStartupProfiles(); readError = nil }
                         catch { readError = "Startup shortcut request could not start" }
@@ -2055,6 +2060,14 @@ public struct HojaConfigView: View {
                                    selection: Binding(get: { startupChordTargets[direction] },
                                                       set: { startupChordTargets[direction] = $0 })) {
                                 Text("Use normal startup").tag(-1)
+                                ForEach(0..<4, id: \.self) { profile in
+                                    Text("Profile \(profile + 1)").tag(profile)
+                                }
+                            }
+                        }
+                        if client.startupProfiles?.wireVersion == 2 {
+                            Picker("Capture + Power", selection: $startupCaptureTarget) {
+                                Text("Use last saved profile").tag(-1)
                                 ForEach(0..<4, id: \.self) { profile in
                                     Text("Profile \(profile + 1)").tag(profile)
                                 }
@@ -2428,9 +2441,11 @@ public struct HojaConfigView: View {
                 let data = try Data(contentsOf: url)
                 let bound = try HojaBoundConfigurationBackup.decode(boundData)
                 let saved = try HojaStartupProfilesBackup.decode(data, bound: bound,
-                                                                 active: current.active)
+                                                                 active: current.active,
+                                                                 wireVersion: current.wireVersion)
                 importedStartupBackup = data
                 startupChordTargets = (0..<4).map { saved.target(for: $0) ?? -1 }
+                startupCaptureTarget = saved.captureOnlyTarget ?? -1
             } catch {
                 importedStartupBackup = nil
                 readError = "Shortcut backup does not match this controller and firmware"
@@ -3001,7 +3016,7 @@ public struct HojaConfigView: View {
                 catch { readError = "Startup shortcut edit could not start; read and export current settings again" }
             }
         } message: {
-            Text("Capture plus a single D-pad direction will select a saved profile at the next boot. Keep the exported private backup. A timeout is an unknown outcome; read the shortcuts again before retrying.")
+            Text("Capture alone or with one D-pad direction can select a saved profile at the next boot on supported firmware. Keep the exported private backup. A timeout is an unknown outcome; read again before retrying.")
         }
         .confirmationDialog("Rename the selected profile?",
                             isPresented: $confirmingProfileRename) {
@@ -3116,8 +3131,10 @@ public struct HojaConfigView: View {
             }
             if let current {
                 startupChordTargets = (0..<4).map { current.target(for: $0) ?? -1 }
+                startupCaptureTarget = current.captureOnlyTarget ?? -1
             } else {
                 startupChordTargets = [-1, -1, -1, -1]
+                startupCaptureTarget = -1
             }
         }
         .onChange(of: client.backupData) { _, current in

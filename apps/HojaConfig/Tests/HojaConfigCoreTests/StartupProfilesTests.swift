@@ -17,7 +17,27 @@ final class StartupProfilesTests: XCTestCase {
         XCTAssertThrowsError(try HojaStartupProfiles.decode(Data([0xBA, 1, 0, 2, 9, 0x83, 1]),
                                                            operation: 0))
         XCTAssertThrowsError(try base.replacing(direction: 4, target: 1))
-        XCTAssertThrowsError(try HojaStartupProfiles(enabled: 0x10, targets: 0, active: 1))
+        XCTAssertThrowsError(try HojaStartupProfiles(enabled: 0x20, targets: 0, active: 1))
+        XCTAssertThrowsError(try HojaStartupProfiles(enabled: 0x80, targets: 0, active: 1))
+        XCTAssertThrowsError(try left.replacingCaptureOnly(target: 2))
+        let captureBase = try HojaStartupProfiles(enabled: left.enabled, targets: left.targets,
+                                                 active: left.active, wireVersion: 2)
+        let capture = try captureBase.replacingCaptureOnly(target: 2)
+        XCTAssertEqual(capture.captureOnlyTarget, 2)
+        XCTAssertEqual(capture.target(for: 3), 2)
+        XCTAssertEqual(try capture.replacingCaptureOnly(target: nil), captureBase)
+        XCTAssertThrowsError(try capture.replacingCaptureOnly(target: 4))
+        XCTAssertEqual(try HojaStartupProfiles.decode(
+            Data([0xBA, 2, 0, 0, capture.enabled, capture.targets, 1]),
+            operation: 0), capture)
+        var captureEdit = try HojaStartupProfilesEdit(current: captureBase,
+                                                      desired: capture)
+        XCTAssertEqual(captureEdit.request,
+                       Data([0xBA, 2, 1, left.enabled, left.targets,
+                             capture.enabled, capture.targets]))
+        XCTAssertEqual(try captureEdit.accept(Data([0xBA, 2, 1, 0,
+                                                     capture.enabled, capture.targets, 1])),
+                       HojaStartupProfiles.readCapture)
     }
 
     func testEditRequiresAckAndTwoReadbacks() throws {
@@ -51,6 +71,13 @@ final class StartupProfilesTests: XCTestCase {
         XCTAssertEqual(archive.count, 51)
         XCTAssertEqual(try HojaStartupProfilesBackup.decode(archive, bound: bound,
                                                              active: 1), setting)
+        let enhanced = try HojaStartupProfiles(enabled: 0x50, targets: 0,
+                                               active: 1, wireVersion: 2)
+        let enhancedArchive = HojaStartupProfilesBackup.encode(settings: enhanced, bound: bound)
+        XCTAssertEqual(try HojaStartupProfilesBackup.decode(enhancedArchive, bound: bound,
+                                                             active: 1, wireVersion: 2), enhanced)
+        XCTAssertThrowsError(try HojaStartupProfilesBackup.decode(enhancedArchive, bound: bound,
+                                                                  active: 1))
         var corrupt = archive
         corrupt[18] ^= 1
         XCTAssertThrowsError(try HojaStartupProfilesBackup.decode(corrupt, bound: bound,

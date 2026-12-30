@@ -110,6 +110,30 @@ def main(binary: pathlib.Path) -> None:
         assert hhl[5] == ["ba0100000fe401"]
         assert hhl[6] == ["04000701"]  # Manufacturer SAVE_ALL.
         assert hhl[9] == ["ba0100000fe401"]
+
+        capture_flash = pathlib.Path(directory) / "capture-chord.bin"
+        capture = run(binary, capture_flash,
+                      ["R ba0200", "R ba020100005000", "T", "R ba0200",
+                       "R ba0100", "z 0 1 0", "W", "T", "W"])
+        assert capture[0] == ["ba020000000000"]
+        assert capture[1] == []
+        assert capture[2] == ["ba020100500000"]
+        assert capture[3] == ["ba020000500000"]
+        assert capture[4] == ["ba010000000000"]  # Legacy reader cannot see the new selector.
+        assert capture[5] == ["startup-selected 1 2"]
+        assert int(capture[8][0].split()[1]) == int(capture[6][0].split()[1]) + 1
+        capture_restart = run(binary, capture_flash,
+                              ["R 070000", "R ba0200", "R ba010100000000"])
+        assert bytes.fromhex(capture_restart[0][0])[4] == 2
+        assert capture_restart[1] == ["ba020000500002"]
+        assert capture_restart[2] == ["ba010101000002"]  # V1 edit cannot erase V2 selector.
+        hhl_capture = run(binary, capture_flash,
+                          ["R 040007ff", "T", "T", "R ba0200",
+                           "R ba020100000000", "R ba0200"])
+        assert hhl_capture[0] == ["04000701"]
+        assert hhl_capture[3] == ["ba020000500002"]
+        assert hhl_capture[4] == ["ba020101500002"]  # Stale compare cannot erase it.
+        assert hhl_capture[5] == ["ba020000500002"]
     print("PASS production startup profile handler, restart and failed flash")
 
 

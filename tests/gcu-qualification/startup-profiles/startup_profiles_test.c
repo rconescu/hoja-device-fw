@@ -18,6 +18,18 @@ int main(void)
     assert(!startup_profiles_valid(config));
     config = (startup_profiles_config_s){0};
     assert(startup_profiles_pick(config, 1u, true, false) == -1);
+    config = (startup_profiles_config_s){STARTUP_PROFILES_MAGIC_CAPTURE,
+        (uint8_t)(STARTUP_PROFILES_CAPTURE_ENABLE | (2u << 5) | 1u), 3u};
+    assert(startup_profiles_valid(config));
+    assert(startup_profiles_pick(config, 0u, true, false) == 2);
+    assert(startup_profiles_pick(config, 1u, true, false) == 3);
+    assert(startup_profiles_pick(config, 0u, false, false) == -1);
+    assert(startup_profiles_pick(config, 0u, true, true) == -1);
+    assert(startup_profiles_pick(config, 3u, true, false) == -1);
+    config.enabled &= (uint8_t)~STARTUP_PROFILES_CAPTURE_ENABLE;
+    assert(!startup_profiles_valid(config));
+    config.enabled = 0x80u;
+    assert(!startup_profiles_valid(config));
     puts("PASS startup profile chord decoder");
     return 0;
 }

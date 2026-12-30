@@ -30,12 +30,12 @@ remaining Switch 2 firmware is complete. No controller firmware or settings
 write is authorized by this ordering change.
 
 E17 production turbo/macro-to-output-lighting integration coverage passes.
-E18 now has an off-by-default Plus/Minus gesture and turbo editor, plus an
-optional V3 single-face macro assignment shared with the Mac app. Its next
-actionable work is on-controller macro recording, remapping and safe RGB
-feedback; none of this is installed or release-qualified yet.
-E16 Power-plus-selector must preserve existing mode and recovery chords; a
-two-second hardware power latch needs later measurement. E15 Mac access must
+E18 now has off-by-default Plus/Minus programming for turbo, bounded macros,
+Switch remapping and safe RGB cues. This is source and virtual qualified but
+not installed or physically accepted. E16 now includes a versioned BA/2
+Capture + Power profile target in addition to Capture + D-pad, while the
+existing mode and recovery chords retain priority. The two-second hardware
+power latch still needs physical measurement. E15 Mac access must
 distinguish USB data from external power before any console-mode takeover.
 After offline implementation, prepare one integrated release and coordinate
 the physical tests in a single qualification phase.

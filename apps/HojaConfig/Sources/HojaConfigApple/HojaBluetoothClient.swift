@@ -117,6 +117,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     private var startupProfilesTimer: Timer?
     private var startupProfilesFirst: HojaStartupProfiles?
     private var startupProfilesReadPass = 0
+    private var startupProfilesProbeVersion: UInt8 = 2
     private var startupProfilesEdit: HojaStartupProfilesEdit?
     private var profileSnapshot: HojaProfileSnapshotTransaction?
     private var profileSnapshotTimer: Timer?
@@ -700,17 +701,26 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         startupProfiles = nil
         startupProfilesFirst = nil
         startupProfilesReadPass = 0
+        startupProfilesProbeVersion = 2
         startupProfilesStatus = "Reading optional startup profile chords"
         do { try requestStartupProfiles() }
         catch { failStartupProfiles("Startup profile request could not be sent"); throw error }
     }
 
     private func requestStartupProfiles() throws {
-        try send(HojaWrite.webPacket(HojaStartupProfiles.read))
+        try send(HojaWrite.webPacket(Data([HojaStartupProfiles.id,
+                                            startupProfilesProbeVersion, 0])))
         startupProfilesTimer?.invalidate()
         startupProfilesTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) {
             [weak self] _ in
-            self?.failStartupProfiles("Startup profile extension unavailable or timed out")
+            guard let self else { return }
+            if self.startupProfilesReadPass == 0 && self.startupProfilesProbeVersion == 2 {
+                self.startupProfilesProbeVersion = 1
+                do { try self.requestStartupProfiles() }
+                catch { self.failStartupProfiles("Startup profile fallback request failed") }
+            } else {
+                self.failStartupProfiles("Startup profile extension unavailable or timed out")
+            }
         }
     }
 
@@ -735,7 +745,8 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         guard backup.firmware == firmwarePair else { throw HojaProtocolError.invalidState }
         guard try HojaStartupProfilesBackup.decode(exportedShortcutBackup,
                                                    bound: backup,
-                                                   active: current.active) == current else {
+                                                   active: current.active,
+                                                   wireVersion: current.wireVersion) == current else {
             throw HojaProtocolError.invalidState
         }
         let edit = try HojaStartupProfilesEdit(current: current, desired: desired)
@@ -1887,6 +1898,10 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                 }
                 if packet.first == HojaStartupProfiles.id,
                    startupProfilesTimer != nil {
+                    if startupProfilesEdit == nil && packet.count > 1 &&
+                        packet[1] != startupProfilesProbeVersion {
+                        break // A late V2 reply cannot replace the V1 fallback read.
+                    }
                     startupProfilesTimer?.invalidate()
                     startupProfilesTimer = nil
                     do {
@@ -1907,6 +1922,9 @@ extension HojaBluetoothClient: CBPeripheralDelegate {
                             }
                         } else {
                             let value = try HojaStartupProfiles.decode(packet, operation: 0)
+                            guard value.wireVersion == startupProfilesProbeVersion else {
+                                throw HojaProtocolError.invalidState
+                            }
                             if startupProfilesReadPass == 0 {
                                 startupProfilesFirst = value
                                 startupProfilesReadPass = 1

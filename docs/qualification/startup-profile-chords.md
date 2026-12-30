@@ -1,5 +1,40 @@
 # Optional startup profile shortcuts
 
+### Capture + Power source continuation (2026-12-30)
+
+The same three reserved global-record bytes now admit a versioned `C8`
+marker. Bit 4 enables a **Capture-only startup shortcut** and bits 5–6 choose
+one of four saved profiles. This means hold Capture while pressing the
+external Power button; firmware reads Capture after the PMIC has latched
+power. The original `C7` Capture + D-pad shortcuts remain readable. A plain
+Power start still restores the last durable profile. Recovery, pairing and
+mode chords retain their existing priority. BA/2 is the opt-in read/edit
+protocol; BA/1 remains available for older source clients and hides the new
+selector. A BA/1 write cannot silently erase an enabled BA/2 selector.
+The updated Mac app probes BA/2 and falls back to BA/1, displays the single
+selector only when BA/2 is present, and binds its shortcut backup to the
+protocol version. The testable source format and GUI are **not installed**.
+Physical Power-hold timing, button sampling, restart persistence and reserved
+chord priority still need controlled acceptance.
+
+The focused C chord suite, the production profile/WebUSB virtual controller
+under ASan/UBSan, three Swift codec/backup/edit tests, the production secure
+GATT callback suite and the Leviathan Mac release bundle passed. The full
+Swift suite passed 60 Mac tests (five skipped), 267 core tests (one skipped),
+and 10 Apple UI tests with no failures. The signed bundle and all 94
+canonical brand assets passed validation. The
+full-option GCU-R4K target linked at 496,796 B application FLASH and
+139,752 B primary RAM; its BIN SHA-256 is
+`fb251b52a434151329b1662ea6d10905fdb0efb8ba269e5ea97395c56b14768f`
+and UF2 SHA-256 is
+`b41fcd5c7ad322503e692dca7647c44ca7e1a0023bb15c49a9e210bb73cbf0e7`.
+This is a source build `1798534807`, not an installation artifact. The
+production virtual test confirmed a BA/2 save, Capture-only selection,
+restart, and rejection of a legacy BA/1 write that would erase it. Physical
+Power-latch duration, Mac BLE communication and HHL coexistence remain open.
+The feature source is committed on the personal library fork at `e4c21ef`;
+the parent repository pins that dependency.
+
 This is an offline source increment. The installed RP2040 diagnostic and ESP32
 `0xB005` are untouched. No owner-facing firmware package includes this option.
 

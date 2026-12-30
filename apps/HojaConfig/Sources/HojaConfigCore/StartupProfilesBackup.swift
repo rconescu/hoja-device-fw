@@ -4,11 +4,11 @@ import Foundation
 // Owner-local shortcut backup. It contains no pairing keys or calibration but
 // is bound to the same controller and firmware pair as the active HHL export.
 public enum HojaStartupProfilesBackup {
-    private static let magic = Data([0x47, 0x43, 0x53, 0x43, 1]) // GCSC v1
+    private static let magicPrefix = Data([0x47, 0x43, 0x53, 0x43]) // GCSC
 
     public static func encode(settings: HojaStartupProfiles,
                               bound: HojaBoundConfigurationBackup) -> Data {
-        var body = magic
+        var body = magicPrefix + Data([settings.wireVersion])
         for shift in stride(from: 0, through: 24, by: 8) {
             body.append(UInt8(truncatingIfNeeded: bound.firmware.rp2040 >> shift))
         }
@@ -22,8 +22,9 @@ public enum HojaStartupProfilesBackup {
 
     public static func decode(_ archive: Data,
                               bound: HojaBoundConfigurationBackup,
-                              active: UInt8) throws -> HojaStartupProfiles {
-        guard archive.count == 51, archive.prefix(5) == magic,
+                              active: UInt8, wireVersion: UInt8 = 1) throws -> HojaStartupProfiles {
+        guard archive.count == 51, archive.prefix(4) == magicPrefix,
+              archive[4] == wireVersion,
               archive[5] == UInt8(truncatingIfNeeded: bound.firmware.rp2040),
               archive[6] == UInt8(truncatingIfNeeded: bound.firmware.rp2040 >> 8),
               archive[7] == UInt8(truncatingIfNeeded: bound.firmware.rp2040 >> 16),
@@ -34,6 +35,7 @@ public enum HojaStartupProfilesBackup {
               Data(SHA256.hash(data: archive.prefix(19))) == archive.suffix(32) else {
             throw HojaProtocolError.invalidState
         }
-        return try HojaStartupProfiles(enabled: archive[17], targets: archive[18], active: active)
+        return try HojaStartupProfiles(enabled: archive[17], targets: archive[18],
+                                       active: active, wireVersion: wireVersion)
     }
 }

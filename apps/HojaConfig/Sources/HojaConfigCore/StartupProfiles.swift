@@ -1,16 +1,24 @@
 import Foundation
 
-// Optional GCU-R4K BA/1 protocol. Direction order is Up, Right, Down, Left.
+// Optional GCU-R4K BA/1-2 protocol. Direction order is Up, Right, Down, Left.
 // The firmware stores this in three formerly reserved global-record bytes;
 // the manufacturer profile record and its fixed four slots are unchanged.
+// Bits 4-6 optionally select a profile with Capture held alone at startup;
+// bit 7 remains invalid. Older C7 firmware does not advertise this extension.
 public struct HojaStartupProfiles: Equatable, Sendable {
     public static let id: UInt8 = 0xBA
+    public let wireVersion: UInt8
     public let enabled: UInt8
     public let targets: UInt8
     public let active: UInt8
 
-    public init(enabled: UInt8, targets: UInt8, active: UInt8) throws {
-        guard enabled & 0xF0 == 0, active < 4 else { throw HojaProtocolError.invalidState }
+    public init(enabled: UInt8, targets: UInt8, active: UInt8,
+                wireVersion: UInt8 = 1) throws {
+        guard (wireVersion == 1 || wireVersion == 2),
+              (wireVersion == 2 ? enabled & 0x80 == 0 : enabled & 0xF0 == 0),
+              (enabled & 0x10 != 0 || enabled & 0x60 == 0),
+              active < 4 else { throw HojaProtocolError.invalidState }
+        self.wireVersion = wireVersion
         self.enabled = enabled
         self.targets = targets
         self.active = active
@@ -19,6 +27,19 @@ public struct HojaStartupProfiles: Equatable, Sendable {
     public func target(for direction: Int) -> Int? {
         guard (0..<4).contains(direction), enabled & (1 << direction) != 0 else { return nil }
         return Int((targets >> (direction * 2)) & 3)
+    }
+
+    public var captureOnlyTarget: Int? {
+        enabled & 0x10 == 0 ? nil : Int((enabled >> 5) & 3)
+    }
+
+    public func replacingCaptureOnly(target: Int?) throws -> Self {
+        guard wireVersion == 2, target == nil || (0..<4).contains(target!) else {
+            throw HojaProtocolError.invalidState
+        }
+        let mask = (enabled & 0x0F) | (target == nil ? 0 : UInt8(0x10 | (target! << 5)))
+        return try Self(enabled: mask, targets: targets, active: active,
+                        wireVersion: wireVersion)
     }
 
     public func replacing(direction: Int, target: Int?) throws -> Self {
@@ -32,17 +53,21 @@ public struct HojaStartupProfiles: Equatable, Sendable {
             mask |= bit
             packed |= UInt8(target) << (direction * 2)
         }
-        return try Self(enabled: mask, targets: packed, active: active)
+        return try Self(enabled: mask, targets: packed, active: active,
+                        wireVersion: wireVersion)
     }
 
     public static let read = Data([id, 1, 0])
+    public static let readCapture = Data([id, 2, 0])
 
     public static func decode(_ packet: Data, operation: UInt8) throws -> Self {
-        guard packet.count == 7, packet[0] == id, packet[1] == 1,
+        guard packet.count == 7, packet[0] == id,
+              (packet[1] == 1 || packet[1] == 2),
               packet[2] == operation, packet[3] == 0 else {
             throw HojaProtocolError.invalidState
         }
-        return try Self(enabled: packet[4], targets: packet[5], active: packet[6])
+        return try Self(enabled: packet[4], targets: packet[5], active: packet[6],
+                        wireVersion: packet[1])
     }
 }
 
@@ -57,7 +82,9 @@ public struct HojaStartupProfilesEdit {
     public var verified: HojaStartupProfiles? { phase == .complete ? first : nil }
 
     public init(current: HojaStartupProfiles, desired: HojaStartupProfiles) throws {
-        guard current.active == desired.active, current != desired else {
+        guard current.active == desired.active,
+              current.wireVersion == desired.wireVersion,
+              current != desired else {
             throw HojaProtocolError.invalidState
         }
         expected = desired
@@ -65,7 +92,8 @@ public struct HojaStartupProfilesEdit {
     }
 
     public var request: Data {
-        Data([HojaStartupProfiles.id, 1, 1, current.enabled, current.targets,
+        Data([HojaStartupProfiles.id, current.wireVersion, 1,
+              current.enabled, current.targets,
               expected.enabled, expected.targets])
     }
 
@@ -73,17 +101,19 @@ public struct HojaStartupProfilesEdit {
         switch phase {
         case .awaitingAck:
             let accepted = try HojaStartupProfiles.decode(packet, operation: 1)
-            guard accepted.enabled == expected.enabled,
+            guard accepted.wireVersion == expected.wireVersion,
+                  accepted.enabled == expected.enabled,
                   accepted.targets == expected.targets else { throw HojaProtocolError.invalidState }
             phase = .firstRead
-            return HojaStartupProfiles.read
+            return Data([HojaStartupProfiles.id, current.wireVersion, 0])
         case .firstRead:
             let value = try HojaStartupProfiles.decode(packet, operation: 0)
-            guard value.enabled == expected.enabled,
+            guard value.wireVersion == expected.wireVersion,
+                  value.enabled == expected.enabled,
                   value.targets == expected.targets else { throw HojaProtocolError.invalidState }
             first = value
             phase = .secondRead
-            return HojaStartupProfiles.read
+            return Data([HojaStartupProfiles.id, current.wireVersion, 0])
         case .secondRead:
             let value = try HojaStartupProfiles.decode(packet, operation: 0)
             guard value == first else { throw HojaProtocolError.invalidState }
