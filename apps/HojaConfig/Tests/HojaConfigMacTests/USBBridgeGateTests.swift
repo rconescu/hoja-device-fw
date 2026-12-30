@@ -15,7 +15,10 @@ final class USBBridgeGateTests: XCTestCase {
         for block in UInt8(0)...8 { XCTAssertTrue(allowed([1, block])) }
         for block in UInt8(0)...7 { XCTAssertTrue(allowed([3, block])) }
         for profile in UInt8(0)...3 { XCTAssertTrue(allowed([7, 0, profile])) }
-        for profile in UInt8(0)...3 { XCTAssertTrue(allowed([0xB5, 1, 0, profile])) }
+        for profile in UInt8(0)...3 {
+            XCTAssertTrue(allowed([0xB5, 1, 0, profile]))
+            XCTAssertTrue(allowed([0xB5, 2, 0, profile]))
+        }
         for host in UInt8(0)...3 { XCTAssertTrue(allowed([0xB1, 1, host])) }
         XCTAssertTrue(allowed([0xB1, 1, 0xFF]))
         XCTAssertTrue(allowed([0xB1, 1, 0xFE]))
@@ -40,7 +43,7 @@ final class USBBridgeGateTests: XCTestCase {
                                     [0xB1, 1, 0xFD], [0xB1, 1, 0, 0],
                                     [0xB2, 1, 1, 0xFF], [0xB2, 1, 0, 0],
                                     [0xB2, 1, 0, 0xFF, 0],
-                                    [0xB5, 1, 1, 1], [0xB5, 2, 0, 1],
+                                    [0xB5, 1, 1, 1], [0xB5, 3, 0, 1],
                                     [0xB5, 1, 0, 4], [0xB5, 1, 0],
                                     [0xB6, 2, 0, 0], [0xB6, 1, 4, 0],
                                     [0xB6, 1, 0], [0xB6, 1, 0, 0, 0],
@@ -80,6 +83,20 @@ final class USBBridgeGateTests: XCTestCase {
         value[10] = 100
         XCTAssertTrue(permitted(value))
         XCTAssertFalse(allowed(value))
+        var extended = value
+        extended[1] = 2
+        extended[6] = 2
+        extended[8] = 0
+        extended[9] = 1 // Switch L output.
+        XCTAssertTrue(permitted(extended))
+        XCTAssertFalse(allowed(extended))
+        extended[9] = 0x10 // System output is forbidden.
+        XCTAssertFalse(permitted(extended))
+        extended[9] = 0
+        extended[8] = 0x30 // Opposing D-pad directions.
+        XCTAssertFalse(permitted(extended))
+        extended[1] = 1 // Legacy protocol never accepts extended marker.
+        XCTAssertFalse(permitted(extended))
         var disabled = value
         disabled[4] = 0
         disabled[5] = 0

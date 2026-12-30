@@ -21,22 +21,23 @@ except ImportError:
 
 COMMAND = 0xB5
 VERSION = 1
-MAGIC = b"GCSQ\x01"
+MAGIC = b"GCSQ"
 PROFILE_COUNT = 4
 SEQUENCE_LEN = 36
 REPLY_LEN = 5 + SEQUENCE_LEN
-BACKUP_LEN = len(MAGIC) + 4 + 2 + PROFILE_COUNT * REPLY_LEN + 32
+BACKUP_LEN = len(MAGIC) + 1 + 4 + 2 + PROFILE_COUNT * REPLY_LEN + 32
 PINNED_KIT_MANIFEST_SHA256 = "29b81dd2bcc5a85b95e450159fb2fdf811dd1e4bc62b04f631d3f8d204046377"
 
 
-def valid_sequence(data, profile):
+def valid_sequence(data, profile, version=VERSION):
     if len(data) != SEQUENCE_LEN or profile not in range(PROFILE_COUNT):
         return False
     trigger, count = data[:2]
-    if data[2:4] != bytes(2) or count > 8:
+    if version not in (1, 2) or data[2] not in ((0,) if version == 1 else (0, 2)) or \
+            data[3] or count > 8:
         return False
     if count == 0:
-        return trigger == 0 and data[4:] == bytes(32)
+        return trigger == 0 and data[2] == 0 and data[4:] == bytes(32)
     if profile == 0 or trigger & ~0x0F or trigger.bit_count() != 2:
         return False
     total = 0
@@ -45,7 +46,11 @@ def valid_sequence(data, profile):
         mask, reserved = data[at:at + 2]
         duration = int.from_bytes(data[at + 2:at + 4], "little")
         if index < count:
-            if mask & ~0x0F or reserved or not 20 <= duration <= 500:
+            output = mask | (reserved << 8)
+            if not 20 <= duration <= 500 or \
+                    (data[2] == 0 and (mask & ~0x0F or reserved)) or \
+                    (data[2] == 2 and (output & ~0x0FFF or output & 0x30 == 0x30 or
+                                       output & 0xC0 == 0xC0)):
                 return False
             total += duration
         elif mask or reserved or duration:
@@ -54,13 +59,14 @@ def valid_sequence(data, profile):
 
 
 def parse_reply(reply, profile):
-    if len(reply) != REPLY_LEN or reply[:5] != bytes((COMMAND, VERSION, 0, 0, profile)) or \
-            not valid_sequence(reply[5:], profile):
+    if len(reply) != REPLY_LEN or reply[0] != COMMAND or reply[1] not in (1, 2) or \
+            reply[2:5] != bytes((0, 0, profile)) or \
+            not valid_sequence(reply[5:], profile, reply[1]):
         raise ValueError(f"Unsupported or invalid face sequence reply for profile {profile + 1}")
     return bytes(reply)
 
 
-def receive(usb, operation, length):
+def receive(usb, operation, length, version=VERSION):
     end = time.monotonic() + 3
     for _ in range(64):
         if time.monotonic() >= end:
@@ -69,21 +75,42 @@ def receive(usb, operation, length):
             packet = bytes(usb.read())
         except (TimeoutError, USBTimeoutError):
             continue
-        if len(packet) >= 3 and packet[:3] == bytes((COMMAND, VERSION, operation)):
+        if len(packet) >= 3 and packet[:3] == bytes((COMMAND, version, operation)):
             if len(packet) < length:
                 raise ValueError("Truncated face sequence reply")
             return packet[:length]
     raise ValueError("Face sequence extension did not answer; no restore is safe")
 
 
-def read_profile(usb, profile):
-    usb.write(bytes((COMMAND, VERSION, 0, profile)))
-    return parse_reply(receive(usb, 0, REPLY_LEN), profile)
+def probe_version(usb):
+    usb.write(bytes((COMMAND, 2, 0, 0)))
+    end = time.monotonic() + 3
+    while time.monotonic() < end:
+        try:
+            packet = bytes(usb.read())
+        except (TimeoutError, USBTimeoutError):
+            continue
+        if len(packet) >= 5 and packet[0] == COMMAND and packet[2] == 0 and packet[4] == 0:
+            if packet[1] == 2 and packet[3] == 0:
+                if len(packet) not in (REPLY_LEN, 64) or any(packet[REPLY_LEN:]):
+                    raise ValueError("Invalid face-sequence capability padding")
+                parse_reply(packet[:REPLY_LEN], 0)
+                return 2
+            if packet[1] in (1, 2) and packet[3] == 1:
+                return 1
+            raise ValueError("Unknown face-sequence capability reply")
+    raise ValueError("Face-sequence capability did not answer")
+
+
+def read_profile(usb, profile, version=VERSION):
+    usb.write(bytes((COMMAND, version, 0, profile)))
+    return parse_reply(receive(usb, 0, REPLY_LEN, version), profile)
 
 
 def read_consistent(usb):
-    first = tuple(read_profile(usb, profile) for profile in range(PROFILE_COUNT))
-    if tuple(read_profile(usb, profile) for profile in range(PROFILE_COUNT)) != first:
+    version = probe_version(usb)
+    first = tuple(read_profile(usb, profile, version) for profile in range(PROFILE_COUNT))
+    if tuple(read_profile(usb, profile, version) for profile in range(PROFILE_COUNT)) != first:
         raise ValueError("Face sequences changed during read")
     return first
 
@@ -91,33 +118,41 @@ def read_consistent(usb):
 def make_backup(rp2040, esp32, replies):
     if len(replies) != PROFILE_COUNT:
         raise ValueError("Incomplete face sequence snapshot")
-    body = MAGIC + rp2040.to_bytes(4, "little") + esp32.to_bytes(2, "little") + \
+    version = replies[0][1]
+    if version not in (1, 2) or any(reply[1] != version for reply in replies):
+        raise ValueError("Mixed face-sequence protocol versions")
+    body = MAGIC + bytes((version,)) + rp2040.to_bytes(4, "little") + esp32.to_bytes(2, "little") + \
            b"".join(parse_reply(reply, profile) for profile, reply in enumerate(replies))
     return body + hashlib.sha256(body).digest()
 
 
 def verify_backup(data):
-    if len(data) != BACKUP_LEN or not data.startswith(MAGIC) or \
+    if len(data) != BACKUP_LEN or not data.startswith(MAGIC) or data[4] not in (1, 2) or \
             hashlib.sha256(data[:-32]).digest() != data[-32:]:
         raise ValueError("Face sequence backup integrity check failed")
     replies = tuple(parse_reply(data[11 + REPLY_LEN * profile:
                                      11 + REPLY_LEN * (profile + 1)], profile)
                     for profile in range(PROFILE_COUNT))
+    if any(reply[1] != data[4] for reply in replies):
+        raise ValueError("Mixed face-sequence backup versions")
     return (int.from_bytes(data[5:9], "little"),
             int.from_bytes(data[9:11], "little"), replies)
 
 
 def restore_settings(usb, expected):
     current = read_consistent(usb)
+    version = current[0][1]
+    if any(reply[1] != version for reply in expected):
+        raise ValueError("Backup protocol version differs from controller; no write was made")
     changed = []
     for profile in range(PROFILE_COUNT):
         if current[profile] == expected[profile]:
             continue
-        usb.write(bytes((COMMAND, VERSION, 1, profile)) + expected[profile][5:])
-        if receive(usb, 1, 5) != bytes((COMMAND, VERSION, 1, 0, profile)):
+        usb.write(bytes((COMMAND, version, 1, profile)) + expected[profile][5:])
+        if receive(usb, 1, 5, version) != bytes((COMMAND, version, 1, 0, profile)):
             raise ValueError(f"Profile {profile + 1} write failed; compare before retrying")
         changed.append(profile)
-        if read_profile(usb, profile) != expected[profile]:
+        if read_profile(usb, profile, version) != expected[profile]:
             raise ValueError(f"Profile {profile + 1} readback failed; compare before retrying")
     if read_consistent(usb) != expected:
         raise ValueError("Final face sequence readback differs; compare before retrying")

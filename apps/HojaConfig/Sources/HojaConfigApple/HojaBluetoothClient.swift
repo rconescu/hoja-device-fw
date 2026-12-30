@@ -134,6 +134,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     private var faceSequenceRequested: UInt8?
     private var faceSequencePass: UInt8 = 0
     private var faceSequenceFirst: [HojaFaceSequenceReply] = []
+    private var faceSequenceVersion: UInt8 = 2
     private var faceSequenceEdit: HojaFaceSequenceEdit?
     private var rgbReadTimer: Timer?
     private var rgbRequestedIndex: UInt8?
@@ -1078,13 +1079,15 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         faceSequences = []
         faceSequenceFirst = []
         faceSequencePass = 0
+        faceSequenceVersion = 2
         faceSequenceBackupData = nil
         faceSequenceStatus = "Reading optional face sequences"
         try requestFaceSequence(0)
     }
 
     private func requestFaceSequence(_ profile: UInt8) throws {
-        let command = try HojaFaceSequence.read(profile: profile)
+        let command = try HojaFaceSequence.read(profile: profile,
+                                                version: faceSequenceVersion)
         try send(HojaWrite.webPacket(command))
         faceSequenceRequested = profile
         faceSequenceTimer?.invalidate()
@@ -1133,7 +1136,8 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
             edit.acceptAck(packet) : edit.acceptRead(packet)
         if edit.phase == .complete {
             faceSequences[Int(edit.profile)] = HojaFaceSequenceReply(
-                profile: edit.profile, value: edit.expected)
+                profile: edit.profile, value: edit.expected,
+                protocolVersion: faceSequences[Int(edit.profile)].protocolVersion)
             faceSequenceEdit = nil
             faceSequenceStatus = "Face sequence saved and verified twice"
             if let pair = firmwarePair {
@@ -1151,7 +1155,20 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
 
     private func acceptFaceSequence(_ packet: Data) throws {
         guard let profile = faceSequenceRequested else { throw HojaProtocolError.invalidState }
+        if profile == 0 && faceSequenceVersion == 2 && packet.count == 5 &&
+            packet[0] == HojaFaceSequence.id && packet[2] == 0 &&
+            packet[3] == 1 && packet[4] == 0 && (packet[1] == 1 || packet[1] == 2) {
+            faceSequenceTimer?.invalidate()
+            faceSequenceTimer = nil
+            faceSequenceRequested = nil
+            faceSequenceVersion = 1
+            try requestFaceSequence(0)
+            return
+        }
         let reply = try HojaFaceSequenceReply.decode(packet, profile: profile)
+        guard reply.protocolVersion == faceSequenceVersion else {
+            throw HojaProtocolError.invalidState
+        }
         faceSequenceTimer?.invalidate()
         faceSequenceTimer = nil
         faceSequenceRequested = nil

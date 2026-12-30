@@ -10,17 +10,51 @@ public enum HojaUSBFaceSequenceReadWorkflow {
             throw HojaProtocolError.invalidState
         }
         let deadline = Date().addingTimeInterval(25)
+        // A v2 read of the disabled profile is a non-writing capability probe.
+        // Legacy firmware returns the five-byte INVALID status. No v2 write
+        // is offered unless the reply proves that this firmware understands it.
+        try transport.sendReadRequest(HojaFaceSequence.read(profile: 0, version: 2))
+        var version: UInt8 = 1
+        let probeDeadline = Date().addingTimeInterval(1.5)
+        var probed = false
+        while Date() < probeDeadline && Date() < deadline {
+            guard let packet = try transport.receivePacket(timeoutMs: 150) else { continue }
+            if packet.first == 254 || packet.first == 255 { continue }
+            guard packet.first == HojaFaceSequence.id else { continue }
+            guard packet.count >= 5, (packet[1] == 1 || packet[1] == 2), packet[2] == 0,
+                  packet[4] == 0 else { throw HojaProtocolError.invalidState }
+            if packet[3] == 0 {
+                guard packet[1] == 2 else { throw HojaProtocolError.invalidState }
+                let logical = packet.count == 64 ? Data(packet.prefix(41)) : packet
+                guard packet.count == 41 ||
+                      (packet.count == 64 && packet.dropFirst(41).allSatisfy({ $0 == 0 })) else {
+                    throw HojaProtocolError.invalidLength
+                }
+                _ = try HojaFaceSequenceReply.decode(logical, profile: 0)
+                version = 2
+            } else {
+                guard packet[3] == 1,
+                      packet.count == 5 ||
+                      (packet.count == 64 && packet.dropFirst(5).allSatisfy({ $0 == 0 })) else {
+                    throw HojaProtocolError.invalidState
+                }
+            }
+            probed = true
+            break
+        }
+        guard probed else { throw HojaProtocolError.invalidState }
         func pass() throws -> [HojaFaceSequenceReply] {
             var reader = HojaSecureFaceRead()
             while let profile = reader.nextProfile, Date() < deadline {
-                try transport.sendReadRequest(HojaFaceSequence.read(profile: profile))
+                try transport.sendReadRequest(HojaFaceSequence.read(profile: profile,
+                                                                     version: version))
                 let replyDeadline = Date().addingTimeInterval(1.5)
                 var found = false
                 while Date() < replyDeadline && Date() < deadline {
                     guard let packet = try transport.receivePacket(timeoutMs: 150) else { continue }
                     if packet.first == 254 || packet.first == 255 { continue }
                     guard packet.first == HojaFaceSequence.id else { continue }
-                    guard packet.count >= 5, packet[1] == HojaFaceSequence.version,
+                    guard packet.count >= 5, packet[1] == version,
                           packet[2] == 0, packet[4] == profile else {
                         throw HojaProtocolError.invalidState
                     }

@@ -195,6 +195,7 @@ struct HojaUSBReadView: View {
     @State private var faceProfile = 1
     @State private var loadedFaceProfile: Int?
     @State private var faceEnabled = false
+    @State private var faceExtended = false
     @State private var faceTriggerMask = 3
     @State private var faceDraftSteps = [HojaUSBFaceDraftStep(faceMask: 1, durationMs: 100)]
     @State private var confirmingFaceSequenceEdit = false
@@ -255,11 +256,12 @@ struct HojaUSBReadView: View {
 
     private func faceDraftValue() -> HojaFaceSequenceValue? {
         let steps = faceEnabled ? faceDraftSteps.map {
-            HojaFaceSequenceStep(faceMask: UInt8($0.faceMask),
+            HojaFaceSequenceStep(outputMask: UInt16($0.faceMask),
                                  durationMs: UInt16($0.durationMs))
         } : []
         let value = HojaFaceSequenceValue(
-            triggerMask: faceEnabled ? UInt8(faceTriggerMask) : 0, steps: steps)
+            triggerMask: faceEnabled ? UInt8(faceTriggerMask) : 0, steps: steps,
+            extended: faceEnabled && faceExtended)
         guard (try? value.encode(profile: UInt8(faceProfile))) != nil else { return nil }
         return value
     }
@@ -722,16 +724,29 @@ struct HojaUSBReadView: View {
                     Button("Load face sequence into editor") {
                         let value = saved.replies[faceProfile].value
                         faceEnabled = !value.steps.isEmpty
+                        faceExtended = value.extended
                         faceTriggerMask = value.steps.isEmpty ? 3 : Int(value.triggerMask)
                         faceDraftSteps = value.steps.isEmpty ?
                             [HojaUSBFaceDraftStep(faceMask: 1, durationMs: 100)] :
                             value.steps.map { HojaUSBFaceDraftStep(
-                                faceMask: Int($0.faceMask), durationMs: Int($0.durationMs)) }
+                                faceMask: Int($0.outputMask), durationMs: Int($0.durationMs)) }
                         loadedFaceProfile = faceProfile
                     }
                     if loadedFaceProfile == faceProfile {
                         Toggle("Enable face sequence", isOn: $faceEnabled)
                         if faceEnabled {
+                            if saved.replies[faceProfile].protocolVersion == 2 {
+                                Toggle("Switch buttons and D-pad", isOn: $faceExtended)
+                                    .onChange(of: faceExtended) { _, enabled in
+                                        if !enabled {
+                                            for index in faceDraftSteps.indices {
+                                                faceDraftSteps[index].faceMask &= 0x0f
+                                            }
+                                        }
+                                    }
+                                Text("Extended outputs work only in Switch mode. HOME, Power, Plus, Minus, Capture and recovery controls cannot be automated. A manual non-trigger press cancels the sequence.")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
                             Picker("Hold two face buttons", selection: $faceTriggerMask) {
                                 ForEach([3, 5, 6, 9, 10, 12], id: \.self) { mask in
                                     Text(faceChordName(mask)).tag(mask)
@@ -742,6 +757,7 @@ struct HojaUSBReadView: View {
                                 HojaFaceStepEditor(number: number,
                                                    faceMask: $step.faceMask,
                                                    durationMs: $step.durationMs,
+                                                   extended: faceExtended,
                                                    canRemove: faceDraftSteps.count > 1,
                                                    canMoveUp: number > 1,
                                                    canMoveDown: number < faceDraftSteps.count,

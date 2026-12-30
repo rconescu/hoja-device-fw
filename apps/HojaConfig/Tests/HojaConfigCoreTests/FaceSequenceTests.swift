@@ -87,4 +87,43 @@ final class FaceSequenceTests: XCTestCase {
         XCTAssertEqual(edit.phase, .complete)
         XCTAssertThrowsError(try edit.acceptRead(expected))
     }
+
+    func testExtendedSwitchOutputsAndLegacyBackupIsolation() throws {
+        let macro = HojaFaceSequenceValue(triggerMask: 9, steps: [
+            .init(outputMask: 1 << 8, durationMs: 80),
+            .init(outputMask: (1 << 4) | 1, durationMs: 80),
+        ], extended: true)
+        let bytes = try macro.encode(profile: 1)
+        XCTAssertEqual(bytes[2], 2)
+        XCTAssertEqual(bytes[5], 1)
+        XCTAssertEqual(try HojaFaceSequenceValue.decode(bytes, profile: 1), macro)
+        XCTAssertEqual(try HojaFaceSequence.set(profile: 1, value: macro).prefix(4),
+                       Data([0xB5, 2, 1, 1]))
+        XCTAssertThrowsError(try HojaFaceSequenceValue(triggerMask: 9,
+            steps: [.init(outputMask: 1 << 12, durationMs: 80)], extended: true)
+            .encode(profile: 1))
+        XCTAssertThrowsError(try HojaFaceSequenceValue(triggerMask: 9,
+            steps: [.init(outputMask: (1 << 4) | (1 << 5), durationMs: 80)], extended: true)
+            .encode(profile: 1))
+        let legacy = (0..<4).map { HojaFaceSequenceReply(profile: UInt8($0), value: off) }
+        let legacyBackup = try HojaFaceSequenceBackup.encode(rp2040: 1, esp32: 2,
+                                                              replies: legacy)
+        XCTAssertThrowsError(try HojaFaceSequenceEdit(profile: 1, value: macro,
+            current: legacy, backup: legacyBackup, rp2040: 1, esp32: 2))
+        let capable = (0..<4).map {
+            HojaFaceSequenceReply(profile: UInt8($0), value: off, protocolVersion: 2)
+        }
+        let backup = try HojaFaceSequenceBackup.encode(rp2040: 1, esp32: 2,
+                                                       replies: capable)
+        XCTAssertEqual(backup[4], 2)
+        XCTAssertEqual(try HojaFaceSequenceBackup.decode(backup).replies, capable)
+        var edit = try HojaFaceSequenceEdit(profile: 1, value: macro,
+            current: capable, backup: backup, rp2040: 1, esp32: 2)
+        XCTAssertEqual(try edit.acceptAck(Data([0xB5, 2, 1, 0, 1])),
+                       try HojaFaceSequence.read(profile: 1, version: 2))
+        let reply = try HojaFaceSequenceReply(profile: 1, value: macro,
+                                               protocolVersion: 2).encode()
+        XCTAssertEqual(try edit.acceptRead(reply), try HojaFaceSequence.read(profile: 1, version: 2))
+        XCTAssertNil(try edit.acceptRead(reply))
+    }
 }

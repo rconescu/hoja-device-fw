@@ -20,22 +20,25 @@ def enabled(profile, mask=2):
 
 
 class FakeUSB:
-    def __init__(self, replies):
+    def __init__(self, replies, version=1):
         self.replies = list(replies)
+        self.version = version
         self.reply = b""
         self.writes = 0
         self.reject_after = None
 
     def write(self, packet):
-        if len(packet) == 4 and packet[:3] == bytes((0xB5, 1, 0)):
+        if len(packet) == 4 and packet[:3] == bytes((0xB5, 2, 0)) and self.version == 1:
+            self.reply = bytes((0xB5, 1, 0, 1, packet[3])) + bytes(59)
+        elif len(packet) == 4 and packet[:3] == bytes((0xB5, self.version, 0)):
             self.reply = self.replies[packet[3]] + bytes(23)
-        elif len(packet) == 40 and packet[:3] == bytes((0xB5, 1, 1)):
+        elif len(packet) == 40 and packet[:3] == bytes((0xB5, self.version, 1)):
             self.writes += 1
             profile = packet[3]
             rejected = self.reject_after is not None and self.writes > self.reject_after
             if not rejected:
-                self.replies[profile] = bytes((0xB5, 1, 0, 0, profile)) + packet[4:]
-            self.reply = bytes((0xB5, 1, 1, 3 if rejected else 0, profile)) + bytes(59)
+                self.replies[profile] = bytes((0xB5, self.version, 0, 0, profile)) + packet[4:]
+            self.reply = bytes((0xB5, self.version, 1, 3 if rejected else 0, profile)) + bytes(59)
         else:
             raise AssertionError("Unexpected sequence request")
 
@@ -45,6 +48,26 @@ class FakeUSB:
 
 
 class SequenceSettingsTests(unittest.TestCase):
+    def test_extended_backup_and_restore_are_version_bound(self):
+        off = tuple(bytes((0xB5, 2, 0, 0, profile)) + bytes(36)
+                    for profile in range(4))
+        macro = (bytes((0xB5, 2, 0, 0, 1, 9, 1, 2, 0, 0, 1, 80, 0)) + bytes(28))
+        expected = (off[0], macro, off[2], off[3])
+        backup = SEQUENCE.make_backup(123, 0xB005, expected)
+        self.assertEqual(backup[4], 2)
+        self.assertEqual(SEQUENCE.verify_backup(backup)[2], expected)
+        usb = FakeUSB(off, version=2)
+        self.assertEqual(SEQUENCE.read_consistent(usb), off)
+        self.assertEqual(SEQUENCE.restore_settings(usb, expected), [1])
+        self.assertEqual(SEQUENCE.read_consistent(usb), expected)
+        with self.assertRaisesRegex(ValueError, "protocol version"):
+            SEQUENCE.restore_settings(usb, tuple(disabled(i) for i in range(4)))
+        self.assertEqual(usb.writes, 1)
+        bad = bytearray(macro)
+        bad[10] = 0x10  # System button bit 12 is forbidden.
+        with self.assertRaisesRegex(ValueError, "invalid face sequence"):
+            SEQUENCE.parse_reply(bad, 1)
+
     def test_backup_validation_and_permissions(self):
         replies = (disabled(0), enabled(1), disabled(2), disabled(3))
         data = SEQUENCE.make_backup(1798120023, 0xB005, replies)

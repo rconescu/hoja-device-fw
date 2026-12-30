@@ -180,7 +180,32 @@ int main(void)
     face_sequence_config_command(set_cmd, sizeof(set_cmd));
     face_sequence_config_fail_pending();
     assert(response[3] == 3 && !face_sequence_config_task());
-    stored[4] = 2; // Future record version is disabled, not rewritten.
+    // Version 2 reuses the same private record slot. Older B5 clients cannot
+    // silently edit or misread an extended Switch-safe output profile.
+    profiles[1].reserved = FACE_SEQUENCE_EXTENDED_FORMAT;
+    profiles[1].steps[0].face_mask = 0;
+    profiles[1].steps[0].reserved = 1; // Switch L, slot 8.
+    assert(face_sequence_runtime_save(profiles));
+    assert(stored[4] == 2 && stored[5] == 0); // Extended record version.
+    uint8_t read_v2[] = {FACE_SEQUENCE_CONFIG_ID, 2, FACE_SEQUENCE_CONFIG_READ, 1};
+    face_sequence_config_command(read_v2, sizeof(read_v2));
+    assert(response_len == 41 && response[1] == 2 && response[7] == 2 &&
+           response[9] == 0 && response[10] == 1);
+    face_sequence_config_command(read_cmd, sizeof(read_cmd));
+    assert(response_len == 5 && response[3] == 1);
+    set_cmd[6] = 2; set_cmd[8] = 0; set_cmd[9] = 1;
+    face_sequence_config_command(set_cmd, sizeof(set_cmd));
+    assert(response_len == 5 && response[3] == 1); // Legacy write refused.
+    set_cmd[1] = 2;
+    face_sequence_config_command(set_cmd, sizeof(set_cmd));
+    assert(face_sequence_config_task() && response[1] == 2 && response[3] == 0);
+    mapper_input_s switch_output = {0};
+    face_sequence_runtime_apply_switch(1, 1, true, 5000, &switch_output);
+    switch_output.presses[0] = switch_output.presses[3] = true;
+    face_sequence_runtime_apply_switch(1, 1, true, 6000, &switch_output);
+    assert(switch_output.presses[8] && !switch_output.presses[0] &&
+           !switch_output.presses[3] && !switch_output.presses[14]);
+    stored[4] = 3; // Future record version is disabled, not rewritten.
     face_sequence_runtime_init();
     assert(!face_sequence_runtime_get(readback));
     assert(!face_sequence_runtime_save(profiles));

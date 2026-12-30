@@ -14,6 +14,7 @@ final class StatefulUSBDevice: @unchecked Sendable {
     var rawPressScript: [Bool]?
     var failSave = false
     var faceSequenceEnabled = false
+    var faceSequenceV2Enabled = false
     var faceSequenceReads = 0
     var faceSequenceWrites: [Data] = []
     var loseFaceAck = false
@@ -99,14 +100,24 @@ private final class StatefulUSBConnection: HojaUSBSettingsTransport,
             return
         }
         if request.count == 4, request[0] == 0xB5 {
-            guard device.faceSequenceEnabled, request[1] == 1,
+            if request[1] == 2, request[2] == 0, request[3] == 0 {
+                if !device.faceSequenceV2Enabled {
+                    replies.append(Data([0xB5, 1, 0, 1, 0]) + Data(repeating: 0, count: 59))
+                    return
+                }
+            }
+            if request[1] == 2 && !device.faceSequenceV2Enabled {
+                throw HojaProtocolError.invalidState
+            }
+            guard device.faceSequenceEnabled, (request[1] == 1 || request[1] == 2),
                   request[2] == 0, request[3] < 4 else {
                 throw HojaProtocolError.invalidState
             }
             device.faceSequenceReads += 1
             let profile = request[3]
             let value = device.faceSequences[Int(profile)]
-            let packet = try HojaFaceSequenceReply(profile: profile, value: value).encode()
+            let packet = try HojaFaceSequenceReply(profile: profile, value: value,
+                                                    protocolVersion: request[1]).encode()
             replies.append(packet + Data(repeating: 0, count: 64 - packet.count))
             return
         }
@@ -244,7 +255,8 @@ private final class StatefulUSBConnection: HojaUSBSettingsTransport,
 
     func sendFaceSequenceRequest(_ request: Data) throws {
         guard device.faceSequenceEnabled, request.count == 40,
-              request.prefix(3) == Data([0xB5, 1, 1]),
+              request[0] == 0xB5, request[2] == 1,
+              (request[1] == 1 || (request[1] == 2 && device.faceSequenceV2Enabled)),
               (1...3).contains(request[3]) else { throw HojaProtocolError.invalidState }
         let profile = request[3]
         let value = try HojaFaceSequenceValue.decode(Data(request[4..<40]),
@@ -252,7 +264,7 @@ private final class StatefulUSBConnection: HojaUSBSettingsTransport,
         device.faceSequenceWrites.append(request)
         device.faceSequences[Int(profile)] = value
         if !device.loseFaceAck {
-            let ack = Data([0xB5, 1, 1, 0, profile])
+            let ack = Data([0xB5, request[1], 1, 0, profile])
             replies.append(ack + Data(repeating: 0, count: 59))
         }
     }
@@ -677,6 +689,33 @@ final class USBClientLifecycleTests: XCTestCase {
         XCTAssertNil(client.snapshot)
         XCTAssertTrue(client.status.contains("uncertain"))
         XCTAssertEqual(device.faceSequenceWrites.count, 2)
+    }
+
+    func testMacClientExtendedMacroUsesV2CapabilityAndDurableReadback() async throws {
+        let device = StatefulUSBDevice()
+        device.faceSequenceEnabled = true
+        device.faceSequenceV2Enabled = true
+        let client = HojaUSBReadClient(makeSettingsTransport: { device.connection() })
+        client.capture()
+        try await waitUntilIdle(client)
+        let settings = try XCTUnwrap(client.snapshot?.privateBackup)
+        client.readFaceSequences()
+        try await waitUntilIdle(client)
+        let original = try XCTUnwrap(client.faceSequenceArchive)
+        XCTAssertEqual(original[4], 2)
+        let macro = HojaFaceSequenceValue(triggerMask: 9,
+            steps: [.init(outputMask: 1 << 8, durationMs: 80),
+                    .init(outputMask: 1 << 4, durationMs: 100)], extended: true)
+        client.updateFaceSequence(profile: 1, value: macro,
+                                  exportedSettings: settings,
+                                  exportedFaceArchive: original)
+        try await waitUntilIdle(client)
+        XCTAssertEqual(client.snapshot?.privateBackup, settings)
+        XCTAssertEqual(device.faceSequenceWrites.count, 1)
+        XCTAssertEqual(device.faceSequenceWrites[0][1], 2)
+        XCTAssertEqual(try HojaFaceSequenceBackup.decode(
+            XCTUnwrap(client.faceSequenceArchive)).replies[1].value, macro)
+        XCTAssertTrue(device.writes.isEmpty)
     }
 
     func testMacInputMonitorPublishesAndStopsWithoutSettingsWrites() async throws {

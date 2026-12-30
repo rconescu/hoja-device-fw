@@ -1,5 +1,16 @@
 # GC Ultimate V1 sequential development roadmap
 
+**Optional Switch macro v2 (2026-12-29):** The current Mac editor increment is
+complete in source and offline tests. B5 v2 extends the bounded two-face
+sequence to safe Switch face, D-pad and shoulder outputs; legacy B5 v1 and
+other controller modes retain their behavior. The source-only target build,
+production C tests, guarded Mac client tests, version-bound backup tests and
+signed Mac bundle pass. A review caught and corrected the digital ZR versus
+analog ZL enum gap before publication. See [qualification](qualification/switch-macro-v2.md).
+The installed controller is unchanged; live editor/output timing and HHL
+coexistence remain physical gates. Firmware reliability now takes priority
+over further macOS feature work.
+
 **Automatic wireless host order (2026-12-29):** Existing FLOSS firmware
 stores a four-entry Auto-on-battery search order with individual skip bits.
 The opt-in GCU build now advertises `AOR1` in public device static bytes

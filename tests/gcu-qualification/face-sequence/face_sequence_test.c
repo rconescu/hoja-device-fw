@@ -116,6 +116,55 @@ int main(void)
         if (!connected)
             assert(!state.active);
     }
+    // Extended records can automate only Switch face, D-pad and shoulders.
+    // HOME, Plus, Minus and Capture remain physical even under malformed input.
+    face_sequence_s extended = {.trigger_mask = 0x09, .count = 2,
+        .reserved = FACE_SEQUENCE_EXTENDED_FORMAT,
+        .steps = {{.face_mask = 0x00, .reserved = 0x01, .duration_ms = 80},
+                  {.face_mask = 0x10, .duration_ms = 80}}};
+    assert(face_sequence_valid(&extended, 1));
+    invalid = extended;
+    invalid.steps[0].reserved = 0x10; // System button bit 12.
+    assert(!face_sequence_valid(&invalid, 1));
+    invalid = extended;
+    invalid.steps[1].face_mask = 0x30; // Opposing D-pad directions.
+    assert(!face_sequence_valid(&invalid, 1));
+    face_sequence_reset(&state);
+    mapped = chord(0);
+    mapped.presses[INPUT_CODE_HOME] = false;
+    face_sequence_apply_switch(&state, &extended, 1, true, 0, &mapped);
+    mapped = chord(0x09);
+    mapped.presses[INPUT_CODE_HOME] = false;
+    face_sequence_apply(&state, &extended, 1, true, 1000, &mapped);
+    assert(mapped.presses[0] && mapped.presses[3] && !mapped.presses[8]);
+    mapped = chord(0);
+    mapped.presses[INPUT_CODE_HOME] = false;
+    face_sequence_apply_switch(&state, &extended, 1, true, 2000, &mapped);
+    mapped = chord(0x09);
+    mapped.presses[INPUT_CODE_HOME] = false;
+    face_sequence_apply_switch(&state, &extended, 1, true, 3000, &mapped);
+    assert(mapped.presses[8] && !mapped.presses[0] && !mapped.presses[3]);
+    mapped = chord(0);
+    mapped.presses[INPUT_CODE_HOME] = false;
+    face_sequence_apply_switch(&state, &extended, 1, true, 3500, &mapped);
+    extended.steps[0].reserved = 0x08; // Bit 11 is digital ZR, not ZL analog.
+    mapped = chord(0x09);
+    mapped.presses[INPUT_CODE_HOME] = false;
+    face_sequence_apply_switch(&state, &extended, 1, true, 3600, &mapped);
+    assert(mapped.presses[INPUT_CODE_RT] && !mapped.presses[INPUT_CODE_LT_ANALOG]);
+    mapped = chord(0);
+    mapped.presses[INPUT_CODE_HOME] = false;
+    face_sequence_apply_switch(&state, &extended, 1, true, 3700, &mapped);
+    mapped = chord(0x09);
+    mapped.presses[4] = true; // Manual D-pad cancels the macro immediately.
+    face_sequence_apply_switch(&state, &extended, 1, true, 4000, &mapped);
+    assert(!state.active && mapped.presses[4] && !mapped.presses[8]);
+    mapped = chord(0);
+    mapped.presses[INPUT_CODE_HOME] = false;
+    face_sequence_apply_switch(&state, &extended, 1, true, 4100, &mapped);
+    mapped = chord(0x09);
+    face_sequence_apply_switch(&state, &extended, 1, true, 4200, &mapped);
+    assert(!state.active && mapped.presses[INPUT_CODE_HOME]);
     puts("PASS bounded face sequence and cancellation");
     return 0;
 }
