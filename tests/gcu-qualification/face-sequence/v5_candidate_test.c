@@ -25,11 +25,11 @@ int main(void)
 {
     assert(MACRO_V5_MAX_BYTES < RECORD_HAL_PAYLOAD_MAX_LEN);
     macro_v5_mode_policy_s policy = {0};
-    policy.digital[6] = (UINT64_C(1) << INPUT_CODE_SOUTH) |
+    policy.digital[MACRO_V5_MODE_WII_NUNCHUK - 1] = (UINT64_C(1) << INPUT_CODE_SOUTH) |
                         (UINT64_C(1) << INPUT_CODE_EAST) |
                         (UINT64_C(1) << INPUT_CODE_UP) |
                         (UINT64_C(1) << INPUT_CODE_DOWN);
-    policy.analog[6] = UINT64_C(1) << INPUT_CODE_LX_RIGHT;
+    policy.analog[MACRO_V5_MODE_WII_NUNCHUK - 1] = UINT64_C(1) << INPUT_CODE_LX_RIGHT;
     macro_v5_record_s original = {0};
     original.legacy[1].reserved = FACE_SEQUENCE_BUTTON_TRIGGER_FORMAT;
     original.legacy[1].trigger_mask = 0;
@@ -68,7 +68,7 @@ int main(void)
     migrated.count = 1;
     macro_v5_assignment_s *entry = &migrated.entries[0];
     entry->profile = 1;
-    entry->mode = 7; // Candidate Wii-specific assignment, not a live policy.
+    entry->mode = MACRO_V5_MODE_WII_NUNCHUK; // Candidate, not a live policy.
     entry->trigger_code = INPUT_CODE_SOUTH;
     entry->count = 2;
     unused_steps(entry);
@@ -102,7 +102,7 @@ int main(void)
     assert(!macro_v5_encode(&migrated, &policy, wire, sizeof(wire), &size));
     migrated.count = 1;
     entry->steps[0].digital_mask = UINT64_C(1) << INPUT_CODE_HOME;
-    policy.digital[6] |= UINT64_C(1) << INPUT_CODE_HOME;
+    policy.digital[MACRO_V5_MODE_WII_NUNCHUK - 1] |= UINT64_C(1) << INPUT_CODE_HOME;
     assert(!macro_v5_encode(&migrated, &policy, wire, sizeof(wire), &size));
     entry->steps[0].digital_mask = (UINT64_C(1) << INPUT_CODE_UP) |
                                     (UINT64_C(1) << INPUT_CODE_DOWN);
@@ -119,13 +119,21 @@ int main(void)
     for (unsigned i = 0; i < full.count; ++i) {
         full.entries[i] = migrated.entries[0];
         full.entries[i].mode = (uint8_t)(i + 1);
-        policy.digital[i] = policy.digital[6];
-        policy.analog[i] = policy.analog[6];
+        policy.digital[i] = policy.digital[MACRO_V5_MODE_WII_NUNCHUK - 1];
+        policy.analog[i] = policy.analog[MACRO_V5_MODE_WII_NUNCHUK - 1];
     }
     assert(macro_v5_encode(&full, &policy, wire, sizeof(wire), &size));
     assert(size == MACRO_V5_MAX_BYTES);
     assert(macro_v5_decode(wire, size, &policy, &roundtrip));
     assert(roundtrip.count == MACRO_V5_ASSIGNMENTS);
+    full.entries[7].mode = MACRO_V5_MODE_WII_SIDEWAYS;
+    policy.digital[MACRO_V5_MODE_WII_SIDEWAYS - 1] =
+        policy.digital[MACRO_V5_MODE_WII_NUNCHUK - 1];
+    policy.analog[MACRO_V5_MODE_WII_SIDEWAYS - 1] =
+        policy.analog[MACRO_V5_MODE_WII_NUNCHUK - 1];
+    assert(macro_v5_encode(&full, &policy, wire, sizeof(wire), &size));
+    assert(macro_v5_decode(wire, size, &policy, &roundtrip) &&
+           roundtrip.entries[7].mode == MACRO_V5_MODE_WII_SIDEWAYS);
     full.count++;
     assert(!macro_v5_encode(&full, &policy, wire, sizeof(wire), &size));
     for (unsigned i = 0; i < 10000; ++i) {
@@ -143,69 +151,75 @@ int main(void)
     macro_v5_player_s player = {0};
     assert(macro_v5_player_configure(&player, &migrated.entries[0], &policy));
     mapper_input_s mapped = {0};
-    macro_v5_player_tick(&player, 1, 7, true, 0, &mapped);
+    const uint8_t wii = MACRO_V5_MODE_WII_NUNCHUK;
+    macro_v5_player_tick(&player, 1, wii, true, 0, &mapped);
     mapped.presses[INPUT_CODE_SOUTH] = true;
     mapped.inputs[INPUT_CODE_SOUTH] = 4095;
-    macro_v5_player_tick(&player, 1, 7, true, 1000, &mapped);
+    macro_v5_player_tick(&player, 1, wii, true, 1000, &mapped);
     assert(!mapped.presses[INPUT_CODE_SOUTH] && mapped.presses[INPUT_CODE_EAST]);
     memset(&mapped, 0, sizeof(mapped));
     mapped.presses[INPUT_CODE_SOUTH] = true;
     mapped.inputs[INPUT_CODE_SOUTH] = 4095;
-    macro_v5_player_tick(&player, 1, 7, true, 101000, &mapped);
+    macro_v5_player_tick(&player, 1, wii, true, 101000, &mapped);
     assert(!mapped.presses[INPUT_CODE_SOUTH] &&
            mapped.inputs[INPUT_CODE_LX_RIGHT] == 2048 &&
            !mapped.presses[INPUT_CODE_EAST]);
     memset(&mapped, 0, sizeof(mapped));
     mapped.presses[INPUT_CODE_SOUTH] = true;
     mapped.inputs[INPUT_CODE_SOUTH] = 4095;
-    macro_v5_player_tick(&player, 1, 7, true, 221000, &mapped);
+    macro_v5_player_tick(&player, 1, wii, true, 221000, &mapped);
     assert(!mapped.presses[INPUT_CODE_SOUTH] && !mapped.presses[INPUT_CODE_EAST]);
     // A held trigger cannot restart the sequence until its release.
     memset(&mapped, 0, sizeof(mapped));
     mapped.presses[INPUT_CODE_SOUTH] = true;
     mapped.inputs[INPUT_CODE_SOUTH] = 4095;
-    macro_v5_player_tick(&player, 1, 7, true, 222000, &mapped);
+    macro_v5_player_tick(&player, 1, wii, true, 222000, &mapped);
     assert(!mapped.presses[INPUT_CODE_EAST]);
     memset(&mapped, 0, sizeof(mapped));
-    macro_v5_player_tick(&player, 1, 7, true, 223000, &mapped);
+    macro_v5_player_tick(&player, 1, wii, true, 223000, &mapped);
     mapped.presses[INPUT_CODE_SOUTH] = true;
     mapped.inputs[INPUT_CODE_SOUTH] = 4095;
     mapped.presses[INPUT_CODE_NORTH] = true;
     mapped.inputs[INPUT_CODE_NORTH] = 4095;
-    macro_v5_player_tick(&player, 1, 7, true, 224000, &mapped);
+    macro_v5_player_tick(&player, 1, wii, true, 224000, &mapped);
     assert(mapped.presses[INPUT_CODE_SOUTH] && mapped.presses[INPUT_CODE_NORTH] &&
            !mapped.presses[INPUT_CODE_EAST]);
     memset(&mapped, 0, sizeof(mapped));
-    macro_v5_player_tick(&player, 1, 7, true, 225000, &mapped);
+    macro_v5_player_tick(&player, 1, wii, true, 225000, &mapped);
     mapped.presses[INPUT_CODE_SOUTH] = true;
     mapped.inputs[INPUT_CODE_SOUTH] = 4095;
-    macro_v5_player_tick(&player, 1, 7, true, 226000, &mapped);
+    macro_v5_player_tick(&player, 1, wii, true, 226000, &mapped);
     assert(mapped.presses[INPUT_CODE_EAST]);
     memset(&mapped, 0, sizeof(mapped));
     mapped.presses[INPUT_CODE_SOUTH] = true;
-    macro_v5_player_tick(&player, 1, 7, false, 227000, &mapped);
+    macro_v5_player_tick(&player, 1, wii, false, 227000, &mapped);
     assert(mapped.presses[INPUT_CODE_SOUTH] && !mapped.presses[INPUT_CODE_EAST]);
-    macro_v5_player_tick(&player, 1, 7, true, 228000, &mapped);
+    macro_v5_player_tick(&player, 1, wii, true, 228000, &mapped);
     assert(!mapped.presses[INPUT_CODE_EAST]);
     memset(&mapped, 0, sizeof(mapped));
-    macro_v5_player_tick(&player, 1, 7, true, 229000, &mapped);
+    macro_v5_player_tick(&player, 1, wii, true, 229000, &mapped);
     mapped.presses[INPUT_CODE_SOUTH] = true;
-    macro_v5_player_tick(&player, 1, 7, true, 230000, &mapped);
+    macro_v5_player_tick(&player, 1, wii, true, 230000, &mapped);
     assert(mapped.presses[INPUT_CODE_EAST]);
     memset(&mapped, 0, sizeof(mapped));
     mapped.presses[INPUT_CODE_SOUTH] = true;
-    macro_v5_player_tick(&player, 2, 7, true, 231000, &mapped);
+    macro_v5_player_tick(&player, 2, wii, true, 231000, &mapped);
     assert(!mapped.presses[INPUT_CODE_EAST]);
-    macro_v5_player_tick(&player, 1, 7, true, 232000, &mapped);
+    macro_v5_player_tick(&player, 1, wii, true, 232000, &mapped);
+    assert(!mapped.presses[INPUT_CODE_EAST]);
+    macro_v5_player_tick(&player, 1, MACRO_V5_MODE_WII_CLASSIC,
+                         true, 232500, &mapped);
+    assert(!mapped.presses[INPUT_CODE_EAST]);
+    macro_v5_player_tick(&player, 1, wii, true, 232750, &mapped);
     assert(!mapped.presses[INPUT_CODE_EAST]);
     memset(&mapped, 0, sizeof(mapped));
-    macro_v5_player_tick(&player, 1, 7, true, 233000, &mapped);
+    macro_v5_player_tick(&player, 1, wii, true, 233000, &mapped);
     mapped.presses[INPUT_CODE_SOUTH] = true;
-    macro_v5_player_tick(&player, 1, 7, true, 234000, &mapped);
+    macro_v5_player_tick(&player, 1, wii, true, 234000, &mapped);
     assert(mapped.presses[INPUT_CODE_EAST]);
     memset(&mapped, 0, sizeof(mapped));
     mapped.presses[INPUT_CODE_SOUTH] = true;
-    macro_v5_player_tick(&player, 1, 7, true, 233500, &mapped);
+    macro_v5_player_tick(&player, 1, wii, true, 233500, &mapped);
     assert(!mapped.presses[INPUT_CODE_EAST]);
     macro_v5_player_s rejected = {0};
     macro_v5_assignment_s invalid_assignment = migrated.entries[0];

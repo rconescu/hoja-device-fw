@@ -18,6 +18,10 @@ reviewed per-mode digital and analog output masks; the codec never assumes
 that Wii, N64, GameCube and Switch share output meanings. System/recovery
 outputs, opposing D-pad directions, duplicate assignments, invalid values,
 malformed legacy data, oversize records and unknown versions fail closed.
+The mode field distinguishes Switch, XInput, Slippi, GameCube, N64, SNES,
+SInput and all three Wii layouts (Nunchuk, Classic, Sideways). Compile-time
+assertions bind their IDs to the actual report-format enum so a future enum
+change cannot silently reinterpret a saved assignment.
 
 The sanitizer test decodes legacy V1–V4, round-trips the new format, fills all
 eight assignment slots, injects invalid fields and lengths, verifies that

@@ -1,10 +1,21 @@
 #include "v5_candidate.h"
 
 #include <string.h>
+#include "hoja_shared_types.h"
 
 enum { MAGIC = 0x51534546u, V5 = 5, OLD_BYTES = 152 };
 _Static_assert(INPUT_CODE_TP2 == INPUT_CODE_START + 7 && INPUT_CODE_MAX < 64,
                "review protected input codes before extending macro V5");
+_Static_assert(MACRO_V5_MODE_SWPRO == CORE_REPORTFORMAT_SWPRO + 1 &&
+               MACRO_V5_MODE_XINPUT == CORE_REPORTFORMAT_XINPUT + 1 &&
+               MACRO_V5_MODE_SLIPPI == CORE_REPORTFORMAT_SLIPPI + 1 &&
+               MACRO_V5_MODE_GAMECUBE == CORE_REPORTFORMAT_GAMECUBE + 1 &&
+               MACRO_V5_MODE_N64 == CORE_REPORTFORMAT_N64 + 1 &&
+               MACRO_V5_MODE_SNES == CORE_REPORTFORMAT_SNES + 1 &&
+               MACRO_V5_MODE_SINPUT == CORE_REPORTFORMAT_SINPUT + 1 &&
+               MACRO_V5_MODE_WII_NUNCHUK == CORE_REPORTFORMAT_WII + 1 &&
+               MACRO_V5_MODE_WII_SIDEWAYS == MACRO_V5_MODE_WII_NUNCHUK + WII_PROFILE_MAX - 1,
+               "review report-format policy before extending macro V5");
 #define PROTECTED_OUTPUTS (UINT64_C(0xff) << INPUT_CODE_START)
 
 static uint16_t read16(const uint8_t *p) { return (uint16_t)p[0] | (uint16_t)p[1] << 8; }

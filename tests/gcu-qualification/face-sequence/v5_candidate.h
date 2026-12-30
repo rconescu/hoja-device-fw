@@ -9,7 +9,13 @@
 // Isolated schema experiment. This is not linked into controller firmware.
 // Modes are explicit so common input-code indices cannot be assumed to have
 // the same meaning on Switch, Wii, N64 and other transports.
-enum { MACRO_V5_MODES = 8, MACRO_V5_ASSIGNMENTS = 8,
+enum { MACRO_V5_MODE_SWPRO = 1, MACRO_V5_MODE_XINPUT,
+       MACRO_V5_MODE_SLIPPI, MACRO_V5_MODE_GAMECUBE,
+       MACRO_V5_MODE_N64, MACRO_V5_MODE_SNES,
+       MACRO_V5_MODE_SINPUT, MACRO_V5_MODE_WII_NUNCHUK,
+       MACRO_V5_MODE_WII_CLASSIC, MACRO_V5_MODE_WII_SIDEWAYS,
+       MACRO_V5_MODES = MACRO_V5_MODE_WII_SIDEWAYS,
+       MACRO_V5_ASSIGNMENTS = 8,
        MACRO_V5_STEP_BYTES = 13, MACRO_V5_ENTRY_BYTES = 4 + 8 * MACRO_V5_STEP_BYTES,
        MACRO_V5_HEADER_BYTES = 8 + 4 * 36 + 4,
        MACRO_V5_MAX_BYTES = MACRO_V5_HEADER_BYTES +
@@ -24,7 +30,7 @@ typedef struct {
 
 typedef struct {
     uint8_t profile;
-    uint8_t mode; // 1..8; never infer a console from this number alone.
+    uint8_t mode; // Explicit mode above, including each Wii extension layout.
     uint8_t trigger_code;
     uint8_t count;
     macro_v5_step_s steps[FACE_SEQUENCE_MAX_STEPS];

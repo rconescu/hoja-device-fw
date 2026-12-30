@@ -35,5 +35,5 @@ add_executable(gcu_face_sequence_v5_candidate v5_candidate_test.c v5_candidate.c
 target_compile_features(gcu_face_sequence_v5_candidate PRIVATE c_std_11)
 target_compile_options(gcu_face_sequence_v5_candidate PRIVATE -Wall -Wextra -Werror)
 target_include_directories(gcu_face_sequence_v5_candidate PRIVATE
-    ../../../library/HOJA-LIB-RP2040/include)
+    ../../../library/HOJA-LIB-RP2040/include ../../../rp2040/gcu_1)
 add_test(NAME gcu_face_sequence_v5_candidate COMMAND gcu_face_sequence_v5_candidate)
