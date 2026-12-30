@@ -96,6 +96,20 @@ int main(void)
     mapped = face(0x09u);
     face_sequence_apply_switch(&macro_state, &sequence, 1, true, 251000, &mapped);
     assert(accept(&mapped) == 0 && gcu_output_rgb_active() == 0);
+
+    // The V4 face-only path uses the same accepted logical output and RGB
+    // transition in compatible non-Switch report modes.
+    sequence = (face_sequence_s){.trigger_mask = 0, .count = 1,
+        .reserved = FACE_SEQUENCE_BUTTON_TRIGGER_FORMAT,
+        .steps = {{.face_mask = 0x02u, .duration_ms = 100}}};
+    face_sequence_reset(&macro_state);
+    mapped = face(0);
+    face_sequence_apply(&macro_state, &sequence, 1, true, 0, &mapped);
+    assert(accept(&mapped) == 0);
+    mapped = face(1);
+    face_sequence_apply(&macro_state, &sequence, 1, true, 1000, &mapped);
+    assert(accept(&mapped) == GCU_OUTPUT_B);
+    assert(accept(&mapped) == 0);
     puts("PASS production turbo/macro output lighting transitions");
     return 0;
 }

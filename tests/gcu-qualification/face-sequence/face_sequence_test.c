@@ -235,6 +235,25 @@ int main(void)
     mapped.presses[face_sequence_output_code(8)] = true;
     face_sequence_apply(&state, &button, 1, true, 94000, &mapped);
     assert(mapped.presses[face_sequence_output_code(8)] && !mapped.presses[1]);
+    // V4 face trigger and face-only steps share the V3 safe-mode path.
+    button.trigger_mask = 0;
+    face_sequence_reset(&state);
+    mapped = chord(0);
+    mapped.presses[INPUT_CODE_HOME] = false;
+    face_sequence_apply(&state, &button, 1, true, 95000, &mapped);
+    mapped = chord(0x01);
+    mapped.presses[INPUT_CODE_HOME] = false;
+    face_sequence_apply(&state, &button, 1, true, 96000, &mapped);
+    assert(!mapped.presses[0] && mapped.presses[1]);
+    button.steps[0].face_mask = 1u << 4;
+    face_sequence_reset(&state);
+    mapped = chord(0);
+    mapped.presses[INPUT_CODE_HOME] = false;
+    face_sequence_apply(&state, &button, 1, true, 97000, &mapped);
+    mapped = chord(0x01);
+    mapped.presses[INPUT_CODE_HOME] = false;
+    face_sequence_apply(&state, &button, 1, true, 98000, &mapped);
+    assert(mapped.presses[0] && !mapped.presses[4]);
     puts("PASS bounded face sequence and cancellation");
     return 0;
 }

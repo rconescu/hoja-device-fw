@@ -36,7 +36,7 @@ The official HHL app's 27-operation production-handler virtual session now
 retains a non-default V4 record through calibration, backup restore, record
 wrap and restart with programming mode enabled. Physical HHL/console
 coexistence is still open.
-The `GFM1` optional source path also reuses a face-only V3 recording in
+The `GFM1` optional source path also reuses face-only V3 and V4 sequences in
 GameCube, Slippi, SNES, XInput and Steam Input; non-face steps stay Switch-only.
 The production face-mode policy and sanitizer tests pass. Full arbitrary
 all-mode macros and physical acceptance remain open. See
