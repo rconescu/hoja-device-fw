@@ -436,3 +436,14 @@ normal firmware. The older reference is preserved. This establishes neither
 why the key changed nor why wake skipped: the current wake-admission check
 uses the stored console address, and the exact failed startup stage still
 requires the diagnostic. No pairing record was written by this read.
+
+Before any later diagnostic installation, the closed-case backup tool was
+extended to select the exact installed `1798534803 / 0xB005` source pair.
+Its six fault/atomic-save tests passed. A supervised, read-only updater
+capture saved the current installed 32 KiB bootloader, full 64 KiB private
+top area and all nine manufacturer blocks to the owner-only
+`GCU-R4K-Local/Private Recovery Capture 1798534803 20261229` folder.
+Both protected-region hashes and all nine blocks verified against the fresh
+settings snapshot; the private top also matched the prior `4803` preinstall
+capture. The controller returned to normal firmware. This software-entry
+capture does not establish recovery from an application that cannot boot.

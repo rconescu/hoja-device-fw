@@ -22,6 +22,21 @@ PAIR = "wake-repair-1798360006-b005"
 VERSION = 1798360006
 RADIO = 0xB005
 PACKAGE = "GCU-R4K-Enhancement-Wake-Repair-1798360006"
+
+
+def select_source(release: str) -> None:
+    """Choose a reviewed, read-only capture for the exact installed pair."""
+    global PAIR, VERSION, PACKAGE
+    if release == "wake-repair-1798360006":
+        PAIR = "wake-repair-1798360006-b005"
+        VERSION = 1798360006
+        PACKAGE = "GCU-R4K-Enhancement-Wake-Repair-1798360006"
+    elif release == "wake-grip-diagnostic-1798534803":
+        PAIR = "wake-grip-diagnostic-1798534803-b005"
+        VERSION = 1798534803
+        PACKAGE = "GCU-R4K-Enhancement-Wake-Grip-Diagnostic-1798534804"
+    else:
+        raise ValueError("Unknown reviewed installed pair")
 NORMAL_USB_NOT_READY = (
     "Connect exactly one matching GCU-R4K by USB in Switch mode and close HHL Gamepad Config"
 )
@@ -120,10 +135,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True,
                         help="Private GCU-R4K-Local parent of the recovery kit")
+    parser.add_argument("--release", default="wake-repair-1798360006",
+                        choices=("wake-repair-1798360006",
+                                 "wake-grip-diagnostic-1798534803"),
+                        help="Exact currently installed source pair")
     parser.add_argument("--output", type=Path, help="Fresh private backup folder")
     parser.add_argument("--capture", action="store_true",
                         help="Read flash through the existing updater and return to normal mode")
     args = parser.parse_args()
+    select_source(args.release)
     if args.root.is_symlink():
         raise ValueError("Private package root cannot be a symlink")
     root = args.root.resolve()

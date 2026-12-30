@@ -40,6 +40,19 @@ class ReadOnlyLink:
 
 
 class ClosedCaseSnapshotTests(unittest.TestCase):
+    def test_reviewed_current_pair_uses_exact_source_manifest(self):
+        original = (CAPTURE.PAIR, CAPTURE.VERSION, CAPTURE.PACKAGE)
+        try:
+            CAPTURE.select_source("wake-grip-diagnostic-1798534803")
+            self.assertEqual(CAPTURE.PAIR, "wake-grip-diagnostic-1798534803-b005")
+            self.assertEqual(CAPTURE.VERSION, 1798534803)
+            self.assertEqual(CAPTURE.PACKAGE,
+                             "GCU-R4K-Enhancement-Wake-Grip-Diagnostic-1798534804")
+            with self.assertRaises(ValueError):
+                CAPTURE.select_source("unknown")
+        finally:
+            CAPTURE.PAIR, CAPTURE.VERSION, CAPTURE.PACKAGE = original
+
     def test_post_reboot_waits_for_normal_usb_but_rejects_identity_mismatch(self):
         attempts = []
 
