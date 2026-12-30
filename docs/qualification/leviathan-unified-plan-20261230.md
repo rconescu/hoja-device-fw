@@ -20,6 +20,15 @@ plan passed. The existing host-record and installer execution gates remain
 closed. This is a current **offline rehearsal**, not a controller deployment
 authorization or a physically accepted release.
 
+Leviathan 0.2.3 subsequently replaced 0.2.2 after a no-write post-launch
+Bluetooth access action was added. The owner-local `app023` source rehearsal
+and unified plan supersede the `app022` pair for current app testing, while
+preserving the same Core BIN digest and ESP32 bridge. The packager verified
+the current signed app archive and source receipt; the exact unified plan
+verified all 55 package hashes. Execution remains disabled. The observed Mac
+CoreBluetooth `.notDetermined` state is still open, and the package does not
+claim live BLE configuration or physical 4808 acceptance.
+
 ## 4808 same-pair reinstall planning supplement
 
 The owner-local `Leviathan-Integrated-Plan-1798534808-reinstall` binds the
