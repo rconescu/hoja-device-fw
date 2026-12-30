@@ -24,8 +24,8 @@ work must not be called complete merely because it compiles.
 
 | Matrix capability | Next action and acceptance boundary | Lane |
 | --- | --- | --- |
-| Per-mode input remap: Switch | Compare advanced output choices with fitted HHL capabilities; retain guarded read/edit/save and test one official-app plus Mac round trip. Do not write unsupported output codes. | Offline comparison, physical save |
-| Per-mode input remap: other modes | Same for XInput, SNES, N64, GameCube, SInput and Wii; verify every fitted route, then one physical save per distinct codec rather than every cosmetic choice. | Offline comparison, physical save |
+| Per-mode input remap: Switch | All 30 firmware output codes are covered by exactly one digital or analog Mac route. Fitted HHL capability gates remain. Test one official-app plus Mac round trip; do not write unsupported output codes. | Physical save |
+| Per-mode input remap: other modes | All firmware output codes have exactly one digital or analog Mac route for XInput, SNES, N64, GameCube, SInput and all Wii profiles. Verify a physical save per distinct codec rather than every cosmetic choice. | Physical save |
 | Stick angle/notch output map | Keep physical input calibration points immutable in the Mac editor; verify HHL's calibration workflow independently. Adding/removing measured physical points requires a separately justified, calibration-safe editor. | Physical calibration; optional offline editor only after evidence |
 | Gameplay input latency | Configuration USB arrival intervals are not gameplay latency. Measure input edge to report queue and radio/USB delivery using synchronized physical instrumentation; report console response separately. Never relabel the existing stream metric. | Physical instrumentation |
 | Output-reactive RGB | Complete virtual transport admission and priority fault cases; measure real LED, PIO, current and input timing before enabling the option in a release. | Offline QA, physical |
@@ -79,6 +79,11 @@ work must not be called complete merely because it compiles.
   package does not include its link map, so its previously recorded 496,796 B
   FLASH / 139,752 B RAM cannot be newly certified by this tool without a
   build-derived map.
+- Checked the Mac's nine per-mode digital and analog output catalogs against
+  the complete firmware code ranges: every code appears in exactly one editor
+  route, with no overlap. Six focused Swift tests pass. HHL's fitted-output
+  constraints and the existing guarded save remain; physical Mac/HHL edits
+  are still unverified.
 - Reused the current 4807 deterministic-build, signed-app, HHL virtual-session
   and output-RGB source evidence where no relevant source changed. This
   avoids treating a repeated unchanged test as new qualification.

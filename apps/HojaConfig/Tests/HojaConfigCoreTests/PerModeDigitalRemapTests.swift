@@ -151,9 +151,15 @@ final class PerModeDigitalRemapTests: XCTestCase {
         let maxCodes = [30, 25, 12, 18, 29, 38, 54, 54, 54]
         for mode in HojaRemapMode.allCases {
             let codes = mode.outputChoices.map(\.code)
+            let analogCodes = mode.analogOutputChoices.map(\.code)
             XCTAssertFalse(codes.isEmpty)
             XCTAssertEqual(Set(codes).count, codes.count)
+            XCTAssertEqual(Set(analogCodes).count, analogCodes.count)
             XCTAssertTrue(codes.allSatisfy { (0..<maxCodes[mode.rawValue]).contains($0) })
+            XCTAssertTrue(Set(codes).isDisjoint(with: analogCodes),
+                          "A destination cannot be both digital and analog in \(mode.title)")
+            XCTAssertEqual(Set(codes).union(analogCodes), Set(0..<maxCodes[mode.rawValue]),
+                           "Every supported firmware output code needs exactly one Mac editor route in \(mode.title)")
         }
         XCTAssertEqual(HojaRemapMode.wiiClassic.outputChoices.first(where: {
             $0.title == "Pointer-Center"
