@@ -24,6 +24,14 @@ The separate owner-local enhancement package includes `PrivateTopBindIdentity.co
 
 Both launchers' `--help` commands are write-free startup checks. Omitting `--execute-private-restore` or `--execute-ram-id-probe` prevents the respective entry point from opening the ROM backend. Neither utility changes fuses, boot ROM or security settings. The receipt links a matching snapshot to an external flash ID observed at binding time; it is not signed, and a missing receipt leaves the legacy manual restore path available. Do not treat a copied receipt as independent proof of board ownership. A real GCU-R4K RAM-probe exit, read/write trial, exclusive macOS USB access and a full interrupted-write recovery exercise remain required before calling this route owner-qualified.
 
+The restore sequence re-reads all 64 KiB twice after owner consent and rejects
+a changed plan before the first write. It also checks each changed sector
+against the planned preimage immediately before its write. A mismatch revokes
+the remaining write authorization; start a new reviewed plan rather than
+retrying the old one. This narrows a stale-plan hazard but does not establish
+exclusive USB access or prove that another process cannot race between the
+last check and a sector write.
+
 The source restore state machine also passed a synthetic two-host record trial:
 an interrupted top-sector write left the virtual pool without a valid host
 record; a separately consented retry restored the exact 64 KiB backup, and

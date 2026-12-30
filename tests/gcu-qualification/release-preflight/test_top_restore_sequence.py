@@ -44,6 +44,11 @@ class FakeRom:
         self.calls.append("consent")
         if self.fail == "consent":
             raise ValueError("owner declined")
+        if self.fail == "changed-after-consent":
+            self.contents[0] ^= 1
+
+    def cancel_write(self):
+        self.calls.append("cancel")
 
     def write_sector(self, offset, data):
         index = (offset - SEQUENCE.TOP_OFFSET) // SEQUENCE.SECTOR_SIZE
@@ -78,7 +83,8 @@ class RestoreSequenceTests(unittest.TestCase):
         self.assertEqual(result["sectors_restored"], 2)
         self.assertEqual(rom.contents, self.backup)
         self.assertEqual(rom.calls, ["rom", "top", "top", "consent",
-                                     "write:0", "read:0", "write:15", "read:15",
+                                     "top", "top", "read:0", "write:0", "read:0",
+                                     "read:15", "write:15", "read:15",
                                      "top", "top"])
 
     def test_noop_does_not_request_consent_or_write(self):
@@ -90,6 +96,7 @@ class RestoreSequenceTests(unittest.TestCase):
         for failure, stage, wrote in (("rom", "rom", False),
                                       ("changed-read", "current", False),
                                       ("consent", "consent", False),
+                                      ("changed-after-consent", "post-consent", False),
                                       ("interrupted", "sector-0", True),
                                       ("corrupt-readback", "sector-0", True)):
             rom = FakeRom(self.current, fail=failure)
@@ -98,6 +105,23 @@ class RestoreSequenceTests(unittest.TestCase):
             self.assertEqual((caught.exception.stage, caught.exception.writes_started), (stage, wrote))
             if not wrote:
                 self.assertFalse(any(call.startswith("write:") for call in rom.calls))
+            self.assertEqual(rom.calls[-1], "cancel")
+
+    def test_sector_mutation_after_consent_recheck_stops_before_that_sector(self):
+        class ChangingRom(FakeRom):
+            def read_sector(self, offset):
+                index = (offset - SEQUENCE.TOP_OFFSET) // SEQUENCE.SECTOR_SIZE
+                if index == 15:
+                    self.contents[-1] ^= 1
+                return super().read_sector(offset)
+
+        rom = ChangingRom(self.current)
+        with self.assertRaises(SEQUENCE.RestoreFailure) as caught:
+            SEQUENCE.restore_top(self.backup, self.digest, rom)
+        self.assertEqual((caught.exception.stage, caught.exception.writes_started),
+                         ("sector-15", True))
+        self.assertNotIn("write:15", rom.calls)
+        self.assertEqual(rom.calls[-1], "cancel")
 
     def test_bad_private_backup_fails_before_rom(self):
         rom = FakeRom(self.current)

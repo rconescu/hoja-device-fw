@@ -48,10 +48,18 @@ def restore_top(backup: bytes, expected_sha256: str, backend) -> dict:
             return {"sectors_restored": 0, "verified_sha256": expected_sha256}
         stage = "consent"
         backend.confirm_top_write(changed)
+        # Consent can take minutes. Do not apply a plan based on stale flash:
+        # another utility or a USB reset may have changed private records.
+        stage = "post-consent"
+        if backend.read_top() != first or backend.read_top() != first:
+            raise ValueError("Private top area changed after consent; make a new plan")
         for index in changed:
             offset = TOP_OFFSET + index * SECTOR_SIZE
             expected = backup[index * SECTOR_SIZE:(index + 1) * SECTOR_SIZE]
             stage = f"sector-{index}"
+            # Check the sector immediately before its erase/write as well.
+            if backend.read_sector(offset) != first[index * SECTOR_SIZE:(index + 1) * SECTOR_SIZE]:
+                raise ValueError("Private sector changed since the restore plan")
             writes_started = True
             backend.write_sector(offset, expected)
             if backend.read_sector(offset) != expected:
@@ -64,4 +72,7 @@ def restore_top(backup: bytes, expected_sha256: str, backend) -> dict:
             raise ValueError("Final top-area ROM readback failed")
         return {"sectors_restored": len(changed), "verified_sha256": expected_sha256}
     except (Exception, KeyboardInterrupt) as error:
+        cancel = getattr(backend, "cancel_write", None)
+        if stage != "backup" and callable(cancel):
+            cancel()
         raise RestoreFailure(stage, writes_started, str(error)) from error

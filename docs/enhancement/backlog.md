@@ -54,6 +54,16 @@ pass. This does **not** make an already
 running wireless controller expose a concurrent USB interface, nor establish
 cold no-button Mac attach; the closed-case physical preflight remains open.
 
+E06 recovery safety increment (2026-12-30): the source-only private top-area
+restore now re-reads the complete 64 KiB twice after owner consent and compares
+it with the pre-consent plan before writing. It also checks each target sector
+immediately before its write and revokes any remaining write authorization on
+failure. Fault injection covers a changed private top area during consent and
+a changed later sector after an earlier write. The focused restore, picotool
+backend and interrupted-install chain tests pass. This closes an offline stale
+plan hazard; it does not qualify physical full-area restoration or reopen the
+`hosts-v1` installer gate.
+
 E07 shared USB identity: the controller header now exposes the existing
 read-only USB capture from every page and displays the exact RP2040/ESP32
 versions after a verified read. The firmware center uses that same client
