@@ -19,6 +19,7 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     private static let disconnectTimeoutMessage =
         "Bluetooth disconnect did not finish; restart the app before reconnecting"
     @Published public private(set) var state: HojaConnectionState = .unavailable
+    @Published public private(set) var availabilityMessage: String?
     @Published public private(set) var pairingCode: String?
     @Published public private(set) var pairingProgress: String?
     @Published public private(set) var lastError: String?
@@ -161,6 +162,35 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
     public override init() {
         super.init()
         central = CBCentralManager(delegate: self, queue: .main)
+        availabilityMessage = Self.availabilityMessage(for: central.state,
+                                                        authorization: CBManager.authorization)
+    }
+
+    static func availabilityMessage(for state: CBManagerState,
+                                    authorization: CBManagerAuthorization) -> String? {
+        switch state {
+        case .poweredOn:
+            return nil
+        case .poweredOff:
+            return "Mac Bluetooth is off. Turn it on in System Settings."
+        case .unauthorized:
+            switch authorization {
+            case .denied:
+                return "Leviathan's Bluetooth access is denied. Enable it in System Settings → Privacy & Security → Bluetooth."
+            case .restricted:
+                return "Bluetooth access is restricted by this Mac's settings."
+            default:
+                return "Bluetooth permission is pending. Check the macOS permission prompt or Bluetooth privacy settings."
+            }
+        case .unsupported:
+            return "This Mac does not provide a CoreBluetooth adapter. USB configuration remains available."
+        case .resetting:
+            return "Mac Bluetooth is restarting. Wait for it to become available."
+        case .unknown:
+            return "Checking Mac Bluetooth availability…"
+        @unknown default:
+            return "Mac Bluetooth state is unknown. USB configuration remains available."
+        }
     }
 
     public func scan() {
@@ -1594,6 +1624,8 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
 
 extension HojaBluetoothClient: CBCentralManagerDelegate {
     public func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        availabilityMessage = Self.availabilityMessage(for: central.state,
+                                                        authorization: CBManager.authorization)
         if central.state != .poweredOn { disconnect() }
         else if disconnectingPeripheral != nil { state = .disconnecting }
         else if peripheral == nil { state = .idle }

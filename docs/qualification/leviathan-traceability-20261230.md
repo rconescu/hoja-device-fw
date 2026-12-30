@@ -69,6 +69,19 @@ integration test captures old and candidate static reports through the real
 advertised markers rather than version numbers, and verifies no settings
 write. The candidate side is simulated, not physical 4808 evidence.
 
+The Apple Development signed Leviathan 0.2.0 application was installed in
+`/Applications` with its existing bundle identifier. Its former local build
+was retained in the owner-only rollback directory. The installed executable
+launched and its USB screen displayed the real 4805/B005 pair, a matching
+two-pass settings read, the AUC1/AOR1 choices and public hardware inventory.
+Firmware plan/write controls remained disabled. The Mac Bluetooth adapter was
+on, but the app initially displayed a generic unavailable state; the source
+now distinguishes permission denial, radio-off, unsupported and transient
+states. A live secure BLE configuration session is still unverified, and the
+installed 4805 has not been shown to expose that optional service. The
+installed app must be refreshed with the qualified status correction before
+claiming that new message was visually verified.
+
 ## Measured completion denominators
 
 These are requirement-row coverage measures, not an estimate of engineering

@@ -930,7 +930,7 @@ public struct HojaConfigView: View {
             if visible(.overview) {
             Section("Connection") {
                 if client.state == .unavailable {
-                    Text("Bluetooth is unavailable. Check Bluetooth and this app's permission in macOS settings.")
+                    Text(client.availabilityMessage ?? "Bluetooth is unavailable. USB configuration remains available.")
                         .foregroundStyle(.secondary)
                 } else {
                     Text("Press Plus + Minus on the controller, then select Find controller.")
