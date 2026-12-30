@@ -484,3 +484,24 @@ bootloader and private top area, and returned to normal 4803 / B005 with all
 nine blocks unchanged. It made no flash write. A separate, explicit 4805
 authorization remains required; this software-entry probe does not prove
 recovery from a nonbooting application.
+
+**Authorized 4805 installation and postflight:** the owner explicitly
+authorized one RP2040-only 1798534805 application installation. The exact
+packaged updater verified its source pair, private snapshot, reviewed app,
+installed loader and private top area. Every application sector and the full
+application readback matched; the protected loader and private top area were
+unchanged before reboot. Normal USB identified 1798534805 / 0xB005. The
+packaged installer's final exact nine-block comparison stopped because block
+0's last 11 bytes changed in the live read. A separate read established that
+all other bytes and eight other blocks matched the preinstall snapshot. Those
+11 bytes matched exactly the new `GID1` five-minute RGB idle-policy marker
+that 4805 initializes in RAM when a blank older block is loaded. A
+non-writing updater read **after** 4805 boot confirmed the entire private
+top flash and bootloader still match the preinstall receipt hashes. The GCU
+returned to normal 4805 / B005, and a second read found nine stable blocks.
+This is a postflight comparison defect, not evidence of a persistent settings
+write. The source installer now allows only that exact documented volatile
+marker for 4805; all other bytes and versions remain strict. Its 14 tests
+pass. The owner-local original installed package remains immutable for
+provenance. No rollback or second firmware flash was performed. Switch 2
+wake and Change Grip/Order still require coordinated physical evaluation.

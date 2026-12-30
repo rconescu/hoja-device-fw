@@ -347,6 +347,26 @@ def update_device(backend, topology):
     return devices[0]
 
 
+def expected_postinstall_blocks(before_blocks):
+    """Account only for the reviewed 4805 RAM-only idle-policy marker.
+
+    The source 4803 configuration has a blank 11-byte extension. Target 4805
+    fills that space in RAM to advertise the default five-minute LED idle
+    policy, without committing it to flash. Every other byte still must match.
+    """
+    expected = list(before_blocks)
+    if TARGET_VERSION == 1798534805 and len(expected) == 9 and len(expected[0]) == 64:
+        old = expected[0]
+        blank = old[53:64]
+        if blank in (bytes(11), bytes([0xFF]) * 11):
+            seconds = 300
+            check = seconds ^ 0xFFFF
+            marker = b'GID1' + bytes((seconds & 0xFF, seconds >> 8,
+                                       check & 0xFF, check >> 8, 0, 0, 0))
+            expected[0] = old[:53] + marker
+    return tuple(expected)
+
+
 def wait_device(backend, topology, timeout=15):
     import usb.core
     end = time.monotonic() + timeout
@@ -466,12 +486,14 @@ def main():
     time.sleep(1)
     after_version, after_radio, after_blocks = preflight.read_device_snapshot(
         root, manifest, TARGET_PAIR if wrote else SOURCE_PAIR)
-    if after_radio != 0xB005 or tuple(after_blocks) != before_blocks:
+    expected_blocks = expected_postinstall_blocks(before_blocks) if wrote else before_blocks
+    if after_radio != 0xB005 or tuple(after_blocks) != expected_blocks:
         raise ValueError("Post-install radio version or configuration changed")
     if not wrote:
         print('Probe finished; original firmware and all nine blocks returned unchanged.')
     else:
-        print(f'RP2040 {TARGET_VERSION} / ESP32 0xB005 and all nine configuration blocks verified.')
+        print(f'RP2040 {TARGET_VERSION} / ESP32 0xB005 and all nine configuration blocks verified.'
+              ' Any documented volatile idle-policy marker was checked byte for byte.')
 
 
 if __name__ == '__main__':

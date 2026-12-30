@@ -232,6 +232,26 @@ class ClosedShellTests(unittest.TestCase):
             for name, value in original.items():
                 setattr(installer, name, value)
 
+    def test_4805_allows_only_documented_volatile_idle_policy_marker(self):
+        old_version = installer.TARGET_VERSION
+        try:
+            installer.TARGET_VERSION = 1798534805
+            before = (bytes(64),) + tuple(bytes(i + 1) for i in range(8))
+            expected = installer.expected_postinstall_blocks(before)
+            self.assertEqual(expected[0][:53], before[0][:53])
+            self.assertEqual(expected[0][53:57], b'GID1')
+            self.assertEqual(expected[1:], before[1:])
+            self.assertNotEqual(expected[0], before[0])
+            other = bytearray(expected[0]); other[52] = 1
+            self.assertNotEqual(bytes(other), expected[0])
+            foreign = bytearray(before[0]); foreign[53] = ord('X')
+            self.assertEqual(installer.expected_postinstall_blocks((bytes(foreign),) + before[1:]),
+                             (bytes(foreign),) + before[1:])
+            installer.TARGET_VERSION = 1798534803
+            self.assertEqual(installer.expected_postinstall_blocks(before), before)
+        finally:
+            installer.TARGET_VERSION = old_version
+
     def test_reviewed_repair_transition_is_pinned(self):
         original = (installer.SOURCE_PAIR, installer.TARGET_PAIR, installer.SOURCE_VERSION,
                     installer.TARGET_VERSION, installer.EXPECTED_UF2, installer.EXPECTED_BIN,

@@ -6,8 +6,10 @@ The owner's physical console evidence is **Switch 2 only**. Switch 1 wake
 research and artifacts remain preserved under FW-04/E10, but its further
 development and physical qualification are deferred until all other firmware
 functions are complete. iPhone application work remains outside this release.
-The installed `1798534803 / 0xB005` pair and private backup are protected.
-No new persistent firmware write is authorized by this plan.
+The protected pre-diagnostic baseline is `1798534803 / 0xB005` with an
+owner-private backup. The owner separately authorized one RP2040-only 4805
+diagnostic installation, now installed. No further persistent firmware write
+is authorized by this plan.
 
 Execute the remaining firmware work in this dependency order:
 
@@ -19,8 +21,9 @@ Execute the remaining firmware work in this dependency order:
    startup cue can be hidden by the Auto LED frame. The correction is a
    discriminator, not a wake or Grip fix. Its target, independent clean
    rebuild and owner-local recovery package pass integrity checks. The
-   installed `4803` pair remains unchanged; a fresh read-only device probe
-   and separate owner authorization are required before installation.
+   4805 was installed after a fresh read-only device probe and separate owner
+   authorization. Postflight confirms unchanged protected flash; physical
+   Switch 2 wake and Grip discrimination remain open.
 2. **Measured resources and consolidation:** use the [current linker and
    buffer inventory](qualification/firmware-resource-inventory-20261229.md)
    before substantial additions. Reuse the mapper, record store, RGB rules,
@@ -402,3 +405,14 @@ target build, compiled trace/stress tests and closed-case installer tests pass.
 This does not fix or explain the intermittent wake failure or Grip reconnect.
 The installed pair remains 4803 / B005. Independent build, exact package,
 non-writing preflight and new owner authorization gate any install.
+
+Current FW-02 physical checkpoint: the owner authorized and installed only
+RP2040 1798534805; ESP32 remains 0xB005. Its exact application and protected
+flash readbacks passed. The packaged postflight falsely rejected a documented
+RAM-only `GID1` idle-policy marker in block 0; the other bytes and blocks
+matched, and a second updater read proved private flash unchanged. The
+source installer now recognizes exactly that volatile marker and its focused
+tests pass. The owner has the coordinated Switch 2 wake/Grip test instructions.
+No second flash, rollback or production fix is authorized. The first failed
+wake stage and the Grip disconnect's final GAP reason remain unknown until
+that physical session.

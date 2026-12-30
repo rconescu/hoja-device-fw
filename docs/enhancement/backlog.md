@@ -3,9 +3,10 @@
 ## Firmware requirements added 2026-12-29
 
 The owner's observed console is Switch 2. E10 Switch 1 wake is deferred, with
-its source and evidence retained. The installed `1798534803 / 0xB005` pair is
-unchanged. Resolve E02/E14 before integrating new features; no diagnostic
-installation is implied by these entries.
+its source and evidence retained. The owner authorized and installed the
+RP2040-only `1798534805 / 0xB005` diagnostic after preserving the `4803`
+baseline. Resolve E02/E14 before integrating new features. This diagnostic
+does not implement a wake or Change Grip/Order fix.
 
 | ID | Status | Minimum implementation and qualification | Dependencies / safety gate |
 | --- | --- | --- | --- |
