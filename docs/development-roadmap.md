@@ -1,5 +1,14 @@
 # GC Ultimate V1 sequential development roadmap
 
+**Manufacturer browser prompt parity (2026-12-29):** The Mac USB gamepad
+settings now read and edit HHL's WebUSB browser notification at byte 36 of
+gamepad v0x14. An unknown layout disables the editor; nonzero values read
+as on, matching HHL, and edits write canonical 0 or 1.
+The edit preserves all other settings and uses the same private-backup,
+fresh-read, one-save and final-read workflow as other native USB controls.
+It does not disable USB configuration access. Source and stateful USB tests
+pass; a physical GUI save/restart check remains open.
+
 **Opt-in RGB idle timer (2026-12-29):** The optional source firmware can
 recognize `GID1` in the eleven reserved manufacturer gamepad bytes and use a
 validated 1–10 minute RGB inactivity timer. Blank reserved bytes gain a

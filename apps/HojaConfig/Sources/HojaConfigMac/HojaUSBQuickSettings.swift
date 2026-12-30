@@ -37,6 +37,7 @@ struct HojaUSBQuickSettings: View {
     private let modes: HojaDefaultModeSnapshot?
     private let switchAppearance: HojaSwitchAppearanceSnapshot?
     private let lightingIdle: HojaLightingIdleSnapshot?
+    private let webUSBPrompt: HojaWebUSBPromptSnapshot?
 
     @State private var triggerL: HojaFittedTriggerChoice
     @State private var triggerR: HojaFittedTriggerChoice
@@ -55,6 +56,7 @@ struct HojaUSBQuickSettings: View {
     @State private var wireless: HojaDefaultMode
     @State private var switchColors: [UInt32]
     @State private var idleMinutes: Int
+    @State private var webUSBPromptEnabled: Bool
     @State private var error: String?
 
     init(snapshot: HojaUSBReadSnapshot, hardware: HojaUSBHardwareDetails?, canPrepare: Bool,
@@ -75,6 +77,7 @@ struct HojaUSBQuickSettings: View {
         let switchAppearance = try? HojaSwitchAppearanceSnapshot(archive: archive)
         let lightingIdle = snapshot.device.lightingIdle
             ? try? HojaLightingIdleSnapshot(archive: archive) : nil
+        let webUSBPrompt = try? HojaWebUSBPromptSnapshot(archive: archive)
         self.trigger = trigger
         self.deadzone = deadzone
         self.curves = curves
@@ -84,6 +87,7 @@ struct HojaUSBQuickSettings: View {
         self.modes = modes
         self.switchAppearance = switchAppearance
         self.lightingIdle = lightingIdle
+        self.webUSBPrompt = webUSBPrompt
         _triggerL = State(initialValue: trigger?.left.choice ?? .automatic)
         _triggerR = State(initialValue: trigger?.right.choice ?? .automatic)
         _zones = State(initialValue: deadzone.map {
@@ -111,6 +115,7 @@ struct HojaUSBQuickSettings: View {
         _switchColors = State(initialValue: switchAppearance?.colors ??
             [0x2D2D2D, 0xE6E6E6, 0xFFFFFF, 0xFFFFFF])
         _idleMinutes = State(initialValue: lightingIdle?.minutes ?? 5)
+        _webUSBPromptEnabled = State(initialValue: webUSBPrompt?.enabled ?? false)
     }
 
     var body: some View {
@@ -262,6 +267,19 @@ struct HojaUSBQuickSettings: View {
                     }
                 }.disabled(!canPrepare || idleMinutes == lightingIdle.minutes)
                 Text("Available only when this firmware reports the GID1 setting. It changes the RGB idle transition, not controller shutdown, battery protection or powered standby.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        if let webUSBPrompt {
+            Section("Browser configuration prompt") {
+                Toggle("Show configuration invitation when USB connects",
+                       isOn: $webUSBPromptEnabled)
+                Button("Prepare browser prompt change") {
+                    prepare("Browser prompt") {
+                        try webUSBPrompt.targetArchive(enabled: webUSBPromptEnabled)
+                    }
+                }.disabled(!canPrepare || webUSBPromptEnabled == webUSBPrompt.enabled)
+                Text("This is the manufacturer's WebUSB notification setting. USB configuration access remains available when the prompt is off.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
