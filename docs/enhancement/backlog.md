@@ -29,6 +29,12 @@ cable. The next implementation must first establish which startup modes
 actually expose USB data on this board, then use bounded USB host detection
 or a concurrent management endpoint only where supported. It must preserve
 Joybus, Wii and Switch mode startup and not mistake external power for a Mac.
+The [closed-case connection plan](../qualification/automatic-mac-access-preflight.md)
+separates a cold, no-A USB start from attaching USB during running wireless
+gameplay. Existing source predicts USB on the former with the saved wired
+default Auto, while prior physical evidence found no interface on the latter.
+No new transport is enabled until those cases and console-mode negatives are
+qualified.
 
 E07 shared USB identity: the controller header now exposes the existing
 read-only USB capture from every page and displays the exact RP2040/ESP32
