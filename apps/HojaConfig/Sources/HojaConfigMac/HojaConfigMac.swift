@@ -98,7 +98,9 @@ struct HojaMacWorkspace: View {
     }
 
     private func scanUSBForAttach() {
-        guard !usbDiscoveryBusy else { return }
+        // Do not add descriptor traffic while the live tester or a guarded
+        // configuration transaction owns the cable.
+        guard !usbDiscoveryBusy && usbClient.canStartInputMonitor else { return }
         usbDiscoveryBusy = true
         DispatchQueue.global(qos: .utility).async {
             let presence = HojaUSBModePresence.scan() // Descriptors only; no interface claim.

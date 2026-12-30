@@ -58,7 +58,8 @@ E15 Mac discovery continuation: the Mac app now watches for one uniquely named
 normal GCU USB descriptor at launch and every five seconds. A newly attached
 normal device triggers one read-only double-pass firmware/settings capture;
 confirmed detach clears stale readback. Updater, ambiguous and inconclusive
-scans never request a reboot, read or write. The attach state-machine and
+scans never request a reboot, read or write. Discovery pauses during a live
+input monitor or guarded configuration transaction. The attach state-machine and
 stateful client-detach tests pass. This automates application discovery only
 where the firmware already enumerates over USB; cold no-button and concurrent
 wireless USB availability still require physical evidence and firmware work.
