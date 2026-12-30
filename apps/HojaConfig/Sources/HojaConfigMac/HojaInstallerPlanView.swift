@@ -38,13 +38,13 @@ struct HojaInstallerPlanView: View {
 
     var body: some View {
         Form {
-            Section("Standalone firmware package") {
+            Section("Leviathan Firmware package") {
                 Button("Read connected firmware over USB") { usbClient.capture() }
                     .disabled(running || usbClient.busy)
                 if usbClient.busy { ProgressView("Checking connected firmware and settings") }
                 if let installed = usbClient.snapshot?.firmware {
-                    LabeledContent("Connected RP2040", value: String(installed.rp2040))
-                    LabeledContent("Connected ESP32", value:
+                    LabeledContent("Leviathan Core (RP2040)", value: String(installed.rp2040))
+                    LabeledContent("Leviathan Wireless (ESP32)", value:
                         "0x\(String(installed.esp32, radix: 16, uppercase: true))")
                     if !versionedPairs.isEmpty {
                         let matches = pairs.filter { versionedPairs[$0] == installed }
@@ -126,7 +126,7 @@ struct HojaInstallerPlanView: View {
                     }.disabled(running || recentPackagePath.isEmpty)
                 }
                 if !observedVersions.isEmpty {
-                    DisclosureGroup("Firmware pairs previously read from this GCU") {
+                    DisclosureGroup("Firmware pairs previously read from this controller") {
                         ForEach(observedVersions.indices, id: \.self) { index in
                             let entry = observedVersions[index]
                             let available = pairs.first(where: {
@@ -175,7 +175,7 @@ struct HojaInstallerPlanView: View {
                         .foregroundStyle(.secondary)
                     Button("Verify package and show read-only plan") { runPlan() }
                         .disabled(running || source.isEmpty)
-                    Button("Open guided firmware update in Terminal") {
+                    Button("Open Leviathan Updater in Terminal") {
                         confirmingGuidedUpdate = true
                     }.disabled(!guidedUpdateReady)
                 }
@@ -189,7 +189,7 @@ struct HojaInstallerPlanView: View {
                 Text(result).textSelection(.enabled)
                     .font(.system(.body, design: .monospaced))
             }
-            Section("Independent recovery") {
+            Section("Leviathan Recovery") {
                 Button("Check USB operating or update mode (read only)") { scanUSBMode() }
                     .disabled(scanningUSBMode || running || usbClient.busy)
                 if scanningUSBMode { ProgressView("Checking USB device names") }
@@ -197,7 +197,7 @@ struct HojaInstallerPlanView: View {
                     Text(usbModePresence.guidance)
                         .foregroundStyle(usbModePresence == .updater ? .orange : .secondary)
                 }
-                Button("Show recovery kit in Finder") {
+                Button("Show Leviathan Recovery kit in Finder") {
                     guard let kit = package?.deletingLastPathComponent()
                         .appendingPathComponent("GCU-R4K-Recovery", isDirectory: true),
                           isDirectory(kit) else {
@@ -206,7 +206,7 @@ struct HojaInstallerPlanView: View {
                     }
                     NSWorkspace.shared.open(kit)
                 }.disabled(package == nil || running)
-                Button("Open recovery menu in Terminal") { openRecoveryMenu() }
+                Button("Open Leviathan Recovery in Terminal") { openRecoveryMenu() }
                     .disabled(package == nil || running)
                 Text("The recovery kit works without this app.")
                     .foregroundStyle(.secondary)
@@ -256,7 +256,7 @@ struct HojaInstallerPlanView: View {
                     case .firmwareMismatch(let observed):
                         result = "Requested firmware pair is not installed (found RP2040 \(observed.rp2040), ESP32 0x\(String(observed.esp32, radix: 16, uppercase: true))). Inspect Terminal before another attempt."
                     case .differentController:
-                        result = "A different controller is connected. Reconnect the original GCU before verifying the update."
+                        result = "A different controller is connected. Reconnect the original controller before verifying the update."
                     case .settingsChanged(let blocks):
                         result = "Firmware matches, but private settings changed in: \(blocks.map { String(describing: $0) }.joined(separator: ", ")). Preserve the pre-install backup and investigate before using restore."
                     }

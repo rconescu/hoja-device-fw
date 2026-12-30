@@ -14,9 +14,9 @@ private enum HojaUSBError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .open(let message): message
-        case .disconnected: "GCU 1 USB read stopped; reconnect and try again"
-        case .request: "GCU 1 rejected a read-only settings request"
-        case .settings: "GCU 1 settings write was not acknowledged; read current settings before retrying"
+        case .disconnected: "Leviathan USB read stopped; reconnect and try again"
+        case .request: "The controller rejected a read-only settings request"
+        case .settings: "The controller did not acknowledge the settings write; read current settings before retrying"
         case .previewUnavailable: "This firmware did not confirm safe mapping preview support. No preview was started."
         case .previewUnconfirmed: "Mapping preview cleanup was not confirmed. Disconnect USB before gameplay."
         }
@@ -49,7 +49,7 @@ final class HojaUSBConnection: HojaUSBIMUCalibrationTransport,
             let message = String(decoding: error.prefix { $0 != 0 }.map {
                 UInt8(bitPattern: $0)
             }, as: UTF8.self)
-            throw HojaUSBError.open(message.isEmpty ? "GCU 1 USB interface unavailable" : message)
+            throw HojaUSBError.open(message.isEmpty ? "Leviathan USB interface unavailable (GCU 1)" : message)
         }
         handle = selected
     }
@@ -237,7 +237,7 @@ final class HojaUSBReadClient: ObservableObject {
     }
 
     @Published private(set) var busy = false
-    @Published private(set) var status = "Connect one GCU 1 to this Mac by USB in normal mode."
+    @Published private(set) var status = "Connect Leviathan to this Mac by USB in normal mode (device name GCU 1)."
     @Published private(set) var snapshot: HojaUSBReadSnapshot? {
         didSet {
             savedProfilesArchive = nil
@@ -292,7 +292,7 @@ final class HojaUSBReadClient: ObservableObject {
         liveRawInput = nil
         liveStickInput = nil
         liveLEDFrame = nil
-        status = "GCU 1 disconnected. Connect it by USB in a supported normal mode."
+        status = "Leviathan disconnected. Connect it by USB in a supported normal mode."
     }
 
     func capture() {
@@ -316,7 +316,7 @@ final class HojaUSBReadClient: ObservableObject {
                 switch outcome {
                 case .success(let snapshot):
                     self.snapshot = snapshot
-                    self.status = "GCU 1 USB read complete. Settings matched on both passes; export the private backup before editing."
+                    self.status = "Leviathan USB read complete. Settings matched on both passes; export the private backup before editing."
                 case .failure(let error):
                     self.status = error.localizedDescription
                 }
@@ -449,7 +449,7 @@ final class HojaUSBReadClient: ObservableObject {
                 switch outcome {
                 case .success(let details):
                     self.hardwareDetails = details
-                    self.status = "Hardware inventory read from GCU 1"
+                    self.status = "Leviathan hardware inventory read"
                 case .failure(let error): self.status = error.localizedDescription
                 }
             }
@@ -1233,7 +1233,7 @@ final class HojaUSBReadClient: ObservableObject {
                 case .failure:
                     self.guidingCalibration = false
                     self.guidedKind = nil
-                    self.status = "Calibration did not start safely. Power cycle the GCU if sampling began, then read settings again."
+                    self.status = "Calibration did not start safely. Power cycle the controller if sampling began, then read settings again."
                 }
             }
         }
@@ -1259,7 +1259,7 @@ final class HojaUSBReadClient: ObservableObject {
                     self.status = "Calibration saved and verified twice. Export a fresh private backup."
                 case .failure:
                     self.snapshot = nil
-                    self.status = "Calibration outcome uncertain. Power cycle the GCU, then read and compare settings before retrying."
+                    self.status = "Calibration outcome uncertain. Power cycle the controller, then read and compare settings before retrying."
                 }
             }
         }
@@ -1271,6 +1271,6 @@ final class HojaUSBReadClient: ObservableObject {
         guidedKind = nil
         guidingCalibration = false
         snapshot = nil
-        status = "Sampling abandoned without SAVE_ALL. Power cycle the GCU and read settings before trying again."
+        status = "Sampling abandoned without SAVE_ALL. Power cycle the controller and read settings before trying again."
     }
 }

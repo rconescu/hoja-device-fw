@@ -108,6 +108,12 @@ private final class StatefulUSBConnection: HojaUSBSettingsTransport,
             return
         }
         if request.count == 4, request[0] == 0xB5 {
+            if request[1] == 4, request[2] == 0, request[3] == 0 {
+                // This fixture implements V1–V3. Newer clients must observe
+                // the firmware's INVALID reply before falling back to V3.
+                replies.append(Data([0xB5, 4, 0, 1, 0]) + Data(repeating: 0, count: 59))
+                return
+            }
             if request[1] == 3, request[2] == 0, request[3] == 0,
                !device.faceSequenceV3Enabled {
                 replies.append(Data([0xB5, 3, 0, 1, 0]) + Data(repeating: 0, count: 59))

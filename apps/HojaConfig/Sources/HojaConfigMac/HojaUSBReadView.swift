@@ -397,7 +397,7 @@ struct HojaUSBReadView: View {
             Section("Connected controller") {
                 Text("Read the controller through its manufacturer USB configuration interface. Reading and live monitoring do not change persistent settings. A separate, confirmed restore action is available below.")
                     .foregroundStyle(.secondary)
-                Button("Read GCU 1 over USB") { client.capture() }
+                Button("Read Leviathan over USB") { client.capture() }
                     .disabled(client.busy || client.monitoring || client.restoring || client.calibratingIMU || client.testingHaptic || client.guidingCalibration || client.readingHardware)
                 if client.busy { ProgressView("Reading two complete settings passes") }
                 Text(client.status)
@@ -544,7 +544,7 @@ struct HojaUSBReadView: View {
                                     profilesExportStatus = "Portable preset export failed"
                                 }
                             }
-                            Button("Choose portable preset from another GCU") {
+                            Button("Choose portable preset from another compatible controller") {
                                 importingPortablePreset = true
                             }.disabled(client.busy)
                             if let importedPortablePreset {
@@ -1535,7 +1535,7 @@ struct HojaUSBReadView: View {
                 client.calibrateIMU(exportedCurrentArchive: current)
             }
         } message: {
-            Text("Keep the GCU still and connected for up to 100 seconds. A disconnect or uncertain save needs a fresh settings read before any retry.")
+            Text("Keep the controller still and connected for up to 100 seconds. A disconnect or uncertain save needs a fresh settings read before any retry.")
         }
         .confirmationDialog("Start both-stick calibration?",
                             isPresented: $confirmingStickCalibration) {

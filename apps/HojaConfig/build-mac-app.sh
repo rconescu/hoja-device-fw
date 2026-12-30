@@ -2,7 +2,7 @@
 set -eu
 
 package_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-app_dir="$package_dir/.build/HojaConfigMac.app"
+app_dir="$package_dir/.build/Leviathan.app"
 dependency="$package_dir/.build/libusb-macos14"
 source_archive="$package_dir/vendor/libusb-1.0.30.tar.bz2"
 expected_archive_sha=fea36f34f9156400209595e300840767ab1a385ede1dc7ee893015aea9c6dbaf
@@ -31,6 +31,10 @@ rm -rf "$app_dir"
 mkdir -p "$app_dir/Contents/MacOS" "$app_dir/Contents/Frameworks" "$app_dir/Contents/Resources"
 cp "$package_dir/Info-macOS.plist" "$app_dir/Contents/Info.plist"
 cp "$binary_dir/HojaConfigMac" "$app_dir/Contents/MacOS/HojaConfigMac"
+cp "$package_dir/Sources/HojaConfigApple/Resources/Leviathan/Color/Mac/Leviathan.icns" \
+  "$app_dir/Contents/Resources/Leviathan.icns"
+cp "$package_dir/Sources/HojaConfigApple/Resources/Leviathan/Type/OFL.txt" \
+  "$app_dir/Contents/Resources/Jost-OFL.txt"
 cp -R "$binary_dir/HojaConfig_HojaConfigApple.bundle" "$app_dir/Contents/Resources/"
 cp "$dependency/install/lib/libusb-1.0.0.dylib" "$app_dir/Contents/Frameworks/"
 cp "$dependency/source/libusb-1.0.30/COPYING" "$app_dir/Contents/Resources/libusb-LICENSE.txt"
@@ -46,4 +50,5 @@ codesign --force --sign - "$app_dir/Contents/Frameworks/libusb-1.0.0.dylib"
 codesign --force --sign - "$app_dir"
 plutil -lint "$app_dir/Contents/Info.plist"
 codesign --verify --deep --strict "$app_dir"
+rm -rf "$package_dir/.build/HojaConfigMac.app"
 printf 'Built Mac configuration app: %s\n' "$app_dir"

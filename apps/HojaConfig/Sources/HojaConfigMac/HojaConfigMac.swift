@@ -4,15 +4,25 @@ import SwiftUI
 
 @main
 struct HojaConfigMac: App {
+    @State private var showingAbout = false
+
+    init() { LeviathanBrand.registerFonts() }
+
     var body: some Scene {
-        WindowGroup("GC Ultimate") {
-            HojaMacWorkspace()
+        WindowGroup("Leviathan") {
+            HojaMacWorkspace(aboutPresented: $showingAbout)
+        }
+        .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button("About Leviathan") { showingAbout = true }
+            }
         }
     }
 }
 
 struct HojaMacWorkspace: View {
     private let autoDiscoverUSB: Bool
+    private let aboutPresented: Binding<Bool>
     @State private var selectedPage: HojaConfigPage
     @State private var selectedControl: GCUVisualControl?
     @State private var selectedControlAction: HojaConfigPage?
@@ -25,8 +35,10 @@ struct HojaMacWorkspace: View {
 
     init(initialPage: HojaConfigPage = .overview,
          usbClient: HojaUSBReadClient? = nil,
+         aboutPresented: Binding<Bool> = .constant(false),
          autoDiscoverUSB: Bool = true) {
         self.autoDiscoverUSB = autoDiscoverUSB
+        self.aboutPresented = aboutPresented
         _selectedPage = State(initialValue: initialPage)
         _usbClient = StateObject(wrappedValue: usbClient ?? HojaUSBReadClient())
     }
@@ -86,6 +98,9 @@ struct HojaMacWorkspace: View {
             if autoDiscoverUSB { scanUSBForAttach() }
         }
         .toolbar {
+            Button("About Leviathan", systemImage: "info.circle") {
+                aboutPresented.wrappedValue = true
+            }
             Picker("Appearance", selection: $appearance) {
                 Text("System").tag("system")
                 Text("Light").tag("light")
@@ -95,6 +110,12 @@ struct HojaMacWorkspace: View {
         }
         .frame(minWidth: 1000, minHeight: 680)
         .preferredColorScheme(colorScheme)
+        .sheet(isPresented: aboutPresented) {
+            LeviathanAboutView(
+                firmware: usbClient.snapshot?.firmware,
+                applicationVersion: Bundle.main.object(
+                    forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development")
+        }
     }
 
     private func scanUSBForAttach() {

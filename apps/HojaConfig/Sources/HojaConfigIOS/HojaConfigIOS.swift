@@ -3,8 +3,10 @@ import SwiftUI
 
 @main
 struct HojaConfigIOS: App {
+    init() { LeviathanBrand.registerFonts() }
+
     var body: some Scene {
-        WindowGroup {
+        WindowGroup("Leviathan") {
             HojaConfigView()
         }
     }

@@ -1,16 +1,31 @@
-# GC Ultimate macOS configuration application
+# Leviathan macOS configuration application
 
 Build the Apple Silicon macOS 14+ application with `./build-mac-app.sh`. The
 script verifies the pinned `vendor/libusb-1.0.30.tar.bz2` SHA-256 digest,
 builds libusb into the ignored `.build/` directory, bundles its LGPL license,
 and signs the local application. The output is
-`.build/HojaConfigMac.app`. `swift test` runs the shared protocol, transaction,
+`.build/Leviathan.app`. The visible app name and icon come from the approved
+[Leviathan v2 brand kit](../../docs/brand/leviathan.md); the bundle identifier,
+internal executable name and preferences domain are retained so an upgrade
+uses the same application identity. `swift test` runs the shared protocol, transaction,
 USB safety, and offscreen view tests. For local tests against the bundled
 dependency, set `PKG_CONFIG_PATH` to
 `.build/libusb-macos14/install/lib/pkgconfig`.
 
+`python3 ../../scripts/leviathan-app-upgrade.py` is a read-only application
+upgrade plan. With `--install`, it requires the typed phrase `INSTALL LEVIATHAN`,
+checks the signed bundle and existing bundle identifier, replaces one older
+named app in the chosen Applications directory and archives that app outside
+Launchpad. It does not run during a build and is not authorized to install
+on the owner's Mac as part of this source migration. The bundle identifier
+keeps existing macOS permissions and preferences in the same domain; no user
+configuration migration is needed. If an old copy lives in `/Applications`,
+select that directory explicitly with `--destination /Applications` rather
+than installing a second copy in `~/Applications`.
+
 The **USB device** page is a separate native manufacturer USB path. It
-identifies one connected `GCU 1`, reads firmware and public hardware flags,
+identifies one connected controller whose compatibility USB name is `GCU 1`,
+reads firmware and public hardware flags,
 compares two complete passes of all nine configuration blocks before allowing
 a private backup export, and can show a bounded live diagnostic input stream.
 An additional hardware inventory lists supported input channels, LED groups,

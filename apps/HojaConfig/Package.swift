@@ -17,7 +17,7 @@ let package = Package(
                 path: "Sources/GCUUSBBridge", publicHeadersPath: "include"),
         .target(name: "HojaConfigCore"),
         .target(name: "HojaConfigApple", dependencies: ["HojaConfigCore"],
-                resources: [.copy("Resources/ControllerFront")],
+                resources: [.copy("Resources/ControllerFront"), .copy("Resources/Leviathan")],
                 swiftSettings: [.swiftLanguageMode(.v5)]),
         .executableTarget(name: "HojaConfigMac", dependencies: ["HojaConfigApple", "HojaConfigCore", "GCUUSBBridge"],
                           swiftSettings: [.swiftLanguageMode(.v5)]),

@@ -27,11 +27,11 @@ enum HojaUSBModePresence: Equatable {
     var guidance: String {
         switch self {
         case .normal:
-            "One GCU 1 is in normal USB mode. Read both firmware versions and export current private settings before any installation."
+            "Leviathan is in normal USB mode (device name GCU 1). Read both firmware versions and export current private settings before any installation."
         case .updater:
-            "One GCU 1 Update is present. It may be intentional update mode or an interrupted RP2040 application write; the USB name alone cannot tell. Keep the cable and original USB port in place. Preserve the private backup and any resume receipt; use the verified standalone recovery kit for a reviewed resume. This app will not write or reboot it."
+            "Leviathan's GCU 1 Update interface is present. It may be intentional update mode or an interrupted RP2040 application write; the USB name alone cannot tell. Keep the cable and original USB port in place. Preserve the private backup and any resume receipt; use Leviathan Recovery for a reviewed resume. This app will not write or reboot it."
         case .absent:
-            "No named GCU 1 or GCU 1 Update was found. This does not rule out ROM BOOTSEL, radio serial mode, a disconnected cable, or a nonbooting application."
+            "No Leviathan-compatible GCU 1 or GCU 1 Update USB interface was found. This does not rule out ROM BOOTSEL, radio serial mode, a disconnected cable, or a nonbooting application."
         case .ambiguous:
             "More than one matching GCU USB mode was found. Disconnect other controllers before relying on this check."
         case .inconclusive:

@@ -1,4 +1,9 @@
-# GC Ultimate V1 sequential development roadmap
+# Leviathan sequential development roadmap — GC Ultimate V1
+
+The [Leviathan brand guide](brand/leviathan.md) governs visible product
+identity. Hardware names and compatibility identifiers in this historical
+ledger retain their original spelling. The brand migration changes no
+installed controller firmware or settings.
 
 **On-controller mapped shoulder macro source increment (2026-12-30):** While
 programming mode is already active, Plus + digital ZL/ZR can arm the existing

@@ -1,5 +1,10 @@
 # Persistent enhancement backlog and blocker ledger
 
+**Product identity:** Leviathan is the custom firmware and app name for
+HandHeldLegend GC Ultimate V1 (GCU-R4K). This branding work does not change
+the installed `1798534805 / 0xB005` pair or close any physical qualification
+gate. See the [brand guide](../brand/leviathan.md).
+
 **2026-12-30 owner sequence:** Finish all independent firmware and Mac
 application development before further Switch 2 physical testing. E02/E14
 retain the installed 4805 diagnostic and exact physical plan but no longer

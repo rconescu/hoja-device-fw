@@ -1,4 +1,9 @@
-# GCU-R4K firmware completion roadmap
+# Leviathan Firmware completion roadmap — GCU-R4K
+
+**Brand migration:** Leviathan is the custom product name for the existing
+HandHeldLegend GC Ultimate V1 hardware. Firmware version semantics, external
+controller identities, recovery artifacts and the installed diagnostic remain
+unchanged. See the [brand guide](brand/leviathan.md).
 
 ## Owner execution order, 2026-12-30
 
@@ -96,7 +101,7 @@ firmware remains the priority and iPhone development remains deferred. The
 running-app visual increment and its remaining live Bluetooth gate are in
 [macOS app visual qualification](qualification/mac-app-visual-qa-20261229.md).
 
-The physically installed pair is RP2040 diagnostic `1798534803` with ESP32
+The physically installed pair is RP2040 diagnostic `1798534805` with ESP32
 `0xB005`, verified after its authorized installation. The earlier RP2040
 `1798360006 / 0xB005` pair remains a preserved known baseline. Working Switch
 compatibility, battery display, manufacturer settings, private calibration and

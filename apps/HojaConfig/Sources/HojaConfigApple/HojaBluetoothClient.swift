@@ -1593,7 +1593,7 @@ extension HojaBluetoothClient: CBCentralManagerDelegate {
         guard state == .scanning else { return }
         discoveredPeripherals[peripheral.identifier] = peripheral
         let item = HojaDiscoveredController(id: peripheral.identifier,
-                                            name: peripheral.name ?? "HOJA controller",
+                                            name: peripheral.name ?? "Leviathan-compatible controller",
                                             rssi: RSSI.intValue)
         if let index = discovered.firstIndex(where: { $0.id == item.id }) {
             discovered[index] = item

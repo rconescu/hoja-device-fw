@@ -772,7 +772,7 @@ public struct HojaConfigView: View {
             if visible(.hardware) {
             Section("Controller hardware") {
                 if let pair = client.firmwarePair, let capabilities = client.deviceCapabilities {
-                    LabeledContent("Controller", value: "GCU 1 · RP2040 + ESP32")
+                    LabeledContent("Controller", value: "Leviathan · GC Ultimate V1 · RP2040 + ESP32")
                     LabeledContent("RP2040 firmware", value: String(pair.rp2040))
                     LabeledContent("ESP32 firmware", value: "0x\(String(pair.esp32, radix: 16, uppercase: true))")
                     LabeledContent("Fitted L/R trigger modes", value: capabilities.mechanicalTriggers ? "Supported" : "Unavailable")

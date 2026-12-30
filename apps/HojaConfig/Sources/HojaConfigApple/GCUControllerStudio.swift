@@ -6,6 +6,7 @@ import SwiftUI
 /// Layered product rendering. The original generated photographs remain
 /// separate from input hit targets and the six supported light sources.
 struct GCUControllerStudio: View {
+    @Environment(\.colorScheme) private var colorScheme
     @Binding var selected: GCUVisualControl?
     @Binding var ledColors: [UInt32]
     @Binding var brightness: Int
@@ -70,7 +71,13 @@ struct GCUControllerStudio: View {
     private var headerContent: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("GC Ultimate V1").font(.headline)
+                if let emblem = LeviathanBrand.artwork(colorScheme == .dark ?
+                    "Leviathan-Emblem-On-Dark" : "Leviathan-Emblem-On-Light") {
+                    emblem.resizable().scaledToFit().frame(width: 19, height: 19)
+                        .accessibilityHidden(true)
+                }
+                Text("Leviathan").font(LeviathanBrand.headingFont(size: 15))
+                Text("GC Ultimate V1").font(.caption2).foregroundStyle(.secondary)
                 Spacer()
                 if let usbFirmware {
                     Text("USB · \(String(usbFirmware.rp2040)) / 0x\(String(usbFirmware.esp32, radix: 16, uppercase: true))")
@@ -135,7 +142,7 @@ struct GCUControllerStudio: View {
             .aspectRatio(640.0 / 420.0, contentMode: .fit)
             .frame(minHeight: 250)
             .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 20))
-            .accessibilityLabel("GC Ultimate V1 front view")
+            .accessibilityLabel("Leviathan controller front view, HandHeldLegend GC Ultimate V1")
 
             if let selected {
                 HStack(alignment: .firstTextBaseline) {

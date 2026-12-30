@@ -8,6 +8,34 @@ import XCTest
 
 @MainActor
 final class WorkspaceLayoutRenderTests: XCTestCase {
+    func testLeviathanAboutRendersWithAndWithoutController() throws {
+        XCTAssertTrue(LeviathanBrand.registerFonts())
+        XCTAssertNotNil(LeviathanBrand.artwork("Leviathan-Horizontal-On-Light"))
+        XCTAssertNotNil(LeviathanBrand.artwork("Leviathan-Horizontal-On-Dark"))
+        let cases: [(ColorScheme, HojaFirmwarePair?, String)] = [
+            (.light, nil, "leviathan-about-disconnected-light"),
+            (.dark, .init(rp2040: 1798534805, esp32: 0xB005),
+             "leviathan-about-connected-dark")
+        ]
+        for (scheme, firmware, name) in cases {
+            let view = LeviathanAboutView(firmware: firmware, applicationVersion: "0.2.0")
+                .environment(\.colorScheme, scheme)
+            let host = NSHostingView(rootView: view)
+            host.frame = NSRect(x: 0, y: 0, width: 500, height: 380)
+            host.layoutSubtreeIfNeeded()
+            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+            XCTAssertGreaterThan(data.count, 8_000)
+            if let directory = ProcessInfo.processInfo.environment["GCU_APP_SCREENSHOT_DIR"] {
+                try FileManager.default.createDirectory(atPath: directory,
+                                                        withIntermediateDirectories: true)
+                try data.write(to: URL(fileURLWithPath: directory)
+                    .appendingPathComponent("\(name).png"))
+            }
+        }
+    }
+
     func testControllerCentricPagesRenderInLightAppearance() throws {
         for page in HojaConfigPage.allCases {
             try render(page: page, width: 1180, height: 760, scheme: .light,
