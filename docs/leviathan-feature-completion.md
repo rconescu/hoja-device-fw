@@ -43,3 +43,11 @@ The shortest release path is the [coordinated physical acceptance session](quali
 reliability correction; verify private recovery before considering the source
 rehearsal for installation. Offline feature extensions do not override those
 gates.
+
+Arbitrary per-mode macros are a distinct unimplemented storage extension:
+the current B5 record has one 36-byte sequence per profile and the N64/Wii
+output meanings differ. A safe extension requires a new versioned private
+record and recovery migration. This is not a hardware impossibility. It is
+deferred until the existing B5 engine and private flash restoration pass
+physical acceptance; adding the schema now would enlarge the recovery risk
+before the current release is qualified.

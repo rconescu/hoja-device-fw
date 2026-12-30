@@ -37,3 +37,12 @@ marked **offline source rehearsal, not authorized for installation**; the
 standalone recovery kit is separate. Physical gameplay, cancellation and LED
 response remain unverified. No installed firmware or controller setting
 changed for this increment.
+
+The current B5 store contains one 36-byte sequence per saved profile. A
+single Switch-indexed mask cannot express arbitrary N64/Wii outputs or
+several mode-specific macros without a versioned storage change. That is a
+firmware/schema limitation, not a proven radio or controller hardware limit.
+Such a change would need a new private flash record, Mac and recovery-kit
+migration, and manufacturer coexistence tests. Do not deploy that storage
+migration before private-record restoration on the physical board is
+qualified; the current bounded macro engine remains the release baseline.
