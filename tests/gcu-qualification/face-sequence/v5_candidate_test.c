@@ -48,13 +48,13 @@ int main(void)
     macro_v5_record_s migrated = {0};
     for (unsigned version = 1; version <= 4; ++version) {
         old[4] = (uint8_t)version;
-        if (version < 4)
-            memset(old + 8 + 36, 0, 36);
-        else
-            memcpy(old + 8 + 36, wire + 8 + 36, 36);
+        memcpy(old + 8 + 36, wire + 8 + 36, 36);
+        old[8 + 36] = version <= 2 ? 3 : version == 3 ? 1 : 0;
+        old[8 + 36 + 2] = version == 1 ? 0 : (uint8_t)version;
         assert(macro_v5_decode(old, sizeof(old), &policy, &migrated));
-        assert(migrated.count == 0 &&
-               migrated.legacy[1].count == (version == 4 ? 1 : 0));
+        assert(migrated.count == 0 && migrated.legacy[1].count == 1 &&
+               migrated.legacy[1].steps[0].duration_ms == 100 &&
+               migrated.legacy[1].steps[0].face_mask == 1);
     }
     old[4] = 6;
     macro_v5_record_s unchanged = migrated;
@@ -78,6 +78,7 @@ int main(void)
     entry->steps[1].analog_value = 2048;
     entry->steps[1].duration_ms = 120;
     assert(macro_v5_encode(&migrated, &policy, wire, sizeof(wire), &size));
+    assert(memcmp(wire + 8, old + 8, 4 * 36) == 0);
     size_t untouched_size = 777;
     uint8_t undersized[MACRO_V5_HEADER_BYTES] = {0};
     assert(!macro_v5_encode(&migrated, &policy, undersized,
