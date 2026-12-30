@@ -447,3 +447,26 @@ Both protected-region hashes and all nine blocks verified against the fresh
 settings snapshot; the private top also matched the prior `4803` preinstall
 capture. The controller returned to normal firmware. This software-entry
 capture does not establish recovery from an application that cannot boot.
+
+### Superseding visual-cue correction (source-only, 2026-12-29)
+
+Review after packaging 1798534804 found an RGB diagnostic visibility defect:
+Auto connection renders `_anm_hold_leds`, while `anm_handler_tick()` applied
+one-shot notifications only to `_current_ani_leds`. A queued wake-stage cue
+could therefore be hidden by Auto's white connecting frame. This is a
+diagnostic defect, not proof of the failed wake's cause. The corrected
+1798534805 source applies a pending one-shot cue to the frame actually sent
+during Auto hold. Normal manufacturer status and all flag-off builds retain
+their existing path. The 4804 image remains uninstalled and should not be
+used to infer a wake stage from an absent color.
+
+The 4805 target build linked at 444,396 B FLASH and 135,044 B RAM. The
+source-built UF2 hashes to
+`da95f13a75f6adba4b39bc4a8ca8e8d025f4f2023def73ffd461335b6523744f`;
+the app BIN hashes to
+`05bc299578a281ddb9bce6633e68f1391b6a089ac8de6aa487155690d5df84b6`.
+The compiled Grip trace and stress suites and the closed-case installer
+selection suite pass. An independent clean rebuild, exact package and
+read-only hardware preflight are still required before requesting a new,
+explicit 4805 installation authorization. The installed pair remains
+1798534803 / 0xB005.

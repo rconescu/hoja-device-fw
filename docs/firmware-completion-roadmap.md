@@ -390,3 +390,13 @@ or Change Grip/Order behavior. The installed pair remains `1798534803 /
 0xB005`. The exact `1798534804` diagnostic package has a fresh owner-private
 backup and passed its non-writing updater probe; installation awaits separate
 authorization. Switch 1-specific development is deferred.
+
+FW-02 diagnostic correction, source-only: 1798534804 may hide its queued
+startup cue because Auto renders a separate LED frame. The 1798534805
+diagnostic overlays a pending one-shot cue on that frame while preserving the
+installed behavior and the flag-off manufacturer path. It includes the 4804
+channel trace and selects the installed 4803 / B005 pair as its source. The
+target build, compiled trace/stress tests and closed-case installer tests pass.
+This does not fix or explain the intermittent wake failure or Grip reconnect.
+The installed pair remains 4803 / B005. Independent build, exact package,
+non-writing preflight and new owner authorization gate any install.
