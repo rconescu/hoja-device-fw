@@ -80,10 +80,11 @@ now distinguishes permission denial, radio-off, unsupported and transient
 states. A live secure BLE configuration session is still unverified, and the
 installed 4805 has not been shown to expose that optional service. The
 was refreshed with the qualified status correction, preserving a second
-rollback archive. The GUI initially remained at CoreBluetooth's `.unknown`
-state after launch despite the Mac adapter being on; a bounded three-second
-manager-state refresh is prepared for the next app build. Until that build is
-visually checked, do not claim the permission diagnosis or a live BLE session.
+rollback archive. The GUI remained at CoreBluetooth's `.unknown` state after
+launch despite the Mac adapter being on and the Leviathan Bluetooth privacy
+toggle enabled. A single manager reinitialization after three seconds and a
+final state check are prepared for the next app build. This tests an app-side
+initialization failure; it does not prove a live BLE session.
 
 ## Measured completion denominators
 

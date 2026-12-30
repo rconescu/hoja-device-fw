@@ -164,21 +164,41 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         central = CBCentralManager(delegate: self, queue: .main)
         availabilityMessage = Self.availabilityMessage(for: central.state,
                                                         authorization: CBManager.authorization)
-        // CoreBluetooth can leave a newly launched app at .unknown without an
-        // immediate delegate call while macOS resolves privacy authorization.
-        // Re-read the manager once so the UI does not remain at "Checking".
+        // One bounded retry covers a manager that never receives its initial
+        // delegate state. No scan, connection, or device command is issued.
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
-            guard let self, self.central.state != .unknown else {
-                self?.availabilityMessage =
-                    "Mac Bluetooth has not reported a ready state. Check Bluetooth privacy settings, then restart Leviathan."
-                return
+            guard let self else { return }
+            if Self.shouldRetryInitialManager(state: self.central.state,
+                                              authorization: CBManager.authorization) {
+                self.central.delegate = nil
+                self.central = CBCentralManager(delegate: self, queue: .main)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                    self?.refreshInitialAvailability()
+                }
+            } else {
+                self.refreshInitialAvailability()
             }
-            self.centralManagerDidUpdateState(self.central)
+        }
+    }
+
+    static func shouldRetryInitialManager(state: CBManagerState,
+                                          authorization: CBManagerAuthorization) -> Bool {
+        state == .unknown && authorization == .allowedAlways
+    }
+
+    private func refreshInitialAvailability() {
+        if central.state == .unknown {
+            availabilityMessage = Self.availabilityMessage(for: .unknown,
+                                                            authorization: CBManager.authorization,
+                                                            afterInitialization: true)
+        } else {
+            centralManagerDidUpdateState(central)
         }
     }
 
     static func availabilityMessage(for state: CBManagerState,
-                                    authorization: CBManagerAuthorization) -> String? {
+                                    authorization: CBManagerAuthorization,
+                                    afterInitialization: Bool = false) -> String? {
         switch state {
         case .poweredOn:
             return nil
@@ -198,7 +218,19 @@ public final class HojaBluetoothClient: NSObject, ObservableObject {
         case .resetting:
             return "Mac Bluetooth is restarting. Wait for it to become available."
         case .unknown:
-            return "Checking Mac Bluetooth availability…"
+            if !afterInitialization { return "Checking Mac Bluetooth availability…" }
+            switch authorization {
+            case .allowedAlways:
+                return "Mac CoreBluetooth did not initialize. USB configuration remains available; restart Bluetooth or Leviathan."
+            case .denied:
+                return "Leviathan's Bluetooth access is denied. Enable it in System Settings → Privacy & Security → Bluetooth."
+            case .restricted:
+                return "Bluetooth access is restricted by this Mac's settings."
+            case .notDetermined:
+                return "Bluetooth permission has not been decided. Check the macOS prompt or Bluetooth privacy settings."
+            @unknown default:
+                return "Mac Bluetooth authorization is unknown. USB configuration remains available."
+            }
         @unknown default:
             return "Mac Bluetooth state is unknown. USB configuration remains available."
         }
