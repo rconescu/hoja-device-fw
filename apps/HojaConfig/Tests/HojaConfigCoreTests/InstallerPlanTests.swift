@@ -118,12 +118,25 @@ final class InstallerPlanTests: XCTestCase {
         let package = URL(fileURLWithPath: path, isDirectory: true)
         let manifest = try Data(contentsOf: package.appendingPathComponent("compatibility.json"))
         let names = try HojaInstallerPlan.availablePairs(in: manifest)
-        let plan = try HojaInstallerPlan(source: "installed-1798120004-b005",
+        let source = names.contains("wake-grip-diagnostic-1798534805-b005") ?
+            "wake-grip-diagnostic-1798534805-b005" : "installed-1798120004-b005"
+        let plan = try HojaInstallerPlan(source: source,
                                          target: "original-1752900969-a02c", available: names)
         let result = try HojaInstallerPlanRunner.runTrusted(package: package, plan: plan)
         XCTAssertFalse(result.timedOut)
         XCTAssertEqual(result.exitCode, 0, result.output)
         XCTAssertTrue(result.output.contains("Plan only. No controller operation requested."))
+        if names.contains("leviathan-rehearsal-1798534807-b005") {
+            let blocked = try HojaInstallerPlan(
+                source: source, target: "leviathan-rehearsal-1798534807-b005",
+                available: names)
+            let verdict = try HojaInstallerPlanRunner.runTrusted(package: package,
+                                                                 plan: blocked)
+            XCTAssertFalse(verdict.timedOut)
+            XCTAssertNotEqual(verdict.exitCode, 0)
+            XCTAssertTrue(verdict.output.contains("Host database backup/restore is not qualified"),
+                          verdict.output)
+        }
         XCTAssertTrue(HojaInstallerPlanRunner.isTrustedGuidedLauncher(package: package))
         let kit = package.deletingLastPathComponent()
             .appendingPathComponent("GCU-R4K-Recovery", isDirectory: true)

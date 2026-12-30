@@ -1989,3 +1989,11 @@ with library `15b3d8b`. Sanitizer, mode-policy and serializer checks pass;
 two full-option RP2040 builds match. The owner-local `gfm2-cancel` package
 verifies all six hashes and Mac ZIP integrity and remains an uninstalled
 offline rehearsal. No physical controller state changed.
+
+**Unified current-pair package rehearsal (2026-12-30):** The owner-local
+`Leviathan-Integrated-Plan-1798534807-gfm2-cancel` package now binds original,
+installed 4805 and corrected 4807 firmware identities using the guarded
+installer format. Its 55 file hashes, three-pair preflight, 217 installer
+tests and exact Mac launcher test pass. The 4805-to-4807 path is deliberately
+blocked by unqualified host-record restoration, and `--execute` rejects before
+USB access. See [qualification](qualification/leviathan-unified-plan-20261230.md).

@@ -135,3 +135,11 @@ work must not be called complete merely because it compiles.
   eight serializer tests and two reproducible full-option builds pass. The
   `gfm2-cancel` owner-local package supersedes `gfm2-final` for offline review;
   it has six verified hashes and an intact app ZIP, but remains uninstalled.
+
+- Bound the actual 4805 installed-baseline image and corrected 4807 image into
+  one owner-local, read-only unified installer rehearsal. The exact package
+  passes 55 file hashes, three-pair compatibility preflight, the 217-test
+  installer suite and the Mac trusted-launcher test. Both host-record and
+  execution gates reject the 4805-to-4807 transition before hardware access;
+  see [evidence](qualification/leviathan-unified-plan-20261230.md). This closes
+  the stale-pair package inventory gap, not the physical recovery gate.
