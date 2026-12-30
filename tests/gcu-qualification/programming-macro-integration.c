@@ -102,6 +102,24 @@ int main(void)
     assert(programming_mode_task());
     assert(programming_mode_take_result() == PROGRAMMING_MODE_RESULT_STORAGE_FAILED);
     assert(writes == 1);
+    fail_save = false;
+
+    enter(25000000u);
+    sample(28000200u, INPUT_CODE_RB, INPUT_CODE_SOUTH);
+    sample(29000200u, INPUT_CODE_RB, INPUT_CODE_SOUTH);
+    assert(programming_mode_task());
+    assert(writes == 2 && stored[2].count == 0); // Clear same face assignment.
+    assert(programming_mode_take_result() == PROGRAMMING_MODE_RESULT_SAVED);
+    sample(30000200u, INPUT_CODE_RB, INPUT_CODE_SOUTH);
+    assert(!programming_mode_task() && writes == 2); // No repeated erase while held.
+    sample(30000300u, -1, -1);
+
+    active_profile = 0;
+    enter(31000000u);
+    sample(34000200u, INPUT_CODE_RB, INPUT_CODE_SOUTH);
+    sample(35000200u, INPUT_CODE_RB, INPUT_CODE_SOUTH);
+    assert(!programming_mode_task() && writes == 2);
+    assert(programming_mode_take_result() == PROGRAMMING_MODE_RESULT_REJECTED);
     puts("PASS on-controller V3 record, cancel, profile guard and storage failure");
     return 0;
 }

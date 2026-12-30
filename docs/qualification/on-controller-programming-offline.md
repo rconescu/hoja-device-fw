@@ -36,18 +36,22 @@ lasting 20–500 ms. Invalid combinations, timeout, interrupted entry, profile
 zero and a profile change before the settings-task save are rejected. Only a
 completed valid V3 record is passed to the existing atomic record writer;
 the input core never writes flash. The sequence is assigned to the selected
-face button. The Mac editor reads and edits that same V3 record. This is an
+face button. One sequence exists per profile, so holding R shoulder plus a
+face button for one second clears that profile's sequence. The clear gesture
+requires release before it can be repeated; profile zero rejects it. The Mac
+editor reads and edits that same V3 record. This is an
 offline gesture, not yet a user instruction, because visible feedback and a
-clear assignment gesture are still absent.
+complete graphical guide are still absent.
 
-There is no RGB feedback, on-controller remapping or complete clear interface
-yet, so this option must not be installed for user evaluation.
+There is no RGB feedback or on-controller remapping yet, so this option must
+not be installed for user evaluation.
 
 The host ASan/UBSan test covers entry, exit, no duplicate events, interrupted
 holds, short-chord configuration, other-button cancellation, timer wrap and
 release suppression. The turbo edit model and its input-to-settings-task host
 integration and bounded recorder input-to-settings-task integration pass
-ASan/UBSan tests, including cancellation, profile guard and storage failure;
+ASan/UBSan tests, including cancellation, profile guard, clear and storage
+failure;
 the existing production turbo virtual store tests and three C unit/runtime
 tests also pass. The RP2040 target builds with
 the gesture option both
@@ -56,9 +60,9 @@ gesture-only on build links 434,804 flash bytes and 131,112 RAM bytes. The
 gesture plus turbo development build links 440,444 flash bytes and 131,348
 RAM bytes. These are linker
 figures, not runtime high-water marks or latency measurements. The
-programming+turbo+single-face recording build links 447,676 flash bytes and
+programming+turbo+single-face recording build links 447,836 flash bytes and
 131,772 RAM bytes, BIN SHA-256
-`022455da527465b0ffedc3f5a57725c422276627f4a801fff606f0902e834d3f`.
+`ee672ab5cc5c8ab9b4e1d860c6a6ab01eee49244c083df195bcba399b3ae34b4`.
 The next task is bounded remapping through the manufacturer mapping record,
 RGB feedback below critical indications, a graphical guide, HHL short-chord
 physical regression, full firmware tests and eventual physical qualification.
