@@ -21,7 +21,11 @@ int main(void)
     result = programming_chord_step(&state, 3000100, true, true, false, true);
     assert(result.event == PROGRAMMING_CHORD_ENTER && result.suppress_all);
     result = programming_chord_step(&state, 4000000, true, true, false, true);
-    assert(result.event == PROGRAMMING_CHORD_NONE && result.suppress_all);
+    assert(result.event == PROGRAMMING_CHORD_NONE && result.suppress_all &&
+           state.phase == PROGRAMMING_CHORD_ACTIVE_RELEASE);
+    result = programming_chord_step(&state, 7100000, true, true, false, true);
+    assert(result.event == PROGRAMMING_CHORD_NONE &&
+           state.phase == PROGRAMMING_CHORD_ACTIVE_RELEASE); // One long hold cannot exit.
     result = programming_chord_step(&state, 4100000, false, false, false, true);
     assert(result.suppress_all && state.phase == PROGRAMMING_CHORD_ACTIVE);
     result = programming_chord_step(&state, 4200000, true, true, false, true);
