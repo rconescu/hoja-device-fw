@@ -29,6 +29,8 @@ step.
 ## Offline qualification
 
 - Production C face-sequence, runtime record and host-failure tests: 3/3 pass.
+- The same three host cases pass again under AddressSanitizer and
+  UndefinedBehaviorSanitizer after the digital ZR slot correction.
 - Mac core, guarded USB bridge and stateful client workflow tests: pass.
 - Source backup/restore version-bound tests: 4/4 pass.
 - Opt-in GCU 1 target build: pass; flash 440196 / 978944 bytes, static RAM
