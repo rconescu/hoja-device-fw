@@ -1,0 +1,73 @@
+# Leviathan offline completion checklist
+
+This is the execution ledger for the firmware and macOS application Goal, as
+of 2026-12-30. The [69-row application matrix](qualification/mac-app-capability-matrix.md)
+is the per-capability checklist: its UI, Tx, Rd, Ed, Sv, Err, QA and Hw columns
+separately track source controls, protocol path, readback, validated editing,
+durable save, failures, automated tests and physical qualification. A `Y` in
+source columns does **not** mean the installed firmware exposes that option.
+The matrix's 87% UI and 94% row-level QA figures count a partial row as half;
+they are neither finished-feature nor physical-qualification percentages.
+
+Protected installed pair: RP2040 `1798534805`, ESP32 `0xB005`. The uninstalled
+full-option `1798534807` pair is an [integrated source rehearsal](qualification/integrated-options-20261230.md),
+not a deployment candidate. No controller flash or persistent setting write is
+authorized during this offline phase. Switch 1 wake and the iPhone app are
+outside this release scope; preserve their source and research.
+
+## Incomplete application rows: exact next evidence
+
+The matrix covers the other 50 rows. For each row below, implementation and
+protocol state are in the matrix; this table identifies what *still* closes
+the gap. `Offline` means independently actionable; `Physical` means source
+work must not be called complete merely because it compiles.
+
+| Matrix capability | Next action and acceptance boundary | Lane |
+| --- | --- | --- |
+| Per-mode input remap: Switch | Compare advanced output choices with fitted HHL capabilities; retain guarded read/edit/save and test one official-app plus Mac round trip. Do not write unsupported output codes. | Offline comparison, physical save |
+| Per-mode input remap: other modes | Same for XInput, SNES, N64, GameCube, SInput and Wii; verify every fitted route, then one physical save per distinct codec rather than every cosmetic choice. | Offline comparison, physical save |
+| Stick angle/notch output map | Keep physical input calibration points immutable in the Mac editor; verify HHL's calibration workflow independently. Adding/removing measured physical points requires a separately justified, calibration-safe editor. | Physical calibration; optional offline editor only after evidence |
+| Gameplay input latency | Configuration USB arrival intervals are not gameplay latency. Measure input edge to report queue and radio/USB delivery using synchronized physical instrumentation; report console response separately. Never relabel the existing stream metric. | Physical instrumentation |
+| Output-reactive RGB | Complete virtual transport admission and priority fault cases; measure real LED, PIO, current and input timing before enabling the option in a release. | Offline QA, physical |
+| Shutdown/powered standby | Source GID2 only controls disconnected battery ship timeout. Do not enable powered standby until actual latch/current and Switch sleep behavior are measured. | Physical prerequisite |
+| Bluetooth identity/link parameters | Current public module identity is readable; live negotiated link parameters need a versioned, read-only firmware telemetry path only if a real diagnostic use justifies its cost. | Offline source, physical radio |
+| Wake strategy/reconnection preference | Existing B1/B2 stores confirmed type, wake choice, profile and priority; manual/automatic selection exists. Define any additional preference against observed Switch 2 lifecycle events before extending the persistent schema. | Physical prerequisite |
+| Profile import/export | The portable appearance/tuning preset and bound four-slot archive work. A cross-device full mapping import needs hardware capability translation and independent pairing/calibration exclusion. | Offline design/test, physical restore |
+| Arbitrary macro/cancellation | B5 V4 supports bounded digital sequences and documented mode limits. Analog travel and all-mode arbitrary automation need an explicit report-compatibility model and stuck-input proof; do not expose unsupported combinations. | Offline source/QA, physical timing |
+| Active nine-block restore | Simulated durable readback passes; physical GUI save and power-cycle comparison are required before calling restore complete. | Physical |
+| Factory/stock restoration | Retain independent kit as the recovery authority; integrate progress only after exact full private-data and mixed-pair physical recovery gates pass. | Physical prerequisite |
+| RP2040 guided installation | Read-only plan works. Keep execute disabled until independent recovery and private restore gates pass; then qualify one exact package and post-install pair/settings comparison. | Physical prerequisite |
+| ESP32 guided installation | Same, including interrupted radio write and compatible RP2040 handoff. | Physical prerequisite |
+| Downgrade/reinstall/history | History and plans are read-only. Real execution depends on both processor recovery gates; same-version reinstall needs an explicit write plan, not a false no-op success. | Physical prerequisite |
+| Nonbooting ROM recovery | Prior independent ROM access evidence is retained. A booting application's software ROM request does not prove recovery after both applications fail. | Physical prerequisite |
+| Interrupted update/resume | Descriptor state is only a warning. Keep reviewed standalone-kit resume and no automatic retry until exact interrupted physical install can be recovered. | Physical prerequisite |
+| Reset/error history | B8 volatile trace exports; it clears on power loss. A durable history requires a separately budgeted, wear-safe design; never imply the volatile trace survived reset. | Offline design only if justified |
+| Light/dark/resize | Existing offscreen screenshots include minimum, typical and large layouts. Review on an unlocked Mac with accessibility contrast and live device state. | Physical GUI |
+
+## Firmware and integration queue
+
+| Priority | Work | Current source evidence | Closure gate |
+| --- | --- | --- | --- |
+| 1 | Recovery, installer, optional private records | Closed-case paths and one changed-sector trial; exact 4807 package verifies offline. | Full private-area restore and mixed-pair recovery physically qualified before any `hosts-v1` deployment. |
+| 2 | Switch 2 repeated wake and Change Grip/Order | 4805 diagnostic installed; yellow wake and white reconnect cues preserved. | Coordinated [Session A](qualification/leviathan-release-acceptance.md) event evidence, then a targeted source correction and repeated physical acceptance. No speculative fix. |
+| 3 | E15 automatic Mac management | Normal USB discovery, guarded software mode switch and updater routes exist. | Cold no-A attach and wireless-running cable attach measured; preserve wired legacy modes and HHL descriptors. |
+| 4 | E16 startup and profiles | BA/2, durable last profile and virtual flash tests exist; PMIC supplies the nominal Power hold. | Actual Power timing, chord precedence, power-cycle persistence and Mac/HHL save. |
+| 5 | E17 RGB and E18 programming | Optional production engines, guarded Mac controls, sanitizers and target builds exist. | Integrated fault/regression tests, physical LED/current/timing, Plus/Minus usability and persistence. |
+| 6 | Multi-host, secure BLE and power/performance | B1/B2 host metadata, optional authenticated service, GID2 policy and report-freshness fixes exist. | Finish source security/compatibility boundaries; physical radio, battery current and latency evidence. |
+| 7 | Final integrated release | Deterministic 4807 source package exists but is explicitly uninstalled and not deployable. | After gates above, rebuild exact source, verify both maps, app/signature, HHL and recovery package; seek separate owner installation authorization. |
+
+## Work performed this offline continuation
+
+- Fixed the E15–E18 backlog table so the E16 continuation is outside its rows.
+- Expanded the production installer/restore state-machine fault harness to
+  cover every prewrite gate, a radio-only mixed pair after RP2040 prewrite
+  failure, stale private flash after consent and a partial first-sector write.
+  The affected release-preflight suite passed 215 tests, with five optional
+  owner-package tests skipped because no exact installer package was selected.
+  All cases are simulated; no physical write or ROM operation was performed.
+- Rechecked all six `SHA256SUMS` entries in the exact 4807 offline rehearsal
+  and all entries in the owner-local standalone recovery kit; both manifests
+  passed. This verifies stored bytes, not restoration on a nonbooting board.
+- Reused the current 4807 deterministic-build, signed-app, HHL virtual-session
+  and output-RGB source evidence where no relevant source changed. This
+  avoids treating a repeated unchanged test as new qualification.

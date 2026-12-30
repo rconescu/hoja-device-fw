@@ -1,5 +1,14 @@
 # Leviathan Firmware completion roadmap — GCU-R4K
 
+The [offline completion checklist](offline-completion-checklist.md) is the
+current per-gap execution queue. The 69-row [Mac capability matrix](qualification/mac-app-capability-matrix.md)
+remains the source/protocol/UI/test/physical inventory; neither source coverage
+nor the 4807 full-option rehearsal is a release acceptance result. The
+installer/private-restore fault harness now covers all prewrite gates, a
+radio-only mixed-pair stop, post-consent flash drift and an interrupted
+sector readback. These are simulation results; installed 4805/0xB005 is
+unchanged.
+
 **Verification checkpoint, 2026-12-30:** a read-only USB capture of the
 connected controller confirmed installed RP2040 `1798534805` and ESP32
 `0xB005`. The Leviathan Mac USB transport read all nine manufacturer settings

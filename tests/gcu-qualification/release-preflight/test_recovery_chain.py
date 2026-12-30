@@ -49,9 +49,12 @@ class SimulatedBoard:
         self.top = bytearray(TOP_SOURCE)
         self.consent = []
         self.calls = []
+        self.writes = []
 
     def read_pair(self, name):
         self.calls.append("read:" + name)
+        if name == "source" and self.stop == "identify":
+            raise ValueError("simulated source identity mismatch")
         if name == "target" and self.stop == "versions":
             raise ValueError("simulated target version mismatch")
         if self.rp != name or self.radio != name:
@@ -60,30 +63,42 @@ class SimulatedBoard:
 
     def save_private_backup(self, source):
         self.calls.append("backup")
+        if self.stop == "backup":
+            raise ValueError("simulated private backup failure")
         return TOP_SOURCE
 
     def verify_both_rom_routes(self):
         self.calls.append("rom-checks")
+        if self.stop == "recovery":
+            raise ValueError("simulated independent ROM preflight failure")
 
     def require_source_unchanged(self, source, earlier):
         self.read_pair(source)
 
     def enter_and_probe_esp32_rom(self):
         self.calls.append("esp-rom")
+        if self.stop == "esp32-rom":
+            raise ValueError("simulated ESP32 ROM probe failure")
 
     def enter_and_probe_rp2040_rom(self):
         self.calls.append("rp-rom")
+        if self.stop == "rp2040-rom":
+            raise ValueError("simulated RP2040 ROM probe failure")
 
     def confirm_processor_write(self, processor, target):
         self.consent.append(processor)
+        if self.stop == processor + "-consent":
+            raise ValueError("simulated owner refusal")
 
     def write_and_verify_esp32(self, target):
+        self.writes.append("esp32")
         self.radio = "damaged"
         if self.stop == "esp32-write":
             raise KeyboardInterrupt("simulated radio power loss")
         self.radio = target
 
     def write_and_verify_rp2040(self, target):
+        self.writes.append("rp2040")
         self.rp = "damaged"
         self.top[0] ^= 1
         if self.stop == "rp2040-write":
@@ -117,6 +132,35 @@ class SimulatedBoard:
 
 
 class RecoveryChainTests(unittest.TestCase):
+    def test_every_prewrite_failure_stops_without_a_flash_request(self):
+        plan = PLAN.transition_plan(MANIFEST, "source", "target")
+        for stage in ("identify", "backup", "recovery", "esp32-rom", "esp32-consent"):
+            with self.subTest(stage=stage):
+                board = SimulatedBoard(stage)
+                with self.assertRaises(SEQUENCE.TransitionFailure) as caught:
+                    SEQUENCE.run_transition(plan, board)
+                self.assertEqual(caught.exception.stage, stage)
+                self.assertEqual(board.writes, [])
+                self.assertEqual(board.rp, "source")
+                self.assertEqual(board.radio, "source")
+                self.assertEqual(bytes(board.top), TOP_SOURCE)
+                self.assertNotIn("rp2040", board.consent)
+
+    def test_radio_success_then_rp2040_prewrite_failure_requires_mixed_pair_recovery(self):
+        plan = PLAN.transition_plan(MANIFEST, "source", "target")
+        for stage in ("rp2040-rom", "rp2040-consent"):
+            with self.subTest(stage=stage):
+                board = SimulatedBoard(stage)
+                with self.assertRaises(SEQUENCE.TransitionFailure) as caught:
+                    SEQUENCE.run_transition(plan, board)
+                self.assertEqual(caught.exception.stage, stage)
+                self.assertEqual(board.writes, ["esp32"])
+                self.assertEqual(board.rp, "source")
+                self.assertEqual(board.radio, "target")
+                self.assertIn("restore the source radio image", caught.exception.recovery)
+                self.assertFalse(PLAN.interrupted_recovery_plan(
+                    MANIFEST, "source", "target", stage)["automatic_rollback_available"])
+
     def test_interrupted_install_recovers_source_pair_and_private_top(self):
         plan = PLAN.transition_plan(MANIFEST, "source", "target")
         for stop in ("esp32-write", "rp2040-write", "versions"):
@@ -137,6 +181,43 @@ class RecoveryChainTests(unittest.TestCase):
                 self.assertEqual(board.read_pair("source")["pair"], "source")
                 self.assertEqual(bytes(board.top), TOP_SOURCE)
                 self.assertFalse(rollback["automatic_rollback_available"])
+
+    def test_private_restore_rejects_changed_flash_after_consent(self):
+        class ChangedAfterConsent(SimulatedBoard):
+            def confirm_top_write(self, changed):
+                super().confirm_top_write(changed)
+                self.top[1] ^= 1
+
+        board = ChangedAfterConsent(None)
+        board.top[0] ^= 1
+        with self.assertRaises(RESTORE.RestoreFailure) as caught:
+            RESTORE.restore_top(TOP_SOURCE, hashlib.sha256(TOP_SOURCE).hexdigest(), board)
+        self.assertEqual(caught.exception.stage, "post-consent")
+        self.assertFalse(caught.exception.writes_started)
+        self.assertEqual(board.calls.count("new-top-consent"), 1)
+        self.assertEqual(board.read_pair("source")["pair"], "source")
+        self.assertNotEqual(bytes(board.top), TOP_SOURCE)
+
+    def test_private_restore_stops_on_first_failed_sector_readback(self):
+        class InterruptedSector(SimulatedBoard):
+            def __init__(self):
+                super().__init__(None)
+                self.sector_writes = []
+
+            def write_sector(self, offset, data):
+                self.sector_writes.append(offset)
+                self.top[offset - RESTORE.TOP_OFFSET] = data[0]
+
+        board = InterruptedSector()
+        board.top[0] ^= 1
+        board.top[1] ^= 1
+        board.top[RESTORE.SECTOR_SIZE] ^= 1
+        with self.assertRaises(RESTORE.RestoreFailure) as caught:
+            RESTORE.restore_top(TOP_SOURCE, hashlib.sha256(TOP_SOURCE).hexdigest(), board)
+        self.assertEqual(caught.exception.stage, "sector-0")
+        self.assertTrue(caught.exception.writes_started)
+        self.assertEqual(board.sector_writes, [RESTORE.TOP_OFFSET])
+        self.assertNotEqual(bytes(board.top), TOP_SOURCE)
 
 
 if __name__ == "__main__":
