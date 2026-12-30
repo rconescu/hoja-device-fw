@@ -103,3 +103,10 @@ work must not be called complete merely because it compiles.
   It verifies that dropped, busy and configuration slots do not create false
   logical presses, while accepted repeated reports deduplicate. ASan/UBSan
   pass. RF delivery and physical LED timing remain outside this model.
+- Added a checksum-valid mutation test for every byte of the portable profile
+  payload, exercising both rejected and accepted edits. Accepted files may
+  change only tuning, motion, haptic and documented RGB bytes in one inactive
+  slot; identity, calibration, mappings, other slots and opaque bytes remain
+  unchanged. Three focused Swift profile tests pass. This strengthens the
+  existing restricted portable format; full cross-device mapping import still
+  needs its own semantics and is not silently enabled.

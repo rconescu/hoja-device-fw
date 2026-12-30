@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import XCTest
 @testable import HojaConfigCore
@@ -105,5 +106,52 @@ final class PortableProfilePresetTests: XCTestCase {
             records: Array(repeating: sourceRecord, count: 4)).encode()
         XCTAssertThrowsError(try HojaPortableProfilePreset.decode(file).targetArchive(
             current: otherFirmware, destination: 1, hardware: hardware()))
+    }
+
+    func testRechecksEveryPortablePayloadByteWithValidFileDigest() throws {
+        let sourceRecord = record(0xA5)
+        let destinationRecord = record(0x5A)
+        let source = try HojaPrivateProfilesBackup(
+            firmware: pair, deviceMAC: Data([1, 2, 3, 4, 5, 6]),
+            records: Array(repeating: sourceRecord, count: 4)).encode()
+        let destination = try HojaPrivateProfilesBackup(
+            firmware: pair, deviceMAC: Data([6, 5, 4, 3, 2, 1]),
+            records: Array(repeating: destinationRecord, count: 4)).encode()
+        let file = try HojaPortableProfilePreset.export(
+            current: source, source: 0, hardware: hardware())
+        // HJPP v1: 9-byte header, 6-byte firmware pair, 32-byte public
+        // hardware signature, 57-byte allowlisted payload and a SHA-256 digest.
+        let firstPayloadByte = 47
+        let lastPayloadByte = firstPayloadByte + 57
+        XCTAssertEqual(file.count, lastPayloadByte + 32)
+        let allowed = Set(Array(696..<712) + Array(712..<723) +
+                          Array(724..<751) + Array(855..<858))
+        var accepted = 0
+        var rejected = 0
+        for offset in firstPayloadByte..<lastPayloadByte {
+            for replacement in [UInt8(0), UInt8(0xFF)] where file[offset] != replacement {
+                var mutated = Data(file.prefix(lastPayloadByte))
+                mutated[offset] = replacement
+                mutated.append(contentsOf: SHA256.hash(data: mutated))
+                do {
+                    let preset = try HojaPortableProfilePreset.decode(mutated)
+                    let target = try preset.targetArchive(
+                        current: destination, destination: 1, hardware: hardware())
+                    let restored = try HojaPrivateProfilesBackup.decode(target)
+                    XCTAssertEqual(restored.deviceMAC, Data([6, 5, 4, 3, 2, 1]))
+                    for slot in [0, 2, 3] {
+                        XCTAssertEqual(restored.records[slot], destinationRecord)
+                    }
+                    for index in destinationRecord.indices where !allowed.contains(index) {
+                        XCTAssertEqual(restored.records[1][index], destinationRecord[index])
+                    }
+                    accepted += 1
+                } catch {
+                    rejected += 1
+                }
+            }
+        }
+        XCTAssertGreaterThan(accepted, 0)
+        XCTAssertGreaterThan(rejected, 0)
     }
 }
