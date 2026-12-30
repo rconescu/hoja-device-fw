@@ -96,6 +96,23 @@ physical session, followed by full private-record restoration and mixed-pair
 recovery qualification. Only an evidenced wake/Grip correction and a fresh
 owner-authorized installation plan can advance this image beyond rehearsal.
 
+## Mac 0.2.4 USB diagnostic binding
+
+The owner-local `Leviathan-Integrated-Source-Rehearsal-1798534808-app024`
+and `Leviathan-Integrated-Plan-1798534808-app024` bind the **unchanged**
+4808 Core BIN (SHA-256
+`dcfa9696ea9a66dc8b9b05d733515c01f0e9d49990cd613e01747d9e72614ab8`)
+and 0xB005 wireless image to signed Leviathan Mac 0.2.4. The app remains at
+its existing bundle ID and was installed in `/Applications` after its 0.2.3
+predecessor was archived locally. Its USB-only diagnostic export was exercised
+in the running GUI against installed 4805/B005 without a controller write.
+The complete Swift suite passed: 61 Mac tests (five opt-in skips), 275 core
+tests (two owner-only skips), and 12 Apple rendering tests. Both exact
+owner-local packages passed their 6- and 55-entry SHA-256 manifests, and the
+unified packager verified the firmware and recovery references. Installer
+execution and the host-record transition remain disabled; these are offline
+rehearsal artifacts, not an authorized controller installation.
+
 ## Mac-only source continuation
 
 The separate owner-local `Leviathan-Integrated-Plan-1798534807-app-provenance`
