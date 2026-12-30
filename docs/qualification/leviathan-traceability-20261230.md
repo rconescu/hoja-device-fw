@@ -79,8 +79,11 @@ on, but the app initially displayed a generic unavailable state; the source
 now distinguishes permission denial, radio-off, unsupported and transient
 states. A live secure BLE configuration session is still unverified, and the
 installed 4805 has not been shown to expose that optional service. The
-installed app must be refreshed with the qualified status correction before
-claiming that new message was visually verified.
+was refreshed with the qualified status correction, preserving a second
+rollback archive. The GUI initially remained at CoreBluetooth's `.unknown`
+state after launch despite the Mac adapter being on; a bounded three-second
+manager-state refresh is prepared for the next app build. Until that build is
+visually checked, do not claim the permission diagnosis or a live BLE session.
 
 ## Measured completion denominators
 
