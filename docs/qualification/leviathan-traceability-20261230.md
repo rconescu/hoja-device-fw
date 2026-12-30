@@ -99,6 +99,12 @@ Mac Bluetooth authorization/runtime blocker for live BLE configuration, not
 evidence that the ESP32 radio lacks BLE or that installed 4805 offers the
 optional secure service. The USB path remained available.
 
+The 0.2.4 source update connects non-private diagnostic summary export to
+the existing USB snapshot when BLE is unavailable. Its availability gate
+and USB-only offscreen render pass; actual GUI export on the controller is
+still outstanding. This does not resolve CoreBluetooth authorization or add
+a controller write.
+
 ## Measured completion denominators
 
 These are requirement-row coverage measures, not an estimate of engineering

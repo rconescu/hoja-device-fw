@@ -15,6 +15,12 @@ radio-only mixed-pair stop, post-consent flash drift and an interrupted
 sector readback. These are simulation results; installed 4805/0xB005 is
 unchanged.
 
+**Mac source increment 0.2.4:** the non-private diagnostic export now uses
+the existing complete USB snapshot when BLE is unavailable. Its bounded
+availability gate, redacted report encoder and USB-only offscreen render pass.
+Physical GUI export remains to be checked; this does not change controller
+firmware or resolve the separate CoreBluetooth authorization issue.
+
 **Verification checkpoint, 2026-12-30:** a read-only USB capture of the
 connected controller confirmed installed RP2040 `1798534805` and ESP32
 `0xB005`. The Leviathan Mac USB transport read all nine manufacturer settings

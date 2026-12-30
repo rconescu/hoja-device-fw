@@ -197,6 +197,14 @@ private struct HojaFaceMapPreview: View {
 // Shared interface. Optional turbo editing requires an exported private backup,
 // explicit confirmation and two controller readbacks. No firmware write path.
 public struct HojaConfigView: View {
+    static func diagnosticExportAvailable(bleReady: Bool,
+                                          bleFirmware: HojaFirmwarePair?,
+                                          bleHardware: HojaDeviceCapabilities?,
+                                          usbFirmware: HojaFirmwarePair?,
+                                          usbHardware: HojaDeviceCapabilities?) -> Bool {
+        (bleReady && bleFirmware != nil && bleHardware != nil) ||
+        (usbFirmware != nil && usbHardware != nil)
+    }
     @Environment(\.colorScheme) private var colorScheme
     private let page: HojaConfigPage?
     private let showGuidance: Bool
@@ -209,6 +217,8 @@ public struct HojaConfigView: View {
     private let usbLEDFrame: HojaLEDFrame?
     private let usbBackup: Data?
     private let usbFirmware: HojaFirmwarePair?
+    private let usbHardware: HojaDeviceCapabilities?
+    private let usbAnalog: HojaAnalogHardwareCapabilities?
     private let readUSB: (() -> Void)?
     private let usbReading: Bool
     private let startUSBTest: (() -> Void)?
@@ -455,6 +465,8 @@ public struct HojaConfigView: View {
                 usbStickInput: HojaLiveInputReport? = nil,
                 usbLEDFrame: HojaLEDFrame? = nil,
                 usbBackup: Data? = nil, usbFirmware: HojaFirmwarePair? = nil,
+                usbHardware: HojaDeviceCapabilities? = nil,
+                usbAnalog: HojaAnalogHardwareCapabilities? = nil,
                 readUSB: (() -> Void)? = nil, usbReading: Bool = false,
                 usbTesting: Bool = false,
                 usbPicking: Bool = false, usbTestAvailable: Bool = true,
@@ -473,6 +485,8 @@ public struct HojaConfigView: View {
         self.usbLEDFrame = usbLEDFrame
         self.usbBackup = usbBackup
         self.usbFirmware = usbFirmware
+        self.usbHardware = usbHardware
+        self.usbAnalog = usbAnalog
         self.readUSB = readUSB
         self.usbReading = usbReading
         self.usbTesting = usbTesting
@@ -882,14 +896,17 @@ public struct HojaConfigView: View {
                     LabeledContent("Gyroscope raw", value: input.gyro.map(String.init).joined(separator: ", "))
                 }
                 Button("Export non-private diagnostic summary") {
-                    guard let firmware = client.firmwarePair,
-                          let hardware = client.deviceCapabilities else { return }
+                    let usingBLE = client.state == .ready &&
+                        client.firmwarePair != nil && client.deviceCapabilities != nil
+                    guard let firmware = usingBLE ? client.firmwarePair : usbFirmware,
+                          let hardware = usingBLE ? client.deviceCapabilities : usbHardware else { return }
                     do {
                         let report = try HojaDiagnosticReport(
                             captured: Date(), firmware: firmware, hardware: hardware,
-                            analog: client.analogCapabilities, input: client.liveInput,
-                            link: client.linkInfo,
-                            reportsPerSecond: client.liveReportRate)
+                            analog: usingBLE ? client.analogCapabilities : usbAnalog,
+                            input: usingBLE ? client.liveInput : (usbRawInput ?? usbStickInput),
+                            link: usingBLE ? client.linkInfo : nil,
+                            reportsPerSecond: usingBLE ? client.liveReportRate : nil)
                         diagnosticDocument = HojaDiagnosticDocument(contents: try report.encode())
                         diagnosticExportError = nil
                         exportingDiagnosticReport = true
@@ -897,8 +914,11 @@ public struct HojaConfigView: View {
                         diagnosticExportError = "Could not create diagnostic report"
                     }
                 }
-                .disabled(client.state != .ready || client.firmwarePair == nil ||
-                          client.deviceCapabilities == nil)
+                .disabled(!Self.diagnosticExportAvailable(
+                    bleReady: client.state == .ready,
+                    bleFirmware: client.firmwarePair,
+                    bleHardware: client.deviceCapabilities,
+                    usbFirmware: usbFirmware, usbHardware: usbHardware))
                 .fileExporter(isPresented: $exportingDiagnosticReport,
                               document: diagnosticDocument, contentType: .json,
                               defaultFilename: "gcu-diagnostics.json") { result in

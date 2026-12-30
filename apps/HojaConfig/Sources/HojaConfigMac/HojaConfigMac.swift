@@ -69,6 +69,8 @@ struct HojaMacWorkspace: View {
                        usbLEDFrame: usbClient.monitoring ? usbClient.liveLEDFrame : nil,
                        usbBackup: usbClient.snapshot?.privateBackup,
                        usbFirmware: usbClient.snapshot?.firmware,
+                       usbHardware: usbClient.snapshot?.device,
+                       usbAnalog: usbClient.snapshot?.analog,
                        readUSB: { usbClient.capture() },
                        usbReading: usbClient.busy,
                        usbTesting: usbClient.monitoring,
