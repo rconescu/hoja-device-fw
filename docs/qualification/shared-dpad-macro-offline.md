@@ -29,7 +29,11 @@ The recovery-symbol and static budget gates passed at 496,628 / 978,944 B
 application flash and 139,752 / 262,144 B linked primary RAM. Runtime
 headroom and radio delivery are not measured by this build.
 
-Physical gameplay, cancellation and LED response remain unverified. The
-`1798534807` source rehearsal package predates this source change and remains
-do not install. No installed firmware or controller setting changed for this
-increment.
+The owner-local
+`GCU-R4K-Local/Leviathan-Integrated-Source-Rehearsal-1798534807-gfm2`
+package binds this source pair, the pinned ESP32 `0xB005` image and the updated
+Mac app. Its six SHA-256 entries and app ZIP integrity pass. It is explicitly
+marked **offline source rehearsal, not authorized for installation**; the
+standalone recovery kit is separate. Physical gameplay, cancellation and LED
+response remain unverified. No installed firmware or controller setting
+changed for this increment.

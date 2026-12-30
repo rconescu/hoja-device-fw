@@ -123,4 +123,6 @@ work must not be called complete merely because it compiles.
   advertisement. Shoulder/trigger codes and Wii/N64 stay excluded. Production
   sanitizer, mode-policy and Mac capability tests pass; see
   [qualification](qualification/shared-dpad-macro-offline.md). Installed 4805
-  remains unchanged; physical gameplay and cancellation are unverified.
+  remains unchanged; physical gameplay and cancellation are unverified. The
+  updated owner-local integrated rehearsal package passes all six hashes and
+  ZIP integrity, but is marked do not install.
