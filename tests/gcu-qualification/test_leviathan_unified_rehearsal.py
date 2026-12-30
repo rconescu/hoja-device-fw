@@ -1,0 +1,79 @@
+"""Read-only pair binding for the owner-local integrated installer rehearsal."""
+
+import hashlib
+import importlib.util
+from pathlib import Path
+import tempfile
+import unittest
+
+SOURCE = Path(__file__).resolve().parents[2] / "scripts/package-leviathan-unified-rehearsal.py"
+SPEC = importlib.util.spec_from_file_location("leviathan_unified_rehearsal", SOURCE)
+PACKAGE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(PACKAGE)
+
+
+class UnifiedRehearsalTests(unittest.TestCase):
+    def test_pair_binding_keeps_baseline_and_declares_private_gate(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            candidate = root / "candidate"
+            output = root / "output"
+            candidate.mkdir()
+            output.mkdir()
+            core = b"bootloader".ljust(0x8000, b"\0") + b"application"
+            (candidate / "Leviathan-Core-1798534807.bin").write_bytes(core)
+            embedded = hashlib.sha256(core[:0x8000]).hexdigest()
+            installed = {
+                "name": "wake-grip-diagnostic-1798534805-b005",
+                "rp2040": {"version": 1798534805,
+                           "reviewed_embedded_bootloader_sha256": embedded,
+                           "installed_bootloader_sha256": "a" * 64},
+                "esp32": {"version": "0xB005", "segments": [
+                    {"offset": offset, "image": {"path": f"radio/{offset}.bin",
+                                                   "sha256": "b" * 64 if offset == 0x10000 else "c" * 64}}
+                    for offset in (0x1000, 0x8000, 0x10000)]},
+                "optional_records": [],
+            }
+            original = {"name": "original", "rp2040": {"version": 1752900969},
+                        "esp32": {"version": "0xA02C"}}
+            selected = PACKAGE.selected_pairs({"pairs": [original, installed]})
+            self.assertEqual(selected[0]["name"], "original")
+            self.assertEqual(selected[1]["name"], installed["name"])
+            manifest = {"files": {
+                "Leviathan-Core-1798534807.bin": "d" * 64,
+                "Leviathan-Core-1798534807.uf2": "e" * 64,
+                "Leviathan-Wireless-0xB005.bin": "b" * 64,
+            }}
+            target = PACKAGE.candidate_pair(output, candidate, manifest, selected[1])
+            self.assertEqual(target["record_id_count"], 11)
+            self.assertEqual(target["optional_records"], PACKAGE.REQUIRED_RECORDS)
+            self.assertEqual(target["rp2040"]["reviewed_embedded_bootloader_sha256"], embedded)
+            self.assertEqual(target["esp32"], installed["esp32"])
+            target["esp32"]["segments"][0]["offset"] = 0
+            self.assertEqual(installed["esp32"]["segments"][0]["offset"], 0x1000)
+            manifest["files"]["Leviathan-Wireless-0xB005.bin"] = "0" * 64
+            with self.assertRaisesRegex(ValueError, "radio differs"):
+                PACKAGE.candidate_pair(output, candidate, manifest, selected[1])
+
+    def test_rejects_symlink_and_wrong_root(self):
+        with tempfile.TemporaryDirectory() as directory:
+            previous = PACKAGE.LOCAL
+            try:
+                PACKAGE.LOCAL = Path(directory) / "local"
+                PACKAGE.LOCAL.mkdir()
+                target = PACKAGE.LOCAL / "source.bin"
+                target.write_bytes(b"source")
+                self.assertEqual(PACKAGE.require_local(target), target)
+                (PACKAGE.LOCAL / "alias").symlink_to(target)
+                with self.assertRaisesRegex(ValueError, "Symlink"):
+                    PACKAGE.require_local(PACKAGE.LOCAL / "alias")
+                outside = Path(directory) / "outside.bin"
+                outside.write_bytes(b"outside")
+                with self.assertRaisesRegex(ValueError, "owner-local"):
+                    PACKAGE.require_local(outside)
+            finally:
+                PACKAGE.LOCAL = previous
+
+
+if __name__ == "__main__":
+    unittest.main()

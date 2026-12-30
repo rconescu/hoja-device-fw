@@ -39,7 +39,8 @@ def revision(path: Path) -> str:
 def packaging_only_changes(changed: list[str]) -> bool:
     return all(name.startswith("docs/") or name.startswith("tests/") or
                name.startswith("apps/HojaConfig/Tests/") or
-               name == "scripts/package-leviathan-candidate.py" for name in changed)
+               name in ("scripts/package-leviathan-candidate.py",
+                        "scripts/package-leviathan-unified-rehearsal.py") for name in changed)
 
 
 def checked_build_revision(build_revision: str, package_revision: str) -> str:

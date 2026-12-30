@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""Bind the installed diagnostic and an offline Leviathan image to the guarded installer.
+
+Only an owner-local, read-only rehearsal is produced. The existing unified
+installer still rejects execution and any transition involving hosts-v1.
+"""
+
+import argparse
+import copy
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+import shutil
+import subprocess
+
+ROOT = Path(__file__).resolve().parents[1]
+LOCAL = ROOT / "GCU-R4K-Local"
+REQUIRED_RECORDS = ["hosts-v1", "rgb-v2", "turbo-v1", "sequence-v1"]
+
+
+def module(filename, name):
+    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / filename)
+    loaded = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(loaded)
+    return loaded
+
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def require_local(path, *, directory=False):
+    path = path.absolute()
+    local = LOCAL.absolute()
+    if not path.is_relative_to(local) or \
+            (not path.is_dir() if directory else not path.is_file()):
+        raise ValueError("Select an existing, nonsymlinked owner-local artifact")
+    current = local
+    for part in path.relative_to(local).parts:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError("Symlink in owner-local artifact path")
+    return path
+
+
+def checked_candidate(path, packager):
+    path = require_local(path, directory=True)
+    manifest_path = require_local(path / "Leviathan-manifest.json")
+    manifest = json.loads(manifest_path.read_text())
+    if manifest.get("deployment_status") != \
+            "OFFLINE_SOURCE_REHEARSAL_NOT_AUTHORIZED_FOR_INSTALLATION" or \
+            manifest.get("build_profile") != "integrated-rehearsal" or \
+            manifest.get("core_version") != 1798534807 or \
+            manifest.get("wireless_version") != "0xB005" or \
+            manifest.get("wake_window_ms") != 9000:
+        raise ValueError("Candidate is not the reviewed 4807 offline rehearsal")
+    features = manifest.get("build_options", {})
+    if not all(features.get(name) is True for name in
+               ("HOST_CONFIG", "RGB_RULES", "TURBO", "FACE_SEQUENCE")):
+        raise ValueError("Candidate lacks a declared private-record feature")
+    if manifest.get("library_source_revision") != packager.revision(
+            ROOT / "library/HOJA-LIB-RP2040"):
+        raise ValueError("Candidate library revision differs from current source")
+    packager.checked_build_revision(manifest["build_device_source_revision"],
+                                    packager.revision(ROOT))
+    expected = {"Leviathan-Core-1798534807.bin",
+                "Leviathan-Core-1798534807.uf2", "Leviathan-Wireless-0xB005.bin",
+                "Leviathan-macOS.app.zip"}
+    if set(manifest.get("files", {})) != expected:
+        raise ValueError("Candidate does not contain the expected four payloads")
+    for name, digest in manifest["files"].items():
+        payload = require_local(path / name)
+        if sha(payload) != digest:
+            raise ValueError(f"Candidate payload changed: {name}")
+    if manifest["files"]["Leviathan-Wireless-0xB005.bin"] != packager.WIRELESS_SHA256:
+        raise ValueError("Candidate ESP32 bridge differs from the pinned image")
+    listed = {}
+    for line in require_local(path / "SHA256SUMS").read_text().splitlines():
+        digest, name = line.split("  ", 1)
+        if name in listed or sha(require_local(path / name)) != digest:
+            raise ValueError("Candidate SHA256SUMS is invalid")
+        listed[name] = digest
+    if set(listed) != {"README.txt", "Leviathan-manifest.json", *expected}:
+        raise ValueError("Candidate SHA256SUMS has unexpected entries")
+    return manifest
+
+
+def selected_pairs(source):
+    installed = [pair for pair in source["pairs"]
+                 if pair["rp2040"]["version"] == 1798534805 and
+                 pair["esp32"]["version"] == "0xB005"]
+    original = [pair for pair in source["pairs"]
+                if pair["rp2040"]["version"] == 1752900969 and
+                pair["esp32"]["version"] == "0xA02C"]
+    if len(installed) != 1 or len(original) != 1 or installed[0].get("optional_records") != []:
+        raise ValueError("Installed diagnostic or original recovery pair is ambiguous")
+    return copy.deepcopy(original[0]), copy.deepcopy(installed[0])
+
+
+def copy_pinned(preflight, description, output, relative):
+    source = preflight.verified_file(LOCAL, description)
+    destination = output / relative
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(source, destination)
+    if sha(destination) != description["sha256"]:
+        raise ValueError("Baseline image changed during packaging")
+    return {"path": f"{output.name}/{relative}", "sha256": description["sha256"]}
+
+
+def candidate_pair(output, candidate, candidate_manifest, installed):
+    original_radio = installed["esp32"]["segments"]
+    for segment in original_radio:
+        if segment["offset"] == 0x10000 and segment["image"]["sha256"] != \
+                candidate_manifest["files"]["Leviathan-Wireless-0xB005.bin"]:
+            raise ValueError("Candidate radio differs from installed bridge")
+    core = (candidate / "Leviathan-Core-1798534807.bin").read_bytes()
+    reviewed_bootloader = sha_bytes(core[:0x8000])
+    if reviewed_bootloader != installed["rp2040"]["reviewed_embedded_bootloader_sha256"]:
+        raise ValueError("Candidate embeds a different RP2040 bootloader")
+    return {
+        "name": "leviathan-rehearsal-1798534807-b005",
+        "rp2040": {
+            "version": 1798534807,
+            "image": {"path": f"{output.name}/Leviathan-Core-1798534807.uf2",
+                      "sha256": candidate_manifest["files"]["Leviathan-Core-1798534807.uf2"]},
+            "app_binary": {"path": f"{output.name}/Leviathan-Core-1798534807.bin",
+                           "sha256": candidate_manifest["files"]["Leviathan-Core-1798534807.bin"]},
+            "installed_bootloader_sha256": installed["rp2040"]["installed_bootloader_sha256"],
+            "reviewed_embedded_bootloader_sha256": reviewed_bootloader,
+        },
+        "esp32": {"version": "0xB005", "segments": copy.deepcopy(original_radio)},
+        "optional_records": REQUIRED_RECORDS,
+        "record_id_count": 11,
+    }
+
+
+def sha_bytes(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--installed-manifest", type=Path, required=True)
+    parser.add_argument("--candidate", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    output = args.output.resolve()
+    if output.parent != LOCAL.resolve() or output.exists() or args.output.is_symlink():
+        raise ValueError("Use a new direct child of the owner-local directory")
+    installed_manifest = require_local(args.installed_manifest)
+    candidate = require_local(args.candidate, directory=True)
+    packager = module("package-leviathan-candidate.py", "leviathan_candidate_packager")
+    preflight = module("gcu-release-preflight.py", "leviathan_pair_preflight")
+    candidate_manifest = checked_candidate(candidate, packager)
+    source = json.loads(installed_manifest.read_text())
+    preflight.verify_manifest(LOCAL, source)
+    original, installed = selected_pairs(source)
+    output.mkdir()
+    try:
+        for name in candidate_manifest["files"]:
+            shutil.copy2(candidate / name, output / name)
+        for name in ("Leviathan-manifest.json", "README.txt"):
+            shutil.copy2(candidate / name, output / name)
+        installed["rp2040"]["image"] = copy_pinned(
+            preflight, installed["rp2040"]["image"], output, "baseline/core-4805.uf2")
+        installed["rp2040"]["app_binary"] = copy_pinned(
+            preflight, installed["rp2040"]["app_binary"], output, "baseline/core-4805.bin")
+        for segment in installed["esp32"]["segments"]:
+            segment["image"] = copy_pinned(preflight, segment["image"], output,
+                f"baseline/esp32-{segment['offset']:05x}.bin")
+        target = candidate_pair(output, candidate, candidate_manifest, installed)
+        compatibility = {key: copy.deepcopy(source[key]) for key in
+                         ("schema", "hardware", "recovery", "private_calibration",
+                          "private_configuration")}
+        compatibility["pairs"] = [original, installed, target]
+        (output / "compatibility.json").write_text(
+            json.dumps(compatibility, indent=2, sort_keys=True) + "\n")
+        preflight.verify_manifest(LOCAL, compatibility)
+        subprocess.run(["python3", str(ROOT / "scripts/package-gcu-unified-installer.py"),
+                        "--output", str(output)], check=True)
+        (output / "README.txt").write_text(
+            "LEVIATHAN OFFLINE SOURCE REHEARSAL — DO NOT INSTALL\n\n"
+            "This package verifies the installed 4805 image, original recovery image, "
+            "and uninstalled 4807 source image together. The installer execution path "
+            "is disabled. A 4805-to-4807 transition is additionally blocked because "
+            "full private host-record restoration is not physically qualified. "
+            "The historical private snapshot in compatibility.json is not a fresh "
+            "prewrite backup. Use the separate owner-local recovery kit.\n")
+        lines = []
+        for file in sorted(output.rglob("*")):
+            if file.is_symlink():
+                raise ValueError("Symlink in the unified rehearsal package")
+            if file.is_file() and file.name != "SHA256SUMS":
+                lines.append(f"{sha(file)}  {file.relative_to(output)}\n")
+        (output / "SHA256SUMS").write_text("".join(lines))
+        preflight.verify_manifest(LOCAL, compatibility)
+        print(f"Verified read-only unified rehearsal at {output}")
+    except Exception:
+        shutil.rmtree(output)
+        raise
+
+
+if __name__ == "__main__":
+    main()
