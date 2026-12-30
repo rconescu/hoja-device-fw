@@ -206,6 +206,11 @@ int main(void)
     mapped.presses[INPUT_CODE_HOME] = false;
     face_sequence_apply(&state, &shared_dpad, 1, true, 90000, &mapped);
     assert(!mapped.presses[0] && mapped.presses[4]);
+    mapped = chord(0x01);
+    mapped.presses[INPUT_CODE_HOME] = false;
+    mapped.presses[5] = true; // V3 did not sample D-pad for its trigger.
+    face_sequence_apply(&state, &shared_dpad, 1, true, 90500, &mapped);
+    assert(!state.active && !mapped.presses[4] && mapped.presses[5]);
     // V4 assigns an ordinary Switch button by index without changing the
     // 36-byte record. D-pad and shoulders can trigger; system inputs cannot.
     face_sequence_s button = {.trigger_mask = 8, .count = 1,
