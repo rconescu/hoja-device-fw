@@ -472,3 +472,15 @@ package and recovery kit passed manifest verification. The installer decoded
 the 411,628-byte reviewed application from that package. A fresh read-only
 hardware preflight is still required before requesting a new, explicit 4805
 installation authorization. The installed pair remains 1798534803 / 0xB005.
+
+**Live non-writing 4805 preflight:** the Mac identified one normal `GCU 1`.
+The exact packaged preflight verified nine compatible pair entries, all
+2,480 recovery-kit files, hardware GCU-R4K, installed 1798534803 / 0xB005
+and nine consistent settings blocks. A fresh owner-private nine-block
+snapshot was saved in `GCU-R4K-Local/Private Before 1798534805`; every block
+matches the earlier 4804 preflight snapshot. The exact packaged closed-case
+`probe` entered the installed HOJA updater, read and verified its protected
+bootloader and private top area, and returned to normal 4803 / B005 with all
+nine blocks unchanged. It made no flash write. A separate, explicit 4805
+authorization remains required; this software-entry probe does not prove
+recovery from a nonbooting application.
