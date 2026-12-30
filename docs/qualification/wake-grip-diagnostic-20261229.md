@@ -425,4 +425,4 @@ the installer `SHA256SUMS` file hashes to
 `e8cf58b43244131d064115b73bd2bf205ff32b92a27dbb9819fa39720fdc05ad`.
 Its source revision receipt pins installer `01d5fb92`, image `5855f304`,
 library `17b571f`, and the unchanged recovery manifest. All 12 package and
-image entries, the recovery kit and 11 installer selection/readback tests pass.
+image entries, the recovery kit and 12 installer selection/readback tests pass.
