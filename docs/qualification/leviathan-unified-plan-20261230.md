@@ -94,3 +94,13 @@ stopped at the host-record restoration gate; `--execute` stopped at the
 separate recovery qualification gate. Neither touched the controller. This
 does not qualify nonbooting restoration, HHL physical forget, Switch 2 repeated
 wake or Change Grip/Order.
+
+The exact packaged Mac ZIP was also extracted into a disposable directory.
+Its archive SHA-256 matched the manifest, paths remained inside the app
+archive, the extracted bundle retained the legacy-compatible identifier and
+Leviathan display name, its clean source receipt matched the package, required
+icon and bundled libusb were present, arm64 was available, and `codesign
+--verify --deep --strict` passed. The Mac's exact-package planner test also
+recognized the future 4808/B005 pair as a selectable source after a matching
+readback. These checks do not establish live USB operation on 4808 or a
+notarized distribution signature.

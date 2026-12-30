@@ -143,8 +143,15 @@ final class InstallerPlanTests: XCTestCase {
         let package = URL(fileURLWithPath: path, isDirectory: true)
         let manifest = try Data(contentsOf: package.appendingPathComponent("compatibility.json"))
         let names = try HojaInstallerPlan.availablePairs(in: manifest)
+        let versions = try HojaInstallerPlan.versionedPairs(in: manifest)
         let source = names.contains("wake-grip-diagnostic-1798534805-b005") ?
             "wake-grip-diagnostic-1798534805-b005" : "installed-1798120004-b005"
+        if let rehearsal = names.first(where: { $0.hasPrefix("leviathan-rehearsal-") }),
+           let candidate = versions[rehearsal] {
+            XCTAssertEqual(HojaInstallerPlan.suggestedSource(
+                names, versions: versions, connected: candidate), rehearsal)
+            XCTAssertEqual(candidate.esp32, 0xB005)
+        }
         let plan = try HojaInstallerPlan(source: source,
                                          target: "original-1752900969-a02c", available: names)
         let result = try HojaInstallerPlanRunner.runTrusted(package: package, plan: plan)
