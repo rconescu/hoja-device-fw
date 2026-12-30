@@ -176,3 +176,9 @@ work must not be called complete merely because it compiles.
   passed integrity verification; a distributable notarized Mac app needs an
   appropriate distribution identity and notarization access. No installed app
   was replaced.
+- Added 50,000 deterministic malformed/boundary B2 frames to the production
+  saved-host control harness. The queued handler retained a loadable record,
+  its exact bonded MAC/key and a valid manual/automatic selection after every
+  frame. Both host C tests passed with AddressSanitizer and
+  UndefinedBehaviorSanitizer, and again with ThreadSanitizer. This is protocol
+  fault evidence, not a physical two-console pairing or radio test.

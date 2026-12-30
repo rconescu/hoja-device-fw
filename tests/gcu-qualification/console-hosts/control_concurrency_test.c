@@ -23,6 +23,14 @@ static atomic_bool writer_done;
 static atomic_uint session_generation = 2u;
 static const webusb_sink_s sink = {0};
 
+static uint32_t next_fault_byte(uint32_t *state)
+{
+    *state ^= *state << 13;
+    *state ^= *state >> 17;
+    *state ^= *state << 5;
+    return *state;
+}
+
 const uint8_t *record_hal_find(uint16_t id, uint32_t *len)
 {
     assert(id == RECORD_HAL_ID_CONSOLE_HOSTS);
@@ -243,5 +251,27 @@ int main(void)
            result.hosts[0].console_type == CONSOLE_TYPE_SWITCH_2);
     console_hosts_control_task();
     assert(atomic_load(&responses) == old_responses + 1u);
+
+    // Exercise malformed and occasionally well-formed USB commands against
+    // the production parser/task. Metadata may change, but no B2 command may
+    // damage the bonded host identity or leave an invalid persistent record.
+    uint32_t fault_state = 0x4C564831u;
+    for (unsigned iteration = 0; iteration < 50000u; ++iteration)
+    {
+        uint8_t request[16];
+        for (unsigned i = 0; i < sizeof(request); ++i)
+            request[i] = (uint8_t)next_fault_byte(&fault_state);
+        request[0] = CONSOLE_HOSTS_CONTROL_ID;
+        request[1] = CONSOLE_HOSTS_CONTROL_VERSION;
+        request[2] = (uint8_t)(next_fault_byte(&fault_state) % 6u);
+        request[3] = (next_fault_byte(&fault_state) & 1u) ? 0u : CONSOLE_HOSTS_AUTO;
+        const uint32_t size = next_fault_byte(&fault_state) % (sizeof(request) + 1u);
+        console_hosts_control_command(request, size);
+        console_hosts_control_task();
+        assert(console_hosts_load(&result) && result.count == 1u &&
+               (result.selected == CONSOLE_HOSTS_AUTO || result.selected == 0u) &&
+               memcmp(result.hosts[0].host_mac, mac, sizeof(mac)) == 0 &&
+               memcmp(result.hosts[0].link_key, key, sizeof(key)) == 0);
+    }
     return 0;
 }
