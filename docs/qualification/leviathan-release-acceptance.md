@@ -9,6 +9,12 @@ substitute; compare the package's profile, SHA-256 digests and both revisions.
 
 ## Session A: installed diagnostic, no writing
 
+The [2026-12-30 supervised observation](leviathan-session-a-20261230.md)
+reproduced a white-only failed wake, ordinary gameplay reconnection, and a
+red-blink Change Grip/Order reconnect. It also passed no-button Mac USB
+enumeration and the read-only installed-pair/settings check. These findings do
+not close the wake or Grip defects; the controlled reset comparison is pending.
+
 1. With no GCU cable, wake the Switch 2 using its console Power button. Start
    the GCU with A + Power and confirm menu control and the battery indicator.
 2. Short-press console Power to sleep. Wait until the GCU Power LED is dark,
