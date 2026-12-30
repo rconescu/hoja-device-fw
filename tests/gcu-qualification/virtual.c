@@ -384,6 +384,15 @@ int main(int argc, char **argv)
                 printf("macro-trigger %u %u\n", allowed ? 1u : 0u, output);
                 break;
             }
+            case 'k':
+            {
+                unsigned source, output;
+                assert(sscanf(line + 2, "%u %u", &source, &output) == 2);
+                assert(source < INPUT_CODE_MAX && output < SWITCH_CODE_MAX);
+                input_config->input_profile_switch[source].output_mode = 0u;
+                input_config->input_profile_switch[source].output_code = (int8_t)output;
+                break; // Test fixture: emulate a fitted HHL digital mapping.
+            }
 #endif
             case 'R': packet(line + 2); break;
 #if defined(HOJA_GCU_R4K_STARTUP_PROFILES) && HOJA_GCU_R4K_STARTUP_PROFILES

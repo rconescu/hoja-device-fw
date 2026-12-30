@@ -10,7 +10,12 @@ int main(void)
 {
     programming_recorder_s recorder = {0};
     assert(!programming_recorder_start(&recorder, 0, 0, 0));
-    assert(!programming_recorder_start(&recorder, 1, 8, 0));
+    assert(!programming_recorder_start(&recorder, 1, 10, 0));
+    assert(programming_recorder_start(&recorder, 1, 8, 0));
+    assert(recorder.sequence.reserved == FACE_SEQUENCE_BUTTON_TRIGGER_FORMAT);
+    assert(recorder.sequence.trigger_mask == 8);
+    assert(programming_recorder_start(&recorder, 1, 9, 0));
+    assert(recorder.sequence.trigger_mask == 9);
     assert(programming_recorder_start(&recorder, 1, 0, 1000));
     assert(programming_recorder_sample(&recorder, 1, 0, 2000, false));
     assert(programming_recorder_sample(&recorder, 1, 2, 102000, false));

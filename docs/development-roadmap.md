@@ -1,5 +1,15 @@
 # GC Ultimate V1 sequential development roadmap
 
+**On-controller mapped shoulder macro source increment (2026-12-30):** While
+programming mode is already active, Plus + digital ZL/ZR can arm the existing
+bounded V4 recorder for the physical shoulder's mapped Switch L/R output.
+It rejects advanced mappings and keeps boot recovery chords separate.
+Sanitizer gesture tests, production profile/virtual-flash mapping checks and
+two reproducible full-option builds pass. Physical gesture usability remains
+separate. Installed 4805 is unchanged. See the
+[qualification](qualification/on-controller-shoulder-macro.md) and
+[guide](qualification/on-controller-programming-guide.md).
+
 **Original baseband power dispatch correction (2026-12-30):** The shared
 transport now honors the original ESP32 baseband's reset and critical-power
 codes through existing orderly restart and low-battery warning paths. The

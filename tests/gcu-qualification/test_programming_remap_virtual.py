@@ -54,12 +54,16 @@ class ProgrammingRemapVirtualTests(unittest.TestCase):
                 check=True, capture_output=True, text=True,
             )
             result = subprocess.run(
-                [str(binary), str(flash)], input="j 0\nh 0 1\nj 0\nj 18\n",
+                [str(binary), str(flash)],
+                input="j 0\nh 0 1\nj 0\nj 8\nk 8 8\nk 9 9\nj 8\nj 9\nk 8 10\nj 8\nj 18\n",
                 cwd=ROOT, check=True, capture_output=True, text=True,
             )
             lines = [line for line in result.stdout.splitlines() if line != "."]
             self.assertEqual(lines, ["macro-trigger 1 0", "remap 1 1 2 -1",
-                                     "macro-trigger 1 2", "macro-trigger 0 255"])
+                                     "macro-trigger 1 2", "macro-trigger 0 255",
+                                     "macro-trigger 1 8",
+                                     "macro-trigger 1 9", "macro-trigger 0 255",
+                                     "macro-trigger 0 255"])
 
 
 if __name__ == "__main__":
