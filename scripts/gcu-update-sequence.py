@@ -38,7 +38,8 @@ def _failure_action(plan, stage, radio_written):
     if stage in ("esp32-rom", "rp2040-rom", "recovery"):
         return "No flash write was requested at this stage. Exit ROM mode and verify the source pair."
     if stage in ("esp32-consent", "rp2040-consent"):
-        return "Owner authorization was not given. No processor write was requested; exit ROM mode and verify the source pair."
+        return ("Prewrite confirmation or receipt validation stopped. No processor write was "
+                "requested; exit update mode and verify the source pair before reviewing the cause.")
     if stage in ("versions", "configuration", "acceptance"):
         return "Stop using this pair. Use the standalone recovery kit and the private backup; do not retry blindly."
     return "No flash write was requested at this stage. Verify the original pair before retrying."

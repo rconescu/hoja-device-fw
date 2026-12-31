@@ -127,6 +127,8 @@ class SequenceTests(unittest.TestCase):
             if pair["name"] == "target":
                 pair["record_id_count"] = 11
         plan = PLAN.transition_plan(manifest, "source", "target")
+        self.assertIn("receipt validation", SEQUENCE._failure_action(
+            plan, "rp2040-consent", False))
         backend = FakeBackend()
         SEQUENCE.run_transition(plan, backend)
         self.assertLess(backend.calls.index("optional-backup"), backend.calls.index("recovery"))
@@ -224,6 +226,8 @@ class SequenceTests(unittest.TestCase):
                         self.assertIn("radio write completed", caught.exception.recovery)
                     else:
                         self.assertIn("No processor write", caught.exception.recovery)
+                    if failure == "confirm:esp32":
+                        self.assertIn("receipt validation", caught.exception.recovery)
                 if failure == "rp-rom":
                     self.assertIn("radio write completed", caught.exception.recovery)
                 if failure == "write:esp32":

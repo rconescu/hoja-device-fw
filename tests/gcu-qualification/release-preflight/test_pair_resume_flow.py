@@ -1,6 +1,7 @@
 """Resume the production installer path against a synthetic HOJA update device."""
 
 import importlib.util
+import hashlib
 from pathlib import Path
 import sys
 import tempfile
@@ -23,6 +24,8 @@ def load(name, path):
 INSTALLER = load("gcu_resume_installer", ROOT / "scripts/gcu-unified-installer.py")
 RECEIPT = load("gcu_resume_receipt", ROOT / "scripts/gcu-pair-resume-receipt.py")
 FLASH_MODEL = load("gcu_resume_flash_model", ROOT / "tests/gcu-qualification/closed-shell-update.py")
+PLAN = load("gcu_resume_plan", ROOT / "scripts/gcu-release-plan.py")
+SEQUENCE = load("gcu_resume_sequence", ROOT / "scripts/gcu-update-sequence.py")
 
 
 class ResumeFlowTests(unittest.TestCase):
@@ -79,6 +82,73 @@ class ResumeFlowTests(unittest.TestCase):
         self.modules = {"ch340": SimpleNamespace(protocol_ch340=SimpleNamespace(
                            usb_backend=lambda: "backend")),
                         "ch340.protocol_ch340": SimpleNamespace(usb_backend=lambda: "backend")}
+
+    def test_first_host_introduction_runs_full_transition_with_production_update_codec(self):
+        def pair(name, version, image):
+            return {"name": name,
+                    "rp2040": {"version": version, "image": {"sha256": image}},
+                    "esp32": {"version": "0xB005", "segments": [
+                        {"image": {"sha256": value}} for value in ("radio-a", "radio-b", "radio-c")]}}
+
+        source = pair("source", 10, "old-core")
+        target = pair("target", 11, "new-core")
+        target.update(optional_records=["hosts-v1"], record_id_count=11)
+        manifest = {"hardware": "GCU-R4K", "pairs": [source, target]}
+        plan = PLAN.transition_plan(manifest, "source", "target")
+        self.assertTrue(plan["host_introduction_only"])
+        self.assertFalse(plan["radio_write_required"])
+
+        device = FLASH_MODEL.FlashDevice()
+        link = FLASH_MODEL.link_for(device)
+        link.close = Mock()
+        backend = self.backend
+        (self.private / RECEIPT.NAME).unlink()  # A fresh install has no prior resume attempt.
+        backend.manifest = manifest
+        backend.topology = self.topology
+        backend.top_backup = self.private / RECEIPT.TOP_NAME
+        backend.top_backup_sha256 = hashlib.sha256(self.top).hexdigest()
+        sidecar = Path(str(backend.top_backup) + ".sha256")
+        sidecar.write_text(backend.top_backup_sha256 + "\n")
+        sidecar.chmod(0o600)
+        backend.update_link = None
+        backend.update_app = None
+        backend.update_boot = None
+        backend.update_top = None
+        backend.resume_receipt = None
+        backend.rp_write_started = False
+        before = {"blocks": (b"settings",)}
+        backend.read_pair = Mock(side_effect=[before, before])
+        backend.save_private_backup = Mock(return_value=self.private)
+        backend.verify_both_rom_routes = Mock()
+        backend.require_source_unchanged = Mock()
+        backend.require_configuration_unchanged = Mock()
+        backend.print_physical_acceptance_plan = Mock()
+        backend._require_no_unqualified_host_record = Mock()
+        backend._require_target_record_capacity = Mock()
+
+        def enter_updater():
+            backend.update_link = link
+            backend.update_app = self.app
+            backend.update_boot = hashlib.sha256(self.boot).hexdigest()
+            backend.update_top = hashlib.sha256(self.top).hexdigest()
+
+        backend.enter_and_probe_rp2040_rom = Mock(side_effect=enter_updater)
+        def selected(name, _):
+            return RECEIPT if name == "gcu-pair-resume-receipt.py" else FLASH_MODEL.installer
+        with patch.object(INSTALLER, "sibling", side_effect=selected), \
+             patch("builtins.input", return_value="WRITE RP2040 target"):
+            result = SEQUENCE.run_transition(plan, backend)
+        self.assertTrue(result["rp2040_written"])
+        self.assertFalse(result["radio_written"])
+        backend.verify_both_rom_routes.assert_called_once()
+        backend.enter_and_probe_rp2040_rom.assert_called_once()
+        backend.require_configuration_unchanged.assert_called_once()
+        self.assertTrue(device.rebooted)
+        self.assertEqual(device.flash[FLASH_MODEL.installer.APP_OFFSET:
+                                      FLASH_MODEL.installer.APP_OFFSET + len(self.app)], self.app)
+        self.assertEqual(device.flash[:0x8000], self.boot)
+        self.assertEqual(device.flash[0xF0000:], self.top)
+        self.assertTrue((self.private / RECEIPT.NAME).is_file())
 
     def run_flow(self, answer="RESUME RP2040 target"):
         with patch.dict(sys.modules, self.modules), \

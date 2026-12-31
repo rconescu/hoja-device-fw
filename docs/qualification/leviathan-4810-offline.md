@@ -44,11 +44,16 @@ consolidated release session.
   prefix decoder. After matching the target source list, the same workload
   passed without changing firmware behavior or weakening assertions.
 - The Mac Swift suite passed 364 tests after the V5 migration probe and editor
-  integration. The release-preflight Python suite passed 226 tests with five owner-local
+  integration. The release-preflight Python suite passed 228 tests with five owner-local
   skips. The record-pool suite passed ASan/UBSan, including first host-record
   creation, torn writes and a schema-9 rollback simulation. The exact planner
   accepts only RP2040-only first-host introduction; radio changes, host-record
   rollback, reinstall and undersized record schemas remain blocked.
+- A first-host-record transition now runs through the production pair state
+  machine and HOJA application-write codec on simulated flash. It checks the
+  receipt, exact app bytes, unchanged bootloader/private top and target reboot.
+  A prewrite receipt failure reports the correct recovery stage. This does
+  not model a valid-looking application that hangs after a real power loss.
 
 ## Remaining gates
 
