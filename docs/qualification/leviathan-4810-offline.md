@@ -25,12 +25,12 @@ consolidated release session.
   record without writing it. The V5 link dependency is intentional. The
   production virtual-controller build was corrected to include that source.
 - The signed Mac app at `/Applications/Leviathan.app` has source receipt
-  `7f80d451756584ef94b9f6ccf3ea93450b2db918` and executable SHA-256
-  `06d873a2a9d5819bab8ab015d562bb6c6664b316c00f6d67230b34b13a8cbcf9`.
+  `0f08dd5a95fa0014f1e9a6397e8cc8ba6c9099eb` and executable SHA-256
+  `8bd577a447538483b44e1e8f61ec6688afa7226280966d44f0bd57575bd8431a`.
   Its signature and bundle identity were verified after installation. The
-  older installed app and two old package app archives were removed before the
-  build; build scratch was removed afterward. Only the current installed app
-  remains outside the release package.
+  earlier installed app and app archives were removed before building; build
+  scratch was removed afterward. The Mac source includes a guarded first-V5
+  migration editor, but this 4810 firmware image keeps V5 mutation disabled.
 
 ## Offline qualification
 
@@ -43,7 +43,8 @@ consolidated release session.
   loss. The initial virtual link failed because it omitted the production V5
   prefix decoder. After matching the target source list, the same workload
   passed without changing firmware behavior or weakening assertions.
-- The release-preflight Python suite passed 226 tests with five owner-local
+- The Mac Swift suite passed 364 tests after the V5 migration probe and editor
+  integration. The release-preflight Python suite passed 226 tests with five owner-local
   skips. The record-pool suite passed ASan/UBSan, including first host-record
   creation, torn writes and a schema-9 rollback simulation. The exact planner
   accepts only RP2040-only first-host introduction; radio changes, host-record
@@ -51,11 +52,11 @@ consolidated release session.
 
 ## Remaining gates
 
-The owner-local `Leviathan-Physical-Candidate-1798534810` and
-`Leviathan-Integrated-Plan-1798534810-readonly` packages contain the exact
+The owner-local `Leviathan-Physical-Candidate-1798534810-v5ui` and
+`Leviathan-Integrated-Plan-1798534810-readonly-v5ui` packages contain the exact
 images and signed app. Their `SHA256SUMS` hashes are respectively
-`89c682427c65d9700578faf5fcc804e36dd89721cfdb903b1a1fc4a8f74a5063` and
-`99cc5d2e3a66070ee43b913e17a8a51fe61c8e22a86fe6688c761d87da6f9182`.
+`b134249b6a2f36b3137bdead28de97805c01108cb403487060470ad9475d320d` and
+`9229e707d69d168aeb0d675c4e56875d71e1b2ddb3b86060a4368526edbb7716`.
 The packaged `Installer.command` verified all package checksums and produced
 the expected RP2040-only 4805-to-4810 plan without accessing the controller.
 The exact `GuidedUpdate.command` also verified the package and recovery kit,
