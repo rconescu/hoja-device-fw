@@ -87,7 +87,9 @@ if [ "$grip_channel_mode" = ON ]; then
     work="$work/grip-channel-events"
 fi
 mkdir -p "$work"
-work=$(cd "$work" && pwd)
+# CMake canonicalizes source paths on macOS (/tmp -> /private/tmp). Keep
+# generated boot-image dependencies on the same spelling as their build rule.
+work=$(cd "$work" && pwd -P)
 library="$root/library/HOJA-LIB-RP2040"
 library_source="$library"
 if [ "$grip_channel_mode" = ON ] && [ "$bond_patch_mode" != 1 ]; then

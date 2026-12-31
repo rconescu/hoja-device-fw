@@ -2038,3 +2038,15 @@ The [4809 offline qualification](qualification/leviathan-4809-offline.md)
 records the signed Mac build, exact integrated package, test results and the
 still-enforced private host-record restoration gate. The controller has not
 been flashed to 4809.
+
+**Opt-in V5 macro configuration checkpoint (2026-12-30):** The library now
+stages whole mode-specific macro records through B5/V5 with a USB/BLE-session
+token, old-record compare, bounded chunks, CRC and production policy
+validation. The settings task commits and confirms durable readback; V4 edits
+cannot replace a committed V5 record. V5 bank activation requires reboot.
+Sanitizer transaction tests and a full-option RP2040 target build pass at
+505,724 B flash and 143,792 B linked RAM. The Mac bridge admits V4 reads and
+V5 read-only snapshots while keeping V5 mutations out of its current editor.
+The V5 Mac editor, private-record backup/migration and physical timing remain
+open. This source increment is not in the frozen 4809 package or installed
+4805/B005 pair. See [offline evidence](qualification/leviathan-v5-config-offline.md).

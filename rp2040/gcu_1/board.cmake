@@ -101,7 +101,7 @@ option(HOJA_GCU_R4K_FACE_SEQUENCE "Experimental bounded face sequences; disabled
 if(HOJA_GCU_R4K_FACE_SEQUENCE)
     target_compile_definitions(${PROJECT_NAME} PRIVATE HOJA_GCU_R4K_FACE_SEQUENCE=1)
 endif()
-option(HOJA_GCU_R4K_FACE_SEQUENCE_V5 "Source-only V5 assignment playback; requires V4 storage" OFF)
+option(HOJA_GCU_R4K_FACE_SEQUENCE_V5 "Opt-in V5 assignment playback and staged configuration; requires face-sequence storage" OFF)
 if(HOJA_GCU_R4K_FACE_SEQUENCE_V5)
     if(NOT HOJA_GCU_R4K_FACE_SEQUENCE)
         message(FATAL_ERROR "V5 assignment playback requires face sequence storage")

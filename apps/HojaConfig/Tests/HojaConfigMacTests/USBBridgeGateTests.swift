@@ -34,6 +34,9 @@ final class USBBridgeGateTests: XCTestCase {
         XCTAssertTrue(allowed([5, 1, 35]))
         XCTAssertTrue(allowed([0xB9, 1, 0]))
         XCTAssertTrue(allowed([0xB5, 3, 0, 1]))
+        XCTAssertTrue(allowed([0xB5, 4, 0, 1]))
+        XCTAssertTrue(allowed([0xB5, 5, 2]))
+        XCTAssertTrue(allowed([0xB5, 5, 3, 31]))
         for page: UInt8 in 0...2 { XCTAssertTrue(allowed([0xB8, page])) }
         let forbidden: [[UInt8]] = [[2, 0], [4, 0], [5, 0], [15, 0],
                                     [3, 8], [1, 9], [1], [1, 0, 0],
@@ -46,7 +49,8 @@ final class USBBridgeGateTests: XCTestCase {
                                     [0xB1, 1, 0xFD], [0xB1, 1, 0, 0],
                                     [0xB2, 1, 1, 0xFF], [0xB2, 1, 0, 0],
                                     [0xB2, 1, 0, 0xFF, 0],
-                                    [0xB5, 1, 1, 1], [0xB5, 4, 0, 1],
+                                    [0xB5, 1, 1, 1], [0xB5, 5, 1, 1],
+                                    [0xB5, 5, 2, 0], [0xB5, 5, 3, 32],
                                     [0xB5, 1, 0, 4], [0xB5, 1, 0],
                                     [0xB6, 2, 0, 0], [0xB6, 1, 4, 0],
                                     [0xB6, 1, 0], [0xB6, 1, 0, 0, 0],
@@ -154,6 +158,16 @@ final class USBBridgeGateTests: XCTestCase {
         single[1] = 3
         single[4] = 3 // V3 requires exactly one trigger.
         XCTAssertFalse(permitted(single))
+        var button = single
+        button[1] = 4
+        button[4] = 8 // Mapped Switch L, not a face-bit mask.
+        button[6] = 4
+        XCTAssertTrue(permitted(button))
+        button[1] = 3
+        XCTAssertFalse(permitted(button))
+        button[1] = 4
+        button[4] = 10 // Outside the V4 safe trigger code set.
+        XCTAssertFalse(permitted(button))
         var disabled = value
         disabled[4] = 0
         disabled[5] = 0

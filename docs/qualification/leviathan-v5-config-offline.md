@@ -1,0 +1,58 @@
+# Opt-in V5 face-sequence configuration, offline checkpoint
+
+The frozen 1798534809 physical candidate has `GCU_FACE_SEQUENCE_V5=OFF`.
+This source checkpoint adds an opt-in B5/version-5 transaction; it has not
+changed or been installed on the GCU-R4K. The manufacturer configuration
+blocks, pairing record, USB descriptors and ESP32 image are unchanged.
+
+## Wire contract
+
+The existing B5/version-1..4 read and write commands remain available for
+legacy records. V5 adds these commands on the same vendor transport; the BLE
+mutation path requires its established authentication. All multibyte fields
+are little endian.
+
+| Operation | Request | Reply |
+| --- | --- | --- |
+| META (2) | `B5 05 02` | `B5 05 02 status length:u16 crc32:u32` |
+| CHUNK (3) | `B5 05 03 part` | `B5 05 03 status part count crc32:u32 data[count]` |
+| BEGIN (4) | `B5 05 04 token:u32 oldLength:u16 oldCRC:u32 newLength:u16 newCRC:u32` | `B5 05 04 status next token:u32` |
+| PART (5) | `B5 05 05 token:u32 part count data[count]` | Same 9-byte acknowledgement shape |
+| COMMIT (6), CANCEL (7) | `B5 05 op token:u32` | Same 9-byte acknowledgement shape |
+
+Chunks carry at most 32 bytes. The nonzero token and USB/BLE session bind a
+single staged transaction. BEGIN compares the previously read length and CRC;
+COMMIT verifies complete chunk ordering, whole-record CRC and the production
+mode-specific input policy. The settings task writes one whole record and
+acknowledges only after durable readback. A lost acknowledgement is uncertain:
+the client must re-read META and all chunks instead of retrying blindly.
+Legacy V4 writes are disabled as soon as V5 is durably present, including
+when a write result was lost. A normal reboot loads the committed V5 bank.
+
+META status 0 means a valid V5 record, 1 a valid V1..4 record, and 2 no
+record. Unknown or invalid versions return a storage error and cannot be
+overwritten by this editor. This interface does not expose private pairing
+keys or calibration data.
+
+## Qualification and limits
+
+The sanitizer host suite passes 8/8 tests. The V5 test covers metadata,
+chunk reconstruction, exact no-op writes, stale comparisons, checksum and
+policy rejection, cancellation, session loss, transaction expiry, interrupted
+flash, uncertain durable success, V4 overwrite protection and future-version
+rejection. The full RP2040 target build with V5 enabled passes recovery-symbol
+and resource-budget gates: 505,724 flash bytes and 143,792 linked RAM bytes.
+The comparable V5-off 4809 build uses 494,348 flash bytes and 137,684 linked
+RAM bytes. These figures are linked resources, not measured peak stack or
+runtime power use.
+
+The Mac USB read gate now admits V4 reads and V5 metadata/chunk snapshots; its
+V4 mutation gate accepts the existing button-trigger format. V5 Mac editing,
+device-bound backup, migration and physical playback remain unqualified. The
+V5 source is not eligible for release or physical installation until those
+gates are closed. No source-side test proves recovery after a nonbooting app.
+
+Build reproduction uses `scripts/build-gcu-v1.sh` with the pinned Pico SDK,
+FLOSS patches and `GCU_FACE_SEQUENCE_V5=ON`. The script resolves its build
+directory to a physical path so macOS `/tmp` and `/private/tmp` do not disagree
+over the generated bootloader binary dependency.
