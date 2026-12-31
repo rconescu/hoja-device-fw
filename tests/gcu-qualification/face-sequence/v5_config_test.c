@@ -237,6 +237,28 @@ int main(void)
     commit(10, 0, true);
     assert(writes == 3 && crc32_compute(durable, durable_length) == updated_crc);
 
+    // An explicitly imported whole-record restore may replace legacy profile
+    // sequences. Ordinary Mac edits reject this change before BEGIN.
+    macro_v5_record_s restored_record;
+    macro_v5_mode_policy_s policy;
+    macro_v5_default_policy(&policy);
+    assert(macro_v5_decode(bytes, length, &policy, &restored_record));
+    restored_record.legacy[2].trigger_mask = 3;
+    restored_record.legacy[2].count = 1;
+    restored_record.legacy[2].steps[0].face_mask = 1;
+    restored_record.legacy[2].steps[0].duration_ms = 100;
+    uint8_t restored_bytes[MACRO_V5_MAX_BYTES];
+    size_t restored_length = 0;
+    assert(macro_v5_encode(&restored_record, &policy, restored_bytes,
+                           sizeof(restored_bytes), &restored_length));
+    assert(restored_length == length);
+    const uint32_t restored_crc = crc32_compute(restored_bytes, restored_length);
+    begin(15, length, updated_crc, (uint16_t)restored_length, restored_crc, 0);
+    parts(15, restored_bytes, (uint16_t)restored_length);
+    commit(15, 0, true);
+    assert(writes == 4 && durable_length == restored_length &&
+           memcmp(durable, restored_bytes, restored_length) == 0);
+
     memcpy(durable, bytes, 152);
     durable[4] = 4; // A legacy record before explicit migration.
     durable_length = 152;
@@ -248,7 +270,7 @@ int main(void)
     fail_after_write = true;
     commit(12, 5, true);
     fail_after_write = false;
-    assert(writes == 4 && durable_length == length);
+    assert(writes == 5 && durable_length == length);
     assert(!face_sequence_runtime_save(old_editor)); // Uncertain commit still protects V5.
 
     durable[4] = 0xFE; // Unknown future record version is protected.
@@ -256,7 +278,7 @@ int main(void)
     send(meta, sizeof(meta));
     ack(2, 5, 0);
     begin(11, length, updated_crc, length, crc, 5);
-    assert(writes == 4);
+    assert(writes == 5);
     puts("PASS V5 staged configuration, snapshot, session, checksum and rollback gates");
     return 0;
 }

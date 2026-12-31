@@ -803,6 +803,64 @@ final class HojaUSBReadClient: ObservableObject {
         }
     }
 
+    func restoreFaceSequenceV5(importedArchive: Data,
+                               exportedSettings: Data, exportedV5Archive: Data) {
+        guard !busy && !monitoring && !restoring && !calibratingIMU &&
+              !testingHaptic && !guidingCalibration && !readingHardware,
+              let before = snapshot, before.privateBackup == exportedSettings,
+              faceSequenceV5Archive == exportedV5Archive,
+              let hardware = hardwareDetails else { return }
+        let allowedModes = Set(HojaV5Mode.allCases.filter {
+            $0.isSupported(device: before.device, hardware: hardware)
+        })
+        guard (try? HojaFaceSequenceV5Restore.target(
+            importedArchive: importedArchive, currentArchive: exportedV5Archive,
+            allowedModes: allowedModes)) != nil else {
+            status = "Previous V5 backup is invalid or does not match this controller"
+            return
+        }
+        busy = true
+        snapshot = nil
+        status = "Rechecking both private backups before one whole-record restore…"
+        let makeTransport = makeSettingsTransport
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let outcome: Result<(HojaUSBReadSnapshot, Data), Error> = Result {
+                guard let connection = try makeTransport() as?
+                        HojaUSBFaceSequenceV5WriteTransport else {
+                    throw HojaUSBFaceSequenceV5WriteError.preflight
+                }
+                let saved = try HojaUSBFaceSequenceV5RestoreWorkflow.perform(
+                    on: connection, expectedFirmware: before.firmware,
+                    expectedSettings: exportedSettings,
+                    exportedV5Archive: exportedV5Archive,
+                    importedV5Archive: importedArchive,
+                    allowedModes: allowedModes)
+                let after = try HojaUSBReadWorkflow.capture(from: connection)
+                guard after.privateBackup == exportedSettings,
+                      after.firmware == before.firmware else {
+                    throw HojaUSBFaceSequenceV5WriteError.uncertain
+                }
+                return (after, saved)
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.busy = false
+                switch outcome {
+                case .success(let result):
+                    self.snapshot = result.0
+                    self.faceSequenceV5Archive = result.1
+                    self.status = "Whole V5 record restored and twice verified. Restart to activate it; export fresh private backups."
+                case .failure(let error):
+                    self.snapshot = nil
+                    self.faceSequenceV5Archive = nil
+                    self.status = (error as? HojaUSBFaceSequenceV5WriteError) == .preflight ?
+                        "No V5 restore was sent; read settings and the record again." :
+                        "V5 restore outcome is uncertain. Reconnect and read before another action."
+                }
+            }
+        }
+    }
+
     func selectSavedHost(_ selected: UInt8, exportedSettings: Data) {
         guard !busy && !monitoring && !restoring && !calibratingIMU &&
               !testingHaptic && !guidingCalibration && !readingHardware,

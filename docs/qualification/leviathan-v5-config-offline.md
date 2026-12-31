@@ -67,7 +67,12 @@ two matching V5 snapshots, checks unchanged manufacturer settings before and
 after, and exports an SHA-256-protected `H5SQ` private archive bound to the
 controller MAC and firmware pair. Same-device, same-firmware V5 archive
 restore is exposed only after both current private exports and exact record
-validation; the guarded writer rechecks live state before BEGIN. Legacy-to-V5
+validation. Ordinary editor writes reject any legacy-sequence change. A
+separate archive-bound restore transaction may replace the complete record;
+the guarded writer rechecks live state before BEGIN. A stateful Mac-core USB
+test verifies legacy replacement, wrong-device and unsupported-mode rejection,
+and the production C configuration test verifies a durable V5-to-V5 commit
+with changed legacy bytes. Legacy-to-V5
 migration UI and physical playback remain unqualified. The
 V5 source is not eligible for release or physical installation until those
 gates are closed. No source-side test proves recovery after a nonbooting app.

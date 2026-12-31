@@ -954,6 +954,66 @@ final class USBReadWorkflowTests: XCTestCase {
         XCTAssertEqual(usb.faceSequenceV5Writes.filter { $0[2] == 5 }.count, 32)
     }
 
+    func testV5ArchiveRestoreChangesLegacyOnlyThroughBoundRestorePath() throws {
+        let usb = SimulatedUSB()
+        usb.faceSequenceV5Enabled = true
+        let settings = try HojaUSBReadWorkflow.capture(from: usb)
+        let current = try HojaUSBFaceSequenceV5ReadWorkflow.capture(
+            from: usb, expectedSettings: settings.privateBackup)
+        let bound = try HojaFaceSequenceV5Backup.decode(current)
+        var legacy = try HojaV5MacroRecord.decode(bound.record).legacy
+        legacy[2] = HojaFaceSequenceValue(triggerMask: 3,
+            steps: [.init(faceMask: 1, durationMs: 100)])
+        let desired = try HojaV5MacroRecord(legacy: legacy, assignments: [
+            .init(profile: 1, mode: .wiiNunchuk, triggerCode: 0,
+                  steps: [.init(digitalMask: 1 << 1, durationMs: 100)])
+        ])
+        let prior = try HojaFaceSequenceV5Backup(
+            firmware: settings.firmware, deviceMAC: bound.deviceMAC,
+            record: desired.encode()).encode()
+        XCTAssertThrowsError(try HojaUSBFaceSequenceV5WriteWorkflow.perform(
+            on: usb, expectedFirmware: settings.firmware,
+            expectedSettings: settings.privateBackup,
+            exportedV5Archive: current, targetRecord: desired)) { error in
+            XCTAssertEqual(error as? HojaUSBFaceSequenceV5WriteError, .preflight)
+        }
+        XCTAssertTrue(usb.faceSequenceV5Writes.isEmpty)
+        let restored = try HojaUSBFaceSequenceV5RestoreWorkflow.perform(
+            on: usb, expectedFirmware: settings.firmware,
+            expectedSettings: settings.privateBackup,
+            exportedV5Archive: current, importedV5Archive: prior,
+            allowedModes: [.wiiNunchuk])
+        XCTAssertEqual(try HojaFaceSequenceV5Backup.decode(restored).record,
+                       try desired.encode())
+        XCTAssertEqual(usb.faceSequenceV5Writes.filter { $0[2] == 6 }.count, 1)
+        XCTAssertTrue(usb.settingsWrites.isEmpty)
+
+        let other = SimulatedUSB()
+        other.faceSequenceV5Enabled = true
+        let otherSettings = try HojaUSBReadWorkflow.capture(from: other)
+        let otherCurrent = try HojaUSBFaceSequenceV5ReadWorkflow.capture(
+            from: other, expectedSettings: otherSettings.privateBackup)
+        let wrongMAC = try HojaFaceSequenceV5Backup(
+            firmware: otherSettings.firmware,
+            deviceMAC: Data([9, 8, 7, 6, 5, 4]),
+            record: desired.encode()).encode()
+        XCTAssertThrowsError(try HojaUSBFaceSequenceV5RestoreWorkflow.perform(
+            on: other, expectedFirmware: otherSettings.firmware,
+            expectedSettings: otherSettings.privateBackup,
+            exportedV5Archive: otherCurrent, importedV5Archive: wrongMAC,
+            allowedModes: [.wiiNunchuk])) { error in
+            XCTAssertEqual(error as? HojaUSBFaceSequenceV5WriteError, .preflight)
+        }
+        XCTAssertThrowsError(try HojaUSBFaceSequenceV5RestoreWorkflow.perform(
+            on: other, expectedFirmware: otherSettings.firmware,
+            expectedSettings: otherSettings.privateBackup,
+            exportedV5Archive: otherCurrent, importedV5Archive: prior,
+            allowedModes: [.switchPro])) { error in
+            XCTAssertEqual(error as? HojaUSBFaceSequenceV5WriteError, .preflight)
+        }
+        XCTAssertTrue(other.faceSequenceV5Writes.isEmpty)
+    }
+
     func testV5MigrationPreservesLegacyRecordAndChecksDurableCRC() throws {
         let usb = SimulatedUSB()
         usb.faceSequenceV5Enabled = true

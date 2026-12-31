@@ -33,6 +33,27 @@ public struct HojaFaceSequenceV5Transaction {
         newCRC = HojaProfileSnapshotReader.crc32(encoded)
     }
 
+    /// Explicit whole-record restore. Both archives must belong to the same
+    /// controller and firmware pair. Ordinary editor writes use the initializer
+    /// above, which cannot change the four legacy profile sequences.
+    public init(currentArchive: Data, restoreArchive: Data,
+                firmware: HojaFirmwarePair, token: UInt32) throws {
+        let old = try HojaFaceSequenceV5Backup.decode(currentArchive)
+        let restored = try HojaFaceSequenceV5Backup.decode(restoreArchive)
+        let encoded = try HojaV5MacroRecord.decode(restored.record).encode()
+        guard token != 0, old.firmware == firmware,
+              restored.firmware == firmware,
+              old.deviceMAC == restored.deviceMAC,
+              old.record != encoded, restored.record == encoded else {
+            throw HojaProtocolError.invalidState
+        }
+        self.token = token
+        target = encoded
+        oldLength = UInt16(old.record.count)
+        oldCRC = HojaProfileSnapshotReader.crc32(old.record)
+        newCRC = HojaProfileSnapshotReader.crc32(encoded)
+    }
+
     /// First V5 commit from a V1-V4 record or an empty slot. The firmware's
     /// META command supplies the exact durable old CRC, while a fresh,
     /// double-read legacy backup supplies the values that must be preserved.

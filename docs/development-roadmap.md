@@ -2087,6 +2087,8 @@ saved V5 assignments for supported hardware modes and edits bounded logical
 steps with the production codec. It requires current device-bound settings
 and V5 exports before presenting the guarded write confirmation. Focused
 offscreen rendering and codec tests pass. Same-device, same-firmware archive
-restore has a guarded import path. Legacy-to-V5 migration UI, physical macro
-playback and recovery qualification remain open; the installed firmware is
-unchanged.
+restore has a separate archive-bound transaction that can replace legacy
+sequences; ordinary edits cannot. A stateful USB test and the production C
+transaction test verify the distinction. Legacy-to-V5 migration UI, physical
+macro playback and recovery qualification remain open; the installed firmware
+is unchanged.

@@ -87,3 +87,33 @@ public enum HojaUSBFaceSequenceV5WriteWorkflow {
         throw HojaProtocolError.invalidState
     }
 }
+
+/// Restores a previously exported whole record, including legacy sequences.
+/// The normal editor cannot use this path because it has no imported archive.
+public enum HojaUSBFaceSequenceV5RestoreWorkflow {
+    public static func perform(on transport: HojaUSBFaceSequenceV5WriteTransport,
+                               expectedFirmware: HojaFirmwarePair,
+                               expectedSettings: Data,
+                               exportedV5Archive: Data,
+                               importedV5Archive: Data,
+                               allowedModes: Set<HojaV5Mode>) throws -> Data {
+        let current: HojaFaceSequenceV5Backup
+        var transaction: HojaFaceSequenceV5Transaction
+        do {
+            let before = try HojaUSBFaceSequenceV5ReadWorkflow.capture(
+                from: transport, expectedSettings: expectedSettings)
+            guard before == exportedV5Archive else { throw HojaProtocolError.invalidState }
+            _ = try HojaFaceSequenceV5Restore.target(
+                importedArchive: importedV5Archive, currentArchive: before,
+                allowedModes: allowedModes)
+            current = try HojaFaceSequenceV5Backup.decode(before)
+            transaction = try HojaFaceSequenceV5Transaction(
+                currentArchive: before, restoreArchive: importedV5Archive,
+                firmware: expectedFirmware, token: UInt32.random(in: 1...UInt32.max))
+        } catch { throw HojaUSBFaceSequenceV5WriteError.preflight }
+        return try HojaUSBFaceSequenceV5WriteWorkflow.execute(
+            on: transport, expectedFirmware: expectedFirmware,
+            expectedSettings: expectedSettings, expectedMAC: current.deviceMAC,
+            transaction: &transaction)
+    }
+}
