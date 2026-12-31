@@ -89,6 +89,40 @@ int main(void)
     for (uint16_t id = 1; id < RECORD_HAL_IDS; ++id)
         expect_record(id, (uint8_t)(0x40u + id));
 
+    // Introducing ID 5 on a controller with only legacy settings and bond
+    // records must not evict any active record. An interrupted first host
+    // write must leave the legacy state readable after a reset.
+    memset(virtual_flash, 0xFF, sizeof(virtual_flash));
+    for (uint16_t id = 0; id <= 7; ++id) {
+        if (id != RECORD_HAL_ID_CONSOLE_HOSTS)
+            seed_record(id, id, id + 1u, (uint8_t)(0x60u + id));
+    }
+    assert(record_hal_init());
+    assert(record_hal_find(RECORD_HAL_ID_CONSOLE_HOSTS, NULL) == NULL);
+    console_hosts_s first_host = {.count = 1, .selected = CONSOLE_HOSTS_AUTO};
+    memset(first_host.hosts[0].host_mac, 0x31, sizeof(first_host.hosts[0].host_mac));
+    memset(first_host.hosts[0].link_key, 0x51, sizeof(first_host.hosts[0].link_key));
+    first_host.hosts[0].console_type = CONSOLE_TYPE_SWITCH_2;
+    first_host.hosts[0].wake = CONSOLE_WAKE_SWITCH_2;
+    first_host.hosts[0].confirmation = CONSOLE_CONFIRM_OWNER;
+    tear_after = RECORD_HAL_HEADER_LEN + 8u;
+    assert(!console_hosts_save(&first_host));
+    assert(record_hal_init());
+    assert(record_hal_find(RECORD_HAL_ID_CONSOLE_HOSTS, NULL) == NULL);
+    for (uint16_t id = 0; id <= 7; ++id) {
+        if (id != RECORD_HAL_ID_CONSOLE_HOSTS)
+            expect_record(id, (uint8_t)(0x60u + id));
+    }
+    assert(console_hosts_save(&first_host));
+    assert(record_hal_init());
+    console_hosts_s first_loaded = {0};
+    assert(console_hosts_load(&first_loaded));
+    assert(memcmp(&first_loaded, &first_host, sizeof(first_host)) == 0);
+    for (uint16_t id = 0; id <= 7; ++id) {
+        if (id != RECORD_HAL_ID_CONSOLE_HOSTS)
+            expect_record(id, (uint8_t)(0x60u + id));
+    }
+
     // Exercise the production host serializer and record pool together over
     // an application-only update. The private top area must remain intact,
     // and an interrupted host save must retain its previous whole copy.

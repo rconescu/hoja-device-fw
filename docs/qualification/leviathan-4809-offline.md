@@ -57,6 +57,15 @@ device's host-record area after an interrupted migration. Successful boot
 cannot be guaranteed by build or emulator tests. Accordingly this package is
 **not authorized for automatic execution** and remains uninstalled.
 
+The production record-pool simulation now also covers introducing the first
+ID 5 host record into a legacy pool holding settings, profiles and bonding
+records. A torn first write leaves those records readable; a complete retry
+preserves them. The owner-private pre-4805 ROM backup has no ID 5 header, but
+that historical dump cannot establish the controller's current state. This
+narrows the migration risk without qualifying a full private-area restore or
+removing the installer gate. A fresh ROM dump and a reviewed recovery path are
+still required before any installation.
+
 The source explanation for white-only startup is strong but still needs a
 Power-only, repeated Switch 2 physical test. The brief red Grip cue is
 consistent with remote-user termination, but its exact HID/GAP event has not
