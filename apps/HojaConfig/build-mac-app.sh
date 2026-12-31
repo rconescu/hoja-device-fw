@@ -24,7 +24,17 @@ if [ "$actual_archive_sha" != "$expected_archive_sha" ]; then
   echo 'Pinned libusb source archive failed SHA-256 verification' >&2
   exit 1
 fi
-rm -rf "$scratch_dir" "$app_dir"
+# A Mac build must start without outputs from an earlier build. Keep the
+# firmware qualification cache and private recovery package out of this scope.
+rm -rf "$scratch_dir" "$app_dir" "$dependency"
+rm -f "$build_root/build.log" "$build_root/tests.log"
+build_complete=no
+cleanup_failed_build() {
+  if [ "$build_complete" != yes ]; then
+    rm -rf "$scratch_dir" "$app_dir" "$dependency"
+  fi
+}
+trap cleanup_failed_build EXIT
 if [ ! -f "$dependency/install/lib/libusb-1.0.0.dylib" ]; then
   mkdir -p "$dependency/source" "$dependency/install"
   tar -xf "$source_archive" -C "$dependency/source"
@@ -68,4 +78,5 @@ codesign --force --sign "$sign_identity" "$app_dir/Contents/Frameworks/libusb-1.
 codesign --force --sign "$sign_identity" "$app_dir"
 plutil -lint "$app_dir/Contents/Info.plist"
 codesign --verify --deep --strict "$app_dir"
+build_complete=yes
 printf 'Built Mac configuration app: %s\n' "$app_dir"

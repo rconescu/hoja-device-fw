@@ -5,11 +5,12 @@ script verifies the pinned `vendor/libusb-1.0.30.tar.bz2` SHA-256 digest,
 builds libusb outside the repository, bundles its LGPL license,
 and signs the local application. The output is
 `~/Library/Caches/LeviathanBuild/Leviathan.app` by default; set
-`LEVIATHAN_BUILD_ROOT` to use another external directory. The script removes
-its previous Swift scratch output and app bundle before each build, so generated
-application builds do not accumulate in the source tree. Before the next Mac
-application build, clear superseded local app archives outside this build root
-and retain only the newest app build. Owner-private recovery and firmware
+`LEVIATHAN_BUILD_ROOT` to use another external directory. Each build removes
+the prior Swift scratch output, app bundle, libusb build and Mac build logs
+from that directory before compiling. A failed build removes its partial
+outputs. Before the next Mac application build, inventory and clear superseded
+app archives elsewhere, then replace the installed app after the new build is
+verified; retain only the latest app build. Owner-private recovery and firmware
 qualification packages are separate from application build scratch data. The
 visible app name
 and icon come from the approved
