@@ -81,6 +81,12 @@ The bank setup no longer allocates a whole bank on the caller's stack. It
 validates the complete record before updating the destination in place; an
 invalid record leaves the prior bank unchanged. Concurrent publication still
 requires an atomic generation handoff before gameplay integration.
+Four face-sequence sanitizer targets and the emulated record-pool fault test
+passed after the move. A full-option RP2040 target build compiled the new
+source and passed the existing closed-case symbol/resource checks at 494,348 B
+FLASH and 137,684 B linked RAM. The linked image has no `macro_v5_` symbols;
+its BIN hash differs from the frozen 4809 package, so it is **not** substituted
+for that package or installed.
 
 Before production integration: review per-mode policies against every report
 serializer; integrate and benchmark the isolated player in the production
