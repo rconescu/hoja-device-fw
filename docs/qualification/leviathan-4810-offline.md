@@ -58,10 +58,10 @@ consolidated release session.
 ## Remaining gates
 
 The owner-local `Leviathan-Physical-Candidate-1798534810-v5ui` and
-`Leviathan-Integrated-Plan-1798534810-readonly-v5ui` packages contain the exact
+`Leviathan-Integrated-Plan-1798534810-readonly-v5ui-2` packages contain the exact
 images and signed app. Their `SHA256SUMS` hashes are respectively
 `b134249b6a2f36b3137bdead28de97805c01108cb403487060470ad9475d320d` and
-`9229e707d69d168aeb0d675c4e56875d71e1b2ddb3b86060a4368526edbb7716`.
+`815be6d03a22d4005eb397b1b47f90476a14bf514733532e311de1d6caa7936b`.
 The packaged `Installer.command` verified all package checksums and produced
 the expected RP2040-only 4805-to-4810 plan without accessing the controller.
 The exact `GuidedUpdate.command` also verified the package and recovery kit,
