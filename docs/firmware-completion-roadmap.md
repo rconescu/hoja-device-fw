@@ -6,9 +6,10 @@ remains the source/protocol/UI/test/physical inventory; neither source coverage
 nor the 4808 full-option rehearsal is a release acceptance result. The
 [V5 macro codec and player](qualification/macro-v5-isolated-codec.md)
 now live in the opt-in production library source set and prepare a future
-all-mode storage/runtime path, but are not invoked by the release candidate;
-production protocol, Mac control and recovery migration
-remain incomplete. The
+all-mode storage/runtime path. A source-only startup compatibility change
+validates V5 records and plays their V1-V4 prefix read-only; V5 assignments
+are not invoked by the release candidate. Production protocol, Mac control
+and recovery migration remain incomplete. The
 [current requirement trace](qualification/leviathan-traceability-20261230.md)
 classifies the firmware and application requirements separately. The
 installer/private-restore fault harness now covers all prewrite gates, a

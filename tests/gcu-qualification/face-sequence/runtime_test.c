@@ -8,6 +8,7 @@
 #include <string.h>
 #include "hal/record_hal.h"
 #include "input/face_sequence_runtime.h"
+#include "input/face_sequence_v5.h"
 #include "input/face_sequence_config.h"
 #include "usb/webusb.h"
 #if defined(HOJA_GCU_R4K_HOST_PROFILE) && HOJA_GCU_R4K_HOST_PROFILE
@@ -239,13 +240,17 @@ int main(void)
     assert(stored_len == sizeof(saved_v4));
     memcpy(saved_v4, stored, sizeof(saved_v4));
     const unsigned writes_before_future = writes;
-    stored[4] = 5; // Future record version is disabled, not rewritten.
+    stored[4] = 6; // Unknown future record is disabled, not rewritten.
     face_sequence_runtime_init();
     assert(!face_sequence_runtime_get(readback));
     assert(!face_sequence_runtime_save(profiles));
     assert(writes == writes_before_future);
     face_sequence_config_command(read_cmd, sizeof(read_cmd));
     assert(response_len == 5 && response[3] == 3);
+    stored[4] = 5; // V5 header without its required suffix is also rejected.
+    face_sequence_runtime_init();
+    assert(!face_sequence_runtime_get(readback));
+    assert(!face_sequence_runtime_save(profiles) && writes == writes_before_future);
     // A rollback can only recover this profile after restoring the exact
     // prior private record. It must not silently rewrite an unknown version.
     memcpy(stored, saved_v4, sizeof(saved_v4));
@@ -253,6 +258,49 @@ int main(void)
     assert(face_sequence_runtime_get(readback));
     assert(readback[1].reserved == FACE_SEQUENCE_BUTTON_TRIGGER_FORMAT);
     assert(writes == writes_before_future);
+    // A valid V5 record keeps the legacy rule active for a V4 runtime, but
+    // neither its direct save nor the old B5 editor may erase the V5 suffix.
+    macro_v5_record_s migration = {0};
+    memcpy(migration.legacy, readback, sizeof(readback));
+    migration.legacy[1] = (face_sequence_s){.trigger_mask = 9, .count = 1};
+    migration.legacy[1].steps[0].face_mask = 2;
+    migration.legacy[1].steps[0].duration_ms = 100;
+    migration.count = 1;
+    macro_v5_assignment_s *assignment = &migration.entries[0];
+    assignment->profile = 1;
+    assignment->mode = MACRO_V5_MODE_SWPRO;
+    assignment->trigger_code = SWITCH_CODE_A;
+    assignment->count = 1;
+    for (unsigned i = 0; i < FACE_SEQUENCE_MAX_STEPS; ++i)
+        assignment->steps[i].analog_code = 0xff;
+    assignment->steps[0].digital_mask = UINT64_C(1) << SWITCH_CODE_B;
+    assignment->steps[0].duration_ms = 100;
+    macro_v5_mode_policy_s policy;
+    macro_v5_default_policy(&policy);
+    size_t encoded_len = 0;
+    assert(macro_v5_encode(&migration, &policy, stored, sizeof(stored), &encoded_len));
+    stored_len = (uint32_t)encoded_len;
+    face_sequence_runtime_init();
+    assert(face_sequence_runtime_get(readback));
+    assert(readback[1].trigger_mask == 9 && readback[1].count == 1);
+    mapper_input_s v5_legacy = {0};
+    face_sequence_runtime_apply_switch(1, 1, true, 7000, &v5_legacy);
+    v5_legacy.presses[0] = v5_legacy.presses[3] = true;
+    face_sequence_runtime_apply_switch(1, 1, true, 8000, &v5_legacy);
+    assert(v5_legacy.presses[1] && !v5_legacy.presses[0] &&
+           !v5_legacy.presses[3]);
+    assert(!face_sequence_runtime_save(readback) && writes == writes_before_future);
+    face_sequence_config_command(read_v4, sizeof(read_v4));
+    assert(response_len == 41 && response[3] == 0);
+    face_sequence_config_command(set_cmd, sizeof(set_cmd));
+    assert(face_sequence_config_task() && response[3] == 3 &&
+           writes == writes_before_future);
+    assert(stored_len == encoded_len && stored[4] == 5);
+    memcpy(stored, saved_v4, sizeof(saved_v4));
+    stored_len = sizeof(saved_v4);
+    face_sequence_runtime_init();
+    assert(face_sequence_runtime_get(readback) &&
+           readback[1].reserved == FACE_SEQUENCE_BUTTON_TRIGGER_FORMAT);
     stored_len = 0;
     face_sequence_runtime_init();
     profiles[1].steps[0].face_mask = 2;

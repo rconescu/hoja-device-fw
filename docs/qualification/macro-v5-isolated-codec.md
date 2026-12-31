@@ -2,9 +2,12 @@
 
 The current `1798534808` source rehearsal still uses the qualified B5 V1–V4
 record and bounded macro engine. The installed `1798534805` does not expose B5.
-This experiment is **not linked into either firmware image** and does not add
-a configuration command or a Mac control. It prepares the storage boundary
-needed before arbitrary, mode-specific and analog-output macros can exist.
+The V5 assignment player is **not linked into a release image** and does not
+add a configuration command or a Mac control. The current source-only target
+build links the V5 validator at startup so a valid V5 record can expose its
+legacy V1-V4 profile prefix to the existing runtime without losing data.
+It prepares the storage boundary needed before arbitrary, mode-specific and
+analog-output macros can exist.
 
 `library/HOJA-LIB-RP2040/{include/input/face_sequence_v5.h,src/input/face_sequence_v5.c}`
 defines an explicit
@@ -35,8 +38,8 @@ explicitly enumerated report outputs, with distinct Nunchuk, Classic and
 Sideways Wii masks. The codec intersects any caller policy with this default,
 so a caller cannot widen the set. The production Classic serializer treats
 L/R as analog travel and derives its click, which the policy preserves.
-Report scheduler integration, resource measurement and physical acceptance
-are still required before this candidate is linked into firmware.
+Report scheduler integration, runtime resource measurement and physical
+acceptance are still required before V5 assignments can play in firmware.
 
 The sanitizer test decodes legacy V1–V4, round-trips the new format, fills all
 eight assignment slots, injects invalid fields and lengths, verifies that
@@ -74,19 +77,35 @@ not full private-area restoration or ROM access after a nonbooting image.
 
 The codec and player now compile as part of the opt-in production face-sequence
 source set. The host tests and record-pool fault test compile those same library
-files. This removes the test-only source fork; the V4 runtime still rejects V5
-records and does not invoke the V5 bank. No V5 configuration command, Mac
+files. This removes the test-only source fork. On source builds after the frozen
+4809 package, the V4 runtime validates a V5 record at startup, publishes its
+legacy profiles for read and playback, and rejects V4 saves to preserve the V5
+suffix. Malformed V5 records and unknown versions fail closed. The V5 bank is
+not invoked by the gameplay report path. No V5 configuration command, Mac
 editor or release capability is advertised.
 The bank setup no longer allocates a whole bank on the caller's stack. It
 validates the complete record before updating the destination in place; an
 invalid record leaves the prior bank unchanged. Concurrent publication still
 requires an atomic generation handoff before gameplay integration.
 Four face-sequence sanitizer targets and the emulated record-pool fault test
-passed after the move. A full-option RP2040 target build compiled the new
-source and passed the existing closed-case symbol/resource checks at 494,348 B
-FLASH and 137,684 B linked RAM. The linked image has no `macro_v5_` symbols;
-its BIN hash differs from the frozen 4809 package, so it is **not** substituted
-for that package or installed.
+passed after the compatibility change. A full-option RP2040 target build
+linked the V5 startup validator and passed the closed-case symbol check at
+497,924 / 978,944 B FLASH and 137,684 / 262,144 B linked RAM. The source-build
+BIN SHA-256 is
+`0532908ae133280fad8f73031f519bd5fe0e12fe7d1d63f664aa3e68eada8460`.
+It is an uninstalled experiment and does not replace the frozen 4809 package.
+The previous source build used 494,348 B FLASH and the same linked RAM;
+the startup validation path added 3,576 B FLASH.
+
+The Cortex-M0+ `-O3 -fstack-usage` gate measured 328 B for `validate_wire`,
+184 B each for `macro_v5_decode` and `macro_v5_read_legacy`, 176 B for
+`macro_v5_player_configure`, and 24 B for `macro_v5_bank_configure`. The
+validated decode path's sum of frames is 576 B, below its 768 B budget.
+Before this change the decoder and player configuration frames were 1,280 B
+and 1,264 B respectively. These static frames do not establish physical
+per-core high-water or Bluetooth scheduling latency. The startup initializer's
+own measured frame is 344 B; its deepest decode path is a bounded source
+estimate, not a dynamic high-water result.
 
 Before production integration: review per-mode policies against every report
 serializer; integrate and benchmark the isolated player in the production
@@ -94,5 +113,6 @@ input path, including dual-core profile handoff; add version-gated WebUSB and
 BLE commands and a Mac editor; add target-firmware lifecycle tests beyond the
 record-pool host fault rehearsal; then qualify full private-area recovery
 on the physical board. Existing V4 data must never be rewritten merely on
-read. Until those gates pass, keep this codec isolated and the 4808 bytes
-unchanged. No physical controller write was performed for this work.
+read. Until those gates pass, keep V5 assignments isolated and the frozen
+release bytes unchanged. No physical controller write was performed for this
+work.
