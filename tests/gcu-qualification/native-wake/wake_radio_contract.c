@@ -7,7 +7,10 @@
 #include <string.h>
 
 #define GCU_WAKE_RADIO_HOST_TEST 1
+#ifndef GCU_NS2_WAKE_ADVERTISE_MS
 #define GCU_NS2_WAKE_ADVERTISE_MS 5000
+#endif
+#define ADVERTISE_US ((uint64_t)GCU_NS2_WAKE_ADVERTISE_MS * 1000u)
 #include "../../../rp2040/gcu_1/wake_radio.c"
 
 static i2c_inst_t bus;
@@ -17,7 +20,7 @@ static uint64_t bridge_ready_us;
 static int last_ctrl = -1, last_hci = -1;
 static unsigned commands, wake_enables, wake_disables, power_checks;
 static unsigned yellow_calls;
-static uint16_t command_trace[16];
+static uint16_t command_trace[32];
 static bool wrong_bridge, wrong_identity, lose_power, no_radio_ready, establish_le, le_sent;
 static bool reject_advertising_enable;
 
@@ -25,7 +28,7 @@ static bool reject_advertising_enable;
 void gcu_poweron_wake_rgb_tick(void) {}
 void gcu_poweron_wake_advertising_started(void)
 {
-    assert(wake_enables == 1 && radio.wake_result &&
+    assert(wake_enables > yellow_calls && radio.wake_result &&
            radio.wake_result->advertising_enable_status == HCI_STATUS_OK);
     ++yellow_calls;
 }
@@ -166,9 +169,19 @@ int main(void)
     assert(memcmp(command_trace, expected, sizeof(expected)) == 0);
     assert(wake_enables == 1 && wake_disables == 1 &&
            result.radio_identity_matches && !result.power_interrupted &&
-           now_us >= 5000000 && now_us < 5500000);
+           now_us >= ADVERTISE_US && now_us < ADVERTISE_US + 500000u);
 #if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
     assert(yellow_calls == 1);
+#endif
+    // The production radio state is static. A second complete wake exchange
+    // must reinitialize it and repeat the exact bounded advertising window.
+    const uint64_t first_done_us = now_us;
+    assert(radio_probe_ns2_wake(&bus, 0x76, power_source, own, host, &result) &&
+           wake_enables == 2 && wake_disables == 2 &&
+           now_us - first_done_us >= ADVERTISE_US &&
+           now_us - first_done_us < ADVERTISE_US + 500000u);
+#if defined(GCU_POWERON_WAKE_EARLY_RGB) && GCU_POWERON_WAKE_EARLY_RGB
+    assert(yellow_calls == 2);
 #endif
     reset(); establish_le = true;
     assert(radio_probe_ns2_wake(&bus, 0x76, power_source, own, host, &result) &&
@@ -185,13 +198,17 @@ int main(void)
     assert(!radio_probe_ns2_wake(&bus, 0x76, power_source, own, host, &result) &&
            result.advertising_enable_status == 0x12 && wake_enables == 1 &&
            yellow_calls == 0);
+    reject_advertising_enable = false;
+    assert(radio_probe_ns2_wake(&bus, 0x76, power_source, own, host, &result) &&
+           wake_enables == 2 && wake_disables == 1 && yellow_calls == 1 &&
+           !result.power_interrupted);
     reset(); no_radio_ready = true;
     assert(!radio_probe_ns2_wake(&bus, 0x76, power_source, own, host, &result) &&
            result.radio_start_status == -1 && wake_enables == 0);
     assert(yellow_calls == 0);
     reset(); lose_power = true;
     assert(radio_probe_ns2_wake(&bus, 0x76, power_source, own, host, &result) &&
-           result.power_interrupted && now_us < 5000000);
+           result.power_interrupted && now_us < ADVERTISE_US);
     puts("PASS production wake bridge protocol and failure boundaries");
     return 0;
 }

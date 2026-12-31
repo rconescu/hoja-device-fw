@@ -37,6 +37,14 @@ consolidated release session.
 - The exact UF2 and ELF passed the linked power-on wake safety-gate model and
   28 compiled reconnect/Grip callback scenarios. These models stub the radio,
   PMIC and console; they do not prove physical wake or menu behavior.
+- The [production wake bridge contract](../../tests/gcu-qualification/native-wake/test_wake_radio_contract.py)
+  passed under ASan/UBSan at both the historical five-second window and the
+  packaged 4810 nine-second window. Each run covers two consecutive native
+  advertising sessions, the bounded window, HCI command order, and a rejected
+  advertising enable followed by successful retry. The harness models HLINK
+  and time; it does not execute the ESP32 radio or reproduce a console sleep
+  cycle. A test-only single-yellow-cue assumption was corrected for repetition;
+  production firmware code was unchanged.
 - [Recompiling the two exact 4810 wake sources](../../tests/gcu-qualification/native-wake/check_target_stack.py)
   with the recorded Cortex-M0+
   `-O3` target flags and `-fstack-usage` yielded 224 B for the power-on hook,

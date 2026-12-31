@@ -2132,3 +2132,9 @@ package and the separate legacy closed-case package are selected. The
 unified write gate remains closed: the model cannot guarantee that a newly
 flashed application will boot or replace the physical interrupted-write and
 private restore qualification.
+
+**4810 wake-window contract (2026-12-30):** The production RP2040 bridge
+exchange passes ASan/UBSan with both five- and nine-second advertising
+windows, two consecutive sessions and a failed enable followed by recovery.
+The HLINK clock and radio are modeled; repeated Switch 2 physical wake remains
+open. See [4810 offline evidence](qualification/leviathan-4810-offline.md).
