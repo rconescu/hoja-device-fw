@@ -52,12 +52,16 @@ consolidated release session.
 ## Remaining gates
 
 The owner-local `Leviathan-Physical-Candidate-1798534810` and
-`Leviathan-Integrated-Plan-1798534810` packages contain the exact images and
-signed app. The packaged `Installer.command` verified all package checksums and
-produced the expected RP2040-only 4805-to-4810 plan without accessing the
-controller. Its `GuidedUpdate.command` still needs a package refresh to match
-the source-level read-only gate. Unified execution remains disabled; these
-artifacts are not an installation route. A fresh, matching ROM top-area backup
+`Leviathan-Integrated-Plan-1798534810-readonly` packages contain the exact
+images and signed app. Their `SHA256SUMS` hashes are respectively
+`89c682427c65d9700578faf5fcc804e36dd89721cfdb903b1a1fc4a8f74a5063` and
+`99cc5d2e3a66070ee43b913e17a8a51fe61c8e22a86fe6688c761d87da6f9182`.
+The packaged `Installer.command` verified all package checksums and produced
+the expected RP2040-only 4805-to-4810 plan without accessing the controller.
+The exact `GuidedUpdate.command` also verified the package and recovery kit,
+and stopped after the read-only plan even when `UPDATE` was supplied. Unified
+execution remains disabled; these artifacts are not an installation route.
+A fresh, matching ROM top-area backup
 must prove that no host record exists before any RP2040 write; the historical
 private backup is insufficient. A nonbooting application may still require
 the independently verified hardware BOOTSEL path. Full private-area restore,

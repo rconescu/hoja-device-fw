@@ -2102,3 +2102,14 @@ sequences; ordinary edits cannot. A stateful USB test and the production C
 transaction test verify the distinction. Legacy-to-V5 migration UI, physical
 macro playback and recovery qualification remain open; the installed firmware
 is unchanged.
+
+**4810 integrated offline candidate (2026-12-30):** The latest consolidated
+RP2040 source build is `1798534810` with ESP32 `0xB005` unchanged. Two clean
+target builds yielded identical BIN and UF2 images; linked wake and Grip models,
+the 27-operation official HHL virtual-controller run, and affected release
+preflight tests pass. The signed current Mac app is installed. The owner-local
+physical candidate and read-only integrated plan contain the exact images and
+recovery references. The exact guided launcher was corrected to stop after
+planning because unified execution is disabled. The 4805/B005 controller was
+not flashed, and Switch 2 wake, Grip, private restore and physical acceptance
+remain open. See [4810 qualification](qualification/leviathan-4810-offline.md).
