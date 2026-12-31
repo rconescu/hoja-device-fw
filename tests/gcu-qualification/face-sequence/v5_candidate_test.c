@@ -109,6 +109,54 @@ static void report_format_guard_tests(void)
            mapped.inputs[WII_CODE_POINTER_RIGHT] == 2000);
 }
 
+static void mode_and_legacy_collision_tests(void)
+{
+    const core_reportformat_t formats[] = {
+        CORE_REPORTFORMAT_SWPRO, CORE_REPORTFORMAT_XINPUT,
+        CORE_REPORTFORMAT_SLIPPI, CORE_REPORTFORMAT_GAMECUBE,
+        CORE_REPORTFORMAT_N64, CORE_REPORTFORMAT_SNES,
+        CORE_REPORTFORMAT_SINPUT,
+    };
+    for (unsigned i = 0; i < sizeof(formats) / sizeof(formats[0]); ++i)
+        assert(macro_v5_mode_for_report(formats[i], WII_PROFILE_NUNCHUK) == i + 1);
+    for (unsigned i = 0; i < WII_PROFILE_MAX; ++i)
+        assert(macro_v5_mode_for_report(CORE_REPORTFORMAT_WII,
+                   (mapper_wii_profile_t)i) == MACRO_V5_MODE_WII_NUNCHUK + i);
+    assert(macro_v5_mode_for_report(CORE_REPORTFORMAT_WII, WII_PROFILE_MAX) == 0);
+    assert(macro_v5_mode_for_report(CORE_REPORTFORMAT_UNDEFINED,
+               WII_PROFILE_NUNCHUK) == 0);
+
+    macro_v5_record_s record = {.count = 1};
+    record.legacy[1].trigger_mask = 9; // Valid old A+Y chord.
+    record.legacy[1].count = 1;
+    record.legacy[1].steps[0].face_mask = 1;
+    record.legacy[1].steps[0].duration_ms = 100;
+    macro_v5_assignment_s *entry = &record.entries[0];
+    entry->profile = 1;
+    entry->mode = MACRO_V5_MODE_WII_NUNCHUK;
+    entry->trigger_code = WII_CODE_A;
+    entry->count = 1;
+    unused_steps(entry);
+    entry->steps[0].digital_mask = UINT64_C(1) << WII_CODE_B;
+    entry->steps[0].duration_ms = 100;
+    macro_v5_mode_policy_s policy;
+    macro_v5_default_policy(&policy);
+    uint8_t wire[MACRO_V5_MAX_BYTES];
+    size_t length = 0;
+    assert(macro_v5_encode(&record, &policy, wire, sizeof(wire), &length));
+    macro_v5_record_s readback = {0};
+    assert(macro_v5_decode(wire, length, &policy, &readback));
+    // The same profile's V4 rule runs in all common-slot modes. V5 may not
+    // compete there, even if its individual trigger differs from the chord.
+    entry->mode = MACRO_V5_MODE_SWPRO;
+    assert(!macro_v5_encode(&record, &policy, wire, sizeof(wire), &length));
+    wire[MACRO_V5_HEADER_BYTES + 1] = MACRO_V5_MODE_SWPRO;
+    assert(!macro_v5_decode(wire, length, &policy, &readback));
+    face_sequence_s legacy[4] = {0};
+    assert(!macro_v5_read_legacy(wire, length, &policy, legacy));
+    assert(legacy[1].count == 0);
+}
+
 static void default_policy_tests(void)
 {
     macro_v5_mode_policy_s policy;
@@ -225,6 +273,7 @@ static void bank_tests(void)
 int main(void)
 {
     report_format_guard_tests();
+    mode_and_legacy_collision_tests();
     default_policy_tests();
     bank_tests();
     assert(MACRO_V5_MAX_BYTES < RECORD_HAL_PAYLOAD_MAX_LEN);
@@ -320,6 +369,7 @@ int main(void)
     uint8_t canonical[MACRO_V5_MAX_BYTES];
     memcpy(canonical, wire, size);
     macro_v5_record_s full = migrated;
+    full.legacy[1] = (face_sequence_s){0}; // V5 owns common-slot modes here.
     full.count = MACRO_V5_ASSIGNMENTS;
     for (unsigned i = 0; i < full.count; ++i) {
         full.entries[i] = migrated.entries[0];

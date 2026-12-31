@@ -42,3 +42,16 @@ target_compile_options(gcu_face_sequence_v5_candidate PRIVATE -Wall -Wextra -Wer
 target_include_directories(gcu_face_sequence_v5_candidate PRIVATE
     ../../../library/HOJA-LIB-RP2040/include ../../../rp2040/gcu_1)
 add_test(NAME gcu_face_sequence_v5_candidate COMMAND gcu_face_sequence_v5_candidate)
+add_executable(gcu_face_sequence_v5_runtime v5_runtime_test.c
+    ../../../library/HOJA-LIB-RP2040/src/input/face_sequence_v5.c
+    ../../../library/HOJA-LIB-RP2040/src/input/face_sequence_v5_runtime.c
+    ../../../library/HOJA-LIB-RP2040/src/input/face_sequence.c)
+target_compile_features(gcu_face_sequence_v5_runtime PRIVATE c_std_11)
+target_compile_options(gcu_face_sequence_v5_runtime PRIVATE -Wall -Wextra -Werror)
+target_compile_definitions(gcu_face_sequence_v5_runtime PRIVATE
+    HOJA_GCU_R4K_FACE_SEQUENCE_V5=1 HOJA_GCU_R4K_HOST_PROFILE=1)
+target_include_directories(gcu_face_sequence_v5_runtime PRIVATE
+    ../../../library/HOJA-LIB-RP2040/include ../../../rp2040/gcu_1)
+add_test(NAME gcu_face_sequence_v5_runtime COMMAND gcu_face_sequence_v5_runtime)
+add_test(NAME gcu_face_sequence_v5_runtime_empty COMMAND gcu_face_sequence_v5_runtime empty)
+add_test(NAME gcu_face_sequence_v5_runtime_invalid COMMAND gcu_face_sequence_v5_runtime invalid)

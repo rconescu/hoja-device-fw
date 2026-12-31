@@ -20,7 +20,7 @@ automated-test and hardware-test row.
 | Two-second Power startup | Existing PMIC-controlled hold, source startup guard | Startup and virtual power-cycle tests | Measure actual hold timing; firmware cannot shorten a hardware latch |
 | Last-used profile and startup shortcuts | Durable four-slot profile source, BA/2 Capture + Power/D-pad selectors and Mac editor | Virtual flash and guarded read/write tests | Physical startup precedence and power-cycle persistence |
 | Plus/Minus programming | Optional on-controller remap, turbo and bounded macro editor with save/cancel lighting | Sanitized production gesture, recorder and persistence tests | Physical usability, reserved-chord and interrupted-save acceptance |
-| Turbo and macros | Optional bounded B3/B5 engines, Mac editors; `GFM2` permits shared face/D-pad playback in compatible modes | Production sanitizer, HHL virtual session, app protocol and build tests | Physical timing/cancellation. Analog travel, Wii/N64 and arbitrary all-mode macros remain unimplemented |
+| Turbo and macros | Optional bounded B3/B5 engines and Mac editors; `GFM2` permits shared face/D-pad playback. Separate V5 source flag loads mode-specific digital/analog assignments for Wii, N64 and other modes at startup | Production sanitizer, V5 bank lifecycle/stack, HHL virtual session and target build tests | V5 write protocol and Mac editor, serializer/physical timing, private-record recovery migration; V5 is not enabled in the frozen release |
 | Output-reactive RGB | Optional post-mapping logical-transition engine, Mac controls | Production transport and fake-peer admission tests, sanitizer tests | Actual LED diffusion, current and input-timing measurement |
 | RGB rules and requested-frame telemetry | Optional rule engine and read-only B9 frame; preview labeled simulated when absent | RGB codec, priority and state tests | Physical LED behavior, charging/battery precedence and Mac GUI readback |
 | Automatic Mac detection | Installed 4805 advertises AUC1 and the native USB app auto-discovers the same compatible identity | Stateful attach tests and live read-only AUC1 setting decode | Cold no-A attach and wireless-running cable-attach trials |
@@ -53,10 +53,8 @@ reliability correction; verify private recovery before considering the source
 rehearsal for installation. Offline feature extensions do not override those
 gates.
 
-Arbitrary per-mode macros are a distinct unimplemented storage extension:
-the current B5 record has one 36-byte sequence per profile and the N64/Wii
-output meanings differ. A safe extension requires a new versioned private
-record and recovery migration. This is not a hardware impossibility. It is
-deferred until the existing B5 engine and private flash restoration pass
-physical acceptance; adding the schema now would enlarge the recovery risk
-before the current release is qualified.
+Arbitrary per-mode macros remain a distinct incomplete release extension:
+the opt-in V5 source implements a versioned private record and startup-only
+player, including N64/Wii output codes. The current B5 command and Mac editor
+still handle only V4. Safe V5 writes, reboot activation, serializer and private
+recovery qualification remain open. The frozen release does not enable V5.

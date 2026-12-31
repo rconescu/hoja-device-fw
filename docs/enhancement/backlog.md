@@ -73,8 +73,12 @@ The subsequent `GFM2` source path adds face/D-pad-only V3/V4 sequences and
 V4 D-pad triggers in those same modes. Shoulder and digital-trigger codes
 remain Switch-only because their output slots differ by mode; Wii and N64
 remain excluded.
-The production face-mode policy and sanitizer tests pass. Full arbitrary
-all-mode macros and physical acceptance remain open. See
+The production face-mode policy and sanitizer tests pass. A separate
+[opt-in V5 source candidate](../qualification/macro-v5-isolated-codec.md) now
+loads mode-specific assignments once at startup, including Wii/N64 and analog
+output, while retaining legacy profiles read-only. It is not enabled in the
+frozen release. Versioned writes, Mac editing, serializer qualification,
+private-record migration and physical acceptance remain open. See
 [cross-mode qualification](../qualification/face-macro-cross-mode.md).
 
 The [resource inventory](../qualification/firmware-resource-inventory-20261229.md)

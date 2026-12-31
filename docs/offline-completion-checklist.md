@@ -26,12 +26,13 @@ outside this release scope; preserve their source and research.
 The [V5 macro codec and player candidate](qualification/macro-v5-isolated-codec.md)
 now resides in the opt-in production library source set and passes the same
 host/record-pool tests. A source-only startup path validates V5 and exposes
-its legacy profiles read-only, preserving the suffix from V4 saves. V5
-assignments are not invoked by gameplay or linked into the staged release
-image. Production integration,
-protocol and Mac editing remain actionable offline; private-record migration
+its legacy profiles read-only, preserving the suffix from V4 saves. A separate
+opt-in source build plays validated V5 assignments after the existing input
+pipeline, including Wii and N64; the staged release image does not enable it.
+Versioned configuration writes and Mac editing remain actionable offline;
+private-record migration
 and deployment also require complete physical recovery qualification. This
-source candidate is not completed macro functionality.
+source candidate is not completed, release-ready macro functionality.
 
 ## Incomplete application rows: exact next evidence
 
@@ -51,7 +52,7 @@ work must not be called complete merely because it compiles.
 | Bluetooth identity/link parameters | The existing BLE configuration service reports its own negotiated interval, latency, MTU and PHY while connected. Classic gameplay link parameters are not exposed. Capture the physical gameplay link and establish a diagnostic need before adding a separate HCI query and Mac protocol; do not label configuration-link parameters as gameplay timing. | Physical radio evidence before source extension |
 | Wake strategy/reconnection preference | Existing B1/B2 stores confirmed type, wake choice, profile and priority; manual/automatic selection exists. Define any additional preference against observed Switch 2 lifecycle events before extending the persistent schema. | Physical prerequisite |
 | Profile import/export | HJPP v2 now exports validated fitted-control mappings with exact firmware, hardware and input-schema binding, while v1 remains compatible. The guarded inactive-slot B7 simulated save/readback passes; verify a physical Mac GUI import, restart persistence and HHL coexistence. | Physical restore |
-| Arbitrary macro/cancellation | B5 V4 supports bounded digital sequences and documented mode limits. Analog travel and arbitrary per-mode automation require a versioned private record, a recovery migration and stuck-input proof. The current B5 engine and full private-record restoration must pass physical qualification before that storage migration is eligible for the integrated release. | Physical private-record prerequisite before source/schema extension |
+| Arbitrary macro/cancellation | B5 V4 supports bounded digital sequences and documented mode limits. The opt-in V5 source build now loads and plays mode-specific digital/analog assignments at startup with cancellation tests. A versioned write protocol, Mac editor, reboot-after-save workflow, full serializer qualification and private-record restoration are still required before any release migration. | Offline protocol/editor work, then physical private-record and mode acceptance |
 | Active nine-block restore | Simulated durable readback passes; physical GUI save and power-cycle comparison are required before calling restore complete. | Physical |
 | Factory/stock restoration | Retain independent kit as the recovery authority; integrate progress only after exact full private-data and mixed-pair physical recovery gates pass. | Physical prerequisite |
 | RP2040 guided installation | Read-only plan works. Keep execute disabled until independent recovery and private restore gates pass; then qualify one exact package and post-install pair/settings comparison. | Physical prerequisite |

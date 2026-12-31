@@ -268,12 +268,14 @@ int main(void)
     migration.count = 1;
     macro_v5_assignment_s *assignment = &migration.entries[0];
     assignment->profile = 1;
-    assignment->mode = MACRO_V5_MODE_SWPRO;
-    assignment->trigger_code = SWITCH_CODE_A;
+    // A legacy Switch rule in this profile may coexist with a Wii-only V5
+    // assignment. A same-profile Switch V5 rule would be rejected.
+    assignment->mode = MACRO_V5_MODE_WII_NUNCHUK;
+    assignment->trigger_code = WII_CODE_A;
     assignment->count = 1;
     for (unsigned i = 0; i < FACE_SEQUENCE_MAX_STEPS; ++i)
         assignment->steps[i].analog_code = 0xff;
-    assignment->steps[0].digital_mask = UINT64_C(1) << SWITCH_CODE_B;
+    assignment->steps[0].digital_mask = UINT64_C(1) << WII_CODE_B;
     assignment->steps[0].duration_ms = 100;
     macro_v5_mode_policy_s policy;
     macro_v5_default_policy(&policy);
