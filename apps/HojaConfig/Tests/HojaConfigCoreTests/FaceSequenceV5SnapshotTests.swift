@@ -82,6 +82,53 @@ final class FaceSequenceV5SnapshotTests: XCTestCase {
         XCTAssertThrowsError(try reader.accept(tail))
     }
 
+    func testPrivateV5RestoreRequiresMatchingDeviceFirmwareAndHardwareModes() throws {
+        let legacy = (0..<4).map { _ in
+            HojaFaceSequenceValue(triggerMask: 0, steps: [])
+        }
+        let current = try HojaV5MacroRecord(legacy: legacy, assignments: []).encode()
+        var previousLegacy = legacy
+        previousLegacy[2] = HojaFaceSequenceValue(triggerMask: 3,
+            steps: [.init(faceMask: 1, durationMs: 100)])
+        let changed = try HojaV5MacroRecord(legacy: previousLegacy, assignments: [
+            .init(profile: 1, mode: .wiiNunchuk, triggerCode: 0,
+                  steps: [.init(digitalMask: 1 << 1, durationMs: 100)])
+        ]).encode()
+        let firmware = HojaFirmwarePair(rp2040: 1798534809, esp32: 0xB005)
+        let mac = Data([1, 2, 3, 4, 5, 6])
+        func archive(_ record: Data, _ firmware: HojaFirmwarePair,
+                     _ mac: Data) throws -> Data {
+            try HojaFaceSequenceV5Backup(firmware: firmware,
+                                         deviceMAC: mac, record: record).encode()
+        }
+        let live = try archive(current, firmware, mac)
+        let prior = try archive(changed, firmware, mac)
+        let restored = try HojaFaceSequenceV5Restore.target(
+            importedArchive: prior, currentArchive: live,
+            allowedModes: [.wiiNunchuk])
+        XCTAssertEqual(restored.assignments.count, 1)
+        XCTAssertEqual(restored.legacy, previousLegacy)
+        XCTAssertThrowsError(try HojaFaceSequenceV5Restore.target(
+            importedArchive: live, currentArchive: live,
+            allowedModes: [.wiiNunchuk]))
+        XCTAssertThrowsError(try HojaFaceSequenceV5Restore.target(
+            importedArchive: prior, currentArchive: live,
+            allowedModes: [.switchPro]))
+        XCTAssertThrowsError(try HojaFaceSequenceV5Restore.target(
+            importedArchive: archive(changed, firmware,
+                                     Data([6, 5, 4, 3, 2, 1])),
+            currentArchive: live, allowedModes: [.wiiNunchuk]))
+        XCTAssertThrowsError(try HojaFaceSequenceV5Restore.target(
+            importedArchive: archive(changed,
+                                     .init(rp2040: 1798534810, esp32: 0xB005), mac),
+            currentArchive: live, allowedModes: [.wiiNunchuk]))
+        var corrupt = prior
+        corrupt[30] ^= 1
+        XCTAssertThrowsError(try HojaFaceSequenceV5Restore.target(
+            importedArchive: corrupt, currentArchive: live,
+            allowedModes: [.wiiNunchuk]))
+    }
+
     func testModeSpecificRecordCodecAndProtectedOutputPolicy() throws {
         let legacy = (0..<4).map { _ in HojaFaceSequenceValue(triggerMask: 0, steps: []) }
         for mode in HojaV5Mode.allCases {

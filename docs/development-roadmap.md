@@ -2086,6 +2086,7 @@ physical acceptance remain open.
 saved V5 assignments for supported hardware modes and edits bounded logical
 steps with the production codec. It requires current device-bound settings
 and V5 exports before presenting the guarded write confirmation. Focused
-offscreen rendering and codec tests pass. Legacy-to-V5 migration UI, private
-restore, physical playback and recovery qualification remain open; the
-installed firmware is unchanged.
+offscreen rendering and codec tests pass. Same-device, same-firmware archive
+restore has a guarded import path. Legacy-to-V5 migration UI, physical macro
+playback and recovery qualification remain open; the installed firmware is
+unchanged.

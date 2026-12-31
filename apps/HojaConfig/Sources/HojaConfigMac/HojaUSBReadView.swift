@@ -241,6 +241,8 @@ struct HojaUSBReadView: View {
     @State private var exportingFaceSequencesV5 = false
     @State private var faceSequenceV5ExportStatus: String?
     @State private var exportedCurrentV5: Data?
+    @State private var importingFaceSequencesV5 = false
+    @State private var importedV5Record: HojaV5MacroRecord?
     @State private var pendingV5Record: HojaV5MacroRecord?
     @State private var confirmingV5Edit = false
     @State private var exportedCurrentFaces: Data?
@@ -314,6 +316,14 @@ struct HojaUSBReadView: View {
                   hardware.inputs.contains(where: { $0.code == code && $0.type == 2 })
               }) else { return false }
         return (try? HojaTriggerCalibration(currentArchive: current)) != nil
+    }
+
+    private var supportedV5Modes: Set<HojaV5Mode> {
+        guard let device = client.snapshot?.device,
+              let hardware = client.hardwareDetails else { return [] }
+        return Set(HojaV5Mode.allCases.filter {
+            $0.isSupported(device: device, hardware: hardware)
+        })
     }
 
     private func faceDraftValue() -> HojaFaceSequenceValue? {
@@ -1035,15 +1045,14 @@ struct HojaUSBReadView: View {
                             faceSequenceV5ExportStatus = "V5 export failed"
                         }
                     }
-                    if let record = try? HojaV5MacroRecord.decode(saved.record),
-                       let device = client.snapshot?.device,
-                       let hardware = client.hardwareDetails {
+                    if let record = try? HojaV5MacroRecord.decode(saved.record) {
                         let availableModes = HojaV5Mode.allCases.filter {
-                            $0.isSupported(device: device, hardware: hardware)
+                            supportedV5Modes.contains($0)
                         }
                         HojaV5MacroEditor(current: record,
                             modes: availableModes,
-                            canSave: exportedCurrentV5 == archive &&
+                            canSave: !availableModes.isEmpty &&
+                                exportedCurrentV5 == archive &&
                                 exportedCurrent == client.snapshot?.privateBackup &&
                                 record.assignments.allSatisfy {
                                     availableModes.contains($0.mode)
@@ -1067,10 +1076,31 @@ struct HojaUSBReadView: View {
                                 pendingV5Record = nil
                             }
                         } message: {
-                            Text("This changes a persistent macro record. A fresh device-bound settings backup and V5 export are required. The app writes once, verifies twice and never retries an uncertain result. Restart to activate a saved change.")
+                            Text("This replaces the whole persistent macro record, including legacy face sequences if restoring an archive. Fresh device-bound settings and V5 exports are required. The app writes once, verifies twice and never retries an uncertain result. Restart to activate the change.")
                         }
                         if !record.assignments.allSatisfy({ availableModes.contains($0.mode) }) {
                             Text("A stored macro uses a mode unavailable on this hardware. Editing is disabled; the private export remains available.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Button("Import previous V5 backup for review") {
+                            importingFaceSequencesV5 = true
+                        }
+                        .disabled(exportedCurrentV5 != archive ||
+                                  exportedCurrent != client.snapshot?.privateBackup ||
+                                  availableModes.isEmpty ||
+                                  client.busy || client.restoring)
+                        if let importedV5Record {
+                            Text("Imported record: \(importedV5Record.assignments.count) mode-specific assignments. The four legacy sequences will also be replaced.")
+                                .font(.caption).foregroundStyle(.secondary)
+                            Button("Review whole-record restore") {
+                                pendingV5Record = importedV5Record
+                                confirmingV5Edit = true
+                            }
+                            .disabled(exportedCurrentV5 != archive ||
+                                      exportedCurrent != client.snapshot?.privateBackup ||
+                                      availableModes.isEmpty ||
+                                      client.busy || client.restoring)
+                            Text("Restoring replaces all mode-specific assignments and the four legacy face sequences. Review the saved changes before confirming.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
@@ -1526,6 +1556,7 @@ struct HojaUSBReadView: View {
             faceSequenceV5ExportStatus = nil
             exportedCurrentV5 = nil
             pendingV5Record = nil
+            importedV5Record = nil
         }
         .onReceive(client.$profileInfo) { info in
             if let info {
@@ -1641,6 +1672,33 @@ struct HojaUSBReadView: View {
             }
         } message: {
             Text("This overwrites the active profile settings with the source profile while keeping the active name. Preserve the exported private backup. A lost acknowledgement has an uncertain result and will not be retried automatically.")
+        }
+        .fileImporter(isPresented: $importingFaceSequencesV5,
+                      allowedContentTypes: [.data], allowsMultipleSelection: false) { result in
+            do {
+                guard let url = try result.get().first,
+                      let current = exportedCurrentV5,
+                      current == client.faceSequenceV5Archive,
+                      exportedCurrent == client.snapshot?.privateBackup,
+                      !supportedV5Modes.isEmpty else {
+                    throw HojaProtocolError.invalidState
+                }
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                let values = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+                guard values.isRegularFile == true,
+                      let size = values.fileSize, (215...1_079).contains(size) else {
+                    throw HojaProtocolError.invalidLength
+                }
+                let data = try Data(contentsOf: url)
+                importedV5Record = try HojaFaceSequenceV5Restore.target(
+                    importedArchive: data, currentArchive: current,
+                    allowedModes: supportedV5Modes)
+                faceSequenceV5ExportStatus = "Previous V5 archive verified for this device and firmware; review before restoring"
+            } catch {
+                importedV5Record = nil
+                faceSequenceV5ExportStatus = "Previous V5 archive is invalid, unchanged, or belongs to another controller or firmware pair"
+            }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.data],
                       allowsMultipleSelection: false) { result in

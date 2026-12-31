@@ -79,7 +79,7 @@ loads mode-specific assignments once at startup, including Wii/N64 and analog
 output, while retaining legacy profiles read-only. It is not enabled in the
 frozen release. Versioned B5/V5 writes and a typed Mac-side serializer now
 pass offline qualification, including one shared C/Swift fixture. Guarded Mac
-legacy migration UI, restore and physical acceptance remain open. A
+legacy migration UI and physical acceptance remain open. A
 separate Mac USB gate and guarded V5 transaction workflow pass stateful
 success, stale-backup, rejection and lost-acknowledgement tests; no V5 mutation
 is enabled on the installed controller. The app exposes V5-to-V5 edits only

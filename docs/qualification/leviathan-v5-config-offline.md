@@ -65,8 +65,10 @@ private exports, validates the entire replacement record, and presents a final
 write confirmation; no physical V5 write has been performed. The Mac app uses
 two matching V5 snapshots, checks unchanged manufacturer settings before and
 after, and exports an SHA-256-protected `H5SQ` private archive bound to the
-controller MAC and firmware pair. Legacy-to-V5 migration UI, restore and
-physical playback remain unqualified. The
+controller MAC and firmware pair. Same-device, same-firmware V5 archive
+restore is exposed only after both current private exports and exact record
+validation; the guarded writer rechecks live state before BEGIN. Legacy-to-V5
+migration UI and physical playback remain unqualified. The
 V5 source is not eligible for release or physical installation until those
 gates are closed. No source-side test proves recovery after a nonbooting app.
 The Mac parser's two focused tests and the stateful USB export test pass;

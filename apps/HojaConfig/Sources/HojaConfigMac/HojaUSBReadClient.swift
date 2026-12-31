@@ -755,9 +755,8 @@ final class HojaUSBReadClient: ObservableObject {
         }
     }
 
-    // V5 remains UI-disabled until the mode-specific editor and private
-    // migration controls are reviewed. Keep this transport path isolated from
-    // the V1-V4 per-profile writer.
+    // Keep V5 whole-record writes isolated from the V1-V4 per-profile writer.
+    // The editor requires both fresh private exports and an explicit review.
     func updateFaceSequenceV5(target: HojaV5MacroRecord,
                               exportedSettings: Data, exportedV5Archive: Data) {
         guard !busy && !monitoring && !restoring && !calibratingIMU &&
