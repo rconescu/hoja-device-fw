@@ -28,6 +28,16 @@ public enum HojaUSBFaceSequenceV5WriteWorkflow {
                 firmware: expectedFirmware, token: UInt32.random(in: 1...UInt32.max))
         } catch { throw HojaUSBFaceSequenceV5WriteError.preflight }
 
+        return try execute(on: transport, expectedFirmware: expectedFirmware,
+                           expectedSettings: expectedSettings,
+                           expectedMAC: try HojaFaceSequenceV5Backup.decode(before).deviceMAC,
+                           transaction: &transaction)
+    }
+
+    static func execute(on transport: HojaUSBFaceSequenceV5WriteTransport,
+                        expectedFirmware: HojaFirmwarePair,
+                        expectedSettings: Data, expectedMAC: Data,
+                        transaction: inout HojaFaceSequenceV5Transaction) throws -> Data {
         do {
             // At the 1,020-byte maximum: BEGIN + 32 PARTs + COMMIT +
             // two (META + 32 CHUNKs) readbacks = 100 requests.
@@ -51,10 +61,9 @@ public enum HojaUSBFaceSequenceV5WriteWorkflow {
             }
             let after = try HojaUSBFaceSequenceV5ReadWorkflow.capture(
                 from: transport, expectedSettings: expectedSettings)
-            let old = try HojaFaceSequenceV5Backup.decode(before)
             let verified = try HojaFaceSequenceV5Backup.decode(after)
-            guard verified.firmware == old.firmware,
-                  verified.deviceMAC == old.deviceMAC,
+            guard verified.firmware == expectedFirmware,
+                  verified.deviceMAC == expectedMAC,
                   verified.record == transaction.target else {
                 throw HojaProtocolError.invalidState
             }

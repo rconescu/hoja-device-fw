@@ -2081,3 +2081,11 @@ The source preserves every legacy profile value and rechecks device-bound
 manufacturer settings. Stateful Mac and existing production C migration tests
 pass. The app UI still hides the write; private recovery qualification and
 physical acceptance remain open.
+
+**V5 mode-specific editor UI checkpoint (2026-12-30):** The Mac app now shows
+saved V5 assignments for supported hardware modes and edits bounded logical
+steps with the production codec. It requires current device-bound settings
+and V5 exports before presenting the guarded write confirmation. Focused
+offscreen rendering and codec tests pass. Legacy-to-V5 migration UI, private
+restore, physical playback and recovery qualification remain open; the
+installed firmware is unchanged.

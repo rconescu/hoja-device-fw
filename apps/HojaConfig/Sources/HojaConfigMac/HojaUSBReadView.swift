@@ -240,6 +240,9 @@ struct HojaUSBReadView: View {
     @State private var faceSequenceV5Document: HojaUSBFaceSequenceV5Document?
     @State private var exportingFaceSequencesV5 = false
     @State private var faceSequenceV5ExportStatus: String?
+    @State private var exportedCurrentV5: Data?
+    @State private var pendingV5Record: HojaV5MacroRecord?
+    @State private var confirmingV5Edit = false
     @State private var exportedCurrentFaces: Data?
     @State private var faceProfile = 1
     @State private var loadedFaceProfile: Int?
@@ -1022,13 +1025,58 @@ struct HojaUSBReadView: View {
                                   document: faceSequenceV5Document, contentType: .data,
                                   defaultFilename: "leviathan-mode-macros.h5sq") { outcome in
                         switch outcome {
-                        case .success: faceSequenceV5ExportStatus = "Private V5 macro archive exported"
-                        case .failure: faceSequenceV5ExportStatus = "V5 export failed"
+                        case .success:
+                            exportedCurrentV5 = archive == client.faceSequenceV5Archive ? archive : nil
+                            faceSequenceV5ExportStatus = exportedCurrentV5 == nil ?
+                                "Controller state changed; read the V5 record again" :
+                                "Private V5 macro archive exported"
+                        case .failure:
+                            exportedCurrentV5 = nil
+                            faceSequenceV5ExportStatus = "V5 export failed"
+                        }
+                    }
+                    if let record = try? HojaV5MacroRecord.decode(saved.record),
+                       let device = client.snapshot?.device,
+                       let hardware = client.hardwareDetails {
+                        let availableModes = HojaV5Mode.allCases.filter {
+                            $0.isSupported(device: device, hardware: hardware)
+                        }
+                        HojaV5MacroEditor(current: record,
+                            modes: availableModes,
+                            canSave: exportedCurrentV5 == archive &&
+                                exportedCurrent == client.snapshot?.privateBackup &&
+                                record.assignments.allSatisfy {
+                                    availableModes.contains($0.mode)
+                                } &&
+                                !client.busy && !client.monitoring && !client.restoring,
+                            onSave: { candidate in
+                                pendingV5Record = candidate
+                                confirmingV5Edit = true
+                            })
+                        .id(archive)
+                        .confirmationDialog("Save mode-specific macro record?",
+                                            isPresented: $confirmingV5Edit) {
+                            Button("Write once and verify") {
+                                guard let candidate = pendingV5Record,
+                                      let settings = exportedCurrent,
+                                      let exported = exportedCurrentV5,
+                                      exported == client.faceSequenceV5Archive else { return }
+                                client.updateFaceSequenceV5(target: candidate,
+                                    exportedSettings: settings,
+                                    exportedV5Archive: exported)
+                                pendingV5Record = nil
+                            }
+                        } message: {
+                            Text("This changes a persistent macro record. A fresh device-bound settings backup and V5 export are required. The app writes once, verifies twice and never retries an uncertain result. Restart to activate a saved change.")
+                        }
+                        if !record.assignments.allSatisfy({ availableModes.contains($0.mode) }) {
+                            Text("A stored macro uses a mode unavailable on this hardware. Editing is disabled; the private export remains available.")
+                                .font(.caption).foregroundStyle(.secondary)
                         }
                     }
                 }
                 if let faceSequenceV5ExportStatus { Text(faceSequenceV5ExportStatus) }
-                Text("V5 mode-specific macros are read-only in this app build. This export does not restore or activate macros; older firmware may not support V5.")
+                Text("V5 mode-specific macros require opt-in firmware. Older firmware is read-only; V5 changes require both private exports and explicit confirmation.")
                     .font(.caption).foregroundStyle(.secondary)
                 Text("Optional firmware only. Export both private backups before a saved edit. Profile 1 remains ordinary input; system buttons cannot be automated.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -1476,6 +1524,8 @@ struct HojaUSBReadView: View {
         .onReceive(client.$faceSequenceV5Archive) { _ in
             faceSequenceV5Document = nil
             faceSequenceV5ExportStatus = nil
+            exportedCurrentV5 = nil
+            pendingV5Record = nil
         }
         .onReceive(client.$profileInfo) { info in
             if let info {

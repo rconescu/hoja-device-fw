@@ -85,6 +85,8 @@ final class FaceSequenceV5SnapshotTests: XCTestCase {
     func testModeSpecificRecordCodecAndProtectedOutputPolicy() throws {
         let legacy = (0..<4).map { _ in HojaFaceSequenceValue(triggerMask: 0, steps: []) }
         for mode in HojaV5Mode.allCases {
+            XCTAssertEqual(Set(mode.digitalOutputChoices.map(\.code)), mode.digitalCodes)
+            XCTAssertEqual(Set(mode.analogOutputChoices.map(\.code)), mode.analogCodes)
             let digital = try XCTUnwrap(mode.digitalCodes.min())
             let analog = mode.analogCodes.min()
             let assignment = HojaV5MacroAssignment(
@@ -116,6 +118,12 @@ final class FaceSequenceV5SnapshotTests: XCTestCase {
             legacy: legacy, assignments: [duplicate]).encode()
         XCTAssertEqual(sharedFixture.count, 264)
         XCTAssertEqual(crc32(sharedFixture), 0xEB268198) // Production C fixture.
+        let draft = try HojaV5MacroRecord(legacy: legacy, assignments: [])
+        let added = try draft.replacingAssignment(at: nil, with: duplicate)
+        XCTAssertEqual(added.assignments, [duplicate])
+        XCTAssertEqual(try added.removingAssignment(at: 0), draft)
+        XCTAssertThrowsError(try added.removingAssignment(at: 1))
+        XCTAssertThrowsError(try added.replacingAssignment(at: nil, with: duplicate))
         XCTAssertThrowsError(try HojaV5MacroRecord(
             legacy: legacy, assignments: [duplicate, duplicate]))
         let old = [legacy[0], HojaFaceSequenceValue(triggerMask: 3,

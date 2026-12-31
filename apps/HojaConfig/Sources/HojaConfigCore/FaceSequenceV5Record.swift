@@ -49,6 +49,33 @@ public enum HojaV5Mode: UInt8, CaseIterable, Sendable {
         }
     }
 
+    private var remapMode: HojaRemapMode {
+        switch self {
+        case .switchPro: .switchPro
+        case .xinput: .xinput
+        case .slippi, .gameCube: .gamecube
+        case .n64: .n64
+        case .snes: .snes
+        case .steamInput: .steam
+        case .wiiNunchuk: .wiiUpright
+        case .wiiClassic: .wiiClassic
+        case .wiiSideways: .wiiSideways
+        }
+    }
+
+    public var digitalOutputChoices: [HojaRemapOutput] {
+        remapMode.outputChoices.filter { digitalCodes.contains($0.code) }
+    }
+
+    public var analogOutputChoices: [HojaRemapOutput] {
+        remapMode.analogOutputChoices.filter { analogCodes.contains($0.code) }
+    }
+
+    public func isSupported(device: HojaDeviceCapabilities,
+                            hardware: HojaUSBHardwareDetails) -> Bool {
+        remapMode.isSupported(device: device, hardware: hardware)
+    }
+
     private var dpadPairs: [(Int, Int)] {
         switch self {
         case .n64: [(6, 7), (8, 9)]
@@ -144,6 +171,28 @@ public struct HojaV5MacroRecord: Equatable, Sendable {
         }
         self.legacy = legacy
         self.assignments = assignments
+    }
+
+    public func replacingAssignment(at index: Int?, with value: HojaV5MacroAssignment)
+        throws -> Self {
+        var next = assignments
+        if let index {
+            guard next.indices.contains(index) else { throw HojaProtocolError.invalidLength }
+            next[index] = value
+        } else {
+            guard next.count < 8 else { throw HojaProtocolError.invalidLength }
+            next.append(value)
+        }
+        return try Self(legacy: legacy, assignments: next)
+    }
+
+    public func removingAssignment(at index: Int) throws -> Self {
+        guard assignments.indices.contains(index) else {
+            throw HojaProtocolError.invalidLength
+        }
+        var next = assignments
+        next.remove(at: index)
+        return try Self(legacy: legacy, assignments: next)
     }
 
     public static func decode(_ bytes: Data) throws -> Self {

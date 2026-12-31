@@ -79,10 +79,11 @@ loads mode-specific assignments once at startup, including Wii/N64 and analog
 output, while retaining legacy profiles read-only. It is not enabled in the
 frozen release. Versioned B5/V5 writes and a typed Mac-side serializer now
 pass offline qualification, including one shared C/Swift fixture. Guarded Mac
-editor UI, private-record migration and physical acceptance remain open. A
+legacy migration UI, restore and physical acceptance remain open. A
 separate Mac USB gate and guarded V5 transaction workflow pass stateful
 success, stale-backup, rejection and lost-acknowledgement tests; no V5 mutation
-is exposed in the app UI or enabled on the installed controller. A source-only
+is enabled on the installed controller. The app exposes V5-to-V5 edits only
+after both private exports and explicit confirmation. A source-only
 first-V5 migration workflow now covers existing V1-V4 records and empty slots
 with firmware-reported CRC and preserved legacy values; its UI and recovery
 qualification remain open. See

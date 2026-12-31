@@ -59,12 +59,14 @@ the durable record twice and verifies unchanged settings. A missing or invalid
 reply is reported as uncertain and is never retried automatically. Stateful
 transport tests cover a successful commit, the maximum 1,020-byte record,
 stale backup, rejected commit, no-op rejection, post-commit record/settings
-drift and lost COMMIT acknowledgement. The editor UI does not yet
-expose this workflow; no physical V5 write has been performed. The Mac app uses
+drift and lost COMMIT acknowledgement. The Mac editor exposes guarded
+V5-to-V5 assignment editing for supported hardware modes. It requires both
+private exports, validates the entire replacement record, and presents a final
+write confirmation; no physical V5 write has been performed. The Mac app uses
 two matching V5 snapshots, checks unchanged manufacturer settings before and
 after, and exports an SHA-256-protected `H5SQ` private archive bound to the
-controller MAC and firmware pair. It exposes this as read-only. V5 editor UI,
-legacy-to-V5 migration, restore and physical playback remain unqualified. The
+controller MAC and firmware pair. Legacy-to-V5 migration UI, restore and
+physical playback remain unqualified. The
 V5 source is not eligible for release or physical installation until those
 gates are closed. No source-side test proves recovery after a nonbooting app.
 The Mac parser's two focused tests and the stateful USB export test pass;
