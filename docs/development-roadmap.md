@@ -2127,7 +2127,8 @@ playback acceptance still gate V5 release integration.
 4805-to-4810 shape now has a combined test using the production pair sequence
 and HOJA updater codec against simulated flash. It verifies receipt creation,
 full app readback, bootloader and private-area preservation, and target reboot.
-The 228-case release-preflight suite passes with five owner-local skips. The
+The 228-case release-preflight suite passes without skips when the exact 4810
+package and the separate legacy closed-case package are selected. The
 unified write gate remains closed: the model cannot guarantee that a newly
 flashed application will boot or replace the physical interrupted-write and
 private restore qualification.

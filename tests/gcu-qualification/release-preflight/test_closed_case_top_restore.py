@@ -1,4 +1,8 @@
-"""Software ROM entry and safe exit for the private top restore wrapper."""
+"""Software ROM entry and safe exit for the legacy private top restore wrapper.
+
+Set GCU_CLOSED_CASE_PACKAGE to the exact owner-local 1798360005 hotfix package
+for its two optional packaged tests. Newer pair packages use a different path.
+"""
 
 import hashlib
 import importlib.util
@@ -75,11 +79,12 @@ class ClosedCaseTopRestoreTests(unittest.TestCase):
         return result, reboot
 
     def test_exact_owner_package_executes_synthetic_closed_case_route(self):
-        selected = os.environ.get("GCU_INSTALLER_PACKAGE")
+        selected = os.environ.get("GCU_CLOSED_CASE_PACKAGE")
         if not selected:
-            self.skipTest("Set GCU_INSTALLER_PACKAGE for exact owner-local package qualification")
+            self.skipTest("Set GCU_CLOSED_CASE_PACKAGE for exact legacy closed-case package qualification")
         package = Path(selected).resolve(strict=True)
         self.assertEqual(package.parent, ROOT / "GCU-R4K-Local")
+        self.assertEqual(package.name, "GCU-R4K-Enhancement-Installed-Hotfix-1798360005")
         for line in (package / "SHA256SUMS").read_text(encoding="ascii").splitlines():
             digest, relative = line.split("  ", 1)
             path = package / relative
@@ -231,11 +236,12 @@ class ClosedCaseTopRestoreTests(unittest.TestCase):
         self.capture.read_after_reboot.assert_called_once()
 
     def test_exact_package_binding_uses_nonwriting_route(self):
-        selected = os.environ.get("GCU_INSTALLER_PACKAGE")
+        selected = os.environ.get("GCU_CLOSED_CASE_PACKAGE")
         if not selected:
-            self.skipTest("Set GCU_INSTALLER_PACKAGE for exact owner-local package qualification")
+            self.skipTest("Set GCU_CLOSED_CASE_PACKAGE for exact legacy closed-case package qualification")
         package = Path(selected).resolve(strict=True)
         self.assertEqual(package.parent, ROOT / "GCU-R4K-Local")
+        self.assertEqual(package.name, "GCU-R4K-Enhancement-Installed-Hotfix-1798360005")
         path = package / "tools/gcu-closed-case-top-restore.py"
         spec = importlib.util.spec_from_file_location("gcu_exact_closed_bind", path)
         module = importlib.util.module_from_spec(spec)

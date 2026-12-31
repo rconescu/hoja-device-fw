@@ -174,7 +174,7 @@ class PackagedTopRestoreTests(unittest.TestCase):
             self.assertEqual(bytes(resumed.contents), original)
             self.assertEqual(inspect.inspect_pool(resumed.contents)["host_count"], 2)
             self.assertEqual([call for call in failed.calls if isinstance(call, tuple)],
-                             [("consent", (3,)), ("write", 3)])
+                             [("consent", (3,)), ("read", 3), ("write", 3)])
             self.assertIn(("consent", (3,)), resumed.calls)
             self.assertEqual(len(prompts), 4)
 

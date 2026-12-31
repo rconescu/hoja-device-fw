@@ -44,8 +44,10 @@ consolidated release session.
   prefix decoder. After matching the target source list, the same workload
   passed without changing firmware behavior or weakening assertions.
 - The Mac Swift suite passed 364 tests after the V5 migration probe and editor
-  integration. The release-preflight Python suite passed 228 tests with five owner-local
-  skips. The record-pool suite passed ASan/UBSan, including first host-record
+  integration. The release-preflight Python suite passed all 228 tests with
+  the exact 4810 package and the separate legacy closed-case package selected;
+  no owner-local tests were skipped. The record-pool suite passed ASan/UBSan,
+  including first host-record
   creation, torn writes and a schema-9 rollback simulation. The exact planner
   accepts only RP2040-only first-host introduction; radio changes, host-record
   rollback, reinstall and undersized record schemas remain blocked.
