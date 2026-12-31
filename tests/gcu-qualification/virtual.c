@@ -3,6 +3,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if defined(GCU_VIRTUAL_MAPPER_BENCH) && GCU_VIRTUAL_MAPPER_BENCH
+#include <time.h>
+#if defined(__APPLE__)
+#include <mach/mach_time.h>
+#endif
+#endif
 #if defined(HOJA_GCU_R4K_HOST_PROFILE) && HOJA_GCU_R4K_HOST_PROFILE
 #include <pthread.h>
 #endif
@@ -12,6 +18,10 @@
 #include "input/imu.h"
 #include "input/mapper.h"
 #include "input/hover.h"
+#if defined(GCU_VIRTUAL_MAPPER_BENCH) && GCU_VIRTUAL_MAPPER_BENCH
+#include "input/face_automation_policy.h"
+#include "transport/transport.h"
+#endif
 #include "usb/webusb.h"
 #include "utilities/settings.h"
 #include "utilities/profiles.h"
@@ -207,6 +217,17 @@ bool hhl_tusb_webusb_report_ready_blocking(int timeout) { (void)timeout; return 
 #if defined(GCU_VIRTUAL_MAPPER) && GCU_VIRTUAL_MAPPER
 static hoja_config_s virtual_hoja_config;
 const hoja_config_s *hoja_config_get(void) { return &virtual_hoja_config; }
+#if defined(GCU_VIRTUAL_MAPPER_BENCH) && GCU_VIRTUAL_MAPPER_BENCH
+void pcm_play_bump(bool right, bool left) { (void)right; (void)left; }
+bool face_automation_supported(core_reportformat_t format)
+{
+    return format == CORE_REPORTFORMAT_SWPRO;
+}
+transport_connection_status_t transport_current_connection(void)
+{
+    return TP_CONNSTAT_CONNECTED;
+}
+#endif
 #else
 void mapper_app_heard(void) {}
 void mapper_webusb_remap_preview_end(void) {}
@@ -271,6 +292,71 @@ static void packet(char *line)
     }
     webusb_command_handler(bytes, length / 2);
 }
+
+#if defined(GCU_VIRTUAL_MAPPER_BENCH) && GCU_VIRTUAL_MAPPER_BENCH
+enum { MAPPED_BENCH_SAMPLES = 16384, MAPPED_BENCH_WARMUP = 2048 };
+static uint64_t mapped_samples[MAPPED_BENCH_SAMPLES];
+static volatile uint32_t mapped_sink;
+
+static uint64_t bench_now_ns(void)
+{
+#if defined(__APPLE__)
+    static mach_timebase_info_data_t scale;
+    if (!scale.denom)
+        assert(mach_timebase_info(&scale) == KERN_SUCCESS);
+    return mach_absolute_time() * scale.numer / scale.denom;
+#else
+    struct timespec time;
+    assert(clock_gettime(CLOCK_MONOTONIC, &time) == 0);
+    return (uint64_t)time.tv_sec * 1000000000u + (uint64_t)time.tv_nsec;
+#endif
+}
+
+static int bench_compare(const void *left, const void *right)
+{
+    const uint64_t a = *(const uint64_t *)left;
+    const uint64_t b = *(const uint64_t *)right;
+    return (a > b) - (a < b);
+}
+
+static void bench_mapped_input(void)
+{
+    // Acquisition stays outside the timed region: this measures the real
+    // mapper's snapshot/read, mapping and optional automation work only.
+    mapper_config_command_session(MAPPER_CMD_DEFAULT_SWITCH,
+                                  webusb_command_confirm_cb,
+                                  webusb_session_capture());
+    mapper_init();
+    bool saw_axis = false;
+    for (unsigned i = 0; i < MAPPED_BENCH_WARMUP + MAPPED_BENCH_SAMPLES; ++i) {
+        simulated_time += 1000u;
+        left_trigger = (i & 64u) ? 3500u : 0u;
+        right_trigger = (i & 128u) ? 2800u : 0u;
+        sticks[0] = (i & 64u) ? 900u : 2048u;
+        hover_task(simulated_time);
+        analog_task(simulated_time);
+        const uint64_t start = bench_now_ns();
+        const mapper_input_s mapped = mapper_get_input();
+        const uint64_t elapsed = bench_now_ns() - start;
+        mapped_sink += mapped.inputs[SWITCH_CODE_A] +
+                       mapped.inputs[SWITCH_CODE_LX_LEFT];
+        saw_axis |= mapped.inputs[SWITCH_CODE_LX_LEFT] != 0u;
+        if (i >= MAPPED_BENCH_WARMUP)
+            mapped_samples[i - MAPPED_BENCH_WARMUP] = elapsed;
+    }
+    assert(saw_axis); // A neutral-only benchmark would hide input work.
+    qsort(mapped_samples, MAPPED_BENCH_SAMPLES, sizeof(mapped_samples[0]),
+          bench_compare);
+    printf("mapped_host_ns min=%llu median=%llu p95=%llu p99=%llu max=%llu "
+           "samples=%u sink=%u\n",
+           (unsigned long long)mapped_samples[0],
+           (unsigned long long)mapped_samples[MAPPED_BENCH_SAMPLES / 2],
+           (unsigned long long)mapped_samples[MAPPED_BENCH_SAMPLES * 95 / 100],
+           (unsigned long long)mapped_samples[MAPPED_BENCH_SAMPLES * 99 / 100],
+           (unsigned long long)mapped_samples[MAPPED_BENCH_SAMPLES - 1],
+           MAPPED_BENCH_SAMPLES, mapped_sink);
+}
+#endif
 
 int main(int argc, char **argv)
 {
@@ -361,6 +447,9 @@ int main(int argc, char **argv)
     {
         switch (line[0])
         {
+#if defined(GCU_VIRTUAL_MAPPER_BENCH) && GCU_VIRTUAL_MAPPER_BENCH
+            case '!': bench_mapped_input(); break;
+#endif
 #if defined(HOJA_GCU_R4K_PROGRAMMING_MODE) && HOJA_GCU_R4K_PROGRAMMING_MODE
             case 'h':
             {

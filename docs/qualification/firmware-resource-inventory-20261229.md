@@ -63,6 +63,12 @@ full integrated options have separate earlier [build evidence](integrated-source
 | ESP32 installed bridge | Preserved local `0xB005` application image is 457,776 B, SHA-256 `cc60e2b51cb346a74ec716528953878718b190a28862e9ad157172919550e790` | Image file length is not mapped flash/IRAM/DRAM use. The exact installed bridge ELF/map and runtime heap/stack counters are not available in this workspace |
 | CPU and processing latency | Historical RP2040 button-scan instruction fixture reported 210 modeled cycles for 4,096 patterns; RGB host selection fixture reported 310 ns median per 32-group frame | Neither is whole-board CPU utilization or physical button-to-console latency. Per-core busy/idle and worst-case ISR/service timing require instrumentation |
 
+An additional [production mapper host benchmark](mapped-input-host-benchmark.md)
+compares the default mapped-input path with turbo and V4 macro code enabled
+under the same synthetic inputs. Its coarse Apple M2 medians were 42 ns and
+83 ns respectively, with the automation profile disabled. This is host
+processing evidence only; it does not replace the target CPU or latency gate.
+
 The current build has ample *link-time* flash and static RAM room for bounded
 new features, but the safety budget is not yet established from dynamic use.
 Before enabling a new integrated image, obtain stack high-water on both cores,

@@ -2138,3 +2138,10 @@ exchange passes ASan/UBSan with both five- and nine-second advertising
 windows, two consecutive sessions and a failed enable followed by recovery.
 The HLINK clock and radio are modeled; repeated Switch 2 physical wake remains
 open. See [4810 offline evidence](qualification/leviathan-4810-offline.md).
+
+**Mapped-input performance boundary (2026-12-30):** A new opt-in host harness
+times production `mapper_get_input()` on identical synthetic input streams
+with and without the turbo/V4 macro code enabled. The fixture checks matching
+nonzero output and runs under ASan/UBSan separately. It measures the disabled
+automation path only, excluding acquisition, report serialization, transport
+and console latency. See [mapper benchmark](qualification/mapped-input-host-benchmark.md).

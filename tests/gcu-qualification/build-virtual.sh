@@ -9,11 +9,24 @@ extra_flags=
 extra_sources=
 sanitizer=${GCU_VIRTUAL_SANITIZER:-address,undefined}
 case "$sanitizer" in
-  address,undefined|thread) ;;
+  address,undefined|thread|none) ;;
   *) echo 'Unsupported virtual-controller sanitizer' >&2; exit 2 ;;
 esac
+compile_mode='-g -O1'
+sanitize_flags="-fsanitize=$sanitizer"
+if [ "$sanitizer" = none ]; then
+  # Timing runs use optimized production logic without sanitizer overhead.
+  compile_mode='-O3'
+  sanitize_flags=
+fi
+if [ "${GCU_VIRTUAL_MAPPER_BENCH:-0}" = 1 ]; then
+  if [ "${GCU_VIRTUAL_MAPPER:-0}" != 1 ]; then
+    echo 'Mapped-input benchmark requires production mapper' >&2; exit 2
+  fi
+  extra_flags="$extra_flags -DGCU_VIRTUAL_MAPPER_BENCH=1"
+fi
 if [ "${GCU_VIRTUAL_TURBO:-0}" = 1 ]; then
-  extra_flags=-DHOJA_GCU_R4K_TURBO=1
+  extra_flags="$extra_flags -DHOJA_GCU_R4K_TURBO=1"
   extra_sources="$lib/src/input/turbo.c $lib/src/input/turbo_runtime.c $lib/src/input/turbo_config.c"
 fi
 if [ "${GCU_VIRTUAL_FACE_SEQUENCE:-0}" = 1 ]; then
@@ -77,7 +90,7 @@ cat > "$build/hardware/flash.h" <<'STUB'
 extern uint8_t virtual_flash[PICO_FLASH_SIZE_BYTES];
 #define XIP_BASE ((uintptr_t)virtual_flash)
 STUB
-clang -std=gnu11 -g -O1 -fsanitize="$sanitizer" -ffunction-sections -fdata-sections \
+clang -std=gnu11 $compile_mode $sanitize_flags -ffunction-sections -fdata-sections \
   -DHOJA_BOOTLOADER=1 -DHOJA_BOOT_FLASH_SIZE_BYTES=1048576 -DHOJA_BOOT_RADIO_SIZE=0 \
   -DHOJA_GCU_R4K_RECORD_SCHEMA=1 \
   -DHOJA_BOOT_SIZE=0x8000 -DHOJA_BOOT_TOP_SIZE=0x10000 -DHOJA_BOOT_STAGE_HEADER_SIZE=0x1000 \
