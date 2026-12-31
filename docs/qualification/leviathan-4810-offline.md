@@ -37,6 +37,14 @@ consolidated release session.
 - The exact UF2 and ELF passed the linked power-on wake safety-gate model and
   28 compiled reconnect/Grip callback scenarios. These models stub the radio,
   PMIC and console; they do not prove physical wake or menu behavior.
+- [Recompiling the two exact 4810 wake sources](../../tests/gcu-qualification/native-wake/check_target_stack.py)
+  with the recorded Cortex-M0+
+  `-O3` target flags and `-fstack-usage` yielded 224 B for the power-on hook,
+  168 B for the native radio wake routine, 80 B for its HCI command helper and
+  64 B for its exchange helper. The conservative sum of every reported frame
+  in those two files was 704 B against a 1,024 B source-path gate. A negative
+  control with the wake build flag disabled was rejected. This is a local
+  compiler-frame bound, not a whole-core runtime stack high-water measurement.
 - The actual pinned HHL configuration application passed 27 operations against
   a stateful virtual controller using production configuration handlers,
   including calibration, settings saves, optional record retention and power

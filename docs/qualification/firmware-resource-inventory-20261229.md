@@ -8,6 +8,18 @@ controller remains `1798534805 / 0xB005`. Dynamic heap/stack, radio queues,
 CPU busy time, LED current and end-to-end input latency are still unmeasured;
 the link numbers are not substitutes. See [exact build evidence](integrated-options-20261230.md).
 
+**4810 wake-source stack gate:**
+[`check_target_stack.py`](../../tests/gcu-qualification/native-wake/check_target_stack.py)
+recompiles the exact
+isolated 4810 `ns2_poweron_wake.c` and `wake_radio.c` sources with their
+recorded Cortex-M0+ `-O3` compile commands and `-fstack-usage`. Required frames
+are 224 B for `cb_hoja_poweron_wake`, 168 B for
+`radio_probe_ns2_wake`, 80 B for `hci_command` and 64 B for `exchange`.
+The sum of all frames reported in those two files is 704 B, below the 1,024 B
+local-source gate. The gate rejects a changed isolated source or disabled wake
+build flag. It does not measure whole-core stack high-water, nested library
+frames, dynamic allocation or physical battery-start behavior.
+
 **2026-12-30 integrated-options rehearsal:** The full optional-source
 configuration now links at 491,164 B application FLASH and 137,644 B primary
 static/reserved RAM, with two independent BIN/UF2 hashes matching. See the
