@@ -40,6 +40,14 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
     var faceSequenceV2Enabled = false
     var faceSequenceV3Enabled = false
     var faceSequenceV4Enabled = false
+    var faceSequenceV5Enabled = false
+    var tearSecondV5Snapshot = false
+    var faceSequenceV5MetaReads = 0
+    var faceSequenceV5Record: Data = {
+        var bytes = Data(repeating: 0, count: 156)
+        bytes.replaceSubrange(0..<6, with: [0x46, 0x45, 0x53, 0x51, 5, 0])
+        return bytes
+    }()
     var faceSequenceRequests = 0
     var mutateSecondFacePass = false
     var corruptFacePadding = false
@@ -139,6 +147,33 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
 
     func sendReadRequest(_ request: Data) throws {
         requests.append(request)
+        if request.count >= 3 && request[0] == 0xB5 && request[1] == 5 {
+            guard faceSequenceV5Enabled else { return }
+            let crc = HojaProfileSnapshotReader.crc32(faceSequenceV5Record)
+            func u32(_ value: UInt32) -> [UInt8] {
+                (0..<4).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) }
+            }
+            var reply: Data
+            if request.count == 3 && request[2] == 2 {
+                faceSequenceV5MetaReads += 1
+                let reported = tearSecondV5Snapshot && faceSequenceV5MetaReads == 2 ? crc ^ 1 : crc
+                reply = Data([0xB5, 5, 2, 0,
+                              UInt8(truncatingIfNeeded: faceSequenceV5Record.count),
+                              UInt8(truncatingIfNeeded: faceSequenceV5Record.count >> 8)] +
+                             u32(reported))
+            } else if request.count == 4 && request[2] == 3 {
+                let offset = Int(request[3]) * 32
+                guard offset < faceSequenceV5Record.count else { return }
+                let count = min(32, faceSequenceV5Record.count - offset)
+                reply = Data([0xB5, 5, 3, 0, request[3], UInt8(count)] + u32(crc))
+                reply.append(faceSequenceV5Record[offset..<(offset + count)])
+            } else { return }
+            if padToUSBReport {
+                reply.append(Data(repeating: 0, count: 64 - reply.count))
+            }
+            replies.append(reply)
+            return
+        }
         if request.count == 3 && request[0] == 0xBA && request[2] == 0 {
             guard startupWireVersion != 0 && request[1] == startupWireVersion else { return }
             startupReadCount += 1
@@ -760,6 +795,30 @@ final class USBReadWorkflowTests: XCTestCase {
         XCTAssertEqual(decoded.deviceMAC, Data([2, 3, 4, 5, 6, 7]))
         XCTAssertEqual(usb.profileSnapshotRequests, 32)
         XCTAssertTrue(usb.settingsWrites.isEmpty)
+    }
+
+    func testReadOnlyV5MacroExportBindsTwoSnapshotsToUnchangedSettings() throws {
+        let usb = SimulatedUSB()
+        usb.faceSequenceV5Enabled = true
+        usb.padToUSBReport = true
+        let expected = try HojaUSBReadWorkflow.capture(from: usb).privateBackup
+        let archive = try HojaUSBFaceSequenceV5ReadWorkflow.capture(
+            from: usb, expectedSettings: expected)
+        let decoded = try HojaFaceSequenceV5Backup.decode(archive)
+        XCTAssertEqual(decoded.record, usb.faceSequenceV5Record)
+        XCTAssertEqual(decoded.deviceMAC, Data([2, 3, 4, 5, 6, 7]))
+        XCTAssertEqual(usb.faceSequenceV5MetaReads, 2)
+        XCTAssertTrue(usb.settingsWrites.isEmpty)
+
+        let torn = SimulatedUSB()
+        torn.faceSequenceV5Enabled = true
+        torn.tearSecondV5Snapshot = true
+        let tornExpected = try HojaUSBReadWorkflow.capture(from: torn).privateBackup
+        XCTAssertThrowsError(try HojaUSBFaceSequenceV5ReadWorkflow.capture(
+            from: torn, expectedSettings: tornExpected))
+        XCTAssertTrue(torn.settingsWrites.isEmpty)
+        XCTAssertThrowsError(try HojaUSBFaceSequenceV5ReadWorkflow.capture(
+            from: usb, expectedSettings: Data([1, 2, 3])))
     }
 
     func testReadOnlyUSBProfileExportFailsClosedOnChangedRecordsAndPadding() throws {

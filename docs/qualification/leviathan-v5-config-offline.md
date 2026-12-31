@@ -47,10 +47,16 @@ RAM bytes. These figures are linked resources, not measured peak stack or
 runtime power use.
 
 The Mac USB read gate now admits V4 reads and V5 metadata/chunk snapshots; its
-V4 mutation gate accepts the existing button-trigger format. V5 Mac editing,
-device-bound backup, migration and physical playback remain unqualified. The
+V4 mutation gate accepts the existing button-trigger format. The Mac app uses
+two matching V5 snapshots, checks unchanged manufacturer settings before and
+after, and exports an SHA-256-protected `H5SQ` private archive bound to the
+controller MAC and firmware pair. It exposes this as read-only. V5 Mac editing,
+restore/migration and physical playback remain unqualified. The
 V5 source is not eligible for release or physical installation until those
 gates are closed. No source-side test proves recovery after a nonbooting app.
+The Mac parser's two focused tests and the stateful USB export test pass;
+the latter exercises padded transfers, two record passes, stale settings
+rejection and a torn second pass through the production read workflow.
 
 Build reproduction uses `scripts/build-gcu-v1.sh` with the pinned Pico SDK,
 FLOSS patches and `GCU_FACE_SEQUENCE_V5=ON`. The script resolves its build

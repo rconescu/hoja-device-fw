@@ -251,6 +251,7 @@ final class HojaUSBReadClient: ObservableObject {
         didSet {
             savedProfilesArchive = nil
             faceSequenceArchive = nil
+            faceSequenceV5Archive = nil
             startupProfiles = nil
         }
     }
@@ -260,6 +261,7 @@ final class HojaUSBReadClient: ObservableObject {
     @Published private(set) var hostMetadataSupported = false
     @Published private(set) var savedProfilesArchive: Data?
     @Published private(set) var faceSequenceArchive: Data?
+    @Published private(set) var faceSequenceV5Archive: Data?
     @Published private(set) var startupProfiles: HojaStartupProfiles?
     @Published private(set) var readingHardware = false
     @Published private(set) var monitoring = false
@@ -663,6 +665,37 @@ final class HojaUSBReadClient: ObservableObject {
                     self.status = "Four face sequences matched on two USB reads; export the private archive"
                 case .failure:
                     self.status = "Face-sequence read failed or is unavailable on this firmware; no settings changed"
+                }
+            }
+        }
+    }
+
+    func readFaceSequencesV5() {
+        guard !busy && !monitoring && !restoring && !calibratingIMU &&
+              !testingHaptic && !guidingCalibration && !readingHardware,
+              let expected = snapshot?.privateBackup else { return }
+        busy = true
+        faceSequenceV5Archive = nil
+        status = "Reading optional V5 macro record and checking settings…"
+        let makeTransport = makeSettingsTransport
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let outcome: Result<Data, Error> = Result {
+                try HojaUSBFaceSequenceV5ReadWorkflow.capture(
+                    from: makeTransport(), expectedSettings: expected)
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.busy = false
+                switch outcome {
+                case .success(let archive):
+                    guard self.snapshot?.privateBackup == expected else {
+                        self.status = "Controller snapshot changed; read settings again"
+                        return
+                    }
+                    self.faceSequenceV5Archive = archive
+                    self.status = "V5 macro record matched on two reads; export the private archive"
+                case .failure:
+                    self.status = "V5 record unavailable or changed; no settings were written"
                 }
             }
         }

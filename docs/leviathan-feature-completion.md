@@ -20,7 +20,7 @@ automated-test and hardware-test row.
 | Two-second Power startup | Existing PMIC-controlled hold, source startup guard | Startup and virtual power-cycle tests | Measure actual hold timing; firmware cannot shorten a hardware latch |
 | Last-used profile and startup shortcuts | Durable four-slot profile source, BA/2 Capture + Power/D-pad selectors and Mac editor | Virtual flash and guarded read/write tests | Physical startup precedence and power-cycle persistence |
 | Plus/Minus programming | Optional on-controller remap, turbo and bounded macro editor with save/cancel lighting | Sanitized production gesture, recorder and persistence tests | Physical usability, reserved-chord and interrupted-save acceptance |
-| Turbo and macros | Optional bounded B3/B5 engines and Mac editors; `GFM2` permits shared face/D-pad playback. Separate V5 source flag loads mode-specific digital/analog assignments for Wii, N64 and other modes at startup and accepts staged, validated B5/V5 writes | Production sanitizer, V5 bank lifecycle/stack, staged-write fault injection, HHL virtual session and target build tests | V5 Mac editor and backup workflow, physical timing, private-record recovery migration; V5 is not enabled in the frozen release |
+| Turbo and macros | Optional bounded B3/B5 engines and Mac editors; `GFM2` permits shared face/D-pad playback. Separate V5 source flag loads mode-specific digital/analog assignments for Wii, N64 and other modes at startup and accepts staged, validated B5/V5 writes. The Mac app reads and exports a device-bound V5 record without writing | Production sanitizer, V5 bank lifecycle/stack, staged-write fault injection, stateful V5 Mac read/export, HHL virtual session and target build tests | V5 Mac editor and restore workflow, physical timing, private-record recovery migration; V5 is not enabled in the frozen release |
 | Output-reactive RGB | Optional post-mapping logical-transition engine, Mac controls | Production transport and fake-peer admission tests, sanitizer tests | Actual LED diffusion, current and input-timing measurement |
 | RGB rules and requested-frame telemetry | Optional rule engine and read-only B9 frame; preview labeled simulated when absent | RGB codec, priority and state tests | Physical LED behavior, charging/battery precedence and Mac GUI readback |
 | Automatic Mac detection | Installed 4805 advertises AUC1 and the native USB app auto-discovers the same compatible identity | Stateful attach tests and live read-only AUC1 setting decode | Cold no-A attach and wireless-running cable-attach trials |
@@ -57,7 +57,8 @@ Arbitrary per-mode macros remain a distinct incomplete release extension:
 the opt-in V5 source implements a versioned private record, startup-only
 player and staged USB/authenticated-BLE write protocol with CRC, session and
 readback checks. It accepts N64/Wii output codes and retains legacy V1-V4
-settings. A committed record activates after a normal reboot. The Mac editor
-and device-bound private-record recovery migration are still V4-only. The
+settings. A committed record activates after a normal reboot. The Mac app can
+read and export a private, device-bound V5 snapshot but cannot edit or restore
+it. Device-bound private-record recovery migration remains V4-only. The
 frozen release does not enable V5; no V5 configuration has been written to the
 physical controller. See [V5 offline qualification](qualification/leviathan-v5-config-offline.md).

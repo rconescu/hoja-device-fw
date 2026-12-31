@@ -2050,3 +2050,10 @@ V5 read-only snapshots while keeping V5 mutations out of its current editor.
 The V5 Mac editor, private-record backup/migration and physical timing remain
 open. This source increment is not in the frozen 4809 package or installed
 4805/B005 pair. See [offline evidence](qualification/leviathan-v5-config-offline.md).
+
+**V5 private snapshot export (2026-12-30):** The Mac app now reads B5/V5
+metadata and every bounded chunk twice, rejects CRC or epoch changes, checks
+unchanged device-bound HHL settings, and exports an integrity-checked private
+`H5SQ` archive. The operation cannot write the controller. V5 editing and
+restoration remain explicit gaps; this increment does not enable V5 in the
+frozen firmware package or alter the installed controller.

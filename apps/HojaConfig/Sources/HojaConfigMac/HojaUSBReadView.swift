@@ -129,6 +129,28 @@ struct HojaUSBFaceSequenceDocument: FileDocument {
     }
 }
 
+struct HojaUSBFaceSequenceV5Document: FileDocument {
+    static var readableContentTypes: [UTType] { [.data] }
+    let contents: Data
+
+    init(contents: Data) throws {
+        _ = try HojaFaceSequenceV5Backup.decode(contents)
+        self.contents = contents
+    }
+
+    init(configuration: ReadConfiguration) throws {
+        guard let data = configuration.file.regularFileContents else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        _ = try HojaFaceSequenceV5Backup.decode(data)
+        contents = data
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: contents)
+    }
+}
+
 struct HojaGripTraceDocument: FileDocument {
     static var readableContentTypes: [UTType] { [.json] }
     let contents: Data
@@ -215,6 +237,9 @@ struct HojaUSBReadView: View {
     @State private var faceSequenceDocument: HojaUSBFaceSequenceDocument?
     @State private var exportingFaceSequences = false
     @State private var faceSequenceExportStatus: String?
+    @State private var faceSequenceV5Document: HojaUSBFaceSequenceV5Document?
+    @State private var exportingFaceSequencesV5 = false
+    @State private var faceSequenceV5ExportStatus: String?
     @State private var exportedCurrentFaces: Data?
     @State private var faceProfile = 1
     @State private var loadedFaceProfile: Int?
@@ -977,6 +1002,34 @@ struct HojaUSBReadView: View {
                     }
                 }
                 if let faceSequenceExportStatus { Text(faceSequenceExportStatus) }
+                Button("Read V5 mode-specific macros") { client.readFaceSequencesV5() }
+                    .disabled(client.snapshot == nil || client.busy || client.monitoring ||
+                              client.restoring || client.calibratingIMU || client.testingHaptic ||
+                              client.guidingCalibration || client.readingHardware)
+                if let archive = client.faceSequenceV5Archive,
+                   let saved = try? HojaFaceSequenceV5Backup.decode(archive) {
+                    LabeledContent("V5 assignments", value: "\(saved.record[152]) saved")
+                    Button("Export private V5 backup") {
+                        do {
+                            faceSequenceV5Document = try .init(contents: archive)
+                            faceSequenceV5ExportStatus = nil
+                            exportingFaceSequencesV5 = true
+                        } catch {
+                            faceSequenceV5ExportStatus = "V5 archive failed integrity validation"
+                        }
+                    }
+                    .fileExporter(isPresented: $exportingFaceSequencesV5,
+                                  document: faceSequenceV5Document, contentType: .data,
+                                  defaultFilename: "leviathan-mode-macros.h5sq") { outcome in
+                        switch outcome {
+                        case .success: faceSequenceV5ExportStatus = "Private V5 macro archive exported"
+                        case .failure: faceSequenceV5ExportStatus = "V5 export failed"
+                        }
+                    }
+                }
+                if let faceSequenceV5ExportStatus { Text(faceSequenceV5ExportStatus) }
+                Text("V5 mode-specific macros are read-only in this app build. This export does not restore or activate macros; older firmware may not support V5.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Text("Optional firmware only. Export both private backups before a saved edit. Profile 1 remains ordinary input; system buttons cannot be automated.")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -1419,6 +1472,10 @@ struct HojaUSBReadView: View {
             faceSequenceExportStatus = nil
             exportedCurrentFaces = nil
             loadedFaceProfile = nil
+        }
+        .onReceive(client.$faceSequenceV5Archive) { _ in
+            faceSequenceV5Document = nil
+            faceSequenceV5ExportStatus = nil
         }
         .onReceive(client.$profileInfo) { info in
             if let info {
