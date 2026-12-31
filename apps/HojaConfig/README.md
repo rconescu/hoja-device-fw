@@ -7,7 +7,11 @@ and signs the local application. The output is
 `~/Library/Caches/LeviathanBuild/Leviathan.app` by default; set
 `LEVIATHAN_BUILD_ROOT` to use another external directory. The script removes
 its previous Swift scratch output and app bundle before each build, so generated
-application builds do not accumulate in the source tree. The visible app name
+application builds do not accumulate in the source tree. Before the next Mac
+application build, clear superseded local app archives outside this build root
+and retain only the newest app build. Owner-private recovery and firmware
+qualification packages are separate from application build scratch data. The
+visible app name
 and icon come from the approved
 [Leviathan v2 brand kit](../../docs/brand/leviathan.md); the bundle identifier,
 internal executable name and preferences domain are retained so an upgrade
