@@ -79,14 +79,16 @@ loads mode-specific assignments once at startup, including Wii/N64 and analog
 output, while retaining legacy profiles read-only. It is not enabled in the
 frozen release. Versioned B5/V5 writes and a typed Mac-side serializer now
 pass offline qualification, including one shared C/Swift fixture. Guarded Mac
-legacy migration UI and physical acceptance remain open. A
+legacy migration and physical acceptance were open at that checkpoint. A
 separate Mac USB gate and guarded V5 transaction workflow pass stateful
 success, stale-backup, rejection and lost-acknowledgement tests; no V5 mutation
 is enabled on the installed controller. The app exposes V5-to-V5 edits only
 after both private exports and explicit confirmation. A source-only
 first-V5 migration workflow now covers existing V1-V4 records and empty slots
-with firmware-reported CRC and preserved legacy values; its UI and recovery
-qualification remain open. See
+with firmware-reported CRC and preserved legacy values. The Mac UI now exposes
+that workflow only after a read-only capability probe and fresh private
+exports; its 364-case Swift suite passes. Private recovery qualification and
+physical migration/playback remain open. See
 [cross-mode qualification](../qualification/face-macro-cross-mode.md).
 
 The [resource inventory](../qualification/firmware-resource-inventory-20261229.md)

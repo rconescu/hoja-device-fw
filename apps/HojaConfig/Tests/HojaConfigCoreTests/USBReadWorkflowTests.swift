@@ -1035,6 +1035,12 @@ final class USBReadWorkflowTests: XCTestCase {
         let desired = try HojaV5MacroRecord(legacy: old.replies.map(\.value),
             assignments: [.init(profile: 1, mode: .wiiNunchuk, triggerCode: 0,
                                 steps: [.init(digitalMask: 1 << 1, durationMs: 100)])])
+        let probed = try HojaUSBFaceSequenceV5MigrationWorkflow.probe(
+            on: usb, expectedFirmware: settings.firmware,
+            expectedSettings: settings.privateBackup,
+            exportedLegacyArchive: archive)
+        XCTAssertEqual(probed.length, 152)
+        XCTAssertTrue(usb.faceSequenceV5Writes.isEmpty)
         let saved = try HojaUSBFaceSequenceV5MigrationWorkflow.perform(
             on: usb, expectedFirmware: settings.firmware,
             expectedSettings: settings.privateBackup,
@@ -1056,6 +1062,13 @@ final class USBReadWorkflowTests: XCTestCase {
         let staleSettings = try HojaUSBReadWorkflow.capture(from: stale)
         let staleArchive = try HojaUSBFaceSequenceReadWorkflow.capture(
             from: stale, expectedSettings: staleSettings.privateBackup)
+        stale.tearSecondV5Snapshot = true
+        XCTAssertThrowsError(try HojaUSBFaceSequenceV5MigrationWorkflow.probe(
+            on: stale, expectedFirmware: staleSettings.firmware,
+            expectedSettings: staleSettings.privateBackup,
+            exportedLegacyArchive: staleArchive))
+        XCTAssertTrue(stale.faceSequenceV5Writes.isEmpty)
+        stale.faceSequenceV5MetaReads = 0
         stale.tearSecondV5Snapshot = true
         XCTAssertThrowsError(try HojaUSBFaceSequenceV5MigrationWorkflow.perform(
             on: stale, expectedFirmware: staleSettings.firmware,

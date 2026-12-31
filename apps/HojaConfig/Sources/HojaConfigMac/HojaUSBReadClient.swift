@@ -261,6 +261,7 @@ final class HojaUSBReadClient: ObservableObject {
             savedProfilesArchive = nil
             faceSequenceArchive = nil
             faceSequenceV5Archive = nil
+            faceSequenceV5MigrationReady = false
             startupProfiles = nil
         }
     }
@@ -271,6 +272,7 @@ final class HojaUSBReadClient: ObservableObject {
     @Published private(set) var savedProfilesArchive: Data?
     @Published private(set) var faceSequenceArchive: Data?
     @Published private(set) var faceSequenceV5Archive: Data?
+    @Published private(set) var faceSequenceV5MigrationReady = false
     @Published private(set) var startupProfiles: HojaStartupProfiles?
     @Published private(set) var readingHardware = false
     @Published private(set) var monitoring = false
@@ -654,6 +656,7 @@ final class HojaUSBReadClient: ObservableObject {
               let expected = snapshot?.privateBackup else { return }
         busy = true
         faceSequenceArchive = nil
+        faceSequenceV5MigrationReady = false
         status = "Reading optional face sequences and checking settings…"
         let makeTransport = makeSettingsTransport
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -674,6 +677,92 @@ final class HojaUSBReadClient: ObservableObject {
                     self.status = "Four face sequences matched on two USB reads; export the private archive"
                 case .failure:
                     self.status = "Face-sequence read failed or is unavailable on this firmware; no settings changed"
+                }
+            }
+        }
+    }
+
+    func probeFaceSequenceV5Migration(exportedSettings: Data,
+                                       exportedLegacyArchive: Data) {
+        guard !busy && !monitoring && !restoring && !calibratingIMU &&
+              !testingHaptic && !guidingCalibration && !readingHardware,
+              let before = snapshot, before.privateBackup == exportedSettings,
+              faceSequenceArchive == exportedLegacyArchive else { return }
+        busy = true
+        faceSequenceV5MigrationReady = false
+        status = "Checking V5 support and current legacy macros without writing…"
+        let makeTransport = makeSettingsTransport
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let outcome: Result<Void, Error> = Result {
+                try HojaUSBFaceSequenceV5MigrationWorkflow.probe(
+                    on: makeTransport(), expectedFirmware: before.firmware,
+                    expectedSettings: exportedSettings,
+                    exportedLegacyArchive: exportedLegacyArchive)
+                return ()
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.busy = false
+                guard self.snapshot?.privateBackup == exportedSettings,
+                      self.faceSequenceArchive == exportedLegacyArchive else {
+                    self.status = "Controller changed; read and export settings and legacy macros again"
+                    return
+                }
+                switch outcome {
+                case .success:
+                    self.faceSequenceV5MigrationReady = true
+                    self.status = "V5 migration supported; review a new assignment before any write"
+                case .failure:
+                    self.status = "V5 migration unavailable or legacy state changed; no write was sent"
+                }
+            }
+        }
+    }
+
+    func migrateFaceSequenceV5(target: HojaV5MacroRecord,
+                               exportedSettings: Data, exportedLegacyArchive: Data) {
+        guard !busy && !monitoring && !restoring && !calibratingIMU &&
+              !testingHaptic && !guidingCalibration && !readingHardware,
+              faceSequenceV5MigrationReady,
+              let before = snapshot, before.privateBackup == exportedSettings,
+              faceSequenceArchive == exportedLegacyArchive else { return }
+        busy = true
+        faceSequenceV5MigrationReady = false
+        snapshot = nil
+        status = "Rechecking legacy macros before one guarded V5 migration…"
+        let makeTransport = makeSettingsTransport
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let outcome: Result<(HojaUSBReadSnapshot, Data), Error> = Result {
+                guard let connection = try makeTransport() as?
+                        HojaUSBFaceSequenceV5WriteTransport else {
+                    throw HojaUSBFaceSequenceV5WriteError.preflight
+                }
+                let saved = try HojaUSBFaceSequenceV5MigrationWorkflow.perform(
+                    on: connection, expectedFirmware: before.firmware,
+                    expectedSettings: exportedSettings,
+                    exportedLegacyArchive: exportedLegacyArchive,
+                    targetRecord: target)
+                let after = try HojaUSBReadWorkflow.capture(from: connection)
+                guard after.privateBackup == exportedSettings,
+                      after.firmware == before.firmware else {
+                    throw HojaUSBFaceSequenceV5WriteError.uncertain
+                }
+                return (after, saved)
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.busy = false
+                switch outcome {
+                case .success(let result):
+                    self.snapshot = result.0
+                    self.faceSequenceV5Archive = result.1
+                    self.status = "Legacy macros preserved in V5 and twice verified. Restart to activate; export new private backups."
+                case .failure(let error):
+                    self.snapshot = nil
+                    self.faceSequenceV5Archive = nil
+                    self.status = (error as? HojaUSBFaceSequenceV5WriteError) == .preflight ?
+                        "No migration write was sent; read and export settings and legacy macros again." :
+                        "Migration result is uncertain. Reconnect and read before another action."
                 }
             }
         }

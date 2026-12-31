@@ -2113,3 +2113,12 @@ recovery references. The exact guided launcher was corrected to stop after
 planning because unified execution is disabled. The 4805/B005 controller was
 not flashed, and Switch 2 wake, Grip, private restore and physical acceptance
 remain open. See [4810 qualification](qualification/leviathan-4810-offline.md).
+
+**V5 first-migration Mac UI (2026-12-30):** The existing production V5
+transaction now has an owner-facing Mac path. The app first probes V5 support
+without writing, requires fresh exported settings and legacy macro archives,
+opens a mode-specific assignment editor, and repeats the source check before
+one confirmed write and two durable readbacks. The 364-case Swift suite
+passes. This is source readiness for a later V5-enabled image; the installed
+4805 and 4810 physical candidate remain V5-off. Private restore and physical
+playback acceptance still gate V5 release integration.

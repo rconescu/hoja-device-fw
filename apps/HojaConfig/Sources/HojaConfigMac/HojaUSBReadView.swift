@@ -245,8 +245,10 @@ struct HojaUSBReadView: View {
     @State private var importedV5Record: HojaV5MacroRecord?
     @State private var importedV5Archive: Data?
     @State private var pendingV5Record: HojaV5MacroRecord?
+    @State private var pendingV5MigrationRecord: HojaV5MacroRecord?
     @State private var pendingV5RestoreArchive: Data?
     @State private var confirmingV5Edit = false
+    @State private var confirmingV5Migration = false
     @State private var exportedCurrentFaces: Data?
     @State private var faceProfile = 1
     @State private var loadedFaceProfile: Int?
@@ -883,6 +885,51 @@ struct HojaUSBReadView: View {
                         case .failure:
                             exportedCurrentFaces = nil
                             faceSequenceExportStatus = "Face-sequence export failed"
+                        }
+                    }
+                    Button("Check first V5 migration (read only)") {
+                        guard let settings = exportedCurrent,
+                              let legacy = exportedCurrentFaces else { return }
+                        client.probeFaceSequenceV5Migration(
+                            exportedSettings: settings,
+                            exportedLegacyArchive: legacy)
+                    }
+                    .disabled(exportedCurrentFaces != archive ||
+                              exportedCurrent != client.snapshot?.privateBackup ||
+                              supportedV5Modes.isEmpty || client.busy ||
+                              client.monitoring || client.restoring)
+                    if client.faceSequenceV5MigrationReady,
+                       let initial = try? HojaV5MacroRecord(
+                           legacy: saved.replies.map(\.value), assignments: []) {
+                        DisclosureGroup("Create first mode-specific macro") {
+                            HojaV5MacroEditor(current: initial,
+                                modes: HojaV5Mode.allCases.filter {
+                                    supportedV5Modes.contains($0)
+                                },
+                                canSave: exportedCurrentFaces == archive &&
+                                    exportedCurrent == client.snapshot?.privateBackup &&
+                                    !client.busy && !client.monitoring && !client.restoring,
+                                onSave: { candidate in
+                                    guard !candidate.assignments.isEmpty else { return }
+                                    pendingV5MigrationRecord = candidate
+                                    confirmingV5Migration = true
+                                })
+                            .id(archive)
+                        }
+                        .confirmationDialog("Migrate saved macros to V5?",
+                                            isPresented: $confirmingV5Migration) {
+                            Button("Write once and verify") {
+                                guard let candidate = pendingV5MigrationRecord,
+                                      let settings = exportedCurrent,
+                                      let legacy = exportedCurrentFaces,
+                                      legacy == client.faceSequenceArchive else { return }
+                                client.migrateFaceSequenceV5(target: candidate,
+                                    exportedSettings: settings,
+                                    exportedLegacyArchive: legacy)
+                                pendingV5MigrationRecord = nil
+                            }
+                        } message: {
+                            Text("The app rechecks the firmware, private settings and all four existing macros before one whole-record write. It verifies the new record twice. A lost reply is uncertain; reconnect and read before retrying. Restart to activate the result.")
                         }
                     }
                     Picker("Edit saved profile", selection: $faceProfile) {
@@ -1561,6 +1608,7 @@ struct HojaUSBReadView: View {
             faceSequenceExportStatus = nil
             exportedCurrentFaces = nil
             loadedFaceProfile = nil
+            pendingV5MigrationRecord = nil
         }
         .onReceive(client.$faceSequenceV5Archive) { _ in
             faceSequenceV5Document = nil

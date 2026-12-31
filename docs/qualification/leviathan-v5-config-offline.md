@@ -87,8 +87,15 @@ legacy backup with the owner's exported copy, preserves all four legacy
 values, and rechecks manufacturer settings before and after the transaction.
 The firmware's existing C transaction test already covers legacy-to-V5 and
 empty-slot commits. Stateful Mac tests cover both paths and a changed
-metadata CRC. The app UI does not expose migration, and no physical migration
-has been performed; recovery and owner acceptance remain required.
+metadata CRC. The Mac app now offers a read-only V5 migration probe after the
+owner exports current private settings and legacy macro archives. Only firmware
+that answers V5 META with a valid legacy or empty status enables the first
+mode-specific assignment editor. Explicit confirmation invokes the production
+migration workflow, which repeats source checks before its first write and
+verifies the resulting V5 record twice. The 364-case Swift suite passed after
+the probe and editor integration. No physical migration has been performed;
+private recovery and owner acceptance remain required. The installed 4805 and
+consolidated 4810 candidate do not enable V5 mutation.
 
 Build reproduction uses `scripts/build-gcu-v1.sh` with the pinned Pico SDK,
 FLOSS patches and `GCU_FACE_SEQUENCE_V5=ON`. The script resolves its build
