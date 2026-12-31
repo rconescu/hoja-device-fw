@@ -9,7 +9,8 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
                                    HojaUSBProfileRestoreTransport,
                                    HojaUSBForgetHostTransport,
                                    HojaUSBStartupProfilesTransport,
-                                   HojaUSBFaceSequenceWriteTransport {
+                                   HojaUSBFaceSequenceWriteTransport,
+                                   HojaUSBFaceSequenceV5WriteTransport {
     var requests: [Data] = []
     var replies: [Data] = []
     var corruptSecondPass = false
@@ -43,6 +44,16 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
     var faceSequenceV5Enabled = false
     var tearSecondV5Snapshot = false
     var faceSequenceV5MetaReads = 0
+    var faceSequenceV5Writes: [Data] = []
+    var loseV5CommitAck = false
+    var rejectV5Commit = false
+    var corruptV5AfterCommit = false
+    var changeSettingsOnV5Commit = false
+    private var v5LostReply = false
+    private var v5Token = Data()
+    private var v5Staged = Data()
+    private var v5ExpectedLength = 0
+    private var v5ExpectedCRC: UInt32 = 0
     var faceSequenceV5Record: Data = {
         var bytes = Data(repeating: 0, count: 156)
         bytes.replaceSubrange(0..<6, with: [0x46, 0x45, 0x53, 0x51, 5, 0])
@@ -299,7 +310,67 @@ private final class SimulatedUSB: HojaUSBIMUCalibrationTransport,
     }
 
     func receivePacket(timeoutMs: Int) throws -> Data? {
-        replies.isEmpty ? nil : replies.removeFirst()
+        if v5LostReply {
+            v5LostReply = false
+            throw HojaProtocolError.invalidState
+        }
+        return replies.isEmpty ? nil : replies.removeFirst()
+    }
+
+    func sendFaceSequenceV5Request(_ request: Data) throws {
+        guard faceSequenceV5Enabled, request.count >= 7,
+              request.prefix(2) == Data([0xB5, 5]),
+              request[3..<7].contains(where: { $0 != 0 }) else {
+            throw HojaProtocolError.invalidState
+        }
+        faceSequenceV5Writes.append(request)
+        let op = request[2]
+        var next: UInt8 = 0
+        var response: UInt8 = 0
+        if op == 4 {
+            guard request.count == 19 else { throw HojaProtocolError.invalidLength }
+            let oldLength = Int(request[7]) | Int(request[8]) << 8
+            let oldCRC = (0..<4).reduce(UInt32(0)) {
+                $0 | UInt32(request[9 + $1]) << ($1 * 8)
+            }
+            if oldLength != faceSequenceV5Record.count ||
+                oldCRC != HojaProfileSnapshotReader.crc32(faceSequenceV5Record) {
+                response = 3
+            } else {
+                v5Token = Data(request[3..<7])
+                v5ExpectedLength = Int(request[13]) | Int(request[14]) << 8
+                v5ExpectedCRC = (0..<4).reduce(UInt32(0)) {
+                    $0 | UInt32(request[15 + $1]) << ($1 * 8)
+                }
+                v5Staged = Data()
+            }
+        } else if op == 5 {
+            guard request.count >= 10, Data(request[3..<7]) == v5Token,
+                  request[7] == UInt8(v5Staged.count / 32),
+                  request.count == 9 + Int(request[8]) else {
+                throw HojaProtocolError.invalidState
+            }
+            v5Staged.append(request.dropFirst(9))
+            next = request[7] + 1
+        } else if op == 6 {
+            guard request.count == 7, Data(request[3..<7]) == v5Token,
+                  v5Staged.count == v5ExpectedLength,
+                  HojaProfileSnapshotReader.crc32(v5Staged) == v5ExpectedCRC else {
+                throw HojaProtocolError.invalidState
+            }
+            response = rejectV5Commit ? 1 : 0
+            if !rejectV5Commit {
+                faceSequenceV5Record = v5Staged
+                if corruptV5AfterCommit { faceSequenceV5Record[160] ^= 1 }
+                if changeSettingsOnV5Commit { blocks[.haptic]![1] ^= 1 }
+            }
+            if loseV5CommitAck {
+                v5LostReply = true
+                return
+            }
+        } else { throw HojaProtocolError.invalidState }
+        let reply = Data([0xB5, 5, op, response, next]) + Data(request[3..<7])
+        replies.append(padToUSBReport ? reply + Data(repeating: 0, count: 55) : reply)
     }
 
     func sendStartupProfilesEditRequest(_ request: Data) throws {
@@ -819,6 +890,139 @@ final class USBReadWorkflowTests: XCTestCase {
         XCTAssertTrue(torn.settingsWrites.isEmpty)
         XCTAssertThrowsError(try HojaUSBFaceSequenceV5ReadWorkflow.capture(
             from: usb, expectedSettings: Data([1, 2, 3])))
+    }
+
+    func testV5MacroWriteStagesWholeRecordAndVerifiesDurableReadback() throws {
+        let usb = SimulatedUSB()
+        usb.faceSequenceV5Enabled = true
+        usb.padToUSBReport = true
+        let settings = try HojaUSBReadWorkflow.capture(from: usb)
+        let archive = try HojaUSBFaceSequenceV5ReadWorkflow.capture(
+            from: usb, expectedSettings: settings.privateBackup)
+        let original = try HojaV5MacroRecord.decode(usb.faceSequenceV5Record)
+        let assignment = HojaV5MacroAssignment(profile: 1, mode: .wiiNunchuk,
+            triggerCode: 0, steps: [.init(digitalMask: 1 << 1, durationMs: 100)])
+        let desired = try HojaV5MacroRecord(legacy: original.legacy,
+                                            assignments: [assignment])
+        let saved = try HojaUSBFaceSequenceV5WriteWorkflow.perform(
+            on: usb, expectedFirmware: settings.firmware,
+            expectedSettings: settings.privateBackup,
+            exportedV5Archive: archive, targetRecord: desired)
+        XCTAssertEqual(try HojaFaceSequenceV5Backup.decode(saved).record,
+                       try desired.encode())
+        XCTAssertEqual(usb.faceSequenceV5Writes.first?[2], 4)
+        XCTAssertEqual(usb.faceSequenceV5Writes.last?[2], 6)
+        XCTAssertEqual(usb.faceSequenceV5Writes.filter { $0[2] == 5 }.count, 9)
+        XCTAssertTrue(usb.settingsWrites.isEmpty)
+
+        let stale = SimulatedUSB()
+        stale.faceSequenceV5Enabled = true
+        let oldSettings = try HojaUSBReadWorkflow.capture(from: stale)
+        let oldArchive = try HojaUSBFaceSequenceV5ReadWorkflow.capture(
+            from: stale, expectedSettings: oldSettings.privateBackup)
+        stale.faceSequenceV5Record = try desired.encode()
+        XCTAssertThrowsError(try HojaUSBFaceSequenceV5WriteWorkflow.perform(
+            on: stale, expectedFirmware: oldSettings.firmware,
+            expectedSettings: oldSettings.privateBackup,
+            exportedV5Archive: oldArchive, targetRecord: desired))
+        XCTAssertTrue(stale.faceSequenceV5Writes.isEmpty)
+    }
+
+    func testV5MacroMaximumRecordCompletesAllPartsAndTwoReadbacks() throws {
+        let usb = SimulatedUSB()
+        usb.faceSequenceV5Enabled = true
+        let settings = try HojaUSBReadWorkflow.capture(from: usb)
+        let archive = try HojaUSBFaceSequenceV5ReadWorkflow.capture(
+            from: usb, expectedSettings: settings.privateBackup)
+        let legacy = try HojaV5MacroRecord.decode(usb.faceSequenceV5Record).legacy
+        let assignments = (0..<8).map { trigger in
+            HojaV5MacroAssignment(profile: 1, mode: .wiiNunchuk,
+                triggerCode: UInt8(trigger),
+                steps: [.init(digitalMask: 1 << 1, durationMs: 100)])
+        }
+        let desired = try HojaV5MacroRecord(legacy: legacy, assignments: assignments)
+        XCTAssertEqual(try desired.encode().count, 1020)
+        let saved = try HojaUSBFaceSequenceV5WriteWorkflow.perform(
+            on: usb, expectedFirmware: settings.firmware,
+            expectedSettings: settings.privateBackup,
+            exportedV5Archive: archive, targetRecord: desired)
+        XCTAssertEqual(try HojaFaceSequenceV5Backup.decode(saved).record,
+                       try desired.encode())
+        XCTAssertEqual(usb.faceSequenceV5Writes.filter { $0[2] == 5 }.count, 32)
+    }
+
+    func testV5MacroLostCommitAckIsUncertainAndNeverRetried() throws {
+        let usb = SimulatedUSB()
+        usb.faceSequenceV5Enabled = true
+        let settings = try HojaUSBReadWorkflow.capture(from: usb)
+        let archive = try HojaUSBFaceSequenceV5ReadWorkflow.capture(
+            from: usb, expectedSettings: settings.privateBackup)
+        let legacy = try HojaV5MacroRecord.decode(usb.faceSequenceV5Record).legacy
+        let desired = try HojaV5MacroRecord(legacy: legacy,
+            assignments: [.init(profile: 1, mode: .n64, triggerCode: 0,
+                                steps: [.init(digitalMask: 1 << 1, durationMs: 100)])])
+        usb.loseV5CommitAck = true
+        XCTAssertThrowsError(try HojaUSBFaceSequenceV5WriteWorkflow.perform(
+            on: usb, expectedFirmware: settings.firmware,
+            expectedSettings: settings.privateBackup,
+            exportedV5Archive: archive, targetRecord: desired)) { error in
+            XCTAssertEqual(error as? HojaUSBFaceSequenceV5WriteError, .uncertain)
+        }
+        XCTAssertEqual(usb.faceSequenceV5Writes.filter { $0[2] == 6 }.count, 1)
+        XCTAssertEqual(usb.faceSequenceV5Record, try desired.encode())
+        XCTAssertTrue(usb.settingsWrites.isEmpty)
+    }
+
+    func testV5MacroRejectedCommitAndNoOpFailClosed() throws {
+        let usb = SimulatedUSB()
+        usb.faceSequenceV5Enabled = true
+        let settings = try HojaUSBReadWorkflow.capture(from: usb)
+        let archive = try HojaUSBFaceSequenceV5ReadWorkflow.capture(
+            from: usb, expectedSettings: settings.privateBackup)
+        let original = try HojaV5MacroRecord.decode(usb.faceSequenceV5Record)
+        XCTAssertThrowsError(try HojaUSBFaceSequenceV5WriteWorkflow.perform(
+            on: usb, expectedFirmware: settings.firmware,
+            expectedSettings: settings.privateBackup,
+            exportedV5Archive: archive, targetRecord: original)) { error in
+            XCTAssertEqual(error as? HojaUSBFaceSequenceV5WriteError, .preflight)
+        }
+        XCTAssertTrue(usb.faceSequenceV5Writes.isEmpty)
+        let desired = try HojaV5MacroRecord(legacy: original.legacy,
+            assignments: [.init(profile: 1, mode: .wiiSideways, triggerCode: 0,
+                                steps: [.init(digitalMask: 1 << 1, durationMs: 100)])])
+        usb.rejectV5Commit = true
+        XCTAssertThrowsError(try HojaUSBFaceSequenceV5WriteWorkflow.perform(
+            on: usb, expectedFirmware: settings.firmware,
+            expectedSettings: settings.privateBackup,
+            exportedV5Archive: archive, targetRecord: desired)) { error in
+            XCTAssertEqual(error as? HojaUSBFaceSequenceV5WriteError, .uncertain)
+        }
+        XCTAssertEqual(usb.faceSequenceV5Record,
+                       try HojaFaceSequenceV5Backup.decode(archive).record)
+        XCTAssertEqual(usb.faceSequenceV5Writes.filter { $0[2] == 6 }.count, 1)
+    }
+
+    func testV5MacroDetectsPostCommitRecordAndSettingsDrift() throws {
+        for mutateSettings in [false, true] {
+            let usb = SimulatedUSB()
+            usb.faceSequenceV5Enabled = true
+            let settings = try HojaUSBReadWorkflow.capture(from: usb)
+            let archive = try HojaUSBFaceSequenceV5ReadWorkflow.capture(
+                from: usb, expectedSettings: settings.privateBackup)
+            let legacy = try HojaV5MacroRecord.decode(usb.faceSequenceV5Record).legacy
+            let desired = try HojaV5MacroRecord(legacy: legacy,
+                assignments: [.init(profile: 1, mode: .n64, triggerCode: 0,
+                                    steps: [.init(digitalMask: 1 << 1, durationMs: 100)])])
+            usb.corruptV5AfterCommit = !mutateSettings
+            usb.changeSettingsOnV5Commit = mutateSettings
+            XCTAssertThrowsError(try HojaUSBFaceSequenceV5WriteWorkflow.perform(
+                on: usb, expectedFirmware: settings.firmware,
+                expectedSettings: settings.privateBackup,
+                exportedV5Archive: archive, targetRecord: desired)) { error in
+                XCTAssertEqual(error as? HojaUSBFaceSequenceV5WriteError, .uncertain)
+            }
+            XCTAssertEqual(usb.faceSequenceV5Writes.filter { $0[2] == 6 }.count, 1)
+        }
     }
 
     func testReadOnlyUSBProfileExportFailsClosedOnChangedRecordsAndPadding() throws {

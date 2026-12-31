@@ -367,6 +367,35 @@ int gcu_usb_write_face_sequence(GCUUSBHandle *handle, const uint8_t *data, int l
     return result == 0 && written == length ? 0 : -1;
 }
 
+int gcu_usb_face_sequence_v5_write_allowed(const uint8_t *data, int length) {
+    if (!data || length < 7 || data[0] != 0xB5 || data[1] != 5 ||
+        !(data[3] || data[4] || data[5] || data[6])) return 0;
+    if (data[2] == 4) {
+        if (length != 19) return 0;
+        unsigned old_length = data[7] | (unsigned)data[8] << 8;
+        unsigned new_length = data[13] | (unsigned)data[14] << 8;
+        return old_length >= 156 && old_length <= 1020 &&
+               (old_length - 156) % 108 == 0 &&
+               new_length >= 156 && new_length <= 1020 &&
+               (new_length - 156) % 108 == 0;
+    }
+    if (data[2] == 5) {
+        if (length < 10 || length > 41 || data[7] >= 32 ||
+            data[8] < 1 || data[8] > 32 || length != 9 + data[8]) return 0;
+        return 1;
+    }
+    return (data[2] == 6 || data[2] == 7) && length == 7;
+}
+
+int gcu_usb_write_face_sequence_v5(GCUUSBHandle *handle,
+                                   const uint8_t *data, int length) {
+    if (!handle || !gcu_usb_face_sequence_v5_write_allowed(data, length)) return -1;
+    int written = 0;
+    int result = libusb_bulk_transfer(handle->device, 0x02, (unsigned char *)data,
+                                      length, &written, 750);
+    return result == 0 && written == length ? 0 : -1;
+}
+
 int gcu_usb_startup_profiles_set_allowed(const uint8_t *data, int length) {
     if (!data || length != 7 || data[0] != 0xBA ||
         (data[1] != 1 && data[1] != 2) || data[2] != 1)

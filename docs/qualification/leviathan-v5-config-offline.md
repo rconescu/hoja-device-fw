@@ -52,11 +52,19 @@ V5 record codec validates profile, mode-specific output indices, protected
 system buttons, opposing D-pad directions, duration limits, duplicate triggers
 and legacy-record collisions. The Swift and production C fixture agree on the
 264-byte record and CRC32 `EB268198`; sanitizer and focused Swift tests pass.
-This codec is not yet connected to a V5 write control. The Mac app uses
+The Mac core and USB bridge now have a separate guarded V5 write workflow:
+it rechecks the exported private V5 archive and manufacturer settings, stages
+one complete record, accepts the settings-task COMMIT acknowledgement, reads
+the durable record twice and verifies unchanged settings. A missing or invalid
+reply is reported as uncertain and is never retried automatically. Stateful
+transport tests cover a successful commit, the maximum 1,020-byte record,
+stale backup, rejected commit, no-op rejection, post-commit record/settings
+drift and lost COMMIT acknowledgement. The editor UI does not yet
+expose this workflow; no physical V5 write has been performed. The Mac app uses
 two matching V5 snapshots, checks unchanged manufacturer settings before and
 after, and exports an SHA-256-protected `H5SQ` private archive bound to the
-controller MAC and firmware pair. It exposes this as read-only. V5 Mac editing,
-restore/migration and physical playback remain unqualified. The
+controller MAC and firmware pair. It exposes this as read-only. V5 editor UI,
+legacy-to-V5 migration, restore and physical playback remain unqualified. The
 V5 source is not eligible for release or physical installation until those
 gates are closed. No source-side test proves recovery after a nonbooting app.
 The Mac parser's two focused tests and the stateful USB export test pass;

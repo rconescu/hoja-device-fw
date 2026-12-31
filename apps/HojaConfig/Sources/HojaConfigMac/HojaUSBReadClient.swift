@@ -31,6 +31,7 @@ final class HojaUSBConnection: HojaUSBIMUCalibrationTransport,
                                HojaUSBProfileCopyTransport,
                                HojaUSBProfileRestoreTransport,
                                HojaUSBFaceSequenceWriteTransport,
+                               HojaUSBFaceSequenceV5WriteTransport,
                                HojaUSBHostSelectionTransport,
                                HojaUSBHostMetadataTransport,
                                HojaUSBForgetHostTransport,
@@ -108,6 +109,14 @@ final class HojaUSBConnection: HojaUSBIMUCalibrationTransport,
     func sendFaceSequenceRequest(_ request: Data) throws {
         let result = request.withUnsafeBytes { raw in
             gcu_usb_write_face_sequence(handle,
+                raw.bindMemory(to: UInt8.self).baseAddress, Int32(request.count))
+        }
+        guard result == 0 else { throw HojaUSBError.settings }
+    }
+
+    func sendFaceSequenceV5Request(_ request: Data) throws {
+        let result = request.withUnsafeBytes { raw in
+            gcu_usb_write_face_sequence_v5(handle,
                 raw.bindMemory(to: UInt8.self).baseAddress, Int32(request.count))
         }
         guard result == 0 else { throw HojaUSBError.settings }
@@ -741,6 +750,55 @@ final class HojaUSBReadClient: ObservableObject {
                     self.status = (error as? HojaUSBFaceSequenceWriteError) == .preflight ?
                         "No sequence write was sent; preflight changed or failed. Read settings and sequences again." :
                         "Sequence save outcome is uncertain. Reconnect and read settings and sequences before another edit."
+                }
+            }
+        }
+    }
+
+    // V5 remains UI-disabled until the mode-specific editor and private
+    // migration controls are reviewed. Keep this transport path isolated from
+    // the V1-V4 per-profile writer.
+    func updateFaceSequenceV5(target: HojaV5MacroRecord,
+                              exportedSettings: Data, exportedV5Archive: Data) {
+        guard !busy && !monitoring && !restoring && !calibratingIMU &&
+              !testingHaptic && !guidingCalibration && !readingHardware,
+              let before = snapshot, before.privateBackup == exportedSettings,
+              faceSequenceV5Archive == exportedV5Archive else { return }
+        busy = true
+        snapshot = nil
+        status = "Rechecking the private V5 backup before one guarded save…"
+        let makeTransport = makeSettingsTransport
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let outcome: Result<(HojaUSBReadSnapshot, Data), Error> = Result {
+                guard let connection = try makeTransport() as?
+                        HojaUSBFaceSequenceV5WriteTransport else {
+                    throw HojaUSBFaceSequenceV5WriteError.preflight
+                }
+                let saved = try HojaUSBFaceSequenceV5WriteWorkflow.perform(
+                    on: connection, expectedFirmware: before.firmware,
+                    expectedSettings: exportedSettings,
+                    exportedV5Archive: exportedV5Archive, targetRecord: target)
+                let after = try HojaUSBReadWorkflow.capture(from: connection)
+                guard after.privateBackup == exportedSettings,
+                      after.firmware == before.firmware else {
+                    throw HojaUSBFaceSequenceV5WriteError.uncertain
+                }
+                return (after, saved)
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.busy = false
+                switch outcome {
+                case .success(let result):
+                    self.snapshot = result.0
+                    self.faceSequenceV5Archive = result.1
+                    self.status = "V5 record saved and twice verified. Restart to activate it; export fresh private backups."
+                case .failure(let error):
+                    self.snapshot = nil
+                    self.faceSequenceV5Archive = nil
+                    self.status = (error as? HojaUSBFaceSequenceV5WriteError) == .preflight ?
+                        "No V5 write was sent; read settings and the record again." :
+                        "V5 save outcome is uncertain. Reconnect and read before another edit."
                 }
             }
         }

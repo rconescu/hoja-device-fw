@@ -182,6 +182,40 @@ final class USBBridgeGateTests: XCTestCase {
         XCTAssertFalse(permitted(Array(value.dropLast())))
     }
 
+    func testV5MacroTransactionHasSeparateBoundedGate() {
+        func permitted(_ bytes: [UInt8]) -> Bool {
+            bytes.withUnsafeBufferPointer {
+                gcu_usb_face_sequence_v5_write_allowed($0.baseAddress,
+                                                       Int32($0.count)) != 0
+            }
+        }
+        let begin: [UInt8] = [0xB5, 5, 4, 1, 0, 0, 0,
+                              156, 0, 0, 0, 0, 0,
+                              8, 1, 0, 0, 0, 0] // 264-byte target.
+        let part: [UInt8] = [0xB5, 5, 5, 1, 0, 0, 0, 0, 2, 1, 2]
+        let commit: [UInt8] = [0xB5, 5, 6, 1, 0, 0, 0]
+        let cancel: [UInt8] = [0xB5, 5, 7, 1, 0, 0, 0]
+        for packet in [begin, part, commit, cancel] {
+            XCTAssertTrue(permitted(packet))
+            XCTAssertFalse(allowed(packet))
+        }
+        var zeroToken = begin
+        zeroToken[3] = 0
+        XCTAssertFalse(permitted(zeroToken))
+        var badLength = begin
+        badLength[13] = 157
+        badLength[14] = 0
+        XCTAssertFalse(permitted(badLength))
+        var badPart = part
+        badPart[8] = 3
+        XCTAssertFalse(permitted(badPart))
+        badPart = part
+        badPart[7] = 32
+        XCTAssertFalse(permitted(badPart))
+        XCTAssertFalse(permitted([0xB5, 5, 3, 1, 0, 0, 0]))
+        XCTAssertFalse(permitted(commit + [0]))
+    }
+
     func testSavedHostMetadataHasAddressGuardedGate() {
         func permitted(_ bytes: [UInt8]) -> Bool {
             bytes.withUnsafeBufferPointer {

@@ -70,6 +70,10 @@ int gcu_usb_write_host_metadata(GCUUSBHandle *handle, const uint8_t *data, int l
 // caller must verify private backups, device state and durable readback.
 int gcu_usb_face_sequence_set_allowed(const uint8_t *data, int length);
 int gcu_usb_write_face_sequence(GCUUSBHandle *handle, const uint8_t *data, int length);
+// B5/V5 whole-record transaction framing only. The Swift workflow checks
+// device binding, record policy, stale data and durable post-commit readback.
+int gcu_usb_face_sequence_v5_write_allowed(const uint8_t *data, int length);
+int gcu_usb_write_face_sequence_v5(GCUUSBHandle *handle, const uint8_t *data, int length);
 // Versioned optional startup-profile shortcut edit, outside the read-only gate.
 int gcu_usb_startup_profiles_set_allowed(const uint8_t *data, int length);
 int gcu_usb_write_startup_profiles(GCUUSBHandle *handle, const uint8_t *data, int length);

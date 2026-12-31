@@ -2063,3 +2063,13 @@ record encoder/decoder and mode-specific safety validator. A shared C/Swift
 record fixture matches length and CRC; 8 sanitizer C tests and 3 focused Swift
 tests pass. No V5 write UI or device mutation is exposed. Migration, guarded
 editing, physical playback and release integration remain open.
+
+**V5 staged Mac transaction checkpoint (2026-12-30):** A separate USB gate
+accepts only bounded B5/V5 BEGIN, PART, COMMIT and CANCEL frames; ordinary
+reads and the V1-V4 write gate remain separate. The core workflow requires a
+current device-bound private archive, compares manufacturer settings, stages
+one whole record, and verifies two durable readbacks after COMMIT. Lost replies
+are uncertain and never retried. Stateful tests cover the 1,020-byte maximum
+and failure cases; the Mac USB gate tests pass. The V5 editor UI and legacy
+migration remain open; the installed
+controller and frozen 4809 package are unchanged.
