@@ -160,6 +160,8 @@ int main(void)
     uint8_t bytes[MACRO_V5_MAX_BYTES];
     const uint16_t length = make_record(bytes);
     const uint32_t crc = crc32_compute(bytes, length);
+    // Shared wire fixture for the Swift V5 codec; catches policy/format drift.
+    assert(length == 264 && crc == 0xEB268198u);
 
     begin(1, 0, 0, length, crc, 0);
     begin(2, 0, 0, length, crc, 2); // One staging owner.

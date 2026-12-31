@@ -68,6 +68,52 @@ final class FaceSequenceV5SnapshotTests: XCTestCase {
         XCTAssertThrowsError(try reader.accept(tail))
     }
 
+    func testModeSpecificRecordCodecAndProtectedOutputPolicy() throws {
+        let legacy = (0..<4).map { _ in HojaFaceSequenceValue(triggerMask: 0, steps: []) }
+        for mode in HojaV5Mode.allCases {
+            let digital = try XCTUnwrap(mode.digitalCodes.min())
+            let analog = mode.analogCodes.min()
+            let assignment = HojaV5MacroAssignment(
+                profile: 1, mode: mode, triggerCode: UInt8(digital),
+                steps: [.init(digitalMask: UInt64(1) << digital,
+                              analogCode: analog.map(UInt8.init) ?? 0xFF,
+                              analogValue: analog == nil ? 0 : 2048,
+                              durationMs: 100)])
+            let record = try HojaV5MacroRecord(legacy: legacy, assignments: [assignment])
+            let bytes = try record.encode()
+            XCTAssertEqual(bytes.count, 264)
+            XCTAssertEqual(try HojaV5MacroRecord.decode(bytes), record)
+            var corrupted = bytes
+            corrupted[160 + 7] = 0x80 // A protected high output bit.
+            XCTAssertThrowsError(try HojaV5MacroRecord.decode(corrupted))
+        }
+        let protected = HojaV5MacroAssignment(profile: 1, mode: .switchPro,
+            triggerCode: 14, steps: [.init(digitalMask: 1, durationMs: 100)])
+        XCTAssertThrowsError(try HojaV5MacroRecord(
+            legacy: legacy, assignments: [protected]))
+        let opposing = HojaV5MacroAssignment(profile: 1, mode: .n64,
+            triggerCode: 0, steps: [.init(digitalMask: (1 << 6) | (1 << 7),
+                                         durationMs: 100)])
+        XCTAssertThrowsError(try HojaV5MacroRecord(
+            legacy: legacy, assignments: [opposing]))
+        let duplicate = HojaV5MacroAssignment(profile: 1, mode: .wiiNunchuk,
+            triggerCode: 0, steps: [.init(digitalMask: 1 << 1, durationMs: 100)])
+        let sharedFixture = try HojaV5MacroRecord(
+            legacy: legacy, assignments: [duplicate]).encode()
+        XCTAssertEqual(sharedFixture.count, 264)
+        XCTAssertEqual(crc32(sharedFixture), 0xEB268198) // Production C fixture.
+        XCTAssertThrowsError(try HojaV5MacroRecord(
+            legacy: legacy, assignments: [duplicate, duplicate]))
+        let old = [legacy[0], HojaFaceSequenceValue(triggerMask: 3,
+            steps: [.init(faceMask: 1, durationMs: 100)]), legacy[2], legacy[3]]
+        let collision = HojaV5MacroAssignment(profile: 1, mode: .switchPro,
+            triggerCode: 0, steps: [.init(digitalMask: 1 << 1, durationMs: 100)])
+        XCTAssertThrowsError(try HojaV5MacroRecord(
+            legacy: old, assignments: [collision]))
+        XCTAssertNoThrow(try HojaV5MacroRecord(
+            legacy: old, assignments: [duplicate]))
+    }
+
     private func crc32(_ bytes: Data) -> UInt32 {
         var crc: UInt32 = 0xFFFFFFFF
         for byte in bytes {

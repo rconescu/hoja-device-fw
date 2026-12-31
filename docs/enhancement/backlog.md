@@ -77,8 +77,9 @@ The production face-mode policy and sanitizer tests pass. A separate
 [opt-in V5 source candidate](../qualification/macro-v5-isolated-codec.md) now
 loads mode-specific assignments once at startup, including Wii/N64 and analog
 output, while retaining legacy profiles read-only. It is not enabled in the
-frozen release. Versioned writes, Mac editing, serializer qualification,
-private-record migration and physical acceptance remain open. See
+frozen release. Versioned B5/V5 writes and a typed Mac-side serializer now
+pass offline qualification, including one shared C/Swift fixture. Guarded Mac
+editing, private-record migration and physical acceptance remain open. See
 [cross-mode qualification](../qualification/face-macro-cross-mode.md).
 
 The [resource inventory](../qualification/firmware-resource-inventory-20261229.md)

@@ -2057,3 +2057,9 @@ unchanged device-bound HHL settings, and exports an integrity-checked private
 `H5SQ` archive. The operation cannot write the controller. V5 editing and
 restoration remain explicit gaps; this increment does not enable V5 in the
 frozen firmware package or alter the installed controller.
+
+**V5 editor codec checkpoint (2026-12-30):** The Mac core now has a typed V5
+record encoder/decoder and mode-specific safety validator. A shared C/Swift
+record fixture matches length and CRC; 8 sanitizer C tests and 3 focused Swift
+tests pass. No V5 write UI or device mutation is exposed. Migration, guarded
+editing, physical playback and release integration remain open.

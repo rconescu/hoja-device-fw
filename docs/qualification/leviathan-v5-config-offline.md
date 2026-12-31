@@ -47,7 +47,12 @@ RAM bytes. These figures are linked resources, not measured peak stack or
 runtime power use.
 
 The Mac USB read gate now admits V4 reads and V5 metadata/chunk snapshots; its
-V4 mutation gate accepts the existing button-trigger format. The Mac app uses
+V4 mutation gate accepts the existing button-trigger format. A typed Mac-side
+V5 record codec validates profile, mode-specific output indices, protected
+system buttons, opposing D-pad directions, duration limits, duplicate triggers
+and legacy-record collisions. The Swift and production C fixture agree on the
+264-byte record and CRC32 `EB268198`; sanitizer and focused Swift tests pass.
+This codec is not yet connected to a V5 write control. The Mac app uses
 two matching V5 snapshots, checks unchanged manufacturer settings before and
 after, and exports an SHA-256-protected `H5SQ` private archive bound to the
 controller MAC and firmware pair. It exposes this as read-only. V5 Mac editing,
