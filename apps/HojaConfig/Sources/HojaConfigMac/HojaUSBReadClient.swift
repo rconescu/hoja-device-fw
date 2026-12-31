@@ -694,7 +694,7 @@ final class HojaUSBReadClient: ObservableObject {
         let makeTransport = makeSettingsTransport
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let outcome: Result<Void, Error> = Result {
-                try HojaUSBFaceSequenceV5MigrationWorkflow.probe(
+                _ = try HojaUSBFaceSequenceV5MigrationWorkflow.probe(
                     on: makeTransport(), expectedFirmware: before.firmware,
                     expectedSettings: exportedSettings,
                     exportedLegacyArchive: exportedLegacyArchive)
