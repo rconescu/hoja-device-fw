@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Interactive, offline front door for the existing GCU-R4K pair installer.
+"""Interactive, offline front door for the read-only GCU-R4K pair planner.
 
-This helper selects named pairs and runs the verified package installer in
-plan-only mode first. An owner must type UPDATE before the installer's separate
-ROM preflight and processor-specific confirmations can begin.
+The unified installer's execution gate is closed. This helper must not offer
+an UPDATE prompt or imply that selecting a pair can write firmware.
 """
 
 import argparse
@@ -45,27 +44,14 @@ def choose(label, names):
     return names[int(answer) - 1]
 
 
-def run_installer(package, source, target, backup=None, *, reinstall=False):
+def run_installer(package, source, target, *, reinstall=False):
     launcher = package / "Installer.command"
     if launcher.is_symlink() or not launcher.is_file():
         raise ValueError("The packaged installer is missing")
     command = ["/bin/zsh", str(launcher), "--from-pair", source, "--to-pair", target]
     if reinstall:
         command.append("--reinstall")
-    if backup is not None:
-        command.extend(("--private-backup", str(backup), "--execute"))
     return subprocess.run(command, check=False).returncode
-
-
-def private_backup_path():
-    answer = input("New private backup folder (absolute path, outside public Git): ").strip()
-    if not answer:
-        raise ValueError("Canceled before installation")
-    destination = Path(answer).expanduser()
-    if not destination.is_absolute() or destination.exists() or \
-            destination.parent.is_symlink() or not destination.parent.is_dir():
-        raise ValueError("Choose a new folder name in an existing private directory")
-    return destination
 
 
 def main(argv=None):
@@ -76,7 +62,7 @@ def main(argv=None):
     if package.is_symlink() or not package.is_dir():
         raise ValueError("Missing offline enhancement package")
     names = names_from_manifest(package)
-    print("GCU-R4K guided update. Keep the standalone recovery kit available.")
+    print("GCU-R4K firmware pair planner. No controller operation is available here.")
     source = choose("Currently installed firmware pair", names)
     target = choose("Firmware pair to install", names)
     reinstall = source == target
@@ -86,15 +72,8 @@ def main(argv=None):
     print(f"\nChecking {source} -> {target} without writing either processor...", flush=True)
     if run_installer(package, source, target, reinstall=reinstall):
         raise ValueError("The installer rejected this pair or package; no update started")
-    if input("\nType UPDATE to begin guided recovery checks and installation, "
-             "or press Return to stop: ").strip() != "UPDATE":
-        print("Stopped after the read-only plan. No controller operation requested.")
-        return
-    backup = private_backup_path()
-    print("The installer will verify both ROM routes before requesting separate "
-          "write authorization for each processor.", flush=True)
-    if run_installer(package, source, target, backup, reinstall=reinstall):
-        raise ValueError("The guided installer stopped; consult its last stage and the recovery kit")
+    print("Stopped after the read-only plan. No controller operation requested. "
+          "Unified installation remains gated.")
 
 
 if __name__ == "__main__":

@@ -281,7 +281,9 @@ def main():
                 "existing or torn host record. The historical snapshot in compatibility.json "
                 "is not that backup. A radio change, reinstall, host-record rollback or "
                 "lower-capacity downgrade remains blocked. Physical boot, repeated wake, "
-                "reconnection and Change Grip/Order acceptance remain unverified.\n")
+                "reconnection and Change Grip/Order acceptance remain unverified. "
+                "Installer.command and GuidedUpdate.command are read-only planners; "
+                "unified execution is disabled. Do not use this package to flash.\n")
         else:
             readme = (
                 "LEVIATHAN OFFLINE SOURCE REHEARSAL — DO NOT INSTALL\n\n"

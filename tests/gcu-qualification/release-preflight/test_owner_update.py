@@ -1,4 +1,4 @@
-"""The owner launcher must plan before it can request a physical update."""
+"""The owner launcher must remain read-only while unified execution is gated."""
 
 import json
 import os
@@ -70,7 +70,7 @@ class OwnerUpdateTests(unittest.TestCase):
             self.assertEqual(log.read_text().splitlines(), [
                 "--from-pair installed --to-pair enhanced"])
 
-    def test_explicit_update_requires_new_private_backup_path(self):
+    def test_update_word_cannot_enable_a_write(self):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             package = self.make_package(directory)
@@ -79,12 +79,10 @@ class OwnerUpdateTests(unittest.TestCase):
                                      str(directory / "private-backup") + "\n", log)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(log.read_text().splitlines(), [
-                "--from-pair installed --to-pair enhanced",
-                "--from-pair installed --to-pair enhanced --private-backup " +
-                str(directory / "private-backup") + " --execute"])
+                "--from-pair installed --to-pair enhanced"])
             self.assertFalse((directory / "private-backup").exists())
 
-    def test_invalid_selection_and_existing_backup_stop_before_execute(self):
+    def test_invalid_selection_stops_before_plan(self):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             package = self.make_package(directory)
@@ -92,12 +90,6 @@ class OwnerUpdateTests(unittest.TestCase):
             bad = self.run_helper(package, "9\n", log)
             self.assertNotEqual(bad.returncode, 0)
             self.assertFalse(log.exists())
-            existing = directory / "already-exists"
-            existing.mkdir()
-            bad = self.run_helper(package, "1\n2\nUPDATE\n" + str(existing) + "\n", log)
-            self.assertNotEqual(bad.returncode, 0)
-            self.assertEqual(log.read_text().splitlines(), [
-                "--from-pair installed --to-pair enhanced"])
 
     def test_rejects_wrong_hardware_and_unsafe_pair_names(self):
         with tempfile.TemporaryDirectory() as temporary:
