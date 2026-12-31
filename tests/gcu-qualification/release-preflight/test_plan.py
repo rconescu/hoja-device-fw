@@ -99,6 +99,25 @@ class PlanTests(unittest.TestCase):
             with self.subTest(source=source), self.assertRaisesRegex(ValueError, "Host database"):
                 PLAN.transition_plan(self.manifest, source, target)
 
+    def test_rp_only_first_host_record_is_planned_with_fresh_rom_guard(self):
+        self.manifest["pairs"][2]["optional_records"] = ["hosts-v1"]
+        self.manifest["pairs"][2]["record_id_count"] = 11
+        plan = PLAN.transition_plan(self.manifest, "candidate", "rp-only")
+        self.assertTrue(plan["host_introduction_only"])
+        self.assertFalse(plan["radio_write_required"])
+        self.assertIn("Reject any existing or torn host record",
+                      next(step["action"] for step in plan["steps"]
+                           if step["stage"] == "recovery"))
+        self.assertEqual([step["stage"] for step in plan["steps"]
+                          if step["stage"].endswith("write")], ["rp2040-write"])
+        for change in ({"record_id_count": 9}, {"record_id_count": 10}):
+            self.manifest["pairs"][2].update(change)
+            with self.assertRaisesRegex(ValueError, "Host database"):
+                PLAN.transition_plan(self.manifest, "candidate", "rp-only")
+        self.manifest["pairs"][2]["record_id_count"] = 11
+        with self.assertRaisesRegex(ValueError, "Host database"):
+            PLAN.transition_plan(self.manifest, "rp-only", "candidate")
+
     def test_optional_record_downgrade_requires_target_capacity(self):
         self.manifest["pairs"][1]["optional_records"] = ["turbo-v1", "sequence-v1"]
         with self.assertRaisesRegex(ValueError, "record ID capacity"):

@@ -54,17 +54,24 @@ def run_transition(plan, backend):
         raise ValueError("Unsupported transition plan")
     optional = plan.get("source_optional_records", [])
     target_optional = plan.get("target_optional_records", [])
-    if "hosts-v1" in optional or "hosts-v1" in target_optional:
-        raise ValueError("Host database backup/restore is not qualified; no firmware transition is allowed")
-    if not isinstance(optional, list) or optional != [name for name in ("rgb-v1", "rgb-v2", "turbo-v1", "sequence-v1")
+    if not isinstance(optional, list) or optional != [name for name in ("hosts-v1", "rgb-v1", "rgb-v2", "turbo-v1", "sequence-v1")
                                                       if name in optional] or \
             ("rgb-v1" in optional and "rgb-v2" in optional):
         raise ValueError("Invalid optional-record plan")
     if not isinstance(target_optional, list) or target_optional != [
-            name for name in ("rgb-v1", "rgb-v2", "turbo-v1", "sequence-v1")
+            name for name in ("hosts-v1", "rgb-v1", "rgb-v2", "turbo-v1", "sequence-v1")
             if name in target_optional] or \
             ("rgb-v1" in target_optional and "rgb-v2" in target_optional):
         raise ValueError("Invalid target optional-record plan")
+    introduces_hosts = "hosts-v1" not in optional and "hosts-v1" in target_optional
+    host_introduction_only = (introduces_hosts and plan.get("radio_write_required") is False and
+                              plan.get("rp2040_write_required") is True and
+                              plan.get("reinstall_requested") is False and
+                              plan.get("target_record_id_count") == 11)
+    if ("hosts-v1" in optional or "hosts-v1" in target_optional or
+            plan.get("host_introduction_only", False)) and \
+            (not host_introduction_only or plan.get("host_introduction_only") is not True):
+        raise ValueError("Host database backup/restore is not qualified for this transition")
     target_count = plan.get("target_record_id_count")
     if type(target_count) is not int or target_count not in (9, 10, 11) or \
             ("sequence-v1" in optional and target_count < 11) or \
@@ -92,6 +99,8 @@ def run_transition(plan, backend):
             backend.save_optional_records(backup, source, optional)
         current = "recovery"
         backend.verify_both_rom_routes()
+        if host_introduction_only:
+            backend.require_no_host_record()
         backend.require_source_unchanged(plan["from"], source)
         if optional:
             backend.require_optional_records_unchanged(optional)

@@ -273,6 +273,12 @@ class PhysicalBackend:
         if result["host_record"] != "absent" or inspector.has_host_record_header(top):
             raise ValueError("Private host database detected; host backup/restore gate is not qualified")
 
+    def require_no_host_record(self):
+        if self.top_backup is None or self.top_backup.is_symlink() or \
+                hashlib.sha256(self.top_backup.read_bytes()).hexdigest() != self.top_backup_sha256:
+            raise ValueError("Fresh private ROM backup is missing or changed")
+        self._require_no_unqualified_host_record(self.top_backup.read_bytes())
+
     def _require_target_record_capacity(self, top):
         inspector = sibling("gcu-host-record-inspect.py", "gcu_installer_record_capacity")
         target = pair_for(self.manifest, self.target_name)
@@ -445,7 +451,8 @@ class PhysicalBackend:
         """
         if plan["radio_write_required"] or not plan["rp2040_write_required"] or \
                 "hosts-v1" in plan["source_optional_records"] or \
-                "hosts-v1" in plan["target_optional_records"]:
+                ("hosts-v1" in plan["target_optional_records"] and
+                 plan.get("host_introduction_only") is not True):
             raise ValueError("This pair is not qualified for closed-case RP2040-only resume")
         if self.package is None or self.manifest_file is None or self.output is None or \
                 not self.snapshot.private_destination_allowed(

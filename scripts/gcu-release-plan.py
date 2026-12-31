@@ -32,9 +32,6 @@ def transition_plan(manifest, source_name, target_name, *, reinstall=False):
     if reinstall and source_name != target_name:
         raise ValueError("Reinstall requires the same verified source and target pair")
     source, target = pairs[source_name], pairs[target_name]
-    if "hosts-v1" in source.get("optional_records", []) or \
-            "hosts-v1" in target.get("optional_records", []):
-        raise ValueError("Host database backup/restore is not qualified; no firmware transition is allowed")
     target_count = load_preflight().record_id_count(target)
     if type(target_count) is not int or target_count not in (9, 10, 11):
         raise ValueError("Target record ID capacity is invalid")
@@ -46,12 +43,20 @@ def transition_plan(manifest, source_name, target_name, *, reinstall=False):
     new_rp, new_radio = image_hashes(target)
     radio_changed = old_radio != new_radio or reinstall
     rp_changed = old_rp != new_rp or reinstall
+    source_has_hosts = "hosts-v1" in source_optional
+    target_has_hosts = "hosts-v1" in target.get("optional_records", [])
+    host_introduction_only = (not source_has_hosts and target_has_hosts and
+                              not radio_changed and rp_changed and not reinstall and
+                              target_count == 11)
+    if (source_has_hosts or target_has_hosts) and not host_introduction_only:
+        raise ValueError("Host database backup/restore is not qualified for this transition")
     on_failure = []
     steps = [
         {"stage": "identify", "action": "Read hardware identity and both running versions; require the selected source pair"},
         {"stage": "backup", "action": "Make and verify a fresh private copy of all nine configuration blocks"
          + (" and declared optional RGB/turbo/sequence records" if source.get("optional_records") else "")},
-        {"stage": "recovery", "action": "Double-read and privately save the RP2040 top 64 KiB through software-entered BOOTSEL ROM; probe software-entered ESP32 ROM without a flash write and verify normal return. These routes depend on the running application; preserve separate nonbooting recovery evidence."},
+        {"stage": "recovery", "action": "Double-read and privately save the RP2040 top 64 KiB through software-entered BOOTSEL ROM; probe software-entered ESP32 ROM without a flash write and verify normal return. These routes depend on the running application; preserve separate nonbooting recovery evidence."
+         + (" Reject any existing or torn host record before writing the application." if host_introduction_only else "")},
     ]
     if radio_changed:
         steps.extend([
@@ -78,6 +83,7 @@ def transition_plan(manifest, source_name, target_name, *, reinstall=False):
             "reinstall_requested": reinstall,
             "source_optional_records": source.get("optional_records", []),
             "target_optional_records": target.get("optional_records", []),
+            "host_introduction_only": host_introduction_only,
             "target_record_id_count": target_count, "steps": steps,
             "on_failure": on_failure,
             "automatic_execution_available": False}

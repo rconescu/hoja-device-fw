@@ -49,13 +49,18 @@ session when a release candidate is ready.
 
 ## Open gates
 
-The exact unified planner still rejects `4805 → 4809` before USB access:
-`Host database backup/restore is not qualified; no firmware transition is
-allowed`. The historical single-sector private restoration trial and the
-offline full-area fault tests do not establish safe restoration of this
-device's host-record area after an interrupted migration. Successful boot
-cannot be guaranteed by build or emulator tests. Accordingly this package is
-**not authorized for automatic execution** and remains uninstalled.
+The updated source planner permits only a target-side first host-record
+introduction on the RP2040-only `4805 → 4809` path. It requires the installer
+to double-read the live private top area through BOOTSEL ROM, save it privately,
+and reject an existing or torn ID 5 record before any write. The application
+slot update verifies that the bootloader and complete private top area are
+unchanged. Radio changes, reinstall and host-record rollback remain blocked.
+The previously packaged installer still contains older tools and must be
+regenerated and verified from this source before any installation. The
+historical single-sector restoration trial and offline full-area fault tests
+do not physically qualify complete private-area restoration. Successful boot
+cannot be guaranteed by build or emulator tests. This candidate remains
+uninstalled and **is not authorized for automatic execution**.
 
 The production record-pool simulation now also covers introducing the first
 ID 5 host record into a legacy pool holding settings, profiles and bonding
@@ -63,8 +68,12 @@ records. A torn first write leaves those records readable; a complete retry
 preserves them. The owner-private pre-4805 ROM backup has no ID 5 header, but
 that historical dump cannot establish the controller's current state. This
 narrows the migration risk without qualifying a full private-area restore or
-removing the installer gate. A fresh ROM dump and a reviewed recovery path are
-still required before any installation.
+qualifying a downgrade after target-only settings have been used. A separate
+schema-9 production allocator simulation shows that ID 5 survives ordinary
+legacy settings writes, but newer ID 9/10 automation records can be reused by
+that older schema. A fresh ROM dump and a reviewed recovery path remain
+required before installation, and a downgrade must preserve those newer
+records or restore the original private snapshot as applicable.
 
 The source explanation for white-only startup is strong but still needs a
 Power-only, repeated Switch 2 physical test. The brief red Grip cue is

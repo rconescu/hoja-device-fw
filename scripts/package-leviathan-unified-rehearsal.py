@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Bind the installed diagnostic and an offline Leviathan image to the guarded installer.
 
-Only an owner-local, read-only rehearsal is produced. The existing unified
-installer still rejects execution and any transition involving hosts-v1.
+Only an owner-local package is produced. A reviewed RP2040-only transition may
+introduce hosts-v1 after a fresh ROM backup proves that no host record exists;
+all other host-record transitions remain blocked.
 """
 
 import argparse
@@ -268,14 +269,23 @@ def main():
         preflight.verify_manifest(LOCAL, compatibility)
         subprocess.run(["python3", str(ROOT / "scripts/package-gcu-unified-installer.py"),
                         "--output", str(output)], check=True)
-        (output / "README.txt").write_text(
-            "LEVIATHAN OFFLINE SOURCE REHEARSAL — DO NOT INSTALL\n\n"
-            "This package verifies the installed 4805 image, original recovery image, "
-            f"and uninstalled {candidate_manifest['core_version']} source image together. "
-            "The installer execution path is disabled. The transition is additionally blocked because "
-            "full private host-record restoration is not physically qualified. "
-            "The historical private snapshot in compatibility.json is not a fresh "
-            "prewrite backup. Use the separate owner-local recovery kit.\n")
+        if candidate_manifest["core_version"] == 1798534809:
+            readme = (
+                "LEVIATHAN PHYSICAL CANDIDATE — RECOVERY AND CONSOLE ACCEPTANCE GATED\n\n"
+                "This package verifies the installed 4805 image, original recovery image, "
+                "and uninstalled 4809 candidate together. Only the RP2040 application "
+                "changes; ESP32 0xB005 stays installed. Before any write, the guarded "
+                "installer must capture a fresh ROM private-area backup and reject any "
+                "existing or torn host record. The historical snapshot in compatibility.json "
+                "is not that backup. A radio change, reinstall, host-record rollback or "
+                "lower-capacity downgrade remains blocked. Physical boot, repeated wake, "
+                "reconnection and Change Grip/Order acceptance remain unverified.\n")
+        else:
+            readme = (
+                "LEVIATHAN OFFLINE SOURCE REHEARSAL — DO NOT INSTALL\n\n"
+                "This package is for offline review only. It does not authorize an "
+                "installation or establish hardware recovery qualification.\n")
+        (output / "README.txt").write_text(readme)
         lines = []
         for file in sorted(output.rglob("*")):
             if file.is_symlink():

@@ -200,6 +200,13 @@ class ResumeFlowTests(unittest.TestCase):
                 self.backend.resume_rp2040(plan)
         self.updater.wait_device.assert_not_called()
 
+    def test_first_host_record_can_resume_only_with_bound_private_top(self):
+        self.plan = {**self.plan, "target_optional_records": ["hosts-v1"],
+                     "host_introduction_only": True}
+        self.run_flow()
+        self.link.write_app.assert_called_once_with(self.app)
+        self.backend._require_no_unqualified_host_record.assert_called_once_with(self.top)
+
     def test_post_reboot_identity_failure_does_not_attempt_rollback(self):
         self.backend._wait_pair.side_effect = ValueError("target version mismatch")
         with self.assertRaisesRegex(ValueError, "target version mismatch"):

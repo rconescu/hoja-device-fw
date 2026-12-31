@@ -60,6 +60,9 @@ class FakeBackend:
     def verify_both_rom_routes(self):
         self.call("recovery")
 
+    def require_no_host_record(self):
+        self.call("host-absent")
+
     def require_source_unchanged(self, name, snapshot):
         self.call("source-unchanged")
 
@@ -167,6 +170,33 @@ class SequenceTests(unittest.TestCase):
             backend = FakeBackend()
             with self.subTest(field=field), self.assertRaisesRegex(ValueError, "Host database"):
                 SEQUENCE.run_transition(plan, backend)
+            self.assertEqual(backend.calls, [])
+
+    def test_first_host_record_requires_rom_absence_before_write(self):
+        manifest = {"hardware": "GCU-R4K", "pairs": [
+            pair("source", "a", ("b", "c", "d")),
+            pair("target", "e", ("b", "c", "d")),
+        ]}
+        manifest["pairs"][1].update(optional_records=["hosts-v1"], record_id_count=11)
+        plan = PLAN.transition_plan(manifest, "source", "target")
+        backend = FakeBackend()
+        SEQUENCE.run_transition(plan, backend)
+        self.assertLess(backend.calls.index("recovery"), backend.calls.index("host-absent"))
+        self.assertLess(backend.calls.index("host-absent"), backend.calls.index("write:rp2040"))
+        self.assertNotIn("write:esp32", backend.calls)
+        backend = FakeBackend(fail="host-absent")
+        with self.assertRaises(SEQUENCE.TransitionFailure) as caught:
+            SEQUENCE.run_transition(plan, backend)
+        self.assertEqual(caught.exception.stage, "recovery")
+        self.assertFalse(any(call.startswith("write:") for call in backend.calls))
+        for field, value in (("host_introduction_only", False),
+                             ("radio_write_required", True),
+                             ("target_record_id_count", 9),
+                             ("source_optional_records", ["hosts-v1"])):
+            forged = {**plan, field: value}
+            backend = FakeBackend()
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "Host database"):
+                SEQUENCE.run_transition(forged, backend)
             self.assertEqual(backend.calls, [])
 
     def test_tampered_target_record_capacity_stops_before_usb(self):

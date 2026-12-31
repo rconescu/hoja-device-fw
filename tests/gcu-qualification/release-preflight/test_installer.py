@@ -524,6 +524,22 @@ class InstallerTests(unittest.TestCase):
                     backend.confirm_processor_write("rp2040", "candidate")
             ask.assert_not_called()
 
+    def test_first_host_record_guard_requires_fresh_unchanged_rom_backup(self):
+        backend = object.__new__(INSTALLER.PhysicalBackend)
+        with tempfile.TemporaryDirectory() as directory:
+            backup = Path(directory) / "rp2040-top-64k.bin"
+            backup.write_bytes(bytes([0xFF]) * 0x10000)
+            backend.top_backup = backup
+            backend.top_backup_sha256 = hashlib.sha256(backup.read_bytes()).hexdigest()
+            with patch.object(INSTALLER, "sibling", return_value=HOST):
+                backend.require_no_host_record()
+                backup.write_bytes(synthetic_host_top())
+                with self.assertRaisesRegex(ValueError, "missing or changed"):
+                    backend.require_no_host_record()
+                backend.top_backup_sha256 = hashlib.sha256(backup.read_bytes()).hexdigest()
+                with self.assertRaisesRegex(ValueError, "Private host database"):
+                    backend.require_no_host_record()
+
     def test_opaque_optional_record_blocks_downgrade_before_consent(self):
         backend = object.__new__(INSTALLER.PhysicalBackend)
         self.target_schema(backend, 9)
