@@ -21,7 +21,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT / "GCU-R4K-Local"
 REQUIRED_RECORDS = ["hosts-v1", "rgb-v2", "turbo-v1", "sequence-v1"]
-REVIEWED_CORE_VERSIONS = {1798534807, 1798534808, 1798534809}
+REVIEWED_CORE_VERSIONS = {1798534807, 1798534808, 1798534809, 1798534810}
 
 
 def candidate_profile_allowed(manifest):
@@ -31,7 +31,8 @@ def candidate_profile_allowed(manifest):
     if version in (1798534807, 1798534808):
         return status == "OFFLINE_SOURCE_REHEARSAL_NOT_AUTHORIZED_FOR_INSTALLATION" and \
             profile == "integrated-rehearsal"
-    if version != 1798534809 or status != "RECOVERY_AND_PHYSICAL_ACCEPTANCE_GATED" or \
+    if version not in (1798534809, 1798534810) or \
+            status != "RECOVERY_AND_PHYSICAL_ACCEPTANCE_GATED" or \
             profile != "integrated-physical-candidate":
         return False
     flags = manifest.get("build_options", {})
@@ -269,11 +270,12 @@ def main():
         preflight.verify_manifest(LOCAL, compatibility)
         subprocess.run(["python3", str(ROOT / "scripts/package-gcu-unified-installer.py"),
                         "--output", str(output)], check=True)
-        if candidate_manifest["core_version"] == 1798534809:
+        if candidate_manifest["core_version"] in (1798534809, 1798534810):
             readme = (
                 "LEVIATHAN PHYSICAL CANDIDATE — RECOVERY AND CONSOLE ACCEPTANCE GATED\n\n"
                 "This package verifies the installed 4805 image, original recovery image, "
-                "and uninstalled 4809 candidate together. Only the RP2040 application "
+                f"and uninstalled {candidate_manifest['core_version']} candidate together. "
+                "Only the RP2040 application "
                 "changes; ESP32 0xB005 stays installed. Before any write, the guarded "
                 "installer must capture a fresh ROM private-area backup and reject any "
                 "existing or torn host record. The historical snapshot in compatibility.json "

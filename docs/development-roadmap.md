@@ -1,5 +1,15 @@
 # Leviathan sequential development roadmap — GC Ultimate V1
 
+**Current integrated offline candidate (2026-12-30):** RP2040 `1798534810`
+is reproducible from device source `7f80d451` and library `e3ce326`; ESP32
+`0xB005` is unchanged. The signed Leviathan Mac app is installed from the same
+device revision. Linked wake/Grip models, the actual HHL app against production
+virtual handlers, record-pool sanitizer tests and installer preflight pass.
+The new owner-local package, fresh ROM private backup, physical boot and one
+coordinated console acceptance session remain open. See
+[offline evidence](qualification/leviathan-4810-offline.md). The installed
+controller remains on `1798534805 / 0xB005`.
+
 The [Leviathan brand guide](brand/leviathan.md) governs visible product
 identity. Hardware names and compatibility identifiers in this historical
 ledger retain their original spelling. The brand migration changes no

@@ -18,7 +18,9 @@ if [ "${GCU_VIRTUAL_TURBO:-0}" = 1 ]; then
 fi
 if [ "${GCU_VIRTUAL_FACE_SEQUENCE:-0}" = 1 ]; then
   extra_flags="$extra_flags -DHOJA_GCU_R4K_FACE_SEQUENCE=1"
-  extra_sources="$extra_sources $lib/src/input/face_sequence.c $lib/src/input/face_sequence_runtime.c $lib/src/input/face_sequence_config.c"
+  # The V4 runtime accepts the read-only legacy prefix of a later V5 record,
+  # even when V5 editing is disabled. Match the production source list.
+  extra_sources="$extra_sources $lib/src/input/face_sequence.c $lib/src/input/face_sequence_v5.c $lib/src/input/face_sequence_runtime.c $lib/src/input/face_sequence_config.c"
 fi
 if [ "${GCU_VIRTUAL_RGB:-0}" = 1 ]; then
   extra_flags="$extra_flags -DHOJA_GCU_R4K_RGB_RULES=1"

@@ -214,7 +214,7 @@ def main() -> None:
     (output / "Leviathan-manifest.json").write_text(
         json.dumps(manifest, indent=2, sort_keys=True) + "\n")
     (output / "README.txt").write_text(
-        "LEVIATHAN OFFLINE CANDIDATE — RECOVERY GATE OPEN; DO NOT INSTALL\n\n"
+        "LEVIATHAN OFFLINE CANDIDATE — RECOVERY AND CONSOLE ACCEPTANCE GATED\n\n"
         if args.profile == "integrated-physical-candidate" else
         "LEVIATHAN OFFLINE SOURCE REHEARSAL — DO NOT INSTALL\n\n"
     )
