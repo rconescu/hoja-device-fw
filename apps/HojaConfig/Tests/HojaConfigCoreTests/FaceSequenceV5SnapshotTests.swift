@@ -3,6 +3,20 @@ import HojaConfigCore
 import XCTest
 
 final class FaceSequenceV5SnapshotTests: XCTestCase {
+    func testLegacyMigrationMetadataRejectsV5AndMalformedReplies() throws {
+        let legacy = Data([0xB5, 5, 2, 1, 152, 0, 1, 2, 3, 4])
+        let parsed = try HojaFaceSequenceV5LegacyState(packet: legacy)
+        XCTAssertEqual(parsed.length, 152)
+        XCTAssertEqual(parsed.crc, 0x04030201)
+        XCTAssertEqual(try HojaFaceSequenceV5LegacyState(
+            packet: Data([0xB5, 5, 2, 2, 0, 0, 0, 0, 0, 0])).length, 0)
+        XCTAssertThrowsError(try HojaFaceSequenceV5LegacyState(
+            packet: Data([0xB5, 5, 2, 0, 156, 0, 1, 2, 3, 4])))
+        XCTAssertThrowsError(try HojaFaceSequenceV5LegacyState(
+            packet: Data([0xB5, 5, 2, 2, 0, 0, 1, 0, 0, 0])))
+        XCTAssertThrowsError(try HojaFaceSequenceV5LegacyState(
+            packet: legacy + Data([0xFF])))
+    }
     private func record() -> Data {
         var bytes = Data(repeating: 0, count: 156)
         bytes.replaceSubrange(0..<6, with: [0x46, 0x45, 0x53, 0x51, 5, 0])

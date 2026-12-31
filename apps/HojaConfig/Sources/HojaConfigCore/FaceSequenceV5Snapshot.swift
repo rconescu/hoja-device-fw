@@ -87,6 +87,35 @@ public struct HojaFaceSequenceV5SnapshotReader {
     }
 }
 
+/// Metadata for an older valid record, or an empty record slot, reported by
+/// the V5 firmware. The CRC comes from the actual durable bytes rather than
+/// trying to infer a historical record version from per-profile readbacks.
+public struct HojaFaceSequenceV5LegacyState: Equatable, Sendable {
+    public let length: UInt16
+    public let crc: UInt32
+
+    public init(packet: Data) throws {
+        guard packet.count == 10 ||
+              (packet.count == 64 && packet.dropFirst(10).allSatisfy({ $0 == 0 })) else {
+            throw HojaProtocolError.invalidLength
+        }
+        let bytes = Data(packet.prefix(10))
+        guard bytes.prefix(3) == Data([0xB5, 5, 2]) else {
+            throw HojaProtocolError.invalidState
+        }
+        let count = UInt16(bytes[4]) | UInt16(bytes[5]) << 8
+        let checksum = (0..<4).reduce(UInt32(0)) {
+            $0 | UInt32(bytes[6 + $1]) << ($1 * 8)
+        }
+        guard (bytes[3] == 1 && count == 152) ||
+              (bytes[3] == 2 && count == 0 && checksum == 0) else {
+            throw HojaProtocolError.invalidState
+        }
+        length = count
+        crc = checksum
+    }
+}
+
 /// Owner-private, checksum-protected backup. This is deliberately distinct
 /// from the legacy .gcsq archive; neither format implies restore support.
 public struct HojaFaceSequenceV5Backup: Equatable, Sendable {

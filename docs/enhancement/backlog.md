@@ -82,7 +82,10 @@ pass offline qualification, including one shared C/Swift fixture. Guarded Mac
 editor UI, private-record migration and physical acceptance remain open. A
 separate Mac USB gate and guarded V5 transaction workflow pass stateful
 success, stale-backup, rejection and lost-acknowledgement tests; no V5 mutation
-is exposed in the app UI or enabled on the installed controller. See
+is exposed in the app UI or enabled on the installed controller. A source-only
+first-V5 migration workflow now covers existing V1-V4 records and empty slots
+with firmware-reported CRC and preserved legacy values; its UI and recovery
+qualification remain open. See
 [cross-mode qualification](../qualification/face-macro-cross-mode.md).
 
 The [resource inventory](../qualification/firmware-resource-inventory-20261229.md)

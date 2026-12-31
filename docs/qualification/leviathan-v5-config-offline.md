@@ -71,6 +71,16 @@ The Mac parser's two focused tests and the stateful USB export test pass;
 the latter exercises padded transfers, two record passes, stale settings
 rejection and a torn second pass through the production read workflow.
 
+The source-only migration workflow can now stage the first V5 record from a
+valid V1-V4 record or an empty slot. It uses the firmware's exact old-record
+length and CRC from two matching V5 metadata reads, compares a fresh two-pass
+legacy backup with the owner's exported copy, preserves all four legacy
+values, and rechecks manufacturer settings before and after the transaction.
+The firmware's existing C transaction test already covers legacy-to-V5 and
+empty-slot commits. Stateful Mac tests cover both paths and a changed
+metadata CRC. The app UI does not expose migration, and no physical migration
+has been performed; recovery and owner acceptance remain required.
+
 Build reproduction uses `scripts/build-gcu-v1.sh` with the pinned Pico SDK,
 FLOSS patches and `GCU_FACE_SEQUENCE_V5=ON`. The script resolves its build
 directory to a physical path so macOS `/tmp` and `/private/tmp` do not disagree

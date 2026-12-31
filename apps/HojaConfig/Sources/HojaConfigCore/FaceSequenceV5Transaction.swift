@@ -33,6 +33,27 @@ public struct HojaFaceSequenceV5Transaction {
         newCRC = HojaProfileSnapshotReader.crc32(encoded)
     }
 
+    /// First V5 commit from a V1-V4 record or an empty slot. The firmware's
+    /// META command supplies the exact durable old CRC, while a fresh,
+    /// double-read legacy backup supplies the values that must be preserved.
+    public init(legacyArchive: Data, legacyState: HojaFaceSequenceV5LegacyState,
+                targetRecord: HojaV5MacroRecord, firmware: HojaFirmwarePair,
+                token: UInt32) throws {
+        let saved = try HojaFaceSequenceBackup.decode(legacyArchive)
+        let encoded = try targetRecord.encode()
+        guard token != 0, saved.rp2040 == firmware.rp2040,
+              saved.esp32 == firmware.esp32,
+              targetRecord.legacy == saved.replies.map(\.value),
+              !targetRecord.assignments.isEmpty else {
+            throw HojaProtocolError.invalidState
+        }
+        self.token = token
+        target = encoded
+        oldLength = legacyState.length
+        oldCRC = legacyState.crc
+        newCRC = HojaProfileSnapshotReader.crc32(encoded)
+    }
+
     public var request: Data? {
         let prefix = Data([0xB5, 5])
         switch phase {

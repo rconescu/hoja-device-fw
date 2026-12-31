@@ -374,8 +374,10 @@ int gcu_usb_face_sequence_v5_write_allowed(const uint8_t *data, int length) {
         if (length != 19) return 0;
         unsigned old_length = data[7] | (unsigned)data[8] << 8;
         unsigned new_length = data[13] | (unsigned)data[14] << 8;
-        return old_length >= 156 && old_length <= 1020 &&
-               (old_length - 156) % 108 == 0 &&
+        return (old_length != 0 || !(data[9] || data[10] || data[11] || data[12])) &&
+               (old_length == 0 || old_length == 152 ||
+                (old_length >= 156 && old_length <= 1020 &&
+                 (old_length - 156) % 108 == 0)) &&
                new_length >= 156 && new_length <= 1020 &&
                (new_length - 156) % 108 == 0;
     }

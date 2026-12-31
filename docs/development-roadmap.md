@@ -2073,3 +2073,11 @@ are uncertain and never retried. Stateful tests cover the 1,020-byte maximum
 and failure cases; the Mac USB gate tests pass. The V5 editor UI and legacy
 migration remain open; the installed
 controller and frozen 4809 package are unchanged.
+
+**V5 legacy migration source checkpoint (2026-12-30):** The Mac core can now
+stage a first V5 record from a valid older record or an empty slot, using the
+firmware-reported durable length/CRC and a fresh double-read legacy archive.
+The source preserves every legacy profile value and rechecks device-bound
+manufacturer settings. Stateful Mac and existing production C migration tests
+pass. The app UI still hides the write; private recovery qualification and
+physical acceptance remain open.

@@ -199,6 +199,16 @@ final class USBBridgeGateTests: XCTestCase {
             XCTAssertTrue(permitted(packet))
             XCTAssertFalse(allowed(packet))
         }
+        var legacyBegin = begin
+        legacyBegin[7] = 152
+        legacyBegin[8] = 0
+        XCTAssertTrue(permitted(legacyBegin))
+        var emptyBegin = begin
+        emptyBegin[7] = 0
+        emptyBegin[8] = 0
+        XCTAssertTrue(permitted(emptyBegin))
+        emptyBegin[9] = 1
+        XCTAssertFalse(permitted(emptyBegin))
         var zeroToken = begin
         zeroToken[3] = 0
         XCTAssertFalse(permitted(zeroToken))
