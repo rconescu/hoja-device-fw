@@ -6,7 +6,8 @@ This experiment is **not linked into either firmware image** and does not add
 a configuration command or a Mac control. It prepares the storage boundary
 needed before arbitrary, mode-specific and analog-output macros can exist.
 
-`tests/gcu-qualification/face-sequence/v5_candidate.[ch]` defines an explicit
+`library/HOJA-LIB-RP2040/{include/input/face_sequence_v5.h,src/input/face_sequence_v5.c}`
+defines an explicit
 V5 wire format. The first eight bytes retain the FESQ magic, version and zero
 reserved field; the next 144 bytes retain all four 36-byte legacy profiles.
 The new suffix contains a count and at most eight assignments, each scoped to
@@ -70,6 +71,16 @@ decodes it and plays its mapped output through the isolated bank, then restores
 the **exact** V4 bytes and checks an unrelated saved record. The host test
 passes under ASan/UBSan. This models record allocation and flash readback,
 not full private-area restoration or ROM access after a nonbooting image.
+
+The codec and player now compile as part of the opt-in production face-sequence
+source set. The host tests and record-pool fault test compile those same library
+files. This removes the test-only source fork; the V4 runtime still rejects V5
+records and does not invoke the V5 bank. No V5 configuration command, Mac
+editor or release capability is advertised.
+The bank setup no longer allocates a whole bank on the caller's stack. It
+validates the complete record before updating the destination in place; an
+invalid record leaves the prior bank unchanged. Concurrent publication still
+requires an atomic generation handoff before gameplay integration.
 
 Before production integration: review per-mode policies against every report
 serializer; integrate and benchmark the isolated player in the production

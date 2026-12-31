@@ -3,7 +3,7 @@
 #endif
 #include <assert.h>
 #include <string.h>
-#include "v5_candidate.h"
+#include "input/face_sequence_v5.h"
 #include "hal/record_hal.h"
 
 static uint32_t random_state = 0x832147a5u;
@@ -177,6 +177,11 @@ static void bank_tests(void)
     }
     macro_v5_bank_s bank = {0};
     assert(macro_v5_bank_configure(&bank, &record, &policy));
+    macro_v5_bank_s preserved = bank;
+    record.entries[1].count = 0;
+    assert(!macro_v5_bank_configure(&bank, &record, &policy));
+    assert(memcmp(&bank, &preserved, sizeof(bank)) == 0);
+    record.entries[1].count = 1;
     mapper_input_s mapped = {0};
     macro_v5_bank_tick(&bank, 0, 1, MACRO_V5_MODE_SWPRO, true, 0, &mapped);
     macro_v5_bank_tick(&bank, 0, 1, MACRO_V5_MODE_SWPRO, true, 1000, &mapped);

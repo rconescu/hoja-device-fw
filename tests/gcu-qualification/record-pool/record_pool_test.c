@@ -7,7 +7,7 @@
 #include "hal/rp2040/boot_layout.h"
 #include "utilities/console_hosts.h"
 #include "utilities/crc32.h"
-#include "../face-sequence/v5_candidate.h"
+#include "input/face_sequence_v5.h"
 
 uint8_t virtual_flash[PICO_FLASH_SIZE_BYTES];
 static uint32_t tear_after;
