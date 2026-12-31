@@ -91,3 +91,12 @@ Classic back to Upright with its Nunchuk. The focused Wii case and all eight
 sanitizer-backed report tests pass. The test models production input and
 packet code but does not exercise the physical Power shutdown circuit or a
 real Wii link.
+
+The opt-in V5 player now feeds the same production serializers in all ten
+explicit operating-mode layouts, including all three Wii layouts. Each case
+checks a V5 logical button transition in its encoded report and retains a
+system control; N64 also checks a V5 analog stick value through its encoder.
+All eight sanitizer-backed serializer executables pass. The fixture injects
+the production player's output at the mapper/serializer boundary. It does
+not exercise the whole mapper, scheduler, accepted transport slot, console or
+physical input timing. The integrated 4810 image keeps V5 disabled.

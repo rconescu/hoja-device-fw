@@ -7,6 +7,7 @@
 #include "cores/core_switch.h"
 #include "input/face_automation_policy.h"
 #include "input/face_sequence.h"
+#include "v5_fixture.h"
 #include "input/turbo.h"
 #include "input/mapper.h"
 #include "ns_lib.h"
@@ -166,6 +167,14 @@ int main(void)
     assert(!report.a && report.home);
     wire = packet();
     assert(wire.data[3] == 0x00 && wire.data[4] == 0x10);
+
+    // The opt-in V5 player must feed the same production Switch adapter and
+    // packet encoder; system HOME is added after playback to test preservation.
+    v5_fixture_emit(&mapped, MACRO_V5_MODE_SWPRO, SWITCH_CODE_A,
+                    SWITCH_CODE_B, 0xff, 0);
+    mapped.presses[SWITCH_CODE_HOME] = true;
+    wire = packet();
+    assert(wire.data[3] == 0x04 && wire.data[4] == 0x10);
 
     puts("PASS production Switch HID packet face output");
     return 0;

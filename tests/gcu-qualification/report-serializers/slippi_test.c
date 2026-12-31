@@ -9,6 +9,7 @@
 #include "input/face_sequence.h"
 #include "input/turbo.h"
 #include "input/mapper.h"
+#include "v5_fixture.h"
 #include "transport/transport.h"
 
 extern bool _core_slippi_get_generated_report(core_report_s *out);
@@ -74,6 +75,12 @@ int main(void)
     turbo_apply(&turbo_state, &turbo, 1, true, 51000, &mapped);
     report = serialize();
     assert(!report.button_a && report.button_start);
+
+    v5_fixture_emit(&mapped, MACRO_V5_MODE_SLIPPI, GAMECUBE_CODE_A,
+                    GAMECUBE_CODE_B, 0xff, 0);
+    mapped.presses[GAMECUBE_CODE_START] = true;
+    report = serialize();
+    assert(!report.button_a && report.button_b && report.button_start);
 
     puts("PASS production Slippi serialized face output");
     return 0;

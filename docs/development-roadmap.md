@@ -2145,3 +2145,10 @@ with and without the turbo/V4 macro code enabled. The fixture checks matching
 nonzero output and runs under ASan/UBSan separately. It measures the disabled
 automation path only, excluding acquisition, report serialization, transport
 and console latency. See [mapper benchmark](qualification/mapped-input-host-benchmark.md).
+
+**V5 macro serializer boundary (2026-12-30):** The isolated production V5
+player now reaches the production report encoders for all ten supported mode
+layouts in eight sanitizer-backed tests, with an N64 analog-output case.
+The complete mapper/scheduler/transport and private recovery paths are not
+proven by this injection harness. The 4810 candidate retains V5 disabled.
+See [V5 qualification](qualification/leviathan-v5-config-offline.md).

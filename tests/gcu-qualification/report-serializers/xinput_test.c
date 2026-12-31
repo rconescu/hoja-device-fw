@@ -9,6 +9,7 @@
 #include "input/face_sequence.h"
 #include "input/turbo.h"
 #include "input/mapper.h"
+#include "v5_fixture.h"
 
 extern bool _core_xinput_get_generated_report(core_report_s *out);
 
@@ -70,6 +71,12 @@ int main(void)
     turbo_apply(&turbo_state, &turbo, 1, true, 51000, &mapped);
     report = serialize();
     assert(!report.button_a && report.button_menu);
+
+    v5_fixture_emit(&mapped, MACRO_V5_MODE_XINPUT, XINPUT_CODE_A,
+                    XINPUT_CODE_B, 0xff, 0);
+    mapped.presses[XINPUT_CODE_START] = true;
+    report = serialize();
+    assert(!report.button_a && report.button_b && report.button_menu);
 
     puts("PASS production XInput serialized face output");
     return 0;

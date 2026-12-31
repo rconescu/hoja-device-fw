@@ -28,6 +28,7 @@ class ReportSerializerTests(unittest.TestCase):
                 str(LIB / f"src/cores/core_{name}.c"),
                 str(LIB / "src/input/face_automation_policy.c"),
                 str(LIB / "src/input/face_sequence.c"),
+                str(LIB / "src/input/face_sequence_v5.c"),
                 str(LIB / "src/input/turbo.c"),
                 *extra_sources,
                 str(Path(__file__).with_name(f"{name}_test.c")),

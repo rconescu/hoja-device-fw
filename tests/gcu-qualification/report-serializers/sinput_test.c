@@ -9,6 +9,7 @@
 #include "input/face_sequence.h"
 #include "input/turbo.h"
 #include "input/mapper.h"
+#include "v5_fixture.h"
 #include "sinput_lib.h"
 #include "devices/battery.h"
 #include "devices/fuelgauge.h"
@@ -100,6 +101,14 @@ int main(void)
     assert(!report.buttons.south && report.buttons.start);
     wire = packet();
     assert(wire.data[3] == 0x00 && wire.data[5] == 0x01);
+
+    v5_fixture_emit(&mapped, MACRO_V5_MODE_SINPUT, SINPUT_CODE_SOUTH,
+                    SINPUT_CODE_EAST, 0xff, 0);
+    mapped.presses[SINPUT_CODE_START] = true;
+    report = serialize();
+    assert(!report.buttons.south && report.buttons.east && report.buttons.start);
+    wire = packet();
+    assert(wire.data[3] == 0x02 && wire.data[5] == 0x01);
 
     puts("PASS production SInput HID packet face output");
     return 0;

@@ -9,6 +9,7 @@
 #include "input/face_sequence.h"
 #include "input/turbo.h"
 #include "input/mapper.h"
+#include "v5_fixture.h"
 
 extern bool _core_snes_get_generated_report(core_report_s *out);
 
@@ -63,6 +64,12 @@ int main(void)
     turbo_apply(&turbo_state, &turbo, 1, true, 51000, &mapped);
     report = serialize();
     assert(report.a && !report.l);
+
+    v5_fixture_emit(&mapped, MACRO_V5_MODE_SNES, SNES_CODE_A,
+                    SNES_CODE_B, 0xff, 0);
+    mapped.presses[SNES_CODE_L] = true;
+    report = serialize();
+    assert(report.a && !report.b && !report.l);
 
     puts("PASS production SNES serialized face output");
     return 0;

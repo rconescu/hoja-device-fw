@@ -97,6 +97,18 @@ the probe and editor integration. No physical migration has been performed;
 private recovery and owner acceptance remain required. The installed 4805 and
 consolidated 4810 candidate do not enable V5 mutation.
 
+The production V5 player is now linked into the existing sanitizer-backed
+report-serializer fixtures for Switch, XInput, GameCube, Slippi, SNES, N64,
+SInput and all three Wii layouts. The player emits a mode-specific B/East
+output that reaches each production input adapter and packet encoder while a
+system HOME/Start output remains intact. The N64 case also converts a V5
+analog stick output through production N64 scaling and suppresses its trigger
+button. All eight report-serializer executables pass. These fixtures inject
+the player's mapped output before serialization; they do not execute the
+complete mapper, report scheduler, transport or physical console. Those
+integration and physical boundaries remain open. No V5 source was enabled in
+the 4810 release image.
+
 Build reproduction uses `scripts/build-gcu-v1.sh` with the pinned Pico SDK,
 FLOSS patches and `GCU_FACE_SEQUENCE_V5=ON`. The script resolves its build
 directory to a physical path so macOS `/tmp` and `/private/tmp` do not disagree

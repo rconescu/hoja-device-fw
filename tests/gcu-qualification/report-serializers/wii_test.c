@@ -11,6 +11,7 @@
 #include "input/hover.h"
 #include "input/imu.h"
 #include "input/mapper.h"
+#include "v5_fixture.h"
 #include "hoja.h"
 #include "nwii_lib.h"
 #include "devices/rgb.h"
@@ -258,6 +259,53 @@ int main(void)
     nwii_api_hook_get_input(&report);
     assert(active_wii_profile == WII_PROFILE_NUNCHUK);
     assert(nwii_api_get_extension() == NWII_EXTENSION_NUNCHUK);
+
+    // V5 is separately scoped to each Wii layout. The ordinary remote
+    // output must still reach NWII's real button packet encoder.
+    v5_fixture_emit(&mapped, MACRO_V5_MODE_WII_NUNCHUK, WII_CODE_A,
+                    WII_CODE_B, 0xff, 0);
+    mapped.presses[WII_CODE_HOME] = true;
+    report = (nwii_input_s){0};
+    nwii_api_hook_get_input(&report);
+    assert(!report.remote.a && report.remote.b && report.remote.home);
+    const uint8_t buttons_mode[] = {0x12, 0x04, 0x30};
+    nwii_api_output_tunnel(buttons_mode, sizeof(buttons_mode));
+    for (int i = 0; i < 50; ++i)
+        assert(nwii_api_generate_inputreport(packet, &length));
+    assert(length == 3 && packet[0] == 0x30 && packet[2] == 0x84);
+
+    physical.presses[INPUT_CODE_MISC3] = true;
+    nwii_api_hook_get_input(&report);
+    physical.presses[INPUT_CODE_MISC3] = false;
+    nwii_api_hook_get_input(&report);
+    assert(active_wii_profile == WII_PROFILE_SIDEWAYS);
+    v5_fixture_emit(&mapped, MACRO_V5_MODE_WII_SIDEWAYS, WII_CODE_A,
+                    WII_CODE_B, 0xff, 0);
+    mapped.presses[WII_CODE_HOME] = true;
+    report = (nwii_input_s){0};
+    nwii_api_hook_get_input(&report);
+    assert(!report.remote.a && report.remote.b && report.remote.home);
+    for (int i = 0; i < 50; ++i)
+        assert(nwii_api_generate_inputreport(packet, &length));
+    assert(length == 3 && packet[0] == 0x30 && packet[2] == 0x84);
+
+    physical.presses[INPUT_CODE_MISC3] = true;
+    nwii_api_hook_get_input(&report);
+    physical.presses[INPUT_CODE_MISC3] = false;
+    nwii_api_hook_get_input(&report);
+    assert(active_wii_profile == WII_PROFILE_CLASSIC);
+    v5_fixture_emit(&mapped, MACRO_V5_MODE_WII_CLASSIC, WII_CODE_CC_A,
+                    WII_CODE_CC_B, 0xff, 0);
+    mapped.presses[WII_CODE_CC_HOME] = true;
+    report = (nwii_input_s){0};
+    nwii_api_hook_get_input(&report);
+    assert(!report.classic.a && report.classic.b && report.classic.home);
+    nwii_api_output_tunnel(mode, sizeof(mode));
+    for (int i = 0; i < 50; ++i)
+        assert(nwii_api_generate_inputreport(packet, &length));
+    assert(length == 11 && packet[0] == 0x32 &&
+           (packet[7] & 0x08) == 0 && (packet[8] & 0x40) == 0 &&
+           (packet[8] & 0x10) != 0);
     puts("PASS production Wii packet preserves unautomated controls");
     return 0;
 }

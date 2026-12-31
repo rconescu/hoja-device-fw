@@ -91,6 +91,13 @@ exports; its 364-case Swift suite passes. Private recovery qualification and
 physical migration/playback remain open. See
 [cross-mode qualification](../qualification/face-macro-cross-mode.md).
 
+Evening checkpoint: the isolated V5 player-to-report boundary now passes
+production serializer tests for all ten explicit mode layouts, including Wii
+Nunchuk/Classic/Sideways and an N64 analog step. This does not establish the
+whole mapper/scheduler/transport path or authorize V5 in the 4810 image.
+Private-record recovery and physical migration/playback remain gates; keep
+`FACE_SEQUENCE_V5=OFF` in the protected candidate.
+
 The [resource inventory](../qualification/firmware-resource-inventory-20261229.md)
 contains measured link-time RP2040 numbers and explicit runtime/ESP32
 unknowns. These unknowns are release gates rather than estimates.
